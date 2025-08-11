@@ -74,6 +74,16 @@ TEST(TFile, WriteObjectVector)
    gSystem->Unlink(filename);
 }
 
+TEST(TFile, WriteObjectAnyWithBufferSize)
+{
+   TMemFile f("tfile_writeobjectany_bufsize.root", "RECREATE");
+   std::vector<int> myvec{1, 2, 3};
+   EXPECT_GT(f.WriteObject(&myvec, "vec", "", 1000), 0);
+   auto retvec = f.Get<std::vector<int>>("vec");
+   ASSERT_NE(retvec, nullptr);
+   EXPECT_EQ(*retvec, myvec);
+}
+
 // Tests ROOT-9857
 TEST(TFile, ReadFromSameFile)
 {
