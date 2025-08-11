@@ -1826,6 +1826,10 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
    }
 
    if (streamer) {
+      if (oldStyle && n > std::numeric_limits<Int_t>::max()) {
+         Fatal("ReadFastArray", "Array of %lld elements (larger than 2^31) cannot be read with old-style streamer", n);
+         return; // In case the user re-routes the error handler to not die when Fatal is called
+      }
       if (isPreAlloc) {
          for (Int_t j = 0; j < n; j++) {
             if (!start[j])
@@ -1833,7 +1837,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
          }
       }
       streamer->SetOnFileClass(onFileClass);
-      (*streamer)(*this, (void *)start, oldStyle ? n : 0);
+      (*streamer)(*this, (void *)start, static_cast<Int_t>(oldStyle ? n : 0));
       return;
    }
 
