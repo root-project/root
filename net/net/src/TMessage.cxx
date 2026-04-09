@@ -357,8 +357,13 @@ Int_t TMessage::Compress()
       return -1;
    }
 
+   if (static_cast<Long64_t>(Length()) >  static_cast<Long64_t>(std::numeric_limits<UInt_t>::max())) {
+      Error("Compress", "Original buffer length too large (%zu)", Length());
+      return -1;
+   }
+
    Int_t hdrlen   = 2*sizeof(UInt_t);
-   Int_t messlen  = Length() - hdrlen;
+   Int_t messlen  = static_cast<Int_t>(Length()) - hdrlen;
    const auto blocks = ROOT::Internal::GetZipBlocks(messlen);
    const Int_t nbuffers = blocks.fNBlocks;
    const Int_t blockSize = blocks.fBlockSize;
@@ -394,10 +399,14 @@ Int_t TMessage::Compress()
    fCompPos    = fBufCur;
 
    bufcur = fBufComp;
+   if (static_cast<Long64_t>(CompLength()) > static_cast<Long64_t>(std::numeric_limits<UInt_t>::max())) {
+      Error("Compress", "Compressed buffer length too large (%d)", CompLength());
+      return -1;
+   }
    tobuf(bufcur, (UInt_t)(CompLength() - sizeof(UInt_t)));
    Int_t what = fWhat | kMESS_ZIP;
    tobuf(bufcur, what);
-   tobuf(bufcur, Length());    // original uncompressed buffer length
+   tobuf(bufcur, (UInt_t)Length());    // original uncompressed buffer length
 
    return 0;
 }
