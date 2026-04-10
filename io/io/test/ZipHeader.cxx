@@ -351,7 +351,7 @@ TEST(RZip, JustAboveBlockSizeMessage)
 {
    // The message length is the name plus a fixed overhead: measure it, then size the name such that the compressed
    // part of the message (all but its 8-byte header) is kMAXZIPBUF + 1 bytes long
-   int overhead = 0;
+   size_t overhead = 0;
    {
       TNamed probe;
       probe.SetName(std::string(1000, 'x').c_str());
