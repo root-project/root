@@ -1295,7 +1295,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
                   }
                   if (subinfo) {
                      DOLOOP {
-                        int objectSize = cle->Size();
+                        auto objectSize = cle->Size();
                         char *obj = arr[k]+ioffset;
                         char *end = obj + compinfo[i]->fLength*objectSize;
 
