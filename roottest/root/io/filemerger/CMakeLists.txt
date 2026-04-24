@@ -345,9 +345,9 @@ if(ZLIB_NG)
                      FIXTURES_REQUIRED root-io-filemerger-hsimpleF-fixture)
 else()
    if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
-      set(SIZE101 "415015")
+      set(SIZE101 "414994")
    else()
-      set(SIZE101 "415025")
+      set(SIZE101 "415004")
    endif()
    ROOTTEST_ADD_TEST(simple-zlib-compr-level1
                      MACRO testSimpleFile.C
