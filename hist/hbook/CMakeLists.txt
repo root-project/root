@@ -30,6 +30,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Hbook
     -writeEmptyRootPCM
   LIBRARIES
     minicern
+    ROOTclib # strlcpy.h
   DEPENDENCIES
     Hist
     Tree

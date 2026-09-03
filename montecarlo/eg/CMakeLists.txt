@@ -43,6 +43,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(EG
     Physics
   LIBRARIES
     ROOTX3dViewer
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${EG_HEADERS})

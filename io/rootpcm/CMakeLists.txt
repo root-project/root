@@ -24,3 +24,5 @@ PRIVATE
     res/rootclingIO.h
 )
 
+
+target_link_libraries(RootPcmObjs PRIVATE ROOTclib) # strtok.h

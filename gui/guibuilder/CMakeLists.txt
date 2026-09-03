@@ -34,6 +34,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(GuiBld
     Graf
     MathCore
     ASImageUtils
+  LIBRARIES
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${GUIBLD_HEADERS})
