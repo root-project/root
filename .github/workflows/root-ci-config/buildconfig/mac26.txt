@@ -22,6 +22,7 @@ check_connection=ON
 ccache=ON
 cocoa=ON
 davix=OFF
+libcxx=ON
 minuit2_omp=OFF
 test_distrdf_dask=OFF
 test_distrdf_pyspark=OFF
