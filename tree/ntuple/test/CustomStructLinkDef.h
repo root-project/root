@@ -185,6 +185,7 @@
 #pragma link C++ class AlignedAs+;
 #pragma link C++ class OverAligned+;
 #pragma link C++ class AlignmentEnvelope+;
+#pragma link C++ class VersionedStreamerField+;
 
 #pragma link C++ class CustomMergeBasic+;
 #pragma link C++ class CustomMergeVec+;
