@@ -32,8 +32,10 @@ PyObject* Instance_FromVoidPtr(void* addr, const std::string& classname,
 
 // Standard
 #include <algorithm>
+#include <any>
 #include <iostream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <unordered_set>
@@ -667,6 +669,30 @@ static PyObject* BindObject(PyObject*, PyObject* args, PyObject* kwds) {
 }
 
 //----------------------------------------------------------------------------
+namespace {
+// Releases a reference to a Python object held by C++. The last owner may go
+// away on any thread, so this takes the GIL; once Python is finalized it
+// can't, and leaves the reference be.
+struct PyObjectDecRef {
+  void operator()(PyObject* object) const {
+    if (Py_IsInitialized()) {
+      cpyrt::PythonGILRAII python_gil_raii;
+      Py_DECREF(object);
+    }
+  }
+};
+} // unnamed namespace
+
+static PyObject* AsStdAny(PyObject*, PyObject* pyobject) {
+  // Wrap a reference to pyobject in a std::any owned by Python. Copies share
+  // the reference through the std::shared_ptr, so copying needs no GIL.
+  Py_INCREF(pyobject);
+  std::shared_ptr<PyObject> ref{pyobject, PyObjectDecRef{}};
+  return cpyrt::Instance_FromVoidPtr(new std::any{std::move(ref)}, "std::any",
+                                     /*python_owns=*/true);
+}
+
+//----------------------------------------------------------------------------
 static PyObject* BindValue(PyObject*, PyObject* args, PyObject* kwds) {
   // Read through the converter for the given type name, at the given address.
   static const char* kwlist[] = {(char*)"type_name", (char*)"address",
@@ -949,6 +975,8 @@ static PyMethodDef gcpyrtMethods[] = {
      (char*)"Create an object of given type, from given address."},
     {(char*)"bind_value", (PyCFunction)BindValue, METH_VARARGS | METH_KEYWORDS,
      (char*)"Read a value of given type, from given address."},
+    {(char*)"as_std_any", (PyCFunction)AsStdAny, METH_O,
+     (char*)"Wrap a reference to a Python object in a std::any."},
     {(char*)"move", (PyCFunction)Move, METH_O,
      (char*)"Cast the C++ object to become movable."},
     {(char*)"add_pythonization", (PyCFunction)AddPythonization, METH_VARARGS,
