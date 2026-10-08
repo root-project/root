@@ -89,16 +89,18 @@ class ROOTKernel(MetaKernel):
 
         status = "ok"
         try:
-            RunAsyncAndPrint(self.Executor, code, self.ioHandler, self.print_output, silent, 0.1)
-
-            self.do_display()
-
+            RunAsyncAndPrint(self.Executor, code, self.ioHandler, self.print_output, None, silent)
         except KeyboardInterrupt:
-            ROOT.gROOT.SetInterrupt()
             status = "interrupted"
             self.ioHandler.EndCapture()
+        # Before the canvases, like the output printed while the cell ran
         if not silent:
             self.print_output(self.ioHandler)
+        if status == "ok":
+            try:
+                self.do_display()
+            except KeyboardInterrupt:
+                status = "interrupted"
 
         traceback = None
         reply = {
