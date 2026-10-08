@@ -498,10 +498,6 @@ struct AlignmentEnvelope {
    std::array<OverAligned, 2> fArr;
 };
 
-struct VersionedStreamerField {
-   ClassDefNV(VersionedStreamerField, 2);
-};
-
 // ----------------------------
 // Types used in ntuple_merge_emulated.
 // We define N different types even though they all have the same shape to avoid
