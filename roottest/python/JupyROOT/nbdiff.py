@@ -50,6 +50,28 @@ def removeGilWarnings(nb):
         cell.outputs = outputs
 
 
+def mergeConsecutiveStreams(nb):
+    """Merge consecutive outputs to the same stream, like Jupyter frontends do.
+    Kernels that stream output while a cell runs split it at arbitrary points.
+    """
+    for cell in nb.cells:
+        if "outputs" not in cell:
+            continue
+        outputs = []
+        for output in cell.outputs:
+            last = outputs[-1] if outputs else None
+            if (
+                last is not None
+                and output.get("output_type") == "stream"
+                and last.get("output_type") == "stream"
+                and output.get("name") == last.get("name")
+            ):
+                last.text += output.text
+            else:
+                outputs.append(output)
+        cell.outputs = outputs
+
+
 def removeCellMetadata(lines):
     filteredLines = []
     discardLine = False
@@ -187,6 +209,7 @@ def canReproduceNotebook(inNBName, needsCompare):
     # Run the notebook
     ep.preprocess(nb, {"metadata": {"path": os.path.dirname(inNBName)}})
     removeGilWarnings(nb)
+    mergeConsecutiveStreams(nb)
 
     # Export executed notebook
     with open(outNBName, "w", encoding="utf-8") as f:
