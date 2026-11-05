@@ -49,4 +49,3 @@ ROOT_ADD_GTEST(testVectorizedPDFs
 
 ROOT_ADD_GTEST(testGaussBinned testGaussBinned.cxx
               LIBRARIES Gpad RooFitCore RooFit)
-

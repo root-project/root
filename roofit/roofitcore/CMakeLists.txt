@@ -348,7 +348,7 @@ PUBLIC
     inc/RooFit/TestStatistics/RooUnbinnedL.h
     inc/RooFit/TestStatistics/SharedOffset.h
     inc/RooFit/TestStatistics/buildLikelihood.h
-    inc/RooFit/UniqueId.h
+    inc/RooFit/UniqueId.h # Was not being included in ROOT_STL_PACKAGE call
     inc/RooFitLegacy/RooCatTypeLegacy.h
     inc/RooFitLegacy/RooCategorySharedProperties.h
     inc/RooFitLegacy/RooTreeData.h
@@ -468,6 +468,9 @@ PUBLIC
 )
 
 # The following definitions are PUBLIC so they can also be used in ROOT-internal tests
+if(roofit_legacy_eval_backend)
+  target_compile_definitions(RooFitCore PUBLIC ROOFIT_LEGACY_EVAL_BACKEND)
+endif()
 
 if(NOT WIN32)
   target_compile_definitions(RooFitCore PUBLIC ROOFIT_MULTIPROCESS)
@@ -534,6 +537,9 @@ set (EXTRA_DICT_OPTS)
 if (runtime_cxxmodules AND WIN32)
   set (EXTRA_DICT_OPTS NO_CXXMODULE)
 endif()
+ROOT_GENERATE_TARGET_DICTIONARY(RooFitCore "-writeEmptyRootPCM" ${EXTRA_DICT_OPTS})
+ROOT_INSTALL_TARGET(RooFitCore)
+
 ROOT_GENERATE_TARGET_DICTIONARY(RooFitCore "-writeEmptyRootPCM" ${EXTRA_DICT_OPTS})
 ROOT_INSTALL_TARGET(RooFitCore)
 
