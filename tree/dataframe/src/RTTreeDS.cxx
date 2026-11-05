@@ -8,6 +8,7 @@
 
 #include <TBranchObject.h>
 #include <TClassEdit.h>
+#include <TEntryList.h>
 #include <TFile.h>
 #include <TTree.h>
 #include <TChain.h>
@@ -18,7 +19,6 @@
 
 #ifdef R__USE_IMT
 #include <TROOT.h>
-#include <TEntryList.h>
 #include <ROOT/TTreeProcessorMT.hxx>
 #include <ROOT/RSlotStack.hxx>
 #endif
@@ -407,8 +407,12 @@ void ROOT::Internal::RDF::RTTreeDS::ProcessMT(ROOT::Detail::RDF::RLoopManager &l
                                                          suppressErrorsForMissingBranches)
               : std::make_unique<ROOT::TTreeProcessorMT>(*fTree, entryList, fNSlots, suppressErrorsForMissingBranches)};
 
-   tp->Process([&lm, &slotStack, &entryCount](TTreeReader &treeReader) {
-      lm.TTreeThreadTask(treeReader, slotStack, entryCount);
+   tp->Process([this, &lm, &slotStack, &entryCount](TTreeReader &treeReader) {
+      lm.TTreeThreadTask(
+         treeReader, slotStack, entryCount,
+         [this](std::size_t maxBulkSize, std::uint64_t &bulkBegin, std::uint64_t &rangeEnd, void *extraArg) {
+            return this->PickBulkSize(maxBulkSize, bulkBegin, rangeEnd, extraArg);
+         });
    });
 
    if (fGlobalEntryRange.has_value()) {
@@ -500,6 +504,25 @@ std::string ROOT::Internal::RDF::RTTreeDS::DescribeDataset()
    return ss.str();
 }
 
+namespace {
+std::unique_ptr<ROOT::Detail::RDF::RColumnReaderBase>
+MakePrimaryColumnReader(std::string_view col, const std::type_info &ti, TTreeReader *treeReader,
+                        std::size_t maxBulkSize)
+{
+   // typeName may be empty in case of ti == typeid(void), used e.g. by RFilterWithMissingValues
+   const auto typeName = ROOT::Internal::RDF::TypeID2TypeName(ti);
+
+   if (auto &&[toConvert, innerTypeName, collType] = GetCollectionInfo(typeName); toConvert) {
+      const std::type_info &innerTypeInfo = ROOT::Internal::RDF::TypeName2TypeID(innerTypeName);
+      return std::make_unique<ROOT::Internal::RDF::RTreeGenericCollectionColumnReader>(
+         *treeReader, col, innerTypeName, innerTypeInfo, collType, maxBulkSize);
+   } else {
+      return std::make_unique<ROOT::Internal::RDF::RTreeGenericValueColumnReader>(*treeReader, col, typeName, ti,
+                                                                                  maxBulkSize);
+   }
+}
+} // namespace
+
 std::unique_ptr<ROOT::Detail::RDF::RColumnReaderBase>
 ROOT::Internal::RDF::RTTreeDS::CreateColumnReader(unsigned int /*slot*/, std::string_view col, const std::type_info &ti,
                                                   TTreeReader *treeReader, std::size_t maxBulkSize)
@@ -514,19 +537,8 @@ ROOT::Internal::RDF::RTTreeDS::CreateColumnReader(unsigned int /*slot*/, std::st
    if (!treeReader)
       return nullptr;
 
-   std::unique_ptr<ROOT::Detail::RDF::RColumnReaderBase> colReader;
-
-   if (ti == typeid(void)) {
-      colReader = std::make_unique<ROOT::Internal::RDF::RTreeOpaqueColumnReader>(*treeReader, col, maxBulkSize);
-   } else {
-      const auto typeName = ROOT::Internal::RDF::TypeID2TypeName(ti);
-      if (auto &&[toConvert, innerTypeName, collType] = GetCollectionInfo(typeName); toConvert)
-         colReader = std::make_unique<ROOT::Internal::RDF::RTreeUntypedArrayColumnReader>(
-            *treeReader, col, innerTypeName, collType, maxBulkSize);
-      else
-         colReader = std::make_unique<ROOT::Internal::RDF::RTreeUntypedValueColumnReader>(*treeReader, col, typeName,
-                                                                                          maxBulkSize);
-   }
+   std::unique_ptr<ROOT::Detail::RDF::RColumnReaderBase> colReader{
+      MakePrimaryColumnReader(col, ti, treeReader, maxBulkSize)};
 
    if (TDirectory *treeDir = treeReader->GetTree()->GetDirectory(); treeDir) {
       using Map_t = std::unordered_map<std::string, std::pair<std::string, unsigned int>>;
@@ -534,8 +546,8 @@ ROOT::Internal::RDF::RTTreeDS::CreateColumnReader(unsigned int /*slot*/, std::st
          std::string{"R_rdf_column_to_bitmask_mapping_"} + treeReader->GetTree()->GetName();
       if (Map_t const *columnMaskMap = treeDir->Get<Map_t>(bitmaskMapName.c_str()); columnMaskMap) {
          if (auto it = columnMaskMap->find(std::string(col)); it != columnMaskMap->end()) {
-            colReader = std::make_unique<RMaskedColumnReader>(*treeReader, std::move(colReader), it->second.first,
-                                                              it->second.second, maxBulkSize);
+            return std::make_unique<RMaskedColumnReader>(*treeReader, std::move(colReader), it->second.first,
+                                                         it->second.second, maxBulkSize);
          }
       }
    }
@@ -608,6 +620,26 @@ std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::Internal::RDF::RTTreeDS::GetT
    return std::vector<std::pair<ULong64_t, ULong64_t>>{{rangeBegin, rangeEnd}};
 }
 
+namespace {
+
+bool IsReaderAtEndOfDataset(TTreeReader &treeReader, TTree &dataset,
+                            const std::optional<std::pair<ULong64_t, ULong64_t>> &globalEntryRange)
+{
+   if (treeReader.GetCurrentEntry() >= dataset.GetEntriesFast() - 1)
+      return true;
+
+   if (globalEntryRange.has_value() &&
+       (static_cast<ULong64_t>(treeReader.GetCurrentEntry()) >= globalEntryRange->first &&
+        static_cast<ULong64_t>(treeReader.GetCurrentEntry()) == globalEntryRange->second - 1))
+      return true;
+
+   if (auto *entryList = treeReader.GetEntryList(); entryList && treeReader.GetCurrentEntry() >= entryList->GetN() - 1)
+      return true;
+
+   return false;
+}
+} // namespace
+
 std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::Internal::RDF::RTTreeDS::GetEntryRanges()
 {
    assert(fTreeReader && "TTreeReader is not available, this should never happen.");
@@ -615,10 +647,7 @@ std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::Internal::RDF::RTTreeDS::GetE
    assert(treeOrChain && "Could not retrieve TTree from TTreeReader, something went wrong.");
 
    // End of dataset or entry range
-   if (fTreeReader->GetCurrentEntry() >= treeOrChain->GetEntriesFast() - 1 ||
-       (fGlobalEntryRange.has_value() &&
-        (static_cast<ULong64_t>(fTreeReader->GetCurrentEntry()) >= fGlobalEntryRange->first &&
-         static_cast<ULong64_t>(fTreeReader->GetCurrentEntry()) == fGlobalEntryRange->second - 1))) {
+   if (IsReaderAtEndOfDataset(*fTreeReader, *treeOrChain, fGlobalEntryRange)) {
       // Place the TTreeReader beyond the end of the dataset, so RunFinalChecks can work properly
       fTreeReader->Next();
       return {};
@@ -672,4 +701,106 @@ TTree *ROOT::Internal::RDF::RTTreeDS::GetTree()
 {
    assert(fTree);
    return fTree.get();
+}
+
+namespace {
+
+/// Calculate how many more entries we have in the current cluster, taking TEntryLists into account if present
+std::size_t RemainingEntriesInCurrentCluster(const TTreeReader &r, std::uint64_t &bulkBegin, std::uint64_t &rangeEnd)
+{
+   const auto treeOffset = r.GetTree()->GetChainOffset();
+   const auto localEntry = bulkBegin - treeOffset;
+   // Retrieve the current TTree, then get the ending entry of the current cluster. We need to call Next on the
+   // iterator twice, which gives the beginning entry of the following cluster.
+   auto it = r.GetTree()->GetTree()->GetClusterIterator(localEntry);
+   const auto clusterEnd = (it.Next(), it.Next());
+
+   auto *entryList = r.GetEntryList();
+   if (!entryList)
+      return clusterEnd - localEntry;
+
+   // In the MT case, TTreeProcessorMT creates one thread-local TTreeReader per task, which has already taken into
+   // account the TEntryList boundaries. bulkBegin and rangeEnd will be "localised" to the valid range of this
+   // TTreeReader within the boundaries of the associated TEntryList
+   if (ROOT::IsImplicitMTEnabled())
+      return rangeEnd - bulkBegin;
+
+   // Compute the distance between the local entry and the end of the current cluster, if there are any entries
+   // belonging to the entry list.
+   const Long64_t nEntriesInList = entryList->GetN();
+   Long64_t entryListEntriesInTree = 0u;
+   Long64_t newBulkBegin = -1;
+   // Need to traverse the entire entry list every time, stopping early if we are going to end beyond the current
+   // cluster boundary. TEntryList::GetEntry *does not* take in input the local entry of the TTree, rather just an index
+   // that is assumed to go from 0 to (TEntryList::GetN() - 1). So, we need to ask the entry list for the next entry
+   // that it considers, and check its value against the boundaries given by the beginning of the bulk and the end of
+   // the current cluster
+   for (Long64_t idx = 0; idx < nEntriesInList; idx++) {
+      Long64_t datasetEntryFromList = entryList->GetEntry(idx);
+      if (datasetEntryFromList >= static_cast<Long64_t>(bulkBegin) && datasetEntryFromList < clusterEnd) {
+         if (newBulkBegin == -1)
+            newBulkBegin = idx;
+         entryListEntriesInTree++;
+      }
+   }
+   bulkBegin = newBulkBegin;
+   rangeEnd = bulkBegin + entryListEntriesInTree;
+   return entryListEntriesInTree;
+}
+
+/// Calculate how many more entries are available in each friend.
+/// Return the minimum across all friends.
+std::size_t RemainingEntriesInFriends(const TTreeReader &r, std::uint64_t bulkBegin)
+{
+   Long64_t minEntriesInFriends = TTree::kMaxEntries;
+
+   auto *t = r.GetTree();
+   assert(t);
+   auto *friends = t->GetListOfFriends();
+   if (!friends || friends->GetEntries() == 0)
+      return minEntriesInFriends;
+
+   for (auto frEl : ROOT::Detail::TRangeStaticCast<TFriendElement>(friends)) {
+      auto *fr = frEl->GetTree();
+      assert(fr);
+      // We do not consider friends with an index
+      if (fr->GetTreeIndex())
+         continue;
+      const Long64_t treeOffset = fr->GetChainOffset();
+      const Long64_t localEntry = bulkBegin - treeOffset;
+      const Long64_t entriesInSubTree = fr->GetTree()->GetEntries();
+      const Long64_t remainingEntriesInSubTree = entriesInSubTree - localEntry;
+      minEntriesInFriends = std::min(minEntriesInFriends, remainingEntriesInSubTree);
+   }
+
+   return minEntriesInFriends;
+}
+} // namespace
+
+/// Select a reasonable bulk size depending on the state of the TTree event loop
+/// The main heuristic is that we try to return a number that's as large as possible while staying within the same
+/// TTree cluster (the TTreeCache is tree-wide, not per-branch, and we don't want it to switch back and forth as we
+/// read entries for each branch across cluster boundaries).
+std::size_t ROOT::Internal::RDF::RTTreeDS::PickBulkSize(std::size_t maxBulkSize, std::uint64_t &bulkBegin,
+                                                        std::uint64_t &rangeEnd, void *extraArg)
+{
+   TTreeReader *treeReader = [&]() {
+      if (!ROOT::IsImplicitMTEnabled()) {
+         // With IMT disabled, the TTreeReader is owned by RTTreeDS
+         assert(!extraArg);
+         assert(fTreeReader);
+         return fTreeReader.get();
+      } else {
+         // With IMT enabled, we expect a TTreeReader coming from the TTreeProcessorMT
+         assert(extraArg);
+         return reinterpret_cast<TTreeReader *>(extraArg);
+      }
+   }();
+
+   const std::size_t remainingEntriesInCluster = RemainingEntriesInCurrentCluster(*treeReader, bulkBegin, rangeEnd);
+   // We don't want to cross into a new friend tree while reading a bulk: downstream logic cannot handle it
+   const std::size_t minRemainingEntriesInFriends = RemainingEntriesInFriends(*treeReader, bulkBegin);
+   const std::size_t remainingEntriesInRange = rangeEnd - bulkBegin;
+
+   return std::min({maxBulkSize, remainingEntriesInCluster, minRemainingEntriesInFriends, remainingEntriesInRange});
 }

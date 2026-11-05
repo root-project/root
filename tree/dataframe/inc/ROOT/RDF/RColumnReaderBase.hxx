@@ -33,7 +33,7 @@ public:
 
    /// Load the column value for the given entry.
    /// \param entry The entry number to load.
-   /// \param mask The entry mask. Values will be loaded only for entries for which the mask equals true.
+   /// \param mask The entry mask. Values will be made available only for entries for which the mask equals true.
    void Load(const ROOT::Internal::RDF::RMaskedEntryRange &mask) { LoadImpl(mask); }
 
    /// Return the column value for the given entry.

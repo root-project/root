@@ -100,7 +100,9 @@ public:
 
    void *GetAddress();
    std::function<void(void *)> GetDeleter();
+   TDictionary *GetOnDiskDictionary() const;
    void SetAddress(void *addr, void *addrOfAddr);
+   TBranch *GetBranch();
 
    const char *GetBranchName() const { return fBranchName; }
 
@@ -191,7 +193,9 @@ class R__CLING_PTRCHECK(off) TTreeReaderUntypedValue final : public TTreeReaderV
 
 public:
    TTreeReaderUntypedValue(TTreeReader &tr, std::string_view branchName, std::string_view typeName)
-      : TTreeReaderValueBase(&tr, branchName.data(), TDictionary::GetDictionary(typeName.data())),
+      : TTreeReaderValueBase(&tr, branchName.data(),
+                             /*dict*/ typeName.empty() ? nullptr : TDictionary::GetDictionary(typeName.data()),
+                             /*opaqueRead*/ typeName.empty() ? true : false),
         fElementTypeName(typeName)
    {
    }

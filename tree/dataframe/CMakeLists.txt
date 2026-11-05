@@ -152,6 +152,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTDataFrame
     src/RDFDescription.cxx
     src/RNTupleDS.cxx
     src/RNTupleProcessorDS.cxx
+    src/RVecDS.cxx
   DICTIONARY_OPTIONS
     -writeEmptyRootPCM
     ${RDATAFRAME_EXTRA_INCLUDES}

@@ -135,8 +135,6 @@ TEST_P(RDFRegressionTests, EmptyTree)
 
 // check that rdfentry_ contains all expected values,
 // also in multi-thread runs over multiple ROOT files
-// check that rdfentry_ contains all expected values,
-// also in multi-thread runs over multiple ROOT files
 TEST_P(RDFRegressionTests, UniqueEntryNumbersTTree)
 {
    const auto datasetName = "t";
@@ -203,22 +201,29 @@ TEST_P(RDFRegressionTests, ReadWriteVector3)
       delete c;
    }
 
-   const std::string snap_fname = std::string("snap_") + filename;
+   const std::string snap_fname_a = std::string("snap_a_") + filename;
+   const std::string snap_fname_b = std::string("snap_b_") + filename;
 
-   ROOT::RDataFrame rdf("t", filename);
-   auto ha = rdf.Define("aval", "a.X()").Histo1D("aval");
-   auto hb = rdf.Define("bval", "b.X()").Histo1D("bval");
+   ROOT::RDataFrame rdf_a("t", filename);
+   auto ha = rdf_a.Define("aval", "a.X()").Histo1D("aval");
    EXPECT_EQ(ha->GetMean(), 4.5);
-   EXPECT_EQ(ha->GetMean(), hb->GetMean());
-
-   auto out_df = rdf.Snapshot("t", snap_fname, {"a", "b"});
-
-   auto ha_snap = out_df->Define("aval", "a.X()").Histo1D("aval");
-   auto hb_snap = out_df->Define("bval", "b.X()").Histo1D("bval");
+   auto out_df_a = rdf_a.Snapshot("t", snap_fname_a, {"a"});
+   auto ha_snap = out_df_a->Define("aval", "a.X()").Histo1D("aval");
    EXPECT_EQ(ha_snap->GetMean(), 4.5);
-   EXPECT_EQ(ha_snap->GetMean(), hb_snap->GetMean());
 
-   gSystem->Unlink(snap_fname.c_str());
+   // Unsplit TBranchObject of a polymorphic type cannot be read with bulk size greater than one
+   ROOT::RDataFrame rdf_b("t", filename);
+   ROOT::RDF::RNode node = rdf_b;
+   ROOT::Internal::RDF::SetMaxBulkSize(node, 1);
+   auto hb = rdf_b.Define("bval", "b.X()").Histo1D("bval");
+   EXPECT_EQ(ha->GetMean(), hb->GetMean());
+   auto out_df_b = rdf_b.Snapshot("t", snap_fname_b, {"b"});
+   node = *out_df_b;
+   ROOT::Internal::RDF::SetMaxBulkSize(node, 1);
+   auto hb_snap = out_df_b->Define("bval", "b.X()").Histo1D("bval");
+   EXPECT_EQ(ha_snap->GetMean(), hb_snap->GetMean());
+   gSystem->Unlink(snap_fname_a.c_str());
+   gSystem->Unlink(snap_fname_b.c_str());
    gSystem->Unlink(filename.c_str());
 }
 
@@ -265,10 +270,14 @@ TEST_P(RDFRegressionTests, PolymorphicTBranchObject)
    // which has trickier edge cases due to object addresses changing
    // when switching from one file to the other.
    ROOT::RDataFrame rdf("t", {filename, filename});
+   ROOT::RDF::RNode node = rdf;
+   ROOT::Internal::RDF::SetMaxBulkSize(node, 1);
    ASSERT_EQ(rdf.Count().GetValue(), 4ull);
    rdf.Foreach(checkEntries, {"o", "rdfentry_"});
 
    auto out_df = rdf.Snapshot("t", snap_fname, {"o"});
+   node = *out_df;
+   ROOT::Internal::RDF::SetMaxBulkSize(node, 1);
    out_df->Foreach(checkEntries, {"o", "rdfentry_"});
 
    TFile f(snap_fname.c_str());

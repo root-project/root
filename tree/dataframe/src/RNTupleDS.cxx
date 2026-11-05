@@ -75,6 +75,12 @@ class RNTupleColumnReader : public ROOT::Detail::RDF::RColumnReaderBase {
    /// The entry offset stores the logical entry number (sum of all previous physical entries) when a file of the
    /// corresponding data source was opened.
    Long64_t fEntryOffset = 0;
+   std::unique_ptr<RFieldBase::RBulkValues> fBulk;
+   std::size_t fValueSize{};
+   void *fReadBulkBegin{nullptr};
+   std::uint64_t fLastBulkBeginIdx{std::numeric_limits<std::uint64_t>::max()};
+
+   ROOT::Internal::RPageSource *fCurrentPageSource{nullptr};
 
 public:
    RNTupleColumnReader(RNTupleDS *ds, RFieldBase *protoField) : fDataSource(ds), fProtoField(protoField) {}
@@ -114,34 +120,47 @@ public:
          throw std::runtime_error(msg);
       }
       fField = std::move(fieldZero.ReleaseSubfields()[0]);
+      fValueSize = fField->GetValueSize();
 
-      if (fValuePtr) {
-         // When the reader reconnects to a new file, the fValuePtr is already set
-         fValue = std::make_unique<RFieldBase::RValue>(fField->BindValue(fValuePtr));
-         fValuePtr = nullptr;
-      } else {
-         // For the first file, create a new object for this field (reader)
-         fValue = std::make_unique<RFieldBase::RValue>(fField->CreateValue());
-      }
+      fCurrentPageSource = &source;
+      fBulk = std::make_unique<ROOT::RFieldBase::RBulkValues>(fField->CreateBulk());
    }
 
-   void Disconnect(bool keepValue)
+   void Disconnect()
    {
-      if (fValue && keepValue) {
-         fValuePtr = fValue->GetPtr<void>();
-      }
-      fValue = nullptr;
-      fField = nullptr;
+      fReadBulkBegin = nullptr;
+      fCurrentPageSource = nullptr;
+      fLastBulkBeginIdx = std::numeric_limits<std::uint64_t>::max();
+      fValueSize = -1;
+      fBulk.reset();
+      fField.reset();
    }
 
-   void *GetImpl(std::size_t /*idx*/) final { return fValue->GetPtr<void>().get(); }
+   void *GetImpl(std::size_t entryInBulk) final
+   {
+      return reinterpret_cast<std::byte *>(fReadBulkBegin) + entryInBulk * fValueSize;
+   }
 
    void LoadImpl(const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
-      auto bulkSize = mask.GetBulkSize();
-      for (decltype(bulkSize) i = 0; i < bulkSize; i++)
-         if (mask[i])
-            fValue->Read(mask.GetFirstEntry() + i - fEntryOffset);
+      if (mask.GetFirstEntry() == fLastBulkBeginIdx)
+         return;
+
+      // The following works by construction: the task being run by the RLoopManager confines one bulk iteration to at
+      // most read the entries within the current cluster and not beyond. See PickBulkSize
+      assert(fCurrentPageSource);
+      ROOT::DescriptorId_t clusterId{};
+      auto entryInFile = mask.GetFirstEntry() - fEntryOffset;
+      auto descGuard = fCurrentPageSource->FindClusterId(entryInFile, clusterId);
+      assert(clusterId != ROOT::kInvalidNTupleIndex);
+      const auto &ntupleDesc = descGuard.GetConstRef();
+      const auto &clusterDesc = ntupleDesc.GetClusterDescriptor(clusterId);
+      ROOT::NTupleSize_t indexInCluster = entryInFile - clusterDesc.GetFirstEntryIndex();
+      ROOT::RNTupleLocalIndex localIdx{clusterId, indexInCluster};
+
+      fReadBulkBegin = fBulk->ReadBulk(localIdx, mask.GetMask().data(), mask.GetBulkSize());
+
+      fLastBulkBeginIdx = mask.GetFirstEntry();
    }
 };
 } // namespace ROOT::Internal::RDF
@@ -537,9 +556,12 @@ void ROOT::RDF::RNTupleDS::PrepareNextRanges()
          range.fSource->Attach();
          fNextFileIndex++;
          auto nEntries = range.fSource->GetNEntries();
+         range.fEntryOffset = fSeenEntriesNoGlobalRange;
+         range.fFirstEntry = range.fEntryOffset;
+         fSeenEntriesNoGlobalRange += nEntries;
          if (nEntries == 0)
             continue;
-         range.fLastEntry = nEntries; // whole file per slot, i.e. entry range [0..nEntries - 1]
+         range.fLastEntry = range.fFirstEntry + nEntries; // whole file per slot, i.e. entry range [0..nEntries - 1]
 
          fNextRanges.emplace_back(std::move(range));
       }
@@ -558,7 +580,7 @@ std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::RDF::RNTupleDS::GetEntryRange
    // InitSlot is called for every returned range, thus rewiring the column readers takes place in
    // InitSlot and FinalizeSlot.
    for (auto r : fActiveColumnReaders[0]) {
-      r->Disconnect(true /* keepValue */);
+      r->Disconnect();
    }
 
    // If we have fewer files than slots and we run multiple event loops, we can reuse fCurrentRanges and don't need
@@ -598,22 +620,10 @@ std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::RDF::RNTupleDS::GetEntryRange
    fFirstEntry2RangeIdx.clear();
    fOriginalRanges.clear();
 
-   ULong64_t nEntriesPerSource = 0;
-
    for (std::size_t i = 0; i < fCurrentRanges.size(); ++i) {
 
-      // Several consecutive ranges may operate on the same file (each with their own page source clone).
-      // We can detect a change of file when the first entry number jumps back to 0.
-      if (fCurrentRanges[i].fFirstEntry == 0) {
-         // New source
-         fSeenEntriesNoGlobalRange += nEntriesPerSource;
-         nEntriesPerSource = 0;
-      }
-
-      auto start = fCurrentRanges[i].fFirstEntry + fSeenEntriesNoGlobalRange;
-      auto end = fCurrentRanges[i].fLastEntry + fSeenEntriesNoGlobalRange;
-
-      nEntriesPerSource += end - start;
+      auto start = fCurrentRanges[i].fFirstEntry;
+      auto end = fCurrentRanges[i].fLastEntry;
 
       if (fGlobalEntryRange.has_value()) {
 
@@ -668,8 +678,6 @@ std::vector<std::pair<ULong64_t, ULong64_t>> ROOT::RDF::RNTupleDS::GetEntryRange
       }
    }
 
-   fSeenEntriesNoGlobalRange += nEntriesPerSource;
-
    if (fCurrentRanges[0].fSource) {
       for (auto r : fActiveColumnReaders[0]) {
          r->Connect(*fCurrentRanges[0].fSource, fOriginalRanges[0].first);
@@ -700,7 +708,7 @@ void ROOT::RDF::RNTupleDS::FinalizeSlot(unsigned int slot)
       return;
 
    for (auto r : fActiveColumnReaders[slot]) {
-      r->Disconnect(true /* keepValue */);
+      r->Disconnect();
    }
 }
 
@@ -750,7 +758,7 @@ void ROOT::RDF::RNTupleDS::Finalize()
 {
    for (unsigned int i = 0; i < fNSlots; ++i) {
       for (auto r : fActiveColumnReaders[i]) {
-         r->Disconnect(false /* keepValue */);
+         r->Disconnect();
       }
    }
    {
@@ -763,12 +771,14 @@ void ROOT::RDF::RNTupleDS::Finalize()
       fThreadStaging.join();
    // If we have a chain with more files than the number of slots, the files opened at the end of the
    // event loop won't be reused when the event loop restarts, so we can close them.
-   if (fFileNames.size() > fNSlots) {
-      fCurrentRanges.clear();
-      fNextRanges.clear();
-      fStagingArea.clear();
-      fStagingArea.resize(fFileNames.size());
-   }
+   // Comment on the comment above: at the same time, keeping around the *last* files that were opened in the previous
+   // computation graph run is wrong, so why don't we just clear them at the end of every run anyway? if
+   // (fFileNames.size() > fNSlots) {
+   fCurrentRanges.clear();
+   fNextRanges.clear();
+   fStagingArea.clear();
+   fStagingArea.resize(fFileNames.size());
+   // }
 }
 
 void ROOT::RDF::RNTupleDS::SetNSlots(unsigned int nSlots)
@@ -842,6 +852,33 @@ ROOT::Internal::RDF::GetClustersAndEntries(std::string_view ntupleName, std::str
    source->LoadAllPageLists();
    auto descGuard = source->GetSharedDescriptorGuard();
    return std::make_pair(ROOT::Internal::GetClusterBoundaries(descGuard.GetConstRef()), descGuard->GetNEntries());
+}
+
+std::size_t ROOT::Internal::RDF::RNTupleDS::PickBulkSize(std::size_t maxBulkSize, std::uint64_t &bulkBegin,
+                                                         std::uint64_t &rangeEnd, void *extraArg)
+{
+   const std::size_t remainingEntriesInRange = rangeEnd - bulkBegin;
+
+   const auto &entryRangeDS = [&]() {
+      if (!ROOT::IsImplicitMTEnabled()) {
+         return fCurrentRanges[0];
+      } else {
+         return *reinterpret_cast<const REntryRangeDS *>(extraArg);
+      }
+   }();
+
+   assert(entryRangeDS.fSource);
+   auto &source = entryRangeDS.fSource;
+   ROOT::DescriptorId_t clusterId{};
+   auto entryInFile = bulkBegin - entryRangeDS.fEntryOffset;
+   auto descGuard = source->FindClusterId(entryInFile, clusterId);
+   assert(clusterId != ROOT::kInvalidNTupleIndex);
+   const auto &ntupleDesc = descGuard.GetConstRef();
+   const auto &clusterDesc = ntupleDesc.GetClusterDescriptor(clusterId);
+   const std::size_t remainingEntriesInCluster =
+      clusterDesc.GetFirstEntryIndex() + clusterDesc.GetNEntries() - entryInFile;
+
+   return std::min({maxBulkSize, remainingEntriesInRange, remainingEntriesInCluster});
 }
 
 #ifdef R__USE_IMT
@@ -963,7 +1000,15 @@ void ROOT::RDF::RNTupleDS::ParallelForBody(std::shared_ptr<ROOT::Internal::RPage
    // operations e.g. connecting the column readers as well as populating sample information.
    InsertActiveEntryRange(slot, fileName, std::move(localPageSource), beginEntry, endEntry, columnReaderOffset);
 
-   lm.RNTupleThreadTask({beginEntry + columnReaderOffset, endEntry + columnReaderOffset}, slot, columnReaderOffset);
+   const auto &entryRangeDS = fActiveRangesPerSlot.at(slot * ROOT::Internal::RDF::CacheLineStep<REntryRangeDS>());
+
+   lm.RNTupleThreadTask({beginEntry + columnReaderOffset, endEntry + columnReaderOffset}, slot, columnReaderOffset,
+                        [this, &entryRangeDS](std::size_t maxBulkSize, std::uint64_t bulkBeginEntry,
+                                              std::uint64_t rangeEndEntry, void *) {
+                           return this->PickBulkSize(
+                              maxBulkSize, bulkBeginEntry, rangeEndEntry,
+                              reinterpret_cast<void *>(const_cast<REntryRangeDS *>(&entryRangeDS)));
+                        });
 
    // Clear the active range after having processed it, to avoid keeping around the page source for longer than intended
    fActiveRangesPerSlot.at(slot * ROOT::Internal::RDF::CacheLineStep<REntryRangeDS>()) = {};

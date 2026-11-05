@@ -152,6 +152,9 @@ public:
    std::size_t GetNFiles() const final;
 
    void ProcessMT(ROOT::Detail::RDF::RLoopManager &lm) final;
+
+   std::size_t PickBulkSize(std::size_t maxBulkSize, std::uint64_t &bulkBeginEntry, std::uint64_t &rangeEndEntry,
+                            void *extraArg) final;
 };
 
 ROOT::RDataFrame FromTTree(std::string_view treeName, std::string_view fileNameGlob);

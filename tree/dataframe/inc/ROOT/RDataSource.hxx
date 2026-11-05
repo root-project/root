@@ -98,6 +98,8 @@ void ProcessMT(ROOT::RDF::RDataSource &ds, ROOT::Detail::RDF::RLoopManager &lm);
 std::unique_ptr<ROOT::Detail::RDF::RColumnReaderBase>
 CreateColumnReader(ROOT::RDF::RDataSource &ds, unsigned int slot, std::string_view col, const std::type_info &tid,
                    TTreeReader *treeReader, std::size_t maxBulkSize);
+std::size_t PickBulkSize(ROOT::RDF::RDataSource &ds, std::size_t maxBulkSize, std::uint64_t &bulkBeginEntry,
+                         std::uint64_t &rangeEndEntry, void *extraArg);
 } // namespace RDF
 
 } // ns Internal
@@ -196,6 +198,12 @@ protected:
    {
       return GetColumnReaders(slot, col, tid);
    }
+
+   friend std::size_t ROOT::Internal::RDF::PickBulkSize(ROOT::RDF::RDataSource &ds, std::size_t maxBulkSize,
+                                                        std::uint64_t &bulkBeginEntry, std::uint64_t &rangeEndEntry,
+                                                        void *extraArg);
+   virtual std::size_t
+   PickBulkSize(std::size_t maxBulkSize, std::uint64_t &bulkBeginEntry, std::uint64_t &rangeEndEntry, void *extraArg);
 
 public:
    RDataSource() = default;
