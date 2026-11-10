@@ -20,6 +20,21 @@
 
 using namespace ROOT::Experimental;
 
+/** \class REveStraightLineSet
+\ingroup REve
+Set of straight lines with optional markers along the lines.
+
+The render data holds every line and every marker, in plex order:
+  - `pos`, f32 x 3, the two vertices of each line, drawn as lines; the
+    client's line index is the line's plex index.
+  - `mrk`, f32 x 4 in an rgba32f texture, one texel (x, y, z, 0) per marker;
+    the client's marker index is the marker's plex index.
+  - `mline`, i32, the fLineId of each marker: a picked marker selects its
+    line, and a selected line outlines its markers.
+An entry is left out when it would be empty. The lines' fId is not sent: the
+client takes a line's plex index as its id.
+*/
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor.
 
@@ -153,16 +168,15 @@ void REveStraightLineSet::WriteVizParams(std::ostream& out, const TString& var)
    out << t << "SetDepthTest("  << ToString(fDepthTest)  << ");\n";
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
-/// Fill core part of JSON representation.
+/// Fill core part of JSON representation. The numbers of lines and markers
+/// and the marker texture's size are the entries' count and tex, see
+/// BuildRenderData().
 
 Int_t REveStraightLineSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
-   j["fLinePlexSize"] = fLinePlex.Size();
-   j["fMarkerPlexSize"] = fMarkerPlex.Size();
    // j["fLineColor"] = fLineColor; // streamed as fMainColor
    j["fLineWidth"] = fLineWidth;
    j["fLineStyle"] = fLineStyle;
@@ -171,50 +185,48 @@ Int_t REveStraightLineSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    j["fMarkerStyle"] = fMarkerStyle;
    j["fSecondarySelect"] = fAlwaysSecSelect;
 
-   if (fMarkerSize) {
-      int x, y;
-      int ms = fMarkerPlex.Size();
-      REveRenderData::CalcTextureSize(ms, 1, x, y);
-      j["fTexX"] = x;
-      j["fTexY"] = y;
-   }
    return ret;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entries `pos`, `mrk` and `mline`, see the class
+/// description. A set without lines and markers has no render data.
 
 void REveStraightLineSet::BuildRenderData()
 {
-   int nVertices =  fLinePlex.Size() * 2 + fMarkerPlex.Size();
-   if (nVertices == 0)
+   const int n_lines = fLinePlex.Size();
+   const int n_markers = fMarkerPlex.Size();
+   if (n_lines + n_markers == 0)
       return;
 
-   fRenderData = std::make_unique<REveRenderData>("makeStraightLineSet", 3 * nVertices, 0, nVertices);
+   using RD = REveRenderData;
+   fRenderData = std::make_unique<RD>("makeStraightLineSet");
 
-   // printf("REveStraightLineSet::BuildRenderData id = %d \n", GetElementId());
-   REveChunkManager::iterator li(fLinePlex);
-   while (li.next())
-   {
-      Line_t *l = (Line_t*) li();
-
-      fRenderData->PushV(l->fV1[0], l->fV1[1],l->fV1[2]);
-      fRenderData->PushV(l->fV2[0], l->fV2[1],l->fV2[2]);
-      fRenderData->PushI(l->fId);
+   if (n_lines > 0) {
+      auto &pos = fRenderData->NewEntry("pos", RD::EType::kF32, 3)
+                     .Role(RD::ERole::kVertex)
+                     .Prim(RD::EPrim::kLines)
+                     .Reserve(2 * n_lines);
+      REveChunkManager::iterator li(fLinePlex);
+      while (li.next()) {
+         Line_t *l = (Line_t *)li();
+         pos.Push((const Float_t *)l->fV1, 3);
+         pos.Push((const Float_t *)l->fV2, 3);
+      }
    }
 
-
-   REveChunkManager::iterator mi(fMarkerPlex);
-   while (mi.next())
-   {
-      Marker_t *m = (Marker_t*) mi();
-      fRenderData->PushV(m->fV[0], m->fV[1], m->fV[2]);
-      fRenderData->PushI(m->fLineId);
+   if (n_markers > 0) {
+      auto &mrk = fRenderData->NewEntry("mrk", RD::EType::kF32, 4).Reserve(n_markers);
+      auto &mline = fRenderData->NewEntry("mline", RD::EType::kI32, 1).Role(RD::ERole::kData).Reserve(n_markers);
+      REveChunkManager::iterator mi(fMarkerPlex);
+      while (mi.next()) {
+         Marker_t *m = (Marker_t *)mi();
+         mrk.Push(m->fV[0], m->fV[1], m->fV[2], 0.f);
+         mline.Push(m->fLineId);
+      }
+      // The client's sprite shader reads one texel per instance.
+      mrk.AsTexture(RD::ETexFormat::kRGBA32F, 1);
    }
-
-   REveElement::BuildRenderData();
-
-   // printf("REveStraightLineSet::BuildRenderData size= %d\n", fRenderData->GetBinarySize());
 }
 
 ////////////////////////////////////////////////////////////////////////////////

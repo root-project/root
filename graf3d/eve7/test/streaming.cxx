@@ -49,8 +49,8 @@ REX::REvePointSet *MakePoints(const char *name, int n)
 
 } // namespace
 
-// Core fields and render data of a point set; the points are packed into a
-// texture.
+// Core fields and render data of a point set; the points are the entry `pts`,
+// held in a texture.
 TEST(REveStreaming, PointSet)
 {
    REX::REveManager::Create();
@@ -71,21 +71,23 @@ TEST(REveStreaming, PointSet)
    EXPECT_EQ(bin % REX::REveRenderData::kAlign, 0);
    EXPECT_EQ(rd["size"], bin);
 
-   // The points are the entry pos; the old sizes are written beside it.
-   ASSERT_TRUE(rd["entries"].contains("pos"));
-   auto &pos = rd["entries"]["pos"];
-   EXPECT_EQ(pos["type"], "f32");
-   EXPECT_EQ(pos["offset"], 0);
+   ASSERT_TRUE(rd["entries"].contains("pts"));
    EXPECT_EQ(rd["entries"].size(), 1u);
-   EXPECT_EQ(pos["count"].get<int>() * pos["item_size"].get<int>(), rd["vert_size"].get<int>());
-   EXPECT_EQ(pos["bytes"].get<int>(), 4 * rd["vert_size"].get<int>());
+   auto &pts = rd["entries"]["pts"];
+   EXPECT_EQ(pts["type"], "f32");
+   EXPECT_EQ(pts["offset"], 0);
 
-   // One texel of 4 floats per point.
-   EXPECT_EQ(j["fSize"], 10);
-   int tx = j["fTexX"], ty = j["fTexY"];
-   EXPECT_GE(tx * ty, 10);
-   EXPECT_EQ(rd["vert_size"], 4 * tx * ty);
-   EXPECT_EQ(rd["norm_size"], 0);
+   // One texel of 4 floats per point; the entry, not the core JSON, carries
+   // the number of points and the texture size.
+   EXPECT_EQ(pts["item_size"], 4);
+   EXPECT_EQ(pts["count"], 10);
+   EXPECT_EQ(pts["tex"]["format"], "rgba32f");
+   int tw = pts["tex"]["w"], th = pts["tex"]["h"];
+   EXPECT_GE(tw * th, 10);
+   EXPECT_EQ(pts["bytes"], 16 * tw * th);
+   EXPECT_FALSE(j.contains("fSize"));
+   EXPECT_FALSE(j.contains("fTexX"));
+   EXPECT_FALSE(j.contains("fTexY"));
 
    // The bounding box, min then max, in the core fields.
    ASSERT_TRUE(j.contains("bbox"));
@@ -189,15 +191,21 @@ TEST(REveStreaming, SceneStream)
       EXPECT_FLOAT_EQ(lv[5], 1.f);
    }
 
-   // The binary starts with the vertices of the first element.
-   float v[3];
-   std::memcpy(v, s->GetOutputBinary().data(), sizeof(v));
-   EXPECT_FLOAT_EQ(v[0], 0.f);
-   std::memcpy(v, s->GetOutputBinary().data() + 4 * sizeof(float), sizeof(v));
-   // Second texel: point 1.
-   EXPECT_FLOAT_EQ(v[0], 1.f);
-   EXPECT_FLOAT_EQ(v[1], 2.f);
-   EXPECT_FLOAT_EQ(v[2], 3.f);
+   // The point set's `pts` entry, where rnr_offset plus its entry offset say:
+   // the first texel is point 0, the second point 1.
+   {
+      auto &rd = j[2]["render_data"];
+      auto &pts = rd["entries"]["pts"];
+      EXPECT_EQ(pts["count"], 5);
+      float v[8];
+      std::memcpy(v, s->GetOutputBinary().data() + rd["rnr_offset"].get<int>() + pts["offset"].get<int>(), sizeof(v));
+      EXPECT_FLOAT_EQ(v[0], 0.f);
+      EXPECT_FLOAT_EQ(v[3], 0.f);
+      EXPECT_FLOAT_EQ(v[4], 1.f);
+      EXPECT_FLOAT_EQ(v[5], 2.f);
+      EXPECT_FLOAT_EQ(v[6], 3.f);
+      EXPECT_FLOAT_EQ(v[7], 0.f);
+   }
 }
 
 // Stamping kCBObjProps invalidates the bounding box; the next AssertBBox()

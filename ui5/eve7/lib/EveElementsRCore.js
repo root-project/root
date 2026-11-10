@@ -72,81 +72,706 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
 
    // ===================================================================================
-   // Digit sets control classes
+   // Box set maker class
    // ===================================================================================
 
-   class BoxSetControl extends EveElemControl {
-      DrawForSelection(xsec_idcs, res, extra) {
-         let sec_idcs = extra.shape_idcs;
+   /** The maker of an REveBoxSet. A kBT_Instanced* set is one RC.ZShape whose
+     * instances read the entry `inst`, one item per digit in one, two or four
+     * RGBA32F texels, see REveBoxSet; a kBT_Vertices set is one RC.Mesh of the
+     * eight vertices of each digit, entry `pos`, coloured per digit from `col`
+     * unless the set has a single colour. Either holds the visible digits
+     * only, so a picked instance or box is the index of a visible digit.
+     *
+     * Picking: a kBT_Vertices set with secondary selection picks a box and
+     * sends NewShapePicked(), which maps the visible-digit index to the
+     * digit; every other set is picked as the default control does it. */
+   class BoxSetMaker extends ElementMaker {
 
-         let body = new RC.Geometry();
-         body._vertices = this.top_obj.geometry._vertices;
-         let origIndices = this.top_obj.geometry._indices;
+      build(rd) {
+         const el = this.el;
+         const mesh = (el.instanced === true) ? this.buildInstanced(rd) : this.buildVertices(rd);
+         if (!mesh) return null;
 
-         let protoIdcsLen = 3 * 12;
-         let indicesPerDigit = 8;
-         if (this.top_obj.eve_el.boxType == 6) {
-            protoIdcsLen = 3 * 24;
-            indicesPerDigit = 14;
+         // Instanced boxes are placed from a texture, so only the server's box
+         // bounds them; with it the object can be culled.
+         if (this.scene.creator.RcSetElementBBox(mesh.geometry, el)) mesh.frustumCulled = true;
+         return mesh;
+      }
+
+      buildInstanced(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const inst = rd.entries && rd.entries.inst;
+         if (!inst || !inst.array) return null;
+
+         const shm = new RC.ZShapeBasicMaterial({
+            ShapeSize: [el.defWidth, el.defHeight, el.defDepth],
+            color: RcCol(el.fMainColor),
+            emissive: new RC.Color(0.07, 0.07, 0.06),
+            diffuse: new RC.Color(0, 0.6, 0.7),
+            alpha: 0.5 // AMT, what is this used for ?
+         });
+         if (el.instanceFlag == "ScalePerDigit")
+            shm.addSBFlag("SCALE_PER_INSTANCE");
+         else if (el.instanceFlag == "Mat4Trans")
+            shm.addSBFlag("MAT4_PER_INSTANCE");
+
+         if (el.fMainTransparency) {
+            shm.transparent = true;
+            shm.opacity = (100 - el.fMainTransparency) / 100.0;
+            shm.depthWrite = false;
+         }
+         shm.addInstanceData(RenderData.toTexture(inst));
+         shm.instanceData[0].flipy = false;
+
+         let geo;
+         if (el.shapeType == 1)
+            geo = RC.ZShape.makeHexagonGeometry();
+         else if (el.shapeType == 2)
+            geo = RC.ZShape.makeConeGeometry(el.coneCap);
+         else
+            geo = RC.ZShape.makeCubeGeometry();
+
+         const zshape = new RC.ZShape(geo, shm);
+         zshape.instanceCount = inst.count;
+         zshape.frustumCulled = false;
+         zshape.instanced = true;
+         zshape.material.normalFlat = true;
+
+         if (creator.RcPickable(el, zshape, true, null))
+            zshape.get_ctrl = () => this;
+         return zshape;
+      }
+
+      buildVertices(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const vBuff = pos.array;
+         const nBox = vBuff.length / 24;
+         const protoSize = 6 * 2 * 3;
+         const protoIdcs = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
+         const idxBuff = new Uint32Array(nBox * protoSize);
+         let iCnt = 0;
+         for (let i = 0; i < nBox; ++i) {
+            const off = i * 8;
+            for (let c = 0; c < protoSize; c++)
+               idxBuff[iCnt++] = protoIdcs[c] + off;
          }
 
-         let idxBuff = [];
+         const body = new RC.Geometry();
+         body.indices = new RC.BufferAttribute(idxBuff, 1);
+         body.vertices = RenderData.toAttribute(pos);
 
-         let N = this.top_obj.eve_el.render_data.idxBuff.length / 2;
-         for (let b = 0; b < sec_idcs.length; ++b) {
-            let idx = sec_idcs[b];
-            let idxOff = idx * indicesPerDigit;
-            for (let i = 0; i < protoIdcsLen; i++) {
-               idxBuff.push(idxOff + origIndices.array[i]);
+         const mat = creator.RcFancyMaterial(creator.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
+         mat.normalFlat = true;
+         const col = rd.entries.col;
+         if (!el.fSingleColor && col && col.array) {
+            // The colour of each digit on its eight vertices, opaque.
+            const ci = col.array;
+            const colBuff = new Float32Array(nBox * 8 * 4);
+            let off = 0;
+            for (let x = 0; x < nBox; ++x) {
+               const r = ci[4 * x] / 255, g = ci[4 * x + 1] / 255, b = ci[4 * x + 2] / 255;
+               for (let i = 0; i < 8; ++i) {
+                  colBuff[off] = r;
+                  colBuff[off + 1] = g;
+                  colBuff[off + 2] = b;
+                  colBuff[off + 3] = 1.0;
+                  off += 4;
+               }
             }
+            body.vertColor = new RC.BufferAttribute(colBuff, 4);
+            mat.useVertexColors = true;
+         } else {
+            mat.color = RcCol(el.fMainColor);
+         }
+
+         if (el.fMainTransparency) {
+            mat.transparent = true;
+            mat.opacity = (100 - el.fMainTransparency) / 100.0;
+            mat.depthWrite = false;
+         }
+         const mesh = new RC.Mesh(body, mat);
+         if (creator.RcPickable(el, mesh, false, null))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+      // Control
+
+      /** A kBT_Vertices set with secondary selection picks single boxes. */
+      picksBoxes() {
+         return this.el.instanced !== true && !!this.el.fSecondarySelect;
+      }
+
+      /** The selected boxes, extra.shape_idcs, as a mesh of their triangles. */
+      DrawForSelection(sec_idcs, res, extra) {
+         if (!this.picksBoxes())
+            return super.DrawForSelection(sec_idcs, res, extra);
+
+         const shape_idcs = extra.shape_idcs;
+         const o = this.obj3d;
+         const body = new RC.Geometry();
+         body._vertices = o.geometry._vertices;
+         const origIndices = o.geometry._indices;
+
+         const protoIdcsLen = 3 * 12;
+         const verticesPerDigit = 8;
+         const idxBuff = [];
+         for (const idx of shape_idcs) {
+            const idxOff = idx * verticesPerDigit;
+            for (let i = 0; i < protoIdcsLen; i++)
+               idxBuff.push(idxOff + origIndices.array[i]);
          }
 
          body.indices = RC.Uint32Attribute(idxBuff, 1);
-         let mesh = new RC.Mesh(body, null);
-         mesh._modelViewMatrix = this.invoke_obj._modelViewMatrix;
-         mesh._normalMatrix = this.invoke_obj._normalMatrix;
-         mesh._material = this.invoke_obj._material;
+         const mesh = new RC.Mesh(body, null);
+         mesh._modelViewMatrix = o._modelViewMatrix;
+         mesh._normalMatrix = o._normalMatrix;
+         mesh._material = o._material;
 
          res.geom.push(mesh);
       }
 
       extractIndex(instance) {
-         let verticesPerDigi = 8;
-         if (this.top_obj.eve_el.boxType == 6)
-            verticesPerDigi = 14;
-         let idx = Math.floor(instance / verticesPerDigi);
-         return idx;
+         if (!this.picksBoxes())
+            return super.extractIndex(instance);
+         return Math.floor(instance / 8);
       }
 
       elementSelectedSendMIR(idx, selectionId, event) {
-         let boxset = this.top_obj.eve_el;
-         let scene = this.top_obj.scene;
-         let multi = event?.ctrlKey ? true : false;
-
-         let boxIdx = idx;
-
-         let fcall = "NewShapePicked(" + boxIdx + ", " + selectionId + ", " + multi + ")"
-         scene.mgr.SendMIR(fcall, boxset.fElementId, "ROOT::Experimental::REveDigitSet");
+         const multi = event?.ctrlKey ? true : false;
+         const fcall = "NewShapePicked(" + idx + ", " + selectionId + ", " + multi + ")";
+         this.scene.mgr.SendMIR(fcall, this.el.fElementId, "ROOT::Experimental::REveDigitSet");
          return true;
       }
 
       elementSelected(idx, event) {
-         return this.elementSelectedSendMIR(idx, this.top_obj.scene.mgr.global_selection_id, event);
+         if (!this.picksBoxes())
+            return super.elementSelected(idx, event);
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_selection_id, event);
       }
 
       elementHighlighted(idx, event) {
-         return this.elementSelectedSendMIR(idx, this.top_obj.scene.mgr.global_highlight_id, event);
+         if (!this.picksBoxes())
+            return super.elementHighlighted(idx, event);
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_highlight_id, event);
       }
 
-      checkHighlightIndex(idx) // XXXX ?? MT Sept-2022
-      {
-         if (this.top_obj && this.top_obj.scene)
-            return this.invokeSceneMethod("processCheckHighlight", idx);
+   } // class BoxSetMaker
 
-         return true; // means index is different
+   ElementMaker.register("makeBoxSet", BoxSetMaker);
+
+
+   // ===================================================================================
+   // Hit maker class
+   // ===================================================================================
+
+   /** The maker of an REvePointSet, and of its projected copy: one RC.ZSprite
+     * whose instances read the entry `pts`, one RGBA32F texel (x, y, z, 0) per
+     * point, see REvePointSet. The marker style picks the sprite's image.
+     * A picked instance is the point's index. Picking and selection are the
+     * default control's: the set, or its points when it has secondary
+     * selection. */
+   class HitMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pts = rd.entries && rd.entries.pts;
+         if (!pts || !pts.array) return null;
+
+         let txName;
+         if (el.fMarkerStyle == 3)
+            txName = "star5-32a.png";
+         else if (el.fMarkerStyle == 2)
+            txName = "square-32a.png";
+         else
+            txName = "dot-32a.png";
+
+         const s = creator.RcMakeZSprite(el.fMarkerColor, el.fMarkerSize, pts.count,
+                                         RenderData.toTexture(pts), txName);
+
+         // The instances are placed from a texture, so only the server's box
+         // bounds them; with it the object can be culled.
+         if (creator.RcSetElementBBox(s.geometry, el)) s.frustumCulled = true;
+
+         if (creator.RcPickable(el, s, true, null))
+            s.get_ctrl = () => this;
+         return s;
       }
 
-   } // class BoxSetControl
+   } // class HitMaker
+
+   ElementMaker.register("makeHit", HitMaker);
+
+
+   // ===================================================================================
+   // Straight line set maker class
+   // ===================================================================================
+
+   /** The maker of an REveStraightLineSet, and of its projected copy: an
+     * RC.Group holding the lines, one RC.Stripes over the entry `pos`, two
+     * vertices per line, and, when the set has markers, one RC.ZSprite whose
+     * instances read the entry `mrk`, one RGBA32F texel (x, y, z, 0) per
+     * marker, see REveStraightLineSet. The entry `mline` holds each marker's
+     * line id.
+     *
+     * Picking: a picked line gives its index, a picked marker its line id
+     * from `mline`; either selects that line. The secondary selection, a list
+     * of line indices, is outlined as those lines and the markers on them. */
+   class LineSetMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator, en = rd.entries || {};
+
+         const obj3d = new RC.Group();
+
+         // A set of markers only has no `pos`; it gets an empty line object.
+         const geom = new RC.Geometry();
+         geom.vertices = en.pos && en.pos.array ? RenderData.toAttribute(en.pos)
+                                                : new RC.BufferAttribute(new Float32Array(0), 3);
+
+         const line_width = 2 * (el.fLineWidth || 1);
+         const line = creator.RcMakeStripes(geom, line_width, RcCol(el.fMainColor));
+         creator.RcApplyStripesMaterials(el, line, 2);
+         obj3d.add(line);
+         this.line = line;
+
+         this.marker = null;
+         if (en.mrk && en.mrk.array) {
+            const marker = creator.RcMakeZSprite(el.fMarkerColor, el.fMarkerSize, en.mrk.count,
+                                                 RenderData.toTexture(en.mrk), "star5-32a.png");
+            obj3d.add(marker);
+            // The marker is its own top object in a pick, so a picked marker
+            // is told from a picked line.
+            marker.pickable = true;
+            marker.eve_el = el;
+            this.marker = marker;
+         }
+
+         if (el.fPickable) {
+            line.pickable = true;
+            obj3d.get_ctrl = () => this;
+         }
+         return obj3d;
+      }
+
+      // Control
+
+      /** The line index that `indx`, picked on `obj`, selects: a marker's
+        * line id, or the line's own index. */
+      lineIndex(indx, obj) {
+         if (this.marker && obj === this.marker) {
+            // The viewer clears the highlight through the top object's scene.
+            this.marker.scene = this.scene;
+            return this.el.render_data.entries.mline.array[indx];
+         }
+         return indx;
+      }
+
+      elementHighlighted(indx, event, obj) {
+         return this.scene.processElementHighlighted(this.el, this.lineIndex(indx, obj), event);
+      }
+
+      elementSelected(indx, event, obj) {
+         return this.scene.processElementSelected(this.el, this.lineIndex(indx, obj), event);
+      }
+
+      DrawForSelection(sec_idcs, res) {
+         const el = this.el, creator = this.scene.creator;
+         if (el.fSecondarySelect != true) {
+            res.geom.push(...this.obj3d.children);
+            return;
+         }
+
+         const en = el.render_data.entries;
+         const vtx = en.pos ? en.pos.array : new Float32Array(0);
+         const bufSS = new Float32Array(sec_idcs.length * 6);
+         for (let i = 0; i < sec_idcs.length; ++i) {
+            const off = sec_idcs[i] * 6;
+            for (let k = 0; k < 6; ++k)
+               bufSS[i * 6 + k] = vtx[off + k];
+         }
+
+         const geomSS = new RC.Geometry();
+         geomSS.vertices = new RC.BufferAttribute(bufSS, 3);
+         const lineSS = creator.RcMakeStripes(geomSS, 2 * (el.fLineWidth || 1), RcCol(el.fMainColor));
+         creator.RCApplyAttrToOutlineObj(lineSS, this.line, false);
+         creator.RcApplyStripesMaterials(el, lineSS, 2);
+         res.geom.push(lineSS);
+
+         if (!this.marker) return;
+
+         // The markers on the selected lines, in a texture of the size of
+         // `mrk`'s.
+         const mrk = en.mrk.array, mline = en.mline.array;
+         const tmpMarkers = [];
+         for (const lineIdx of sec_idcs)
+            for (let p = 0; p < mline.length; ++p)
+               if (mline[p] == lineIdx)
+                  tmpMarkers.push(p);
+         const nPnts = tmpMarkers.length;
+         const p_buf = new Float32Array(en.mrk.tex.w * en.mrk.tex.h * 4);
+         for (let i = 0; i < nPnts; ++i) {
+            const j = tmpMarkers[i] * 4, k = i * 4;
+            p_buf[k] = mrk[j];
+            p_buf[k + 1] = mrk[j + 1];
+            p_buf[k + 2] = mrk[j + 2];
+         }
+         const tex = RenderData.toTexture({ array: p_buf, tex: en.mrk.tex, type: en.mrk.type });
+         const markerSS = creator.RcMakeZSprite(el.fMarkerColor, el.fMarkerSize, nPnts, tex, "star5-32a.png");
+         creator.RCApplyAttrToOutlineObj(markerSS, this.marker, false);
+         res.geom.push(markerSS);
+      }
+
+   } // class LineSetMaker
+
+   ElementMaker.register("makeStraightLineSet", LineSetMaker);
+
+
+   // ===================================================================================
+   // Box maker classes
+   // ===================================================================================
+
+   /** The maker of an REveBox: an RC.Mesh of the twelve face triangles over
+     * the entry `pos`, the eight vertices, see REveBox, with an RC.Line child
+     * drawing the edges of those triangles as the frame. Picking and selection
+     * are the default control's. */
+   class BoxMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const idxBuff = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
+
+         const body = new RC.Geometry();
+         body.indices = new RC.BufferAttribute(new Uint32Array(idxBuff), 1);
+         body.vertices = RenderData.toAttribute(pos);
+
+         const boxMaterial = creator.RcFancyMaterial(creator.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
+         boxMaterial.normalFlat = true;
+         boxMaterial.color = RcCol(el.fMainColor);
+         if (el.fMainTransparency) {
+            boxMaterial.transparent = true;
+            boxMaterial.opacity = (100 - el.fMainTransparency) / 100.0;
+            boxMaterial.depthWrite = false;
+         }
+
+         const mesh = new RC.Mesh(body, boxMaterial);
+
+         // The frame: each face triangle's three edges as line pairs, so the
+         // face diagonals are drawn too.
+         const geo_rim = new RC.Geometry();
+         geo_rim.vertices = RenderData.toAttribute(pos);
+         const nTrigs = 6 * 2;
+         const idcs = new Uint16Array(nTrigs * 6);
+         for (let i = 0; i < nTrigs; ++i) {
+            const ibo = i * 3, sbo = i * 6;
+            idcs[sbo] = idxBuff[ibo];
+            idcs[sbo + 1] = idxBuff[ibo + 1];
+            idcs[sbo + 2] = idxBuff[ibo + 1];
+            idcs[sbo + 3] = idxBuff[ibo + 2];
+            idcs[sbo + 4] = idxBuff[ibo + 2];
+            idcs[sbo + 5] = idxBuff[ibo];
+         }
+         geo_rim.indices = new RC.BufferAttribute(idcs, 1);
+         const line = new RC.Line(geo_rim, creator.RcLineMaterial(RcCol(el.fLineColor), 0.8, 1));
+         mesh.add(line);
+
+         if (creator.RcPickable(el, mesh, true, null))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+   } // class BoxMaker
+
+   ElementMaker.register("makeBox", BoxMaker);
+
+
+   /** The maker of an REveBoxProjected: an RC.Mesh fanning the convex hull of
+     * the projected vertices, entry `pos`, see REveBoxProjected. When
+     * fBreakIdx splits the points in two hulls, the second is a child mesh,
+     * added only when it has an area. Each hull has a material of its own.
+     *
+     * The drawing is not pickable. Its control is the default one, which
+     * outlines the box when it is selected in another view; the outline is
+     * the first hull's. */
+   class BoxProjectedMaker extends ElementMaker {
+
+      build(rd) {
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const nPnts = pos.count;
+         // Zero when there is one hull.
+         const breakIdx = this.el.fBreakIdx || nPnts;
+
+         const mesh = this.buildHull(pos, 0, breakIdx);
+         if (nPnts - breakIdx >= 3)
+            mesh.add(this.buildHull(pos, breakIdx, nPnts));
+
+         mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+      /** An RC.Mesh of the points [idxBegin, idxEnd) of the entry `pos` as a
+        * triangle fan; fewer than three points give a mesh of no triangles. */
+      buildHull(pos, idxBegin, idxEnd) {
+         const creator = this.scene.creator;
+         // the box's own transparency, as BoxMaker reads it; opaque when it is 0
+         const opacity = (100 - (this.el.fMainTransparency || 0)) / 100.0;
+         const boxMaterial = creator.RcFancyMaterial(RcCol(this.el.fMainColor), opacity, { side: RC.FRONT_AND_BACK_SIDE });
+
+         const nTriang = Math.max(0, idxEnd - idxBegin - 2);
+         const idxBuff = new Uint32Array(nTriang * 3);
+         for (let t = 0; t < nTriang; ++t) {
+            idxBuff[t * 3] = idxBegin;
+            idxBuff[t * 3 + 1] = idxBegin + t + 1;
+            idxBuff[t * 3 + 2] = idxBegin + t + 2;
+         }
+
+         const body = new RC.Geometry();
+         body.vertices = RenderData.toAttribute(pos);
+         body.indices = new RC.BufferAttribute(idxBuff, 1);
+         return new RC.Mesh(body, boxMaterial);
+      }
+
+   } // class BoxProjectedMaker
+
+   ElementMaker.register("makeBoxProjected", BoxProjectedMaker);
+
+
+   // ===================================================================================
+   // Jet cone maker classes
+   // ===================================================================================
+
+   /** The maker of an REveJetCone, and of a projected one in a projection
+     * other than RPhi and RhoZ: an RC.Mesh fanning the triangles from the
+     * apex over the entry `pos`, the apex and the base points, see
+     * REveJetCone, with two RC.Line children, the base rim as a line loop and
+     * every fourth base point joined to the apex. Picking and selection are
+     * the default control's. */
+   class JetMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const pos_ba = RenderData.toAttribute(pos);
+         const N = pos.count;
+
+         const geo_body = new RC.Geometry();
+         geo_body.vertices = pos_ba;
+         let idcs = new Uint32Array(3 + 3 * (N - 2));
+         idcs[0] = 0; idcs[1] = N - 1; idcs[2] = 1;
+         for (let i = 1; i < N - 1; ++i) {
+            idcs[3 * i] = 0; idcs[3 * i + 1] = i; idcs[3 * i + 2] = i + 1;
+         }
+         geo_body.indices = new RC.BufferAttribute(idcs, 1);
+
+         const geo_rim = new RC.Geometry();
+         geo_rim.vertices = pos_ba;
+         idcs = new Uint32Array(N - 1);
+         for (let i = 1; i < N; ++i) idcs[i - 1] = i;
+         geo_rim.indices = new RC.BufferAttribute(idcs, 1);
+
+         // Sized for one ray more than it holds when fNDiv is a multiple of
+         // four; the spare pair stays (0, 0), a ray of no length.
+         const geo_rays = new RC.Geometry();
+         geo_rays.vertices = pos_ba;
+         idcs = new Uint32Array(2 * (1 + ((N - 1) / 4)));
+         let p = 0;
+         for (let i = 1; i < N; i += 4) {
+            idcs[p++] = 0; idcs[p++] = i;
+         }
+         geo_rays.indices = new RC.BufferAttribute(idcs, 1);
+
+         const mcol = RcCol(el.fMainColor);
+         const lcol = RcCol(el.fLineColor);
+
+         const mesh = new RC.Mesh(geo_body, creator.RcFancyMaterial(mcol, 0.5, { side: RC.FRONT_AND_BACK_SIDE }));
+         mesh.material.normalFlat = true;
+
+         const line1 = new RC.Line(geo_rim, creator.RcLineMaterial(lcol, 0.8, 4));
+         line1.renderingPrimitive = RC.LINE_LOOP;
+
+         const line2 = new RC.Line(geo_rays, creator.RcLineMaterial(lcol, 0.8, 1));
+         line2.renderingPrimitive = RC.LINES;
+
+         mesh.add(line1);
+         mesh.add(line2);
+         if (creator.RcPickable(el, mesh, false, null))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+   } // class JetMaker
+
+   ElementMaker.register("makeJet", JetMaker);
+
+
+   /** The maker of an REveJetConeProjected in RPhi and RhoZ: an RC.Mesh of
+     * the entry `pos`, the apex and two rim points, or three in RhoZ across a
+     * barrel / endcap transition, see REveJetConeProjected, with two
+     * RC.Stripes children, the rim and the two outer rays. Picking and
+     * selection are the default control's. */
+   class JetProjectedMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const pos_ba = RenderData.toAttribute(pos);
+         const N = pos.count;
+
+         const geo_body = new RC.Geometry();
+         geo_body.vertices = pos_ba;
+         let idcs = new Uint32Array(N > 3 ? 6 : 3);
+         idcs[0] = 0; idcs[1] = 1; idcs[2] = 2;
+         if (N > 3) { idcs[3] = 0; idcs[4] = 2; idcs[5] = 3; }
+         geo_body.indices = new RC.BufferAttribute(idcs, 1);
+
+         const geo_rim = new RC.Geometry();
+         geo_rim.vertices = pos_ba;
+         idcs = new Uint32Array(N - 1);
+         for (let i = 1; i < N; ++i) idcs[i - 1] = i;
+         geo_rim.indices = new RC.BufferAttribute(idcs, 1);
+
+         const geo_rays = new RC.Geometry();
+         geo_rays.vertices = pos_ba;
+         idcs = new Uint32Array(4);
+         idcs[0] = 0; idcs[1] = 1; idcs[2] = 0; idcs[3] = N - 1;
+         geo_rays.indices = new RC.BufferAttribute(idcs, 1);
+
+         const fcol = RcCol(el.fFillColor);
+         const lcol = RcCol(el.fLineColor);
+
+         const mesh = new RC.Mesh(geo_body, creator.RcFlatMaterial(fcol, 0.5));
+         mesh.material.normalFlat = true;
+
+         const line1 = creator.RcMakeStripes(geo_rim, 2, lcol);
+         const line2 = creator.RcMakeStripes(geo_rays, 1, lcol);
+         mesh.add(line1);
+         mesh.add(line2);
+         if (creator.RcPickable(el, mesh, false, null))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+   } // class JetProjectedMaker
+
+   ElementMaker.register("makeJetProjected", JetProjectedMaker);
+
+
+   // ===================================================================================
+   // Geo shape and projected polygon set maker classes
+   // ===================================================================================
+
+   /** The maker of an REveGeoShape: an RC.Mesh of the shape's triangles, the
+     * entry `idx`, three indices per triangle into the entry `pos`, see
+     * REveGeoPolyShape::FillRenderData(). The entry `nrm`, when present, holds
+     * face normals and is not read: the material shades flat. Picking and
+     * selection are the default control's. */
+   class GeoShapeMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         const idx = rd.entries && rd.entries.idx;
+         if (!pos || !pos.array || !idx || !idx.array) return null;
+
+         const geo = new RC.Geometry();
+         geo.vertices = RenderData.toAttribute(pos);
+         // An index buffer is read one index per item; `idx` has a triangle
+         // per item.
+         geo.indices = new RC.BufferAttribute(idx.array, 1);
+
+         const mat = creator.RcFancyMaterial(RcCol(el.fFillColor), 1 - el.fMainTransparency / 100);
+         mat.side = RC.FRONT_SIDE;
+         mat.shininess = 50;
+         mat.normalFlat = true;
+
+         const mesh = new RC.Mesh(geo, mat);
+         if (creator.RcPickable(el, mesh, true, null))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+   } // class GeoShapeMaker
+
+   ElementMaker.register("makeEveGeoShape", GeoShapeMaker);
+
+
+   /** The maker of an REvePolygonSetProjected: an RC.Group holding an RC.Mesh
+     * of the triangles, the entry `idx` over the points `pos`, and an RC.Line
+     * per polygon drawing its outline as a line loop, one range of the entry
+     * `outline` each, see REvePolygonSetProjected. Fill and outlines take the
+     * main colour. The mesh is what is picked and what the selection
+     * outlines; the outlines are neither. */
+   class PolygonSetProjectedMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const en = rd.entries || {};
+         if (!en.pos || !en.pos.array) return null;
+
+         const group = new RC.Group();
+         const pos_ba = RenderData.toAttribute(en.pos);
+
+         const fcol = RcCol(el.fMainColor);
+         const material = creator.RcFlatMaterial(fcol, Math.min(1, 1 - el.fMainTransparency / 100));
+         material.side = RC.FRONT_AND_BACK_SIDE;
+         const line_mat = creator.RcLineMaterial(fcol);
+
+         // The server leaves out an entry with no items: idx when the
+         // tessellation gave no triangles, outline when there are no polygons.
+         this.meshes = [];
+         if (en.idx && en.idx.array) {
+            const n = en.idx.array.length;
+            const geo = new RC.Geometry();
+            geo.vertices = pos_ba;
+            // An index buffer is read one index per item; `idx` has a
+            // triangle per item.
+            geo.indices = new RC.BufferAttribute(en.idx.array, 1);
+            geo.setDrawRange(0, n);
+            geo.computeVertexNormalsIdxRange(0, n);
+
+            const mesh = new RC.Mesh(geo, material);
+            creator.RcPickable(el, mesh, true, null);
+            group.add(mesh);
+            this.meshes.push(mesh);
+         }
+
+         if (en.outline && en.outline.array) {
+            const out_ba = RenderData.toAttribute(en.outline);
+            for (const [start, count] of en.outline.ranges || []) {
+               const geo = new RC.Geometry();
+               geo.vertices = pos_ba;
+               geo.indices = out_ba;
+               geo.setDrawRange(start, count);
+
+               const ll = new RC.Line(geo, line_mat);
+               ll.renderingPrimitive = RC.LINE_LOOP;
+               group.add(ll);
+            }
+         }
+
+         group.get_ctrl = () => this;
+         return group;
+      }
+
+      DrawForSelection(sec_idcs, res) {
+         res.geom.push(...this.meshes);
+      }
+
+   } // class PolygonSetProjectedMaker
+
+   ElementMaker.register("makePolygonSetProjected", PolygonSetProjectedMaker);
 
 
    // ===================================================================================
@@ -449,7 +1074,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
    // EveElements
    //==============================================================================
 
-   const GL = { POINTS: 0, LINES: 1, LINE_LOOP: 2, LINE_STRIP: 3, TRIANGLES: 4 };
    let RC;
 
    function RcCol(root_col) {
@@ -604,7 +1228,10 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          return true;
       }
 
-      RcMakeZSprite(colIdx, sSize, nInstance, vbuff, instX, instY, textureName) {
+      /** An RC.ZSprite of nInstance screen-space sprites of colour colIdx and
+        * size sSize, with the image textureName. Instance i is placed at texel
+        * i of `tex`, an RGBA32F RC.Texture of (x, y, z, w). */
+      RcMakeZSprite(colIdx, sSize, nInstance, tex, textureName) {
          let col = RcCol(colIdx);
          sSize *= this.POINT_SIZE_FAC;
          let sm = new RC.ZSpriteBasicMaterial({
@@ -615,12 +1242,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          });
          sm.transparent = true;
 
-         sm.addInstanceData(new RC.Texture(vbuff,
-            RC.Texture.WRAPPING.ClampToEdgeWrapping, RC.Texture.WRAPPING.ClampToEdgeWrapping,
-            RC.Texture.FILTER.NearestFilter, RC.Texture.FILTER.NearestFilter,
-            // RC.Texture.FORMAT.R32F, RC.Texture.FORMAT.R32F, RC.Texture.TYPE.FLOAT,
-            RC.Texture.FORMAT.RGBA32F, RC.Texture.FORMAT.RGBA, RC.Texture.TYPE.FLOAT,
-            instX, instY));
+         sm.addInstanceData(tex);
          sm.instanceData[0].flipy = false;
 
          let s = new RC.ZSprite(null, sm);
@@ -781,34 +1403,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       //----------------------------------------------------------------------------
       // Builder functions
       //----------------------------------------------------------------------------
-
-      //==============================================================================
-      // makeHit
-      //==============================================================================
-
-      makeHit(hit, rnr_data) {
-         if (this.TestRnr("hit", hit, rnr_data)) return null;
-
-         let txName;
-         if (hit.fMarkerStyle == 3)
-            txName = "star5-32a.png";
-         else if (hit.fMarkerStyle == 2)
-            txName = "square-32a.png";
-         else
-            txName = "dot-32a.png"
-
-         let s = this.RcMakeZSprite(hit.fMarkerColor, hit.fMarkerSize, hit.fSize,
-            rnr_data.vtxBuff, hit.fTexX, hit.fTexY,
-            txName);
-
-         // The instances are placed from a texture, so only the server's box
-         // bounds them; with it the object can be culled.
-         if (this.RcSetElementBBox(s.geometry, hit)) s.frustumCulled = true;
-
-         this.RcPickable(hit, s);
-
-         return s;
-      }
 
       //==============================================================================
       // makeTrack
@@ -1121,445 +1715,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       }
 
       //==============================================================================
-      // makeJet
-      //==============================================================================
-
-      makeJet(jet, rnr_data) {
-         if (this.TestRnr("jet", jet, rnr_data)) return null;
-
-         // console.log("make jet ", jet);
-         // let jet_ro = new RC.Object3D();
-         let pos_ba = new RC.BufferAttribute(rnr_data.vtxBuff, 3);
-         let N = rnr_data.vtxBuff.length / 3;
-
-         let geo_body = new RC.Geometry();
-         geo_body.vertices = pos_ba;
-         let idcs = new Uint32Array(3 + 3 * (N - 2));
-         idcs[0] = 0; idcs[1] = N - 1; idcs[2] = 1;
-         for (let i = 1; i < N - 1; ++i) {
-            idcs[3 * i] = 0; idcs[3 * i + 1] = i; idcs[3 * i + 2] = i + 1;
-            // idcs.push( 0, i, i + 1 );
-         }
-         geo_body.indices = new RC.BufferAttribute(idcs, 1);
-         // geo_body.computeVertexNormals();
-
-         let geo_rim = new RC.Geometry();
-         geo_rim.vertices = pos_ba;
-         idcs = new Uint32Array(N - 1);
-         for (let i = 1; i < N; ++i) idcs[i - 1] = i;
-         geo_rim.indices = new RC.BufferAttribute(idcs, 1);
-
-         let geo_rays = new RC.Geometry();
-         geo_rays.vertices = pos_ba;
-         idcs = new Uint32Array(2 * (1 + ((N - 1) / 4)));
-         let p = 0;
-         for (let i = 1; i < N; i += 4) {
-            idcs[p++] = 0; idcs[p++] = i;
-         }
-         geo_rays.indices = new RC.BufferAttribute(idcs, 1);
-
-         let mcol = RcCol(jet.fMainColor);
-         let lcol = RcCol(jet.fLineColor);
-
-         let mesh = new RC.Mesh(geo_body, this.RcFancyMaterial(mcol, 0.5, { side: RC.FRONT_AND_BACK_SIDE }));
-         mesh.material.normalFlat = true;
-
-         let line1 = new RC.Line(geo_rim, this.RcLineMaterial(lcol, 0.8, 4));
-         line1.renderingPrimitive = RC.LINE_LOOP;
-
-         let line2 = new RC.Line(geo_rays, this.RcLineMaterial(lcol, 0.8, 1));
-         line2.renderingPrimitive = RC.LINES;
-
-         mesh.add(line1);
-         mesh.add(line2);
-         this.RcPickable(jet, mesh, false);
-
-         return mesh;
-      }
-
-      makeJetProjected(jet, rnr_data) {
-         // JetProjected has 3 or 4 points. 0-th is apex, others are rim.
-         // Fourth point is only present in RhoZ when jet hits barrel/endcap transition.
-
-         // console.log("makeJetProjected ", jet);
-
-         if (this.TestRnr("jetp", jet, rnr_data)) return null;
-
-         let pos_ba = new RC.BufferAttribute(rnr_data.vtxBuff, 3);
-         let N = rnr_data.vtxBuff.length / 3;
-
-         let geo_body = new RC.Geometry();
-         geo_body.vertices = pos_ba;
-         let idcs = new Uint32Array(N > 3 ? 6 : 3);
-         idcs[0] = 0; idcs[1] = 1; idcs[2] = 2;
-         if (N > 3) { idcs[3] = 0; idcs[4] = 2; idcs[5] = 3; }
-         geo_body.indices = new RC.BufferAttribute(idcs, 1);
-         // geo_body.computeVertexNormals();
-
-         let geo_rim = new RC.Geometry();
-         geo_rim.vertices = pos_ba;
-         idcs = new Uint32Array(N - 1);
-         for (let i = 1; i < N; ++i) idcs[i - 1] = i;
-         geo_rim.indices = new RC.BufferAttribute(idcs, 1);
-
-         let geo_rays = new RC.Geometry();
-         geo_rays.vertices = pos_ba;
-         idcs = new Uint32Array(4); // [ 0, 1, 0, N-1 ];
-         idcs[0] = 0; idcs[1] = 1; idcs[2] = 0; idcs[3] = N - 1;
-         geo_rays.indices = new RC.BufferAttribute(idcs, 1);;
-
-         let fcol = RcCol(jet.fFillColor);
-         let lcol = RcCol(jet.fLineColor);
-         // Process transparency !!!
-
-         let mesh = new RC.Mesh(geo_body, this.RcFlatMaterial(fcol, 0.5));
-         mesh.material.normalFlat = true;
-
-         let line1 = this.RcMakeStripes(geo_rim, 2, lcol);
-         let line2 = this.RcMakeStripes(geo_rays, 1, lcol);
-         mesh.add(line1);
-         mesh.add(line2);
-         this.RcPickable(jet, mesh, false);
-
-         return mesh;
-      }
-
-      makeFlatBox(ebox, rnrData, idxBegin, idxEnd) {
-         let fcol = RcCol(ebox.fMainColor);
-         // the box's own transparency, as in makeBox(); opaque when it is 0
-         let opacity = (100 - (ebox.fMainTransparency || 0)) / 100.0;
-         let boxMaterial = this.RcFancyMaterial(fcol, opacity, { side: RC.FRONT_AND_BACK_SIDE });
-
-         // console.log("EveElements.prototype.makeFlatBox triangulate", idxBegin, idxEnd);
-         let nTriang = (idxEnd - idxBegin) - 2;
-         let idxBuff = new Uint32Array(nTriang * 3);
-         let nt = 0;
-         for (let i = idxBegin; i < (idxEnd - 2); ++i) {
-            idxBuff[nt * 3] = idxBegin;
-            idxBuff[nt * 3 + 1] = i + 1;
-            idxBuff[nt * 3 + 2] = i + 2;
-            // console.log("set index ", nt,":", idxBuff[nt*3], idxBuff[nt*3+1],idxBuff[nt*3+2]);
-            nt++;
-         }
-
-         let body = new RC.Geometry();
-         body.vertices = new RC.BufferAttribute(rnrData.vtxBuff, 3);
-         body.indices = new RC.BufferAttribute(idxBuff, 1);
-         //body.computeVertexNormals();
-         let mesh = new RC.Mesh(body, boxMaterial);
-         return mesh;
-      }
-
-      makeBoxProjected(ebox, rnrData) {
-         let nPnts = parseInt(rnrData.vtxBuff.length / 3);
-         let breakIdx = parseInt(ebox.fBreakIdx);
-         if (ebox.fBreakIdx == 0)
-            breakIdx = nPnts;
-
-         let mesh1 = this.makeFlatBox(ebox, rnrData, 0, breakIdx);
-         let testBreak = breakIdx + 2;
-         if (testBreak < nPnts) {
-            let mesh2 = this.makeFlatBox(ebox, rnrData, breakIdx, nPnts);
-            mesh2.get_ctrl = function () { return new EveElemControl(this); }
-            mesh1.add(mesh2);
-         }
-
-         mesh1.get_ctrl = function () { return new EveElemControl(this); };
-         mesh1.dispose = function () {
-            this.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); });
-            this.geometry.dispose(); this.material.dispose();
-         };
-
-         return mesh1;
-      }
-
-      makeBox(ebox, rnr_data) {
-         let idxBuff = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
-         let vBuff = rnr_data.vtxBuff;
-
-         let body = new RC.Geometry();
-         body.indices = new RC.BufferAttribute(new Uint32Array(idxBuff), 1);
-         body.vertices = new RC.BufferAttribute(vBuff, 3);
-
-         let boxMaterial = this.RcFancyMaterial(this.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
-         boxMaterial.normalFlat = true;
-         boxMaterial.color = RcCol(ebox.fMainColor);
-         if (ebox.fMainTransparency) {
-            boxMaterial.transparent = true;
-            boxMaterial.opacity = (100 - ebox.fMainTransparency) / 100.0;
-            boxMaterial.depthWrite = false;
-         }
-
-         let mesh = new RC.Mesh(body, boxMaterial);
-
-         let geo_rim = new RC.Geometry();
-         geo_rim.vertices = new RC.BufferAttribute(vBuff, 3);
-
-         let nTrigs = 6 * 2;
-         let nIdcsTrings = 6 * 2 * 3 * 2;
-         let idcs = new Uint16Array(nIdcsTrings);
-         for (let i = 0; i < nTrigs; ++i) {
-            let ibo = i * 3;
-            let sbo = i * 6;
-            idcs[sbo] = idxBuff[ibo];
-            idcs[sbo + 1] = idxBuff[ibo + 1];
-            idcs[sbo + 2] = idxBuff[ibo + 1];
-            idcs[sbo + 3] = idxBuff[ibo + 2];
-            idcs[sbo + 4] = idxBuff[ibo + 2];
-            idcs[sbo + 5] = idxBuff[ibo];
-         }
-         geo_rim.indices = new RC.BufferAttribute(idcs, 1);//
-         let lcol = RcCol(ebox.fLineColor);
-         let line = new RC.Line(geo_rim, this.RcLineMaterial(lcol, 0.8, 1));
-         mesh.add(line);
-         this.RcPickable(ebox, mesh);
-
-         // AMT dispose function outdated
-         mesh.dispose = function () {
-            this.children.forEach(c => { c.geometry.dispose(); c.material.dispose(); });
-            this.geometry.dispose(); this.material.dispose();
-         };
-         return mesh;
-      }
-      //==============================================================================
-      // make Digits
-      //==============================================================================
-      makeBoxSetInstanced(boxset, rnr_data) {
-         // axis aligned box
-         let SN = boxset.N;
-         // console.log("SN", SN, "texture dim =", boxset.texX, boxset.texY);
-
-         let tex_insta_pos_shape = new RC.Texture(rnr_data.vtxBuff,
-            RC.Texture.WRAPPING.ClampToEdgeWrapping,
-            RC.Texture.WRAPPING.ClampToEdgeWrapping,
-            RC.Texture.FILTER.NearestFilter,
-            RC.Texture.FILTER.NearestFilter,
-            RC.Texture.FORMAT.RGBA32F, RC.Texture.FORMAT.RGBA, RC.Texture.TYPE.FLOAT,
-            boxset.texX, boxset.texY);
-
-         let shm = new RC.ZShapeBasicMaterial({
-            ShapeSize: [boxset.defWidth, boxset.defHeight, boxset.defDepth],
-            color: RcCol(boxset.fMainColor),
-            emissive: new RC.Color(0.07, 0.07, 0.06),
-            diffuse: new RC.Color(0, 0.6, 0.7),
-            alpha: 0.5 // AMT, what is this used for ?
-         });
-         if (boxset.instanceFlag == "ScalePerDigit")
-            shm.addSBFlag("SCALE_PER_INSTANCE");
-         else if (boxset.instanceFlag == "Mat4Trans")
-            shm.addSBFlag("MAT4_PER_INSTANCE");
-
-         if (boxset.fMainTransparency) {
-            shm.transparent = true;
-            shm.opacity = (100 - boxset.fMainTransparency) / 100.0;
-            shm.depthWrite = false; //? AMT what does that mean
-         }
-         shm.addInstanceData(tex_insta_pos_shape);
-         shm.instanceData[0].flipy = false;
-         let geo;
-         if (boxset.shapeType == 1) {
-            geo = RC.ZShape.makeHexagonGeometry();
-         }
-         else if (boxset.shapeType == 2) {
-            geo = RC.ZShape.makeConeGeometry(boxset.coneCap);
-         }
-         else {
-            geo = RC.ZShape.makeCubeGeometry();
-         }
-         let zshape = new RC.ZShape(geo, shm);
-         zshape.instanceCount = SN;
-         zshape.frustumCulled = false;
-         zshape.instanced = true;
-         zshape.material.normalFlat = true;
-
-         this.RcPickable(boxset, zshape);
-
-         return zshape;
-      }
-
-      makeBoxSet(boxset, rnr_data) {
-         if (this.TestRnr("boxset", boxset, rnr_data)) return null;
-         // use instancing if texture coordinates
-         let mesh;
-         if (boxset.instanced === true)
-            mesh = this.makeBoxSetInstanced(boxset, rnr_data);
-         else
-            mesh = this.makeFreeBoxSet(boxset, rnr_data);
-
-         // Instanced boxes are placed from a texture, so only the server's box
-         // bounds them; with it the object can be culled.
-         if (this.RcSetElementBBox(mesh.geometry, boxset)) mesh.frustumCulled = true;
-
-         return mesh;
-      }
-
-      makeFreeBoxSet(boxset, rnr_data) {
-         let vBuff;
-         let idxBuff;
-         let nVerticesPerDigit = 0;
-
-         if (boxset.boxType == 6) // hexagon
-         {
-            nVerticesPerDigit = 14;
-            let stepAngle = Math.PI / 3;
-            let N_hex = rnr_data.vtxBuff.length / 6;
-            vBuff = new Float32Array(N_hex * 7 * 2 * 3);
-            for (let i = 0; i < N_hex; ++i) {
-               let rdoff = i * 6;
-               let R = rnr_data.vtxBuff[rdoff + 3];
-               let hexRotation = rnr_data.vtxBuff[rdoff + 4];
-               let hexHeight = rnr_data.vtxBuff[rdoff + 5];
-               let off = i * 3 * 7 * 2;
-
-               // position
-               let pos = [rnr_data.vtxBuff[rdoff], rnr_data.vtxBuff[rdoff + 1], rnr_data.vtxBuff[rdoff + 2]];
-
-               // center
-               vBuff[off] = pos[0];
-               vBuff[off + 1] = pos[1];
-               vBuff[off + 2] = pos[2];
-
-               off += 3;
-               for (let j = 0; j < 6; ++j) {
-                  let angle = j * stepAngle + hexRotation;
-                  let x = R * Math.cos(angle) + pos[0];
-                  let y = R * Math.sin(angle) + pos[1];
-                  let z = pos[2];
-
-                  // write buffer
-                  vBuff[off] = x;
-                  vBuff[off + 1] = y;
-                  vBuff[off + 2] = z;
-                  off += 3;
-               }
-
-               // copy for depth
-               let ro = i * 3 * 7 * 2;
-               for (let j = 0; j < 7; ++j) {
-                  vBuff[ro + 21] = vBuff[ro] + hexHeight;
-                  vBuff[ro + 22] = vBuff[ro + 1] + hexHeight;
-                  vBuff[ro + 23] = vBuff[ro + 2] + hexHeight;
-                  ro += 3;
-               }
-            } // end loop vertex buffer
-
-            let protoIdcs = [0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5, 0, 5, 6, 0, 6, 1];
-            let protoIdcs2 = [2, 1, 0, 3, 2, 0, 4, 3, 0, 5, 4, 0, 6, 5, 0, 1, 6, 0];
-            let sideIdcs = [8, 1, 2, 2, 9, 8, 9, 2, 3, 3, 10, 9, 10, 3, 4, 4, 11, 10,
-               11, 4, 5, 5, 12, 11, 5, 6, 13, 5, 13, 12, 13, 6, 1, 1, 8, 13];
-            let idxBuffSize = N_hex * (protoIdcs.length * 2 + sideIdcs.length);
-            idxBuff = new Uint32Array(idxBuffSize);
-            let b = 0;
-            for (let i = 0; i < N_hex; ++i) {
-               let off0 = i * 7 * 2;
-               for (let c = 0; c < protoIdcs.length; c++) {
-                  idxBuff[b++] = off0 + protoIdcs2[c];
-               }
-               for (let c = 0; c < protoIdcs.length; c++) {
-                  idxBuff[b++] = off0 + protoIdcs[c] + 7;
-               }
-               for (let c = 0; c < sideIdcs.length; c++) {
-                  idxBuff[b++] = off0 + sideIdcs[c];
-               }
-            }
-         }
-         else {
-            nVerticesPerDigit = 8;
-            if (boxset.boxType == 1) // free box
-            {
-               vBuff = rnr_data.vtxBuff;
-            }
-            else if (boxset.boxType == 2) // axis aligned
-            {
-               let N = rnr_data.vtxBuff.length / 6;
-               vBuff = new Float32Array(N * 8 * 3);
-
-               let off = 0;
-               for (let i = 0; i < N; ++i) {
-                  let rdoff = i * 6;
-                  let x = rnr_data.vtxBuff[rdoff];
-                  let y = rnr_data.vtxBuff[rdoff + 1];
-                  let z = rnr_data.vtxBuff[rdoff + 2];
-                  let dx = rnr_data.vtxBuff[rdoff + 3];
-                  let dy = rnr_data.vtxBuff[rdoff + 4];
-                  let dz = rnr_data.vtxBuff[rdoff + 5];
-
-                  // top
-                  vBuff[off] = x; vBuff[off + 1] = y + dy; vBuff[off + 2] = z;
-                  off += 3;
-                  vBuff[off] = x + dx; vBuff[off + 1] = y + dy; vBuff[off + 2] = z;
-                  off += 3;
-                  vBuff[off] = x + dx; vBuff[off + 1] = y; vBuff[off + 2] = z;
-                  off += 3;
-                  vBuff[off] = x; vBuff[off + 1] = y; vBuff[off + 2] = z;
-                  off += 3;
-                  // bottom
-                  vBuff[off] = x; vBuff[off + 1] = y + dy; vBuff[off + 2] = z + dz;
-                  off += 3;
-                  vBuff[off] = x + dx; vBuff[off + 1] = y + dy; vBuff[off + 2] = z + dz;
-                  off += 3;
-                  vBuff[off] = x + dx; vBuff[off + 1] = y; vBuff[off + 2] = z + dz;
-                  off += 3;
-                  vBuff[off] = x; vBuff[off + 1] = y; vBuff[off + 2] = z + dz;
-                  off += 3;
-               }
-            }
-
-            let protoSize = 6 * 2 * 3;
-            let protoIdcs = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
-            let nBox = vBuff.length / 24;
-            idxBuff = new Uint32Array(nBox * protoSize);
-            let iCnt = 0;
-            for (let i = 0; i < nBox; ++i) {
-               for (let c = 0; c < protoSize; c++) {
-                  let off = i * 8;
-                  idxBuff[iCnt++] = protoIdcs[c] + off;
-               }
-            }
-         }
-         let body = new RC.Geometry();
-         body.indices = new RC.BufferAttribute(idxBuff, 1);
-         body.vertices = new RC.BufferAttribute(vBuff, 3);
-         // body.computeVertexNormals();
-
-         // set material and colors
-
-         let mat = this.RcFancyMaterial(this.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
-         mat.normalFlat = true;
-         if (!boxset.fSingleColor) {
-            let ci = rnr_data.idxBuff;
-            let off = 0;
-            let nVert = vBuff.length / 3;
-            let colBuff = new Float32Array(nVert * 4);
-            for (let x = 0; x < ci.length; ++x) {
-               let r = (ci[x] & 0x000000FF) >> 0;
-               let g = (ci[x] & 0x0000FF00) >> 8;
-               let b = (ci[x] & 0x00FF0000) >> 16;
-               for (let i = 0; i < nVerticesPerDigit; ++i) {
-                  colBuff[off] = r / 255;
-                  colBuff[off + 1] = g / 255;
-                  colBuff[off + 2] = b / 255;
-                  colBuff[off + 3] = 1.0;
-                  off += 4;
-               }
-            }
-            body.vertColor = new RC.BufferAttribute(colBuff, 4);
-            mat.useVertexColors = true;
-         } else {
-            mat.color = RcCol(boxset.fMainColor);
-         }
-
-         if (boxset.fMainTransparency) {
-            mat.transparent = true;
-            mat.opacity = (100 - boxset.fMainTransparency) / 100.0;
-            mat.depthWrite = false;
-         }
-         let mesh = new RC.Mesh(body, mat);
-         this.RcPickable(boxset, mesh, false, boxset.fSecondarySelect ? BoxSetControl : EveElemControl);
-
-         return mesh;
-      }
-      //==============================================================================
       // make Calorimeters
       //==============================================================================
 
@@ -1664,54 +1819,8 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       }
 
       //==============================================================================
-      // makeEveGeometry / makeEveGeoShape
+      // makeGeoTopNode
       //==============================================================================
-
-      makeEveGeometry(rnr_data, compute_normals) {
-         let nVert = rnr_data.idxBuff[1] * 3;
-
-         if (rnr_data.idxBuff[0] != GL.TRIANGLES) throw "Expect triangles first.";
-         if (2 + nVert != rnr_data.idxBuff.length) throw "Expect single list of triangles in index buffer.";
-
-         let geo = new RC.Geometry();
-         geo.vertices = new RC.BufferAttribute(rnr_data.vtxBuff, 3);
-         let ib = rnr_data.idxBuff;
-         geo.indices = new RC.BufferAttribute(
-            new Uint32Array(ib.buffer, ib.byteOffset + 8, nVert),
-            1);
-
-         if (compute_normals) {
-            geo.computeVertexNormalsIdxRange(2, nVert);
-         }
-
-         // XXXX Fix this. It seems we could have flat shading with usage of simple shaders.
-         // XXXX Also, we could do edge detect on the server for outlines.
-         // XXXX a) 3d objects - angle between triangles >= 85 degrees (or something);
-         // XXXX b) 2d objects - segment only has one triangle.
-         // XXXX Somewhat orthogonal - when we do tesselation, conversion from quads to
-         // XXXX triangles is trivial, we could do it before invoking the big guns (if they are even needed).
-         // XXXX Oh, and once triangulated, we really don't need to store 3 as number of verts in a poly each time.
-         // XXXX Or do we? We might need it for projection stuff.
-
-         return geo;
-      }
-
-      makeEveGeoShape(egs, rnr_data) {
-         let geom = this.makeEveGeometry(rnr_data, false);
-
-         let fcol = RcCol(egs.fFillColor);
-         let mop = 1 - egs.fMainTransparency / 100;
-
-         let mat = this.RcFancyMaterial(fcol, mop);
-         // mat.side = RC.FRONT_AND_BACK_SIDE;
-         mat.side = RC.FRONT_SIDE;
-         mat.shininess = 50;
-         mat.normalFlat = true;
-
-         let mesh = new RC.Mesh(geom, mat);
-         this.RcPickable(egs, mesh);
-         return mesh;
-      }
 
       makeGeoTopNode(topNode, rnr_data) {
 
@@ -1760,221 +1869,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          this.RcPickable(topNode, mm, pick_children);
 
          return mm;
-      }
-
-      //==============================================================================
-      // makePolygonSetProjected
-      //==============================================================================
-
-      makePolygonSetProjected(psp, rnr_data) {
-         let psp_ro = new RC.Group();
-         let pos_ba = new RC.BufferAttribute(rnr_data.vtxBuff, 3);
-         let idx_ba = new RC.BufferAttribute(rnr_data.idxBuff, 1);
-
-         let ib_len = rnr_data.idxBuff.length;
-
-         let fcol = RcCol(psp.fMainColor);
-         let mop = Math.min(1, 1 - psp.fMainTransparency / 100);
-
-         let material = this.RcFlatMaterial(fcol, mop);
-         material.side = RC.FRONT_AND_BACK_SIDE;
-
-         let line_mat = this.RcLineMaterial(fcol);
-
-         let meshes = [];
-         for (let ib_pos = 0; ib_pos < ib_len;) {
-            if (rnr_data.idxBuff[ib_pos] == GL.TRIANGLES) {
-               let geo = new RC.Geometry();
-               geo.vertices = pos_ba;
-               geo.indices = idx_ba;
-               geo.setDrawRange(ib_pos + 2, 3 * rnr_data.idxBuff[ib_pos + 1]);
-               geo.computeVertexNormalsIdxRange(ib_pos + 2, 3 * rnr_data.idxBuff[ib_pos + 1]);
-
-               let mesh = new RC.Mesh(geo, material);
-               this.RcPickable(psp, mesh);
-               psp_ro.add(mesh);
-               meshes.push(mesh);
-
-               ib_pos += 2 + 3 * rnr_data.idxBuff[ib_pos + 1];
-            }
-            else if (rnr_data.idxBuff[ib_pos] == GL.LINE_LOOP) {
-               let geo = new RC.Geometry();
-               geo.vertices = pos_ba;
-               geo.indices = idx_ba;
-               geo.setDrawRange(ib_pos + 2, rnr_data.idxBuff[ib_pos + 1]);
-
-               let ll = new RC.Line(geo, line_mat);
-               ll.renderingPrimitive = RC.LINE_LOOP;
-               psp_ro.add(ll);
-
-               ib_pos += 2 + rnr_data.idxBuff[ib_pos + 1];
-            }
-            else {
-               console.error("Unexpected primitive type " + rnr_data.idxBuff[ib_pos]);
-               break;
-            }
-
-         }
-         // this.RcPickable(psp, psp_ro);
-         // this.RcPickable(el, psp_ro, false, null);
-         if (psp.fPickable) {
-            for (let m of meshes) m.pickable = true;
-         }
-         psp_ro.get_ctrl = function (iobj, tobj) {
-            let octrl = new EveElemControl(iobj, tobj);
-            octrl.DrawForSelection = function (sec_idcs, res) {
-               res.geom.push(...meshes);
-               //res.geom.push(...tobj.children);
-            }
-            return octrl;
-         }
-
-         return psp_ro;
-      }
-
-      //==============================================================================
-
-      makeStraightLineSet(el, rnr_data) {
-         // console.log("makeStraightLineSet ...");
-
-         let obj3d = new RC.Group();
-
-         let buf = new Float32Array(el.fLinePlexSize * 6);
-         for (let i = 0; i < el.fLinePlexSize * 6; ++i) {
-            buf[i] = rnr_data.vtxBuff[i];
-         }
-
-         let geom = new RC.Geometry();
-         geom.vertices = new RC.BufferAttribute(buf, 3);
-
-         let line_color = RcCol(el.fMainColor);
-
-         let line_width = 2 * (el.fLineWidth || 1);
-         const line = this.RcMakeStripes(geom, line_width, line_color);
-         this.RcApplyStripesMaterials(el, line, 2);
-         obj3d.add(line);
-
-         // ---------------- DUH, could share buffer attribute. XXXXX
-
-         let marker;
-         if (el.fMarkerPlexSize) {
-            let nPnts = el.fMarkerPlexSize;
-            let off = el.fLinePlexSize * 6;
-            let p_buf = new Float32Array(el.fTexX * el.fTexY * 4);
-            for (let i = 0; i < nPnts; ++i) {
-               let j = i * 3;
-               let k = i * 4;
-               p_buf[k] = rnr_data.vtxBuff[j + off];
-               p_buf[k + 1] = rnr_data.vtxBuff[j + off + 1];
-               p_buf[k + 2] = rnr_data.vtxBuff[j + off + 2];
-               p_buf[k + 3] = 0;
-            }
-            marker = this.RcMakeZSprite(el.fMarkerColor, el.fMarkerSize, nPnts,
-               p_buf, el.fTexX, el.fTexY,
-               "star5-32a.png");
-            obj3d.add(marker);
-            marker.pickable = true;
-            marker.eve_el = el;
-         }
-
-         if (el.fPickable) {
-            line.pickable = true;
-
-            let pthis = this;
-            obj3d.get_ctrl = function (iobj, tobj) {
-               let octrl = new EveElemControl(iobj, tobj);
-
-               octrl.extractIndex = function (instance) {
-                  return instance;
-               }
-
-               octrl.getSelIdx = function (indx) {
-                  if (this.top_obj.type == "ZSprite") {
-                     this.top_obj.scene = this.invoke_obj.scene;
-                     let scene = this.invoke_obj.scene;
-                     let el = this.top_obj.eve_el;
-                     let off = el.fLinePlexSize;
-                     return rnr_data.idxBuff[indx + off];
-                  }
-                  else {
-                     return indx;
-                  }
-               }
-
-               octrl.elementHighlighted = function(indx, event) {
-                  let scene = this.invoke_obj.scene;
-                  return scene.processElementHighlighted(this.top_obj.eve_el, this.getSelIdx(indx), event);
-               }
-
-               octrl.elementSelected = function(indx, event) {
-                  let scene = this.invoke_obj.scene;
-                  return scene.processElementSelected(this.top_obj.eve_el, this.getSelIdx(indx), event);
-               }
-
-               octrl.DrawForSelection = function (sec_idcs, res) {
-                  if (el.fSecondarySelect == true) {
-                     let bufSS = new Float32Array(sec_idcs.length * 6);
-                     for (let i = 0; i < sec_idcs.length; ++i) {
-                        let lineIdx = sec_idcs[i];
-                        let off = lineIdx * 6;
-                        bufSS[i * 6] = rnr_data.vtxBuff[off];
-                        bufSS[i * 6 + 1] = rnr_data.vtxBuff[off + 1];
-                        bufSS[i * 6 + 2] = rnr_data.vtxBuff[off + 2];
-                        bufSS[i * 6 + 3] = rnr_data.vtxBuff[off + 3];
-                        bufSS[i * 6 + 4] = rnr_data.vtxBuff[off + 4];
-                        bufSS[i * 6 + 5] = rnr_data.vtxBuff[off + 5];
-                     }
-
-                     let geomSS = new RC.Geometry();
-                     geomSS.vertices = new RC.BufferAttribute(bufSS, 3);
-
-                     let line_colorSS = RcCol(el.fMainColor);
-                     let line_widthSS = 2 * (el.fLineWidth || 1);
-                     const lineSS = pthis.RcMakeStripes(geomSS, line_widthSS, line_colorSS);
-                     pthis.RCApplyAttrToOutlineObj(lineSS, line, false);
-                     pthis.RcApplyStripesMaterials(el, lineSS, 2);
-                     res.geom.push(lineSS);
-
-                     // secondary selected markers
-                     let tmpMarkers = [];
-                     let pntIndices;
-                     for (let i = 0; i < sec_idcs.length; ++i) {
-                        let lineIdx = sec_idcs[i];
-                        for (let p = el.fLinePlexSize; p < rnr_data.idxBuff.length; ++p) {
-                           if (rnr_data.idxBuff[p] == lineIdx) {
-                              tmpMarkers.push(p - el.fLinePlexSize);
-                           }
-                        }
-                     }
-                     let nPnts = tmpMarkers.length;
-                     let off = el.fLinePlexSize * 6;
-                     let p_buf = new Float32Array(el.fTexX * el.fTexY * 4);
-                     for (let i = 0; i < nPnts; ++i) {
-                        let j = tmpMarkers[i] * 3;
-                        let k = i * 4;
-                        p_buf[k] = rnr_data.vtxBuff[j + off];
-                        p_buf[k + 1] = rnr_data.vtxBuff[j + off + 1];
-                        p_buf[k + 2] = rnr_data.vtxBuff[j + off + 2];
-                        p_buf[k + 3] = 0;
-                     }
-
-                     let markerSS = pthis.RcMakeZSprite(el.fMarkerColor, el.fMarkerSize, nPnts,
-                        p_buf, el.fTexX, el.fTexY,
-                        "star5-32a.png");
-                     pthis.RCApplyAttrToOutlineObj(markerSS, marker, false);
-                     res.geom.push(markerSS);
-                  }
-                  else {
-                     // console.log("straight line set WHOLE selection");
-                     res.geom.push(...this.top_obj.children);
-                  }
-               };
-               return octrl;
-            }
-         }
-
-
-         return obj3d;
       }
 
    } // class EveElements

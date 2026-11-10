@@ -250,7 +250,7 @@ sap.ui.define([], function() {
          //
          // Batched by width and colour. Stripes draws each consecutive vertex
          // pair as one instanced segment, so all lines of one style share one
-         // buffer and one draw call, as in makeStraightLineSet().
+         // buffer and one draw call, as in LineSetMaker in EveElementsRCore.js.
          const groups = new Map();
          for (const seg of lines) {
             const key = seg.width + "|" + seg.color.getHex();

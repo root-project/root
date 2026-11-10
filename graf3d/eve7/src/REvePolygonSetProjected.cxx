@@ -46,6 +46,16 @@ Used for storage of projected geometrical shapes.
 
 Internal struct Polygon_t holds only indices into the master vertex
 array in REvePolygonSetProjected.
+
+The render data has three entries:
+ - `pos`, f32 x 3, role vertex: the reduced and projected points, fPnts;
+ - `idx`, u32 x 3, role index, primitive triangles: the polygons
+   tessellated, one item per triangle, its three indices into `pos`;
+ - `outline`, u32, role index, primitive line loop: the point indices of
+   every polygon in turn, with one range per polygon, its first index and
+   its point count, so that the client draws each outline as a line loop.
+An entry with no items is not written: `idx` when the tessellation gave no
+triangles, `outline` when there are no polygons.
 */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -71,15 +81,15 @@ REvePolygonSetProjected::~REvePolygonSetProjected()
 
 Int_t REvePolygonSetProjected::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
 {
-   Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
-
-   j["fNPnts"] = fPnts.size();
-
-   return ret;
+   // The client reads the main colour and transparency, which the element
+   // writes; the point count is the count of the entry `pos`. This skips
+   // REveShape::WriteCoreJson(), so the fill, line and frame fields of the
+   // shape are not sent.
+   return REveElement::WriteCoreJson(j, rnr_offset);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates representation for rendering.
+/// Create the representation for rendering.
 /// This is complicated as we need to:
 /// - generate outlines;
 /// - convert polygons to triangles.
@@ -88,11 +98,13 @@ Int_t REvePolygonSetProjected::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset
 
 void REvePolygonSetProjected::BuildRenderData()
 {
+   using RD = REveRenderData;
+
    // check the shape is not just a holder
    if (fPnts.empty())
          return;
 
-   fRenderData = std::make_unique<REveRenderData>("makePolygonSetProjected", 3 * fPnts.size());
+   fRenderData = std::make_unique<REveRenderData>("makePolygonSetProjected");
 
    Int_t n_pols = fPols.size();
    Int_t n_poly_info = 0;
@@ -109,12 +121,13 @@ void REvePolygonSetProjected::BuildRenderData()
       polys.insert(polys.end(), p.fPnts.begin(), p.fPnts.end());
    }
 
+   auto &pos = fRenderData->NewEntry("pos", RD::EType::kF32, 3).Role(RD::ERole::kVertex).Reserve(fPnts.size());
    for (unsigned i = 0; i < fPnts.size(); ++i)
    {
       verts.push_back(fPnts[i].fX);
       verts.push_back(fPnts[i].fY);
       verts.push_back(fPnts[i].fZ);
-      fRenderData->PushV(fPnts[i]);
+      pos.Push(fPnts[i]);
    }
 
    Int_t n_trings = 0;
@@ -127,31 +140,32 @@ void REvePolygonSetProjected::BuildRenderData()
       n_trings = tc.GetNTrianlges();
    }
 
-   // Calculate size of index buffer.
-   Int_t n_idxbuff = 2 + 3 * n_trings + n_pols + n_poly_info;
-   fRenderData->Reserve(0,0,n_idxbuff);
-
    assert(n_trings * 4 == (int)polys.size());
 
    // Export triangles.
-   fRenderData->PushI(REveRenderData::GL_TRIANGLES);
-   fRenderData->PushI(n_trings);
+   auto &idx = fRenderData->NewEntry("idx", RD::EType::kU32, 3)
+                  .Role(RD::ERole::kIndex)
+                  .Prim(RD::EPrim::kTriangles)
+                  .Reserve(n_trings);
    for (int i = 0; i < n_trings; ++i)
    {
-      fRenderData->PushI(&polys[i*4 + 1], 3);
+      idx.Push(&polys[i * 4 + 1], 3);
    }
 
-   assert (fRenderData->SizeI() == 2 + 3 * n_trings);
-
-   // Export outlines.
+   // Export outlines, one range per polygon.
+   auto &outline = fRenderData->NewEntry("outline", RD::EType::kU32, 1)
+                      .Role(RD::ERole::kIndex)
+                      .Prim(RD::EPrim::kLineLoop)
+                      .Reserve(n_poly_info - n_pols);
+   UInt_t start = 0;
    for (auto &p : fPols)
    {
-      fRenderData->PushI(REveRenderData::GL_LINE_LOOP);
-      fRenderData->PushI(p.NPoints());
-      fRenderData->PushI(p.fPnts);
+      outline.Push(p.fPnts.data(), p.fPnts.size());
+      outline.Range(start, p.NPoints());
+      start += p.NPoints();
    }
 
-   assert (fRenderData->SizeI() == n_idxbuff);
+   assert(outline.Count() == (size_t)(n_poly_info - n_pols));
 }
 
 ////////////////////////////////////////////////////////////////////////////////

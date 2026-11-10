@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstring>
 
 #include <nlohmann/json.hpp>
 
@@ -56,9 +57,36 @@ Each primitive can be assigned:
      can then be set dynamically via the REveRGBAPalette class.
   2. External TObject* (stored as TRef).
 
+The render data has one entry per set, holding the visible digits in plex
+order; hidden digits, see REveDigitSet::IsDigitVisible(), are left out, so the
+client's shape index k is the k-th visible digit:
+  - `inst`, for the kBT_Instanced* types: one item per digit in an rgba32f
+    texture, f32 x 4 for kBT_Instanced (centre, colour), f32 x 8 for
+    kBT_InstancedScaled (centre, colour; half size, 2) and f32 x 16 for
+    kBT_InstancedScaledRotated (translation, colour; the first three matrix
+    columns), so one, two or four texels per digit. The colour is
+    GetColorFromDigit(), its bits stored as the float.
+  - `pos`, for kBT_Vertices: f32 x 3, the eight vertices of each digit; with
+    `col`, u8 x 4 per digit, its colour, unless the set has a single colour.
+
 See also base-class REveDigitSet for more information.
 Tutorial: tutorials/visualisation/eve/boxset_test.C
 */
+
+namespace {
+
+/// Texels of the `inst` entry per digit of an instanced box type; the item
+/// size is four floats per texel.
+int TexelsPerDigit(REveBoxSet::EBoxType_e bt)
+{
+   switch (bt) {
+   case REveBoxSet::kBT_InstancedScaled: return 2;
+   case REveBoxSet::kBT_InstancedScaledRotated: return 4;
+   default: return 1;
+   }
+}
+
+} // namespace
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -377,7 +405,8 @@ void REveBoxSet::ComputeBBox()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Fill core part of JSON representation.
+/// Fill core part of JSON representation. The number of digits drawn and the
+/// texture size are the `inst` entry's count and tex, see BuildRenderData().
 
 Int_t REveBoxSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 {
@@ -388,34 +417,16 @@ Int_t REveBoxSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    }
 
    j["instanced"] = Instanced();
-   if (Instanced())
-   {
-      int  N = fPlex.N();
-      int  N_tex = 0;
+   if (Instanced()) {
       std::string instanceFlag;
       switch (fBoxType)
       {
-         case kBT_Instanced:
-            instanceFlag = "FixedDimension";
-            N_tex = N;
-            break;
-         case kBT_InstancedScaled:
-            instanceFlag = "ScalePerDigit";
-            N_tex = 2*N;
-            break;
-         case kBT_InstancedScaledRotated:
-           instanceFlag = "Mat4Trans";
-           N_tex = 4*N;
-           break;
-         default:
-           R__LOG_ERROR(REveLog()) << "REveBoxSet::WriteCoreJson Unhandled instancing type.";
+      case kBT_Instanced: instanceFlag = "FixedDimension"; break;
+      case kBT_InstancedScaled: instanceFlag = "ScalePerDigit"; break;
+      case kBT_InstancedScaledRotated: instanceFlag = "Mat4Trans"; break;
+      default: R__LOG_ERROR(REveLog()) << "REveBoxSet::WriteCoreJson Unhandled instancing type.";
       }
 
-      REveRenderData::CalcTextureSize(N_tex, 4, fTexX, fTexY);
-
-      j["N"] = N;
-      j["texX"] = fTexX;
-      j["texY"] = fTexY;
       j["instanceFlag"] = instanceFlag;
       // The client scales the shape template, which is within [-1, 1]^3, by
       // these: the default half size for kBT_Instanced, 1 for the types that
@@ -424,52 +435,61 @@ Int_t REveBoxSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
       j["defWidth"] = fixed ? fDefHalfWidth : 1.f;
       j["defHeight"] = fixed ? fDefHalfHeight : 1.f;
       j["defDepth"] = fixed ? fDefHalfDepth : 1.f;
-
-      // printf("TEXTURE SIZE X=%d, Y=%d\n", fTexX, fTexY);
    }
 
-   // AMT:: the base class WroteCoreJson needs to be called after
-   // setting the texture value
-   Int_t ret = REveDigitSet::WriteCoreJson(j, rnr_offset);
-   return ret;
+   return REveDigitSet::WriteCoreJson(j, rnr_offset);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Creates 3D point array for rendering.
+/// Write the render data entries, see the class description: `inst` for the
+/// instanced types, `pos` and, for a set without a single colour, `col` for
+/// kBT_Vertices. Only visible digits are written.
 
 void REveBoxSet::BuildRenderData()
 {
    if (fPlex.Size() == 0)
       return;
 
-   fRenderData = std::make_unique<REveRenderData>("makeBoxSet", fPlex.Size() * 24, 0, fPlex.Size());
+   using RD = REveRenderData;
+   fRenderData = std::make_unique<RD>("makeBoxSet");
+
+   int n_visible = 0;
+   {
+      REveChunkManager::iterator bi(fPlex);
+      while (bi.next())
+         if (IsDigitVisible((DigitBase_t *)bi()))
+            ++n_visible;
+   }
+
+   const bool vertices = (fBoxType == kBT_Vertices);
+   RD::Entry &shape =
+      vertices ? fRenderData->NewEntry("pos", RD::EType::kF32, 3).Role(RD::ERole::kVertex).Reserve(8 * n_visible)
+               : fRenderData->NewEntry("inst", RD::EType::kF32, 4 * TexelsPerDigit(fBoxType)).Reserve(n_visible);
+   RD::Entry *col = nullptr;
+   if (vertices && !fSingleColor)
+      col = &fRenderData->NewEntry("col", RD::EType::kU8, 4).Role(RD::ERole::kInstance).Reserve(n_visible);
 
    REveChunkManager::iterator bi(fPlex);
    while (bi.next()) {
-      REveDigitSet::DigitBase_t *b = (REveDigitSet::DigitBase_t *)bi();
-      if (IsDigitVisible(b)) {
-         WriteShapeData(*b);
-         if (fSingleColor == false) {
-
-            if (fValueIsColor) {
-               fRenderData->PushI(int(b->fValue));
-            } else {
-               UChar_t c[4] = {0, 0, 0, 0};
-               fPalette->ColorFromValue(b->fValue, fDefaultValue, c);
-
-               int value = c[0] + c[1] * 256 + c[2] * 256 * 256;
-               // printf("box val [%d] values (%d, %d, %d) -> int <%d>\n", b.fValue, c[0], c[1], c[2],  value);
-               fRenderData->PushI(value);
-            }
-         }
+      DigitBase_t *b = (DigitBase_t *)bi();
+      if (!IsDigitVisible(b))
+         continue;
+      WriteShapeData(*b, shape);
+      if (col) {
+         // The bytes of fValue are the colour when the value is a colour.
+         UChar_t c[4] = {0, 0, 0, 0};
+         if (fValueIsColor)
+            std::memcpy(c, &b->fValue, 4);
+         else
+            fPalette->ColorFromValue(b->fValue, fDefaultValue, c);
+         col->PushRGBA(c[0], c[1], c[2], c[3]);
       }
    }
-   if (Instanced()) {
-      // printf(" >>> resize render data %d \n", 4 * fTexX * fTexY);
-      fRenderData->ResizeV(4 * fTexX * fTexY);
-   }
 
-   REveElement::BuildRenderData();
+   // An item of an instanced type takes one, two or four texels, and the
+   // client reads them from one texture row.
+   if (!vertices)
+      shape.AsTexture(RD::ETexFormat::kRGBA32F, TexelsPerDigit(fBoxType));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -503,53 +523,40 @@ float REveBoxSet::GetColorFromDigitAsFloat(REveDigitSet::DigitBase_t &digit)
    return *pc;
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
-/// Write shape data for different cases
-///
-void REveBoxSet::WriteShapeData(REveDigitSet::DigitBase_t &digit)
+/// Append the shape of `digit` to `entry`, its render data entry: `pos` for
+/// kBT_Vertices and `inst` for the instanced types; see the class description
+/// for the layouts.
+
+void REveBoxSet::WriteShapeData(REveDigitSet::DigitBase_t &digit, REveRenderData::Entry &entry)
 {
    switch (fBoxType) {
    case REveBoxSet::kBT_Vertices: {
       REveBoxSet::Vertices_t &b = (REveBoxSet::Vertices_t &)(digit);
-      // vertices
-      for (int c = 0; c < 8; c++) {
-         for (int j = 0; j < 3; j++)
-            fRenderData->PushV(b.fVertices[c][j]);
-      }
+      entry.Push(&b.fVertices[0][0], 24);
       break;
    }
 
    case REveBoxSet::kBT_InstancedScaled: {
       InstancedScaled_t &b = (InstancedScaled_t &)(digit);
-      // position
-      fRenderData->PushV(b.fX, b.fY, b.fZ);
-      fRenderData->PushV(GetColorFromDigitAsFloat(b)); // color ?
-      fRenderData->PushV(b.fW, b.fH, b.fD);
-      fRenderData->PushV(2.f); // trasp ?
+      entry.Push(b.fX, b.fY, b.fZ, GetColorFromDigitAsFloat(b), b.fW, b.fH, b.fD, 2.f);
       break;
    }
    case REveBoxSet::kBT_Instanced: {
-      Instanced_t &b =(Instanced_t &)(digit);
-      // position
-      fRenderData->PushV(b.fX, b.fY, b.fZ);
-      fRenderData->PushV(GetColorFromDigitAsFloat(b)); // color ?
-      fRenderData->PushV(2.f); // trasp ?
+      Instanced_t &b = (Instanced_t &)(digit);
+      entry.Push(b.fX, b.fY, b.fZ, GetColorFromDigitAsFloat(b));
       break;
    }
    case REveBoxSet::kBT_InstancedScaledRotated: {
       InstancedScaledRotated_t &b = (InstancedScaledRotated_t &)(digit);
-      float* a = b.fMat;
-      fRenderData->PushV(a[12], a[13], a[14]);
-      fRenderData->PushV(GetColorFromDigitAsFloat(b));
-      // write the first three columns
-      for (int i = 0; i < 12; i++) {
-         fRenderData->PushV(a[i]);
-      }
+      float *a = b.fMat;
+      entry.Push(a[12], a[13], a[14], GetColorFromDigitAsFloat(b));
+      // the first three columns
+      entry.Push((const float *)a, 12);
       break;
    }
 
-   default: assert(false && "REveBoxSet::BuildRenderData only kBT_Vertices type supported");
+   default: assert(false && "REveBoxSet::WriteShapeData unsupported box type");
    }
 }
 

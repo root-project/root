@@ -30,7 +30,6 @@
 
 #include "TGeoBBox.h"
 
-#include <algorithm>
 #include <vector>
 
 namespace REX = ROOT::Experimental;
@@ -333,12 +332,9 @@ TEST(REveProjection, JetConeModelTrans)
 
    auto vertices = [](REX::REveElement *el) {
       el->BuildRenderData();
-      auto rd = el->GetRenderData();
-      std::vector<float> v(rd->SizeV());
-      std::vector<char> buf(rd->GetBinarySize());
-      rd->Write(buf.data(), buf.size());
-      std::copy_n(reinterpret_cast<float *>(buf.data()), v.size(), v.begin());
-      return v;
+      auto pos = el->GetRenderData()->Find("pos");
+      const float *p = pos->DataAs<float>();
+      return std::vector<float>(p, p + pos->NElements());
    };
    auto vp = vertices(pp), vm = vertices(pm);
    ASSERT_EQ(vp.size(), vm.size());

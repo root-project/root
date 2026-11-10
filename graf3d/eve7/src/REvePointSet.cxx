@@ -38,6 +38,11 @@ Setting of per-point TRef's is not supported.
 
 REvePointSet is a REveProjectable: it can be projected by using the
 REveProjectionManager class.
+
+The render data has one entry, `pts`: f32 x 4 in an rgba32f texture, one
+texel (x, y, z, 0) per point, in point order, so the client's instance index
+is the point index. REvePointSetProjected writes its projected points the
+same way.
 */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -202,16 +207,14 @@ TClass* REvePointSet::ProjectedClass(const REveProjection*) const
    return TClass::GetClass<REvePointSetProjected>();
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Fill core part of JSON representation. The number of points and the
+/// texture size are the `pts` entry's count and tex, see BuildRenderData().
 
 Int_t REvePointSet::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
 {
-   REveRenderData::CalcTextureSize(fSize, 1, fTexX, fTexY);
-
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
-   j["fSize"] = fSize;
-   j["fTexX"] = fTexX;
-   j["fTexY"] = fTexY;
    j["fMarkerSize"]  = GetMarkerSize();
    j["fMarkerColor"] = GetMarkerColor();
    j["fMarkerStyle"] = GetMarkerStyle();
@@ -221,21 +224,22 @@ Int_t REvePointSet::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entry `pts`, see the class description. An empty set
+/// has no render data.
 
 void REvePointSet::BuildRenderData()
 {
-   if (fSize > 0)
-   {
-      fRenderData = std::make_unique<REveRenderData>("makeHit", 4 * fTexX * fTexY, 6);
-      for (int i = 0; i < fSize; ++i) {
-         fRenderData->PushV(&fPoints[i].fX, 3);
-         fRenderData->PushV(0);
-      }
-      fRenderData->ResizeV(4 * fTexX * fTexY);
+   if (fSize <= 0)
+      return;
 
-      REveElement::BuildRenderData();
-   }
+   using RD = REveRenderData;
+   fRenderData = std::make_unique<RD>("makeHit");
+
+   auto &pts = fRenderData->NewEntry("pts", RD::EType::kF32, 4).Reserve(fSize);
+   for (int i = 0; i < fSize; ++i)
+      pts.Push(fPoints[i].fX, fPoints[i].fY, fPoints[i].fZ, 0.f);
+   // The client's sprite shader reads one texel per instance.
+   pts.AsTexture(RD::ETexFormat::kRGBA32F, 1);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
