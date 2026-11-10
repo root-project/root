@@ -23,6 +23,18 @@
 
 using namespace ROOT::Experimental;
 
+namespace {
+
+/// The entry `pos` of n points: the apex, then the base or the projected rim.
+/// The client draws the triangles of a fan from the apex.
+REveRenderData::Entry &NewConeEntry(REveRenderData &rd, size_t n)
+{
+   using RD = REveRenderData;
+   return rd.NewEntry("pos", RD::EType::kF32, 3).Role(RD::ERole::kVertex).Prim(RD::EPrim::kTriangles).Reserve(n);
+}
+
+} // namespace
+
 /** \class REveJetCone
 \ingroup REve
 Draws a jet cone with leading particle is specified in (eta,phi) and
@@ -49,6 +61,11 @@ REveVector fLimits encodes the following information:
   - fY, fZ:  barrel radius and endcap z-position;
              if both are 0, fX encodes the spherical radius
   - fX    :  scaling for length of the cone
+
+The render data is one entry, `pos`, f32 x 3: the apex, then fNDiv points on
+the base, starting at the maximum eta and going round in steps of 2 pi / fNDiv,
+primitive triangles. The client draws the triangles of a fan from the apex,
+the base rim as a line loop and every fourth base point joined to the apex.
 */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -89,23 +106,22 @@ Int_t REveJetCone::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entry `pos`, see the class description.
 
 void REveJetCone::BuildRenderData()
 {
    assert(fNDiv > 2);
 
-   const Int_t  NP = 1 + fNDiv;
+   fRenderData = std::make_unique<REveRenderData>("makeJet");
+   auto &pos = NewConeEntry(*fRenderData, 1 + fNDiv);
 
-   fRenderData = std::make_unique<REveRenderData>("makeJet", 3 * NP);
-
-   fRenderData->PushV(fApex);
+   pos.Push(fApex);
 
    Float_t angle_step = TMath::TwoPi() / fNDiv;
    Float_t angle      = 0;
    for (Int_t i = 0; i < fNDiv; ++i, angle += angle_step)
    {
-      fRenderData->PushV( CalcBaseVec(angle) );
+      pos.Push(CalcBaseVec(angle));
    }
 }
 
@@ -234,10 +250,17 @@ Bool_t REveJetCone::IsInTransitionRegion() const
           (tM > Pi() - fThetaC && tm < Pi() - fThetaC);
 }
 
-
 /** \class REveJetConeProjected
 \ingroup REve
 Projection of REveJetCone.
+
+The render data is one entry, `pos`, f32 x 3, primitive triangles, the
+projected apex first. In RPhi and RhoZ the rnr_func is makeJetProjected and
+the cone is a triangle of the apex and two rim points; in RhoZ a cone across
+a barrel / endcap transition adds the corner point of that transition, and
+the points after the apex are sorted by phi. In the other projections the
+rnr_func is makeJet and the points are the cone's, the apex and fNDiv base
+points, projected.
 */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -256,7 +279,7 @@ REveJetConeProjected::~REveJetConeProjected()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entry `pos`, see the class description.
 
 void REveJetConeProjected::BuildRenderData()
 {
@@ -267,10 +290,7 @@ void REveJetConeProjected::BuildRenderData()
    REveTrans mt;
    const REveTrans *T = GetManager()->GetModelTrans(C, mt);
 
-   if (P->GetType() == REveProjection::kPT_RPhi || P->GetType() == REveProjection::kPT_RhoZ)
-   {
-      fRenderData = std::make_unique<REveRenderData>("makeJetProjected", 4);
-
+   if (P->GetType() == REveProjection::kPT_RPhi || P->GetType() == REveProjection::kPT_RhoZ) {
       std::vector<REveVector> V;
       V.reserve(4);
       V.resize(3);
@@ -311,25 +331,24 @@ void REveJetConeProjected::BuildRenderData()
          std::sort(V.begin() + 1, V.end(), [](const auto &a, const auto &b) -> bool { return a.Phi() < b.Phi(); });
       }
 
+      fRenderData = std::make_unique<REveRenderData>("makeJetProjected");
+      auto &pos = NewConeEntry(*fRenderData, V.size());
       for (auto &v : V)
-         fRenderData->PushV(v);
-   }
-   else
-   {
-      const Int_t NP = 1 + C->fNDiv;
-
-      fRenderData = std::make_unique<REveRenderData>("makeJet", 3 * NP);
+         pos.Push(v);
+   } else {
+      fRenderData = std::make_unique<REveRenderData>("makeJet");
+      auto &pos = NewConeEntry(*fRenderData, 1 + C->fNDiv);
 
       REveVector apex = C->fApex;
       P->ProjectVector(T, apex, fDepth);
-      fRenderData->PushV(apex);
+      pos.Push(apex);
 
       Float_t angle_step = TMath::TwoPi() / C->fNDiv;
       Float_t angle = 0;
       for (Int_t i = 0; i < C->fNDiv; ++i, angle += angle_step) {
          auto tv = C->CalcBaseVec(angle);
          P->ProjectVector(T, tv, fDepth);
-         fRenderData->PushV(tv);
+         pos.Push(tv);
       }
    }
 }

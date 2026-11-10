@@ -78,6 +78,12 @@ segments is used for tesselation and special GL objects are
 instantiated for selected shapes (spheres, tubes). If fNSegments is > 2,
 it gets forwarded to geo-manager and this tesselation detail is
 used when creating the buffer passed to GL.
+
+The render data is the shape tessellated into triangles, written by
+REveGeoPolyShape::FillRenderData(): the entries `pos`, the vertices, and
+`idx`, three indices per triangle, plus `nrm`, one normal per triangle, when
+REveGeoPolyShape::SetAutoCalculateNormals() is on. The client draws one mesh
+of the triangles.
 */
 
 TGeoManager *REveGeoShape::fgGeoManager = init_geo_mangeur();
@@ -140,7 +146,7 @@ Int_t REveGeoShape::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entries, see the class description.
 
 void REveGeoShape::BuildRenderData()
 {
@@ -163,8 +169,6 @@ void REveGeoShape::BuildRenderData()
    if (!egps || egps->GetNumFaces() == 0) return;
 
    fRenderData = std::make_unique<REveRenderData>("makeEveGeoShape");
-   REveElement::BuildRenderData();
-
    egps->FillRenderData(*fRenderData);
 }
 

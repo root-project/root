@@ -13,6 +13,7 @@
 #define ROOT_REveBoxSet
 
 #include "ROOT/REveDigitSet.hxx"
+#include "ROOT/REveRenderData.hxx"
 #include "ROOT/REveVector.hxx"
 
 class TGeoMatrix;
@@ -76,7 +77,7 @@ protected:
 
    static Int_t SizeofAtom(EBoxType_e bt);
    void InstanceHalfSize(const DigitBase_t &digit, Float_t half[3]) const;
-   void WriteShapeData(REveDigitSet::DigitBase_t &digit);
+   void WriteShapeData(REveDigitSet::DigitBase_t &digit, REveRenderData::Entry &entry);
    unsigned int GetColorFromDigit(REveDigitSet::DigitBase_t &digit);
    float GetColorFromDigitAsFloat(REveDigitSet::DigitBase_t &digit);
 

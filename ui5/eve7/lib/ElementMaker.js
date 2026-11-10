@@ -145,13 +145,17 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
          return instance;
       }
 
-      elementHighlighted(indx, event) {
-         // default is simple selection, we ignore the indx
+      /** The pointer is over the drawing: `indx` is the picked instance after
+        * extractIndex(), `obj` the picked object. The default highlights the
+        * element, with `indx` as the secondary index when there is one, and
+        * does not read `obj`. */
+      elementHighlighted(indx, event /*, obj */) {
          return this.invokeSceneMethod("processElementHighlighted", indx, event);
       }
 
-      elementSelected(indx, event) {
-         // default is simple selection, we ignore the indx
+      /** The drawing is clicked, with the arguments of elementHighlighted().
+        * The default selects the element in the same way. */
+      elementSelected(indx, event /*, obj */) {
          return this.invokeSceneMethod("processElementSelected", indx, event);
       }
 
