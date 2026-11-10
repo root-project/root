@@ -17,28 +17,48 @@
 
 #include <ROOT/REveBox.hxx>
 #include <ROOT/REveBoxSet.hxx>
+#include <ROOT/REveCalo.hxx>
+#include <ROOT/REveCaloData.hxx>
 #include <ROOT/REveGeoPolyShape.hxx>
 #include <ROOT/REveGeoShape.hxx>
+#include <ROOT/REveGeoTopNode.hxx>
 #include <ROOT/REveJetCone.hxx>
+#include <ROOT/REveLine.hxx>
+#include <ROOT/REveLogo.hxx>
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REvePointSet.hxx>
+#include <ROOT/REveProjectionAxis.hxx>
 #include <ROOT/REveProjectionManager.hxx>
 #include <ROOT/REveProjections.hxx>
 #include <ROOT/REveRenderData.hxx>
 #include <ROOT/REveRGBAPalette.hxx>
 #include <ROOT/REveScene.hxx>
+#include <ROOT/REveSMorph.hxx>
 #include <ROOT/REveStraightLineSet.hxx>
+#include <ROOT/REveText.hxx>
+#include <ROOT/REveTrack.hxx>
+#include <ROOT/REveTrackPropagator.hxx>
 #include <ROOT/REveUtil.hxx>
+#include <ROOT/REveVSDStructs.hxx>
 
+#include "TAxis.h"
 #include "TGeoBBox.h"
+#include "TGeoManager.h"
+#include "TGeoMaterial.h"
+#include "TGeoMatrix.h"
+#include "TGeoMedium.h"
 #include "TGeoTube.h"
+#include "TGeoVolume.h"
+#include "TSystem.h"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -142,6 +162,105 @@ REX::REveGeoShape *GeoShape(TGeoShape *shape)
    return gs;
 }
 
+/// A calorimeter of two slices over three towers, one of them in the end cap;
+/// a threshold above every value lists no cells.
+REX::REveCalo3D *Calo3D(float threshold = 0)
+{
+   auto data = new REX::REveCaloDataVec(2);
+   data->RefSliceInfo(0).Setup("ECAL", threshold, kBlue);
+   data->RefSliceInfo(1).Setup("HCAL", threshold, kRed);
+   const float towers[3][6] = {
+      {0.0f, 0.5f, 0.0f, 0.5f, 3, 1}, {0.0f, 0.5f, -1.0f, -0.5f, 1, 4}, {2.0f, 2.5f, 1.0f, 1.5f, 5, 0}};
+   for (auto &t : towers) {
+      data->AddTower(t[0], t[1], t[2], t[3]);
+      data->FillSlice(0, t[4]);
+      data->FillSlice(1, t[5]);
+   }
+   const double eta_edges[] = {0, 0.5, 2, 2.5};
+   const double phi_edges[] = {-1, -0.5, 0, 0.5, 1, 1.5};
+   data->SetEtaBins(std::make_unique<TAxis>(3, eta_edges));
+   data->SetPhiBins(std::make_unique<TAxis>(5, phi_edges));
+   data->DataChanged();
+
+   auto scene = REX::gEve->SpawnNewScene("entries_calo");
+   scene->AddElement(data);
+   auto calo = new REX::REveCalo3D(data, "calo3d");
+   calo->SetBarrelRadius(100);
+   calo->SetEndCapPos(200);
+   scene->AddElement(calo);
+   return calo;
+}
+
+REX::REveProjectionAxis *Axis()
+{
+   REX::REveProjectionManager *mng = new REX::REveProjectionManager(REX::REveProjection::kPT_RPhi);
+   auto ps = Points(2);
+   REX::gEve->SpawnNewScene("entries_axis_src")->AddElement(ps);
+   auto dst = REX::gEve->SpawnNewScene("entries_axis_dst");
+   mng->ImportElements(ps, dst);
+   auto axis = new REX::REveProjectionAxis(mng);
+   dst->AddElement(axis);
+   axis->UpdateTicks();
+   return axis;
+}
+
+/// The top node of a small geometry, TOP holding TRK_1, which holds two red
+/// boxes and a blue tube, shown down to `vis_level`.
+REX::REveGeoTopNodeViz *TopNode(int vis_level)
+{
+   const std::string fname =
+      std::string(gSystem->TempDirectory()) + "/eve7_entries_" + std::to_string(gSystem->GetPid()) + ".root";
+   {
+      auto gm = new TGeoManager("small", "small geometry");
+      auto med = new TGeoMedium("vacuum", 1, new TGeoMaterial("vacuum", 0, 0, 0));
+      auto top = gm->MakeBox("TOP", med, 100, 100, 100);
+      gm->SetTopVolume(top);
+      auto trk = gm->MakeBox("TRK", med, 50, 50, 50);
+      auto a = gm->MakeBox("A", med, 10, 10, 10);
+      a->SetLineColor(kRed);
+      auto b = gm->MakeTube("B", med, 0, 5, 20);
+      b->SetLineColor(kBlue);
+      trk->AddNode(a, 1, new TGeoTranslation(-20, 0, 0));
+      trk->AddNode(a, 2, new TGeoTranslation(20, 0, 0));
+      trk->AddNode(b, 1);
+      top->AddNode(trk, 1);
+      gm->CloseGeometry();
+      gm->Export(fname.c_str());
+      delete gm;
+   }
+   auto data = new REX::REveGeoTopNodeData(fname.c_str());
+   std::remove(fname.c_str());
+   data->InitPath("/TRK_1");
+   data->RefDescription().SetVisLevel(vis_level);
+   auto viz = new REX::REveGeoTopNodeViz();
+   viz->SetGeoData(data);
+   return viz;
+}
+
+REX::REveLine *Line(int n)
+{
+   auto line = new REX::REveLine("line");
+   for (int i = 0; i < n; ++i)
+      line->SetNextPoint(i, i * i, -i);
+   return line;
+}
+
+/// A positive track from (5, -10, 0) going up through y = 0 in 3.8 T.
+REX::REveTrack *Track()
+{
+   auto prop = new REX::REveTrackPropagator("prop");
+   prop->SetMagFieldObj(new REX::REveMagFieldConst(0, 0, 3.8));
+   prop->SetMaxR(120);
+   prop->SetMaxZ(300);
+   REX::REveRecTrackD rt;
+   rt.fSign = 1;
+   rt.fV = {5, -10, 0};
+   rt.fP = {0.0, 2.0, 1.0};
+   auto track = new REX::REveTrack(&rt, prop);
+   track->MakeTrack();
+   return track;
+}
+
 /// An entry that the client maker reads: its tag, type, item size and, when
 /// the maker reads it as a texture, the texture format.
 struct Tag {
@@ -234,6 +353,23 @@ std::vector<Case> Cases()
        {{"pos", "f32", 3}, {"idx", "u32", 3}}},
       {"REvePolygonSetProjected", [] { return Projected(GeoShape(new TGeoTube(20, 30, 40)), P::kPT_RhoZ); },
        "makePolygonSetProjected", {{"pos", "f32", 3}, {"idx", "u32", 3}, {"outline", "u32", 1}}},
+      {"REveCalo3D", [] { return Calo3D(); }, "makeCalo3D",
+       {{"pos", "f32", 3}, {"cell", "i32", 2}, {"val", "f32", 1}}},
+      {"REveCalo3D, no cells", [] { return Calo3D(10); }, "makeCalo3D", {}},
+      {"REveCalo2D, RPhi", [] { return Projected(Calo3D(), P::kPT_RPhi); }, "makeCalo2D",
+       {{"pos", "f32", 3}, {"bin", "i32", 2}, {"val", "f32", 1}}},
+      {"REveCalo2D, RhoZ", [] { return Projected(Calo3D(), P::kPT_RhoZ); }, "makeCalo2D",
+       {{"pos", "f32", 3}, {"bin", "i32", 2}, {"val", "f32", 1}}},
+      {"REveText", [] { return new REX::REveText("text"); }, "makeZText", {}},
+      {"REveLogo", [] { return new REX::REveLogo("logo.png", "logo"); }, "makeLogo", {}},
+      {"REveSMorph", [] { return new REX::REveSMorph("morph"); }, "makeSMorph", {}},
+      {"REveProjectionAxis", [] { return Axis(); }, "makeProjectionAxis", {}},
+      {"REveGeoTopNodeViz", [] { return TopNode(2); }, "makeGeoTopNode", {{"col", "u8", 4}}},
+      {"REveGeoTopNodeViz, no nodes", [] { return TopNode(0); }, "makeGeoTopNode", {}},
+      {"REveLine", [] { return Line(4); }, "makeTrack", {{"pos", "f32", 3}}},
+      {"REveLine, empty", [] { return Line(0); }, nullptr, {}},
+      {"REveTrack", [] { return Track(); }, "makeTrack", {{"pos", "f32", 3}}},
+      {"REveTrackProjected", [] { return Projected(Track(), P::kPT_RhoZ); }, "makeTrack", {{"pos", "f32", 3}}},
    };
    // clang-format on
 }
@@ -331,5 +467,34 @@ TEST(REveRenderData, EntriesOfEveryClass)
       for (size_t k = 1; k < spans.size(); ++k)
          EXPECT_LE(spans[k - 1].second, spans[k].first);
       EXPECT_EQ(total, bin);
+   }
+}
+
+// The top node's `col` holds the RGBA of each node's volume line colour, in
+// the order of the node arrays of the core JSON: A_1 and A_2 share the red
+// box, B_1 has the blue tube. The client reorders the bytes for its shader.
+TEST(REveGeoTopNodeViz, NodeColours)
+{
+   REX::REveManager::Create();
+   auto viz = TopNode(2);
+
+   nlohmann::json j;
+   viz->WriteCoreJson(j, 0);
+   std::vector<int> sid = j["nodeShapeIds"];
+   ASSERT_EQ(sid.size(), 3u);
+   EXPECT_EQ(sid[0], sid[1]);
+   EXPECT_NE(sid[0], sid[2]);
+
+   auto col = viz->GetRenderData()->Find("col");
+   ASSERT_NE(col, nullptr);
+   ASSERT_EQ(col->Count(), 3u);
+   UChar_t red[4], blue[4];
+   REX::REveUtil::ColorFromIdx(kRed, red);
+   REX::REveUtil::ColorFromIdx(kBlue, blue);
+   const UChar_t *c = col->DataAs<UChar_t>();
+   for (int k = 0; k < 4; ++k) {
+      EXPECT_EQ(c[k], red[k]) << k;
+      EXPECT_EQ(c[4 + k], red[k]) << k;
+      EXPECT_EQ(c[8 + k], blue[k]) << k;
    }
 }

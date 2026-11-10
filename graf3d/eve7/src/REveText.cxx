@@ -96,14 +96,12 @@ Int_t REveText::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Name the client maker, makeZText. The render data has no entries: the
+/// client lays the text out from the core JSON written above.
 
 void REveText::BuildRenderData()
 {
    fRenderData = std::make_unique<REveRenderData>("makeZText");
-   REveShape::BuildRenderData();
-   // TODO write fPosition and fFontSize here ...
-   fRenderData->PushV(0.f, 0.f, 0.f); // write floats so the data is not empty
 }
 
 ////////////////////////////////////////////////////////////////////////////////

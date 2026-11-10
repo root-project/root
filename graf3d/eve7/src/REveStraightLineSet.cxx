@@ -11,7 +11,6 @@
 
 #include <ROOT/REveStraightLineSet.hxx>
 #include <ROOT/REveRenderData.hxx>
-#include <ROOT/REveManager.hxx>
 #include <ROOT/REveProjectionManager.hxx>
 
 #include "TClass.h"

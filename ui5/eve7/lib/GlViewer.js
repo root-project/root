@@ -22,9 +22,8 @@ sap.ui.define([], function() {
      * GlViewerRCore sets the others in its constructor or in bootstrap(), which
      * runs after init() has returned when RenderCore is first loaded.
      *  - controller, the GL.controller of the view: Annotations, Overlay.
-     *  - creator, the element factory: EveScene calls GenerateTypeName() and,
-     *    through LegacyMaker, its makeXxx functions; Axis3D calls
-     *    RcMakeStripes().
+     *  - creator, the EveElements helpers: EveScene keeps it for the maker
+     *    classes, which draw with it; Axis3D calls RcMakeStripes().
      *  - motion: optional, a Motion with update(id, node, motion, scene),
      *    retarget(id, node), remove(id) and requestRender(); EveScene tests it
      *    for null before use.
@@ -47,14 +46,12 @@ sap.ui.define([], function() {
      * matrix.elements and setMatrixFromArray(); a group node from
      * make_object() also has self and visibleChildren. EveScene stamps on the
      * drawing:
-     *  - _typename, from creator.GenerateTypeName();
      *  - eve_el, the element; scene, the EveScene;
-     *  - geo_object, the element's fMasterId or fElementId, and geo_name, its
-     *    fName, which identify it for highlight;
      *  - maker, the maker that built it, whose obj3d is the drawing.
-     * The maker or creator function sets:
-     *  - get_ctrl(invoke_obj, top_obj), returning the control object
-     *    for picking and selection; the pick walks up `parent` to find it;
+     * The maker sets:
+     *  - get_ctrl(invoke_obj, top_obj), returning the maker, the control
+     *    object for picking and selection; the pick walks up `parent` to
+     *    find it;
      *  - pickable = true on the objects the pick pass draws.
      */
 

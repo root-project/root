@@ -148,15 +148,12 @@ sap.ui.define([
       {
          if (!this.mgr || !this._render_html || !this.eveViewerId || this.viewer_class) return;
 
-         // RenderCore is the only backend. The GLViewer user arg is not read.
-         // viewer_class also marks the viewer as requested.
+         // RenderCore is the only backend. viewer_class also marks the viewer
+         // as requested.
          this.viewer_class = "RCore";
 
          this.htimeout = this.mgr.handle.getUserArgs("HTimeout");
          if (this.htimeout === undefined) this.htimeout = 250;
-
-         // when "Reset" - reset camera position
-         this.dblclick_action = this.mgr.handle.getUserArgs("DblClick");
 
          sap.ui.require(['rootui5/eve7/lib/GlViewerRCore'],
                function(GlViewerRCore) {

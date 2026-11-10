@@ -141,11 +141,10 @@ Int_t REveLogo::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Name the client factory makeLogo. No geometry is sent.
+/// Name the client maker, makeLogo. The render data has no entries: the
+/// client loads the image named in the core JSON.
 
 void REveLogo::BuildRenderData()
 {
    fRenderData = std::make_unique<REveRenderData>("makeLogo");
-   REveElement::BuildRenderData();
-   fRenderData->PushV(0.f, 0.f, 0.f); // keep the buffer non-empty
 }

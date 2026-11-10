@@ -587,35 +587,22 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             if (off !== lastoff)
                console.error('Element ' + elem.fName + ' offset mismatch ' + off + ' != ' + lastoff);
 
-            // The tagged entries, read by the maker class of rnr_func; by
-            // default each is a copy of its bytes, typed by the entry, and the
-            // old vtxBuff, nrmBuff and idxBuff come from pos, nrm and idx.
-            if (rd.entries) {
-               try {
-                  lastoff = ElementMaker.forRenderData(rd).ingest(rd, rawdata, off);
-               } catch (e) {
-                  console.error('Element ' + elem.fName + ':', e);
-                  lastoff = off + (rd.size || 0);
-               }
+            // Render data without entries has no block whose size is known:
+            // the element is skipped, and the next element's offset check
+            // reports the bytes it may have had.
+            if (!rd.entries) {
+               console.error('Element ' + elem.fName + ' (' + elem.fElementId + '): render_data without entries');
                continue;
             }
 
-            // Copies, not views: the message's buffer is then freed, and each
-            // element's arrays go with the element.
-            if (rd.vert_size) {
-               rd.vtxBuff = new Float32Array(rawdata, off, rd.vert_size).slice();
-               off += rd.vert_size*4;
+            // The tagged entries, read by the maker class of rnr_func; by
+            // default each is a copy of its bytes, typed by the entry.
+            try {
+               lastoff = ElementMaker.forRenderData(rd).ingest(rd, rawdata, off);
+            } catch (e) {
+               console.error('Element ' + elem.fName + ':', e);
+               lastoff = off + (rd.size || 0);
             }
-            if (rd.norm_size) {
-               rd.nrmBuff = new Float32Array(rawdata, off, rd.norm_size).slice();
-               off += rd.norm_size*4;
-            }
-            if (rd.index_size) {
-               rd.idxBuff = new Uint32Array(rawdata, off, rd.index_size).slice();
-               off += rd.index_size*4;
-            }
-
-            lastoff = off;
          }
 
          if (lastoff !== rawdata.byteLength)

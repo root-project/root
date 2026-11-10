@@ -13,7 +13,7 @@
 #include "ROOT/REveShape.hxx"
 #include "ROOT/REveRenderData.hxx"
 #include "ROOT/REveRGBAPalette.hxx"
-#include "ROOT/REveManager.hxx"
+#include "ROOT/RLogger.hxx"
 #include "ROOT/REveTrans.hxx"
 
 #include "TRandom.h"

@@ -9,8 +9,7 @@
  *************************************************************************/
 
 // REveRenderData: tagged entries, their layout in the binary block, their
-// description in JSON, the compatibility layer, and the kCBRenderEntries
-// update through a scene.
+// description in JSON, and the kCBRenderEntries update through a scene.
 
 #include "gtest/gtest.h"
 
@@ -226,68 +225,6 @@ TEST(REveRenderData, IntTexture)
    rd.Write(buf.data(), buf.size());
    EXPECT_EQ(At<Int_t>(buf, 4 * 27), -27);
    EXPECT_EQ(At<Int_t>(buf, 4 * 28), 0);
-}
-
-// The compatibility layer: PushV / PushN / PushI fill pos, nrm and idx.
-TEST(REveRenderData, Compatibility)
-{
-   RD rd("makeTest", 9, 0, 3);
-   rd.PushV(0, 1, 2);
-   rd.PushV(REX::REveVectorF(3, 4, 5));
-   float v[3] = {6, 7, 8};
-   rd.PushV(v, 3);
-   rd.PushN(0, 0, 1);
-   rd.PushI(1, 2, 3);
-   std::vector<UInt_t> more{4, 5};
-   rd.PushI(more);
-
-   EXPECT_EQ(rd.SizeV(), 9);
-   EXPECT_EQ(rd.SizeN(), 3);
-   EXPECT_EQ(rd.SizeI(), 5);
-   ASSERT_NE(rd.Find("pos"), nullptr);
-   EXPECT_EQ(rd.Find("pos")->Count(), 3u);
-   EXPECT_EQ(rd.Find("pos")->GetItemSize(), 3);
-   EXPECT_EQ(rd.Find("idx")->GetType(), RD::EType::kU32);
-
-   nlohmann::json j;
-   rd.WriteJson(j);
-   auto &e = j["entries"];
-   EXPECT_EQ(e["pos"]["count"], 3);
-   EXPECT_EQ(e["pos"]["offset"], 0);
-   EXPECT_EQ(e["idx"]["role"], "index");
-   EXPECT_EQ(e["idx"]["count"], 5);
-   EXPECT_EQ(e["nrm"]["count"], 1);
-   // Reserve() created pos and idx before nrm.
-   EXPECT_EQ(e["idx"]["offset"], 48);
-   EXPECT_EQ(e["nrm"]["offset"], 48 + 32);
-
-   std::vector<char> buf(rd.GetBinarySize());
-   rd.Write(buf.data(), buf.size());
-   EXPECT_FLOAT_EQ(At<float>(buf, 0), 0.f);
-   EXPECT_FLOAT_EQ(At<float>(buf, 4 * 8), 8.f);
-   EXPECT_EQ(At<UInt_t>(buf, 48 + 4 * 4), 5u);
-   EXPECT_FLOAT_EQ(At<float>(buf, 80 + 8), 1.f);
-
-   // Four floats per point, as REvePointSet packs them, and a resize: pos
-   // counts single floats when the size is not a multiple of three.
-   RD hits("makeHit");
-   for (int i = 0; i < 2; ++i) {
-      hits.PushV(&v[0], 3);
-      hits.PushV(0);
-   }
-   hits.ResizeV(16);
-   nlohmann::json jh;
-   hits.WriteJson(jh);
-   EXPECT_EQ(jh["entries"]["pos"]["item_size"], 1);
-   EXPECT_EQ(jh["entries"]["pos"]["count"], 16);
-   EXPECT_EQ(hits.SizeV(), 16);
-   // Entries that Reserve() made and nothing filled are left out.
-   RD reserved("makeTest", 3, 3, 3);
-   reserved.PushV(1, 2, 3);
-   nlohmann::json jr;
-   reserved.WriteJson(jr);
-   EXPECT_EQ(jr["entries"].size(), 1u);
-   EXPECT_EQ(reserved.GetBinarySize(), 16);
 }
 
 // The tagged variants describe and write the named entries only, packed from

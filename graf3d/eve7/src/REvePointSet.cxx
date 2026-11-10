@@ -11,7 +11,6 @@
 
 #include <ROOT/REvePointSet.hxx>
 
-#include <ROOT/REveManager.hxx>
 #include <ROOT/REveProjectionManager.hxx>
 #include <ROOT/REveTrans.hxx>
 #include <ROOT/REveRenderData.hxx>
