@@ -148,9 +148,9 @@ sap.ui.define([
       {
          if (!this.mgr || !this._render_html || !this.eveViewerId || this.viewer_class) return;
 
-         this.viewer_class = this.mgr.handle.getUserArgs("GLViewer");
-         if ((this.viewer_class != "JSRoot") && (this.viewer_class != "Three") && (this.viewer_class != "RCore"))
-            this.viewer_class = "Three";
+         // RenderCore is the only backend. The GLViewer user arg is not read.
+         // viewer_class also marks the viewer as requested.
+         this.viewer_class = "RCore";
 
          this.htimeout = this.mgr.handle.getUserArgs("HTimeout");
          if (this.htimeout === undefined) this.htimeout = 250;
@@ -158,9 +158,9 @@ sap.ui.define([
          // when "Reset" - reset camera position
          this.dblclick_action = this.mgr.handle.getUserArgs("DblClick");
 
-         sap.ui.require(['rootui5/eve7/lib/GlViewer' + this.viewer_class],
-               function(GlViewer) {
-                  this.viewer = new GlViewer(this.viewer_class);
+         sap.ui.require(['rootui5/eve7/lib/GlViewerRCore'],
+               function(GlViewerRCore) {
+                  this.viewer = new GlViewerRCore(this.viewer_class);
                   this.viewer.init(this);
                }.bind(this));
       },
@@ -172,7 +172,7 @@ sap.ui.define([
       },
 
       //==============================================================================
-      // Common functions between THREE and GeoPainter
+      // Scene containers and viewer callbacks
       //==============================================================================
 
       /** returns container for 3d objects */
@@ -231,11 +231,6 @@ sap.ui.define([
       /// invoked from ResizeHandler
       onResize: function(event)
       {
-         // TODO: should be specified somehow in XML file
-         if (this.viewer_class != "RCore") {
-            this.getView().$().css("overflow", "hidden").css("width", "100%").css("height", "100%");
-         }
-
          if (this.resize_tmout) clearTimeout(this.resize_tmout);
 
          // MT 2020/09/09: On Chrome, delay up to 200ms gets executed immediately.

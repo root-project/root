@@ -577,11 +577,11 @@ void REveBoxSet::Test(Int_t nboxes)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Use instancing in RenderCore.
+/// Every box type except kBT_Vertices is drawn by instancing.
 
 bool REveBoxSet::Instanced()
 {
-   return gEve->IsRCore() && (fBoxType != kBT_Vertices);
+   return fBoxType != kBT_Vertices;
 }
 
 

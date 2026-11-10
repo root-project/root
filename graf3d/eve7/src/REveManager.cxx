@@ -112,7 +112,7 @@ Manages elements, GUI, GL scenes and GL viewers.
 
 Following parameters can be specified in .rootrc file
 
-WebEve.GLViewer:  Three  # kind of GLViewer, either Three, JSRoot or RCore
+WebEve.GLViewer:  RCore  # ignored: RenderCore is the only GL viewer backend
 WebEve.DisableShow:   1  # do not start new web browser when REveManager::Show is called
 WebEve.HTimeout:     200 # timeout in ms for elements highlight
 WebEve.DblClick:    Off  # mouse double click handling in GL viewer: Off or Reset
@@ -217,8 +217,10 @@ REveManager::REveManager()
    fWebWindow->SetUserArgs(Form("{ GLViewer: \"%s\", DblClick: \"%s\", HTimeout: %d, TableRowHeight: %d }", gl_viewer,
                                 gl_dblclick, htimeout, table_row_height));
 
-   if (strcmp(gl_viewer, "RCore") == 0)
-      fIsRCore = true;
+   // RenderCore is the only GL viewer backend. WebEve.GLViewer is still read
+   // and passed to the client for compatibility, but it selects nothing.
+   // IsRCore() is a vestige, true always; it goes with the next header edit.
+   fIsRCore = true;
 
    // this is call-back, invoked when message received via websocket
    fWebWindow->SetCallBacks([this](unsigned connid) { WindowConnect(connid); },

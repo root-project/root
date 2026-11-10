@@ -41,7 +41,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
 
          this.controllers = [];
          this.gl_controllers = [];
-         this.selection_change_foos = [];
 
          this.initialized = false;
          this.busyProcessingChanges = false;
@@ -66,7 +65,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
       UseConnection(handle)
       {
          this.handle = handle;
-         this.is_rcore = (handle.getUserArgs("GLViewer") == "RCore");
 
          handle.setReceiver(this);
          handle.connect();
@@ -132,11 +130,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
       RegisterGlController(c)
       {
          this.gl_controllers.push(c);
-      }
-
-      RegisterSelectionChangeFoo(arg)
-      {
-         this.selection_change_foos.push(arg);
       }
 
       /** Called when data comes via the websocket */
@@ -795,18 +788,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          sel.prev_sel_list = sel.sel_list;
          sel.sel_list      = [];
 
-         // XXXXX handle outline visible/hidden color changes
-         // Should I check for change? Do I have old values?
-         // Also ... check how this is done on init.
-         // And think how to do it for multiple selections / connections
-         // -----
-         for (let foo of this.selection_change_foos)
-         {
-            // XXXX Need to be smarter, pass which selection has changed.
-            // But also need some support for more of them and their handling.
-            foo(this);
-         }
-
          // redraw
          for (let item of changedSet)
          {
@@ -826,8 +807,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          let scene = this.GetElement(element.fSceneId);
          this.callSceneReceivers(scene, "SelectElement",
                                  selection_obj, element.fElementId, sec_idcs, extra);
-
-         // console.log("EveManager.SelectElement", element, scene.$receivers[0].viewer.outline_pass.id2obj_map);
       }
 
       UnselectElement(selection_obj, element)
@@ -836,8 +815,6 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
 
          this.callSceneReceivers(scene, "UnselectElement",
                                  selection_obj, element.fElementId);
-
-         // console.log("EveManager.UnselectElement", element, scene.$receivers[0].viewer.outline_pass.id2obj_map);
       }
 
       ServerEndRedrawCallback()
@@ -856,11 +833,8 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             }
          }
 
-         if (this.is_rcore)
-         {
-            for (let v of viewers ) {
-               v.timeStampAttributesAndTextures();
-            }
+         for (let v of viewers ) {
+            v.timeStampAttributesAndTextures();
          }
 
          for (let item of recs) {
@@ -875,11 +849,8 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             }
          }
 
-         if (this.is_rcore)
-         {
-            for (let v of viewers ) {
-               v.clearAttributesAndTextures();
-            }
+         for (let v of viewers ) {
+            v.clearAttributesAndTextures();
          }
 
 
@@ -924,7 +895,7 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          {
             let v = ctrl.viewer;
             if (!v || typeof v.grabAndPostImage !== "function")
-               continue; // e.g. the JSRoot/Three viewers, which have no capture path
+               continue; // no viewer yet, or one without a capture path
 
             let eveView = this.GetElement(ctrl.eveViewerId);
             let name = eveView ? eveView.fName : "unknown_view";

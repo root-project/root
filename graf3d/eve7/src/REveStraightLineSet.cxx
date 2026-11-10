@@ -171,7 +171,7 @@ Int_t REveStraightLineSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    j["fMarkerStyle"] = fMarkerStyle;
    j["fSecondarySelect"] = fAlwaysSecSelect;
 
-   if (fMarkerSize && gEve->IsRCore()) {
+   if (fMarkerSize) {
       int x, y;
       int ms = fMarkerPlex.Size();
       REveRenderData::CalcTextureSize(ms, 1, x, y);
