@@ -1,4 +1,4 @@
-sap.ui.define(['rootui5/eve7/lib/EveManager'], function (EveManager) {
+sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData'], function (EveManager, RenderData) {
    "use strict";
 
    // See also EveScene.js makeGLRepresentation(), there several members are
@@ -480,6 +480,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function (EveManager) {
             console.log("EveElements -- RCore instantiated.");
 
          RC = rc;
+         RenderData.setRC(rc);
          this.viewer = viewer;
          this.tex_cache = viewer.tex_cache;
 

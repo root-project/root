@@ -74,7 +74,7 @@ protected:
    List_t fElsWithBinaryData;
    std::string fOutputJson;               ///<!
    std::vector<char> fOutputBinary;       ///<!
-   Int_t fTotalBinarySize;                ///<!
+   Int_t fTotalBinarySize{0};             ///<!
 
    std::vector<SceneCommand> fCommands;   ///<!
 

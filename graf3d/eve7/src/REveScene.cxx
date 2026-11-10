@@ -19,6 +19,9 @@
 #include <ROOT/RWebWindow.hxx>
 
 #include <cassert>
+#include <map>
+#include <set>
+#include <string>
 
 #include <nlohmann/json.hpp>
 
@@ -201,7 +204,7 @@ void REveScene::StreamJsonRecurse(REveElement *el, nlohmann::json &jarr)
 
    if (rd_size > 0)
    {
-      assert (rd_size % 4 == 0);
+      assert(rd_size % REveRenderData::kAlign == 0);
 
       fTotalBinarySize += rd_size;
       fElsWithBinaryData.push_back(el);
@@ -269,7 +272,6 @@ void REveScene::StreamMotionChanges(nlohmann::json &arr)
 
 void REveScene::StreamRepresentationChanges()
 {
-   fElsWithBinaryData.clear();
    fTotalBinarySize = 0;
 
    nlohmann::json jarr = nlohmann::json::array();
@@ -284,7 +286,79 @@ void REveScene::StreamRepresentationChanges()
 
    jhdr["numRepresentationChanged"] = fChangedElements.size();
 
-   // jarr.push_back(jhdr);
+   // The blocks of the binary message, in the order of their offsets: the
+   // whole render data of an element, or, for kCBRenderEntries, the entries
+   // named in the set.
+   struct Block {
+      REveElement *fEl;
+      bool fFull;
+      std::set<std::string> fTags;
+   };
+   std::vector<Block> blocks;
+
+   auto writeFull = [&](REveElement *el, nlohmann::json &jobj) {
+      Int_t rd_size = el->WriteCoreJson(jobj, fTotalBinarySize);
+      if (rd_size) {
+         assert(rd_size % REveRenderData::kAlign == 0);
+         fTotalBinarySize += rd_size;
+         blocks.push_back({el, true, {}});
+      }
+   };
+
+   // kCBRenderEntries: the stamped entries, rebuilt, described and reserved.
+   // Returns false when their shapes changed or the element has no render
+   // data yet, and the element needs a full update instead.
+   auto writeEntries = [&](REveElement *el, nlohmann::json &jobj) -> bool {
+      const auto &tags = el->GetChangedEntryTags();
+      const REveRenderData *old_rd = el->GetRenderData();
+      if (!old_rd)
+         return false;
+      // The shape of an entry, see REveElement::BuildRenderEntries(). While it
+      // holds, the client keeps the entry's texture or attribute and replaces
+      // the contents only.
+      struct Shape {
+         REveRenderData::EType fType;
+         int fItemSize;
+         size_t fNElements;
+         size_t fBytes;
+         REveRenderData::ETexFormat fTex;
+         int fW, fH;
+         std::vector<std::pair<UInt_t, UInt_t>> fRanges;
+         bool operator==(const Shape &o) const
+         {
+            return fType == o.fType && fItemSize == o.fItemSize && fNElements == o.fNElements && fBytes == o.fBytes &&
+                   fTex == o.fTex && fW == o.fW && fH == o.fH && fRanges == o.fRanges;
+         }
+      };
+      auto shapes = [&](const REveRenderData *rd) {
+         std::map<std::string, Shape> m;
+         for (auto &t : tags)
+            if (auto e = rd->Find(t))
+               m[t] = {e->GetType(),      e->GetItemSize(), e->NElements(), e->Bytes(),
+                       e->GetTexFormat(), e->GetTexW(),     e->GetTexH(),   e->RefRanges()};
+         return m;
+      };
+      const auto before = shapes(old_rd);
+      const std::string rnr_func = old_rd->GetRnrFunc();
+      el->BuildRenderEntries(tags);
+      const REveRenderData *rd = el->GetRenderData();
+      if (!rd || rd->GetRnrFunc() != rnr_func || shapes(rd) != before)
+         return false;
+
+      nlohmann::json jrd = {};
+      jrd["rnr_offset"] = fTotalBinarySize;
+      jrd["rnr_func"] = rd->GetRnrFunc();
+      rd->WriteJson(jrd, tags);
+      jobj["render_data"] = jrd;
+
+      Int_t rd_size = rd->GetBinarySize(tags);
+      if (rd_size) {
+         assert(rd_size % REveRenderData::kAlign == 0);
+         fTotalBinarySize += rd_size;
+         blocks.push_back({el, false, tags});
+      }
+      return true;
+   };
 
    for (auto &el: fChangedElements)
    {
@@ -302,12 +376,7 @@ void REveScene::StreamRepresentationChanges()
                  el->GetCName(), bits);
          }
 
-         Int_t rd_size = el->WriteCoreJson(jobj, fTotalBinarySize);
-         if (rd_size) {
-            assert (rd_size % 4 == 0);
-            fTotalBinarySize += rd_size;
-            fElsWithBinaryData.push_back(el);
-         }
+         writeFull(el, jobj);
       }
       else
       {
@@ -324,6 +393,15 @@ void REveScene::StreamRepresentationChanges()
         if (bits & kCBTrans) {
            el->WriteTransJson(jobj);
         }
+
+        if ((bits & kCBRenderEntries) && !writeEntries(el, jobj)) {
+           // The shapes changed: send what kCBObjProps would. A stamped
+           // kCBObjProps resets the bounding box in AddStamp(), so the
+           // fallback resets it here.
+           jobj["changeBit"] = bits | kCBObjProps;
+           el->ResetBBox();
+           writeFull(el, jobj);
+        }
       }
 
       jarr.push_back(jobj);
@@ -338,8 +416,10 @@ void REveScene::StreamRepresentationChanges()
    fOutputBinary.resize(fTotalBinarySize);
    Int_t off = 0;
 
-   for (auto &e : fElsWithBinaryData) {
-      auto rd_size = e->fRenderData->Write(&fOutputBinary[off], fOutputBinary.size() - off);
+   for (auto &b : blocks) {
+      const int left = fOutputBinary.size() - off;
+      auto rd_size = b.fFull ? b.fEl->fRenderData->Write(&fOutputBinary[off], left)
+                             : b.fEl->fRenderData->Write(&fOutputBinary[off], left, b.fTags);
 
       off += rd_size;
    }

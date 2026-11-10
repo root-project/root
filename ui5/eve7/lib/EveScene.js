@@ -485,6 +485,39 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          }
       }
 
+      /** A kCBRenderEntries change: the entries named in `tags` have new
+        * arrays, see RenderData.mergeEntries(). A drawing that defines
+        * updateEntries(el, tags) applies them itself. Otherwise each entry's
+        * array goes into the texture or attribute it became, entry.gpu, which
+        * re-uploads it. A drawing whose entries became nothing is rebuilt from
+        * the render data, which holds the new arrays. */
+      updateRenderEntries(el, tags)
+      {
+         let obj3d = this.getObj3D(el.fElementId);
+         if (!obj3d || !el.render_data || !el.render_data.entries) return;
+
+         if (typeof obj3d.updateEntries === 'function') {
+            obj3d.updateEntries(el, tags);
+         } else {
+            let rebuild = false;
+            for (const tag of tags) {
+               const e = el.render_data.entries[tag];
+               const g = e && e.gpu;
+               if (!g)
+                  rebuild = true;
+               else if ('image' in g && !('divisor' in g))
+                  g.image = e.array;
+               else
+                  g.array = e.array;
+            }
+            if (rebuild) {
+               this.replaceElement(el, true);
+               return;
+            }
+         }
+         this.glctrl.viewer.request_render();
+      }
+
       sceneElementChange(msg)
       {
          let el = this.mgr.GetElement(msg.fElementId);
@@ -497,6 +530,12 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          // Update the transformation in place.
          if (msg.changeBit & this.mgr.EChangeBits.kCBTrans) {
             this.updateElementTrans(el, msg);
+         }
+
+         // New contents of render data entries, same shapes: update in place.
+         if (msg.changed_entries && msg.changed_entries.length &&
+             !(msg.changeBit & this.mgr.EChangeBits.kCBObjProps)) {
+            this.updateRenderEntries(el, msg.changed_entries);
          }
 
          // A full update without render data: drop the drawing, set the matrix.

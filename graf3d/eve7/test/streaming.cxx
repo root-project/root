@@ -68,7 +68,17 @@ TEST(REveStreaming, PointSet)
 
    ASSERT_NE(ps->GetRenderData(), nullptr);
    EXPECT_EQ(bin, ps->GetRenderData()->GetBinarySize());
-   EXPECT_EQ(bin % 4, 0);
+   EXPECT_EQ(bin % REX::REveRenderData::kAlign, 0);
+   EXPECT_EQ(rd["size"], bin);
+
+   // The points are the entry pos; the old sizes are written beside it.
+   ASSERT_TRUE(rd["entries"].contains("pos"));
+   auto &pos = rd["entries"]["pos"];
+   EXPECT_EQ(pos["type"], "f32");
+   EXPECT_EQ(pos["offset"], 0);
+   EXPECT_EQ(rd["entries"].size(), 1u);
+   EXPECT_EQ(pos["count"].get<int>() * pos["item_size"].get<int>(), rd["vert_size"].get<int>());
+   EXPECT_EQ(pos["bytes"].get<int>(), 4 * rd["vert_size"].get<int>());
 
    if (eve->IsRCore()) {
       // One texel of 4 floats per point.
@@ -162,6 +172,26 @@ TEST(REveStreaming, SceneStream)
    EXPECT_EQ((int)s->GetOutputBinary().size(), ps_bin + ls_bin);
    EXPECT_EQ(j[2]["render_data"]["rnr_offset"], 0);
    EXPECT_EQ(j[3]["render_data"]["rnr_offset"], ps_bin);
+   EXPECT_EQ(j[2]["render_data"]["size"], ps_bin);
+   EXPECT_EQ(j[3]["render_data"]["size"], ls_bin);
+
+   // Every entry starts on a 16-byte boundary of the blob, and the line set's
+   // first vertex is where rnr_offset plus its entry offset say.
+   for (int i : {2, 3}) {
+      auto &rd = j[i]["render_data"];
+      for (auto &[tag, e] : rd["entries"].items())
+         EXPECT_EQ((rd["rnr_offset"].get<int>() + e["offset"].get<int>()) % REX::REveRenderData::kAlign, 0) << tag;
+   }
+   {
+      auto &rd = j[3]["render_data"];
+      float lv[6];
+      std::memcpy(lv,
+                  s->GetOutputBinary().data() + rd["rnr_offset"].get<int>() + rd["entries"]["pos"]["offset"].get<int>(),
+                  sizeof(lv));
+      EXPECT_FLOAT_EQ(lv[3], 1.f);
+      EXPECT_FLOAT_EQ(lv[4], 1.f);
+      EXPECT_FLOAT_EQ(lv[5], 1.f);
+   }
 
    // The binary starts with the vertices of the first element.
    float v[3];

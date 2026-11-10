@@ -1583,6 +1583,34 @@ void REveElement::BuildRenderData()
 {
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Bring the render data entries named in `tags` up to date for a
+/// kCBRenderEntries update, see StampRenderEntries(). This base rebuilds the
+/// whole render data; a class that can refresh single entries of the existing
+/// fRenderData in place may override it. Either way the entries must keep
+/// their shape: type, item size, element count, bytes, texture format and
+/// size, and draw ranges. The scene sends a full update when they did not.
+/// The update sends no bounding box, so the geometry must not move.
+
+void REveElement::BuildRenderEntries(const std::set<std::string> & /* tags */)
+{
+   fRenderData.reset();
+   BuildRenderData();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Stamp kCBRenderEntries for the render data entries named in `tags`: their
+/// contents changed, their shapes did not. The tags accumulate until the
+/// change is streamed. Like every stamp, it is recorded only while the scene
+/// accepts changes.
+
+void REveElement::StampRenderEntries(const std::set<std::string> &tags)
+{
+   AddStamp(kCBRenderEntries);
+   if (fChangeBits & kCBRenderEntries)
+      fChangedEntryTags.insert(tags.begin(), tags.end());
+}
+
 namespace {
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1680,6 +1708,9 @@ Int_t REveElement::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 
          rd["rnr_offset"] = rnr_offset;
          rd["rnr_func"]   = fRenderData->GetRnrFunc();
+         fRenderData->WriteJson(rd);
+         // The fixed channels the client read before the entries, until every
+         // class writes entries of its own.
          rd["vert_size"]  = fRenderData->SizeV();
          rd["norm_size"]  = fRenderData->SizeN();
          rd["index_size"] = fRenderData->SizeI();
