@@ -72,6 +72,7 @@ set(ROOTEVE_HEADERS
   ROOT/REveTrack.hxx
   ROOT/REveTrackProjected.hxx
   ROOT/REveTrackPropagator.hxx
+  ROOT/REveTrackSet.hxx
   ROOT/REveTrans.hxx
   ROOT/REveTreeTools.hxx
   ROOT/REveTypes.hxx
@@ -136,6 +137,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTEve
     src/REveTrack.cxx
     src/REveTrackProjected.cxx
     src/REveTrackPropagator.cxx
+    src/REveTrackSet.cxx
     src/REveTrans.cxx
     src/REveTreeTools.cxx
     src/REveTypes.cxx

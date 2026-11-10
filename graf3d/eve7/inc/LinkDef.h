@@ -179,6 +179,7 @@
 #pragma link C++ class ROOT::Experimental::REveTrackList+;
 #pragma link C++ class ROOT::Experimental::REveTrackProjected+;
 #pragma link C++ class ROOT::Experimental::REveTrackListProjected+;
+#pragma link C++ class ROOT::Experimental::REveTrackSet+;
 
 // REveTrackPropagator
 #pragma link C++ class ROOT::Experimental::REveTrackPropagator+;

@@ -38,6 +38,7 @@
 #include <ROOT/REveText.hxx>
 #include <ROOT/REveTrack.hxx>
 #include <ROOT/REveTrackPropagator.hxx>
+#include <ROOT/REveTrackSet.hxx>
 #include <ROOT/REveUtil.hxx>
 #include <ROOT/REveVSDStructs.hxx>
 
@@ -261,6 +262,15 @@ REX::REveTrack *Track()
    return track;
 }
 
+/// A track set with one polyline of three points, or none.
+REX::REveTrackSet *TrackSet(bool polyline)
+{
+   auto ts = new REX::REveTrackSet("track_set");
+   if (polyline)
+      ts->AddPolyline({{0, 0, 0}, {1, 0, 0}, {2, 1, 0}});
+   return ts;
+}
+
 /// An entry that the client maker reads: its tag, type, item size and, when
 /// the maker reads it as a texture, the texture format.
 struct Tag {
@@ -370,6 +380,9 @@ std::vector<Case> Cases()
       {"REveLine, empty", [] { return Line(0); }, nullptr, {}},
       {"REveTrack", [] { return Track(); }, "makeTrack", {{"pos", "f32", 3}}},
       {"REveTrackProjected", [] { return Projected(Track(), P::kPT_RhoZ); }, "makeTrack", {{"pos", "f32", 3}}},
+      {"REveTrackSet", [] { return TrackSet(true); }, "makeTrackSet",
+       {{"pts", "f32", 4, "rgba32f"}, {"tbl", "i32", 4, "rgba32i"}}},
+      {"REveTrackSet, empty", [] { return TrackSet(false); }, nullptr, {}},
    };
    // clang-format on
 }

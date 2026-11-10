@@ -85,3 +85,9 @@
 .eveNoSelectionCheckBox .sapMLIBSelectM {
    display: none;
 }
+
+/* The sliders' end labels and readouts are text; a drag that starts on them
+   must move the handle, not select the text. */
+.sapMSlider, .sapMSlider * {
+	user-select: none;
+}

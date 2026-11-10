@@ -47,6 +47,14 @@ private:
 public:
    typedef std::vector<REvePathMarkD> vPathMark_t;
 
+   /// A point where a path mark changed the momentum during Propagate(), and
+   /// the momentum the propagation continued with. The propagator keeps the
+   /// momentum with which it arrived at the point.
+   struct Kink_t {
+      Int_t fPoint;
+      REveVectorD fP;
+   };
+
    // Deprecated -- to be removed.
    enum EBreakProjectedTracks_e { kBPTDefault, kBPTAlways, kBPTNever };
 
@@ -85,6 +93,7 @@ public:
    virtual void SetPathMarks(const REveTrack &t);
 
    virtual void MakeTrack(Bool_t recurse = kTRUE);
+   Bool_t Propagate(REveTrackPropagator &rTP, std::vector<Kink_t> *kinks = nullptr);
 
    REveTrackPropagator *GetPropagator() const { return fPropagator; }
    Int_t GetLastPMIdx() const { return fLastPMIdx; }

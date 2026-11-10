@@ -356,6 +356,24 @@ sap.ui.define([
          this.makeNumberSetter(el.fLineWidth, "LineWidth");
       },
 
+      buildREveTrackSetSetter : function(el)
+      {
+         this.buildREveElementSetter(el);
+         this.makeNumberSetter(el.fLineWidth, "LineWidth");
+         this.makeBoolSetter(el.fScreenWidth, "Width in pixels", "SetScreenWidth",
+            { tip: "On, the line width is in screen pixels and stays the same "
+                 + "at any distance. Off, it is in world units, and the lines "
+                 + "get thinner with distance like the geometry." });
+         this.makeNumberSetter(el.fSamples, "Samples");
+
+         // The slider bounds are the set's limits over its strokes, fLimPt and
+         // fLimEta, rounded outwards by REveTrackSet::WriteCoreJson().
+         this.makeRangeSliderSetter(el.fMinPt, el.fMaxPt, "pT range", "SelectByPt",
+            { min: 0, max: el.fLimPt, step: 0.1, tip: "Show the tracks with pT in this range, in GeV." });
+         this.makeRangeSliderSetter(el.fMinEta, el.fMaxEta, "eta range", "SelectByEta",
+            { min: -el.fLimEta, max: el.fLimEta, step: 0.05, tip: "Show the tracks with eta in this range." });
+      },
+
       buildREveViewerSetter: function(el)
       {
          // AxesType is a three-value enum, REveViewer::EAxesType, so it gets a
@@ -414,7 +432,7 @@ sap.ui.define([
             {min: 0, max: 120, step: 1,
              tip: "Animation redraws per second. 0 is uncapped -- every display frame."},
             motion);
-         this.makeBoolSetter(el.ExtrapolateMotion, "ExtrapolateMotion", null, motion);
+         this.makeBoolSetter(el.ExtrapolateMotion, "ExtrapolateMotion", null, null, motion);
 
          // camera type selector
          this.makeCameraTypeSelector(el);
@@ -702,7 +720,9 @@ sap.ui.define([
          gedFrame.addContent(s);
       },
 
-      makeBoolSetter : function(val, labelName, funcName, gedFrame)
+      /** A checkbox, sent as funcName(true) or funcName(false). opts.tip goes on
+       * the label and on the checkbox. */
+      makeBoolSetter : function(val, labelName, funcName, opts, gedFrame)
       {
          if (!gedFrame)
             gedFrame =  this.getView().byId("GED");
@@ -710,10 +730,12 @@ sap.ui.define([
 
          if (!funcName)
             funcName = "Set" + labelName;
+         opts = opts || {};
 
          let gcm = this;
          let widget = new mCheckBox({
             selected: val,
+            tooltip: opts.tip,
 
             select: function(oEvent)
             {
@@ -724,7 +746,7 @@ sap.ui.define([
             }
          });
 
-         this.makeGedRow(labelName, widget, null, gedFrame);
+         this.makeGedRow(labelName, widget, opts.tip, gedFrame);
       },
 
       makeColorSetter : function(val, labelName, funcName, gedFrame)
@@ -782,18 +804,12 @@ sap.ui.define([
          return row;
       },
 
-      /** A bounded continuous value, as a slider with a numeric readout. The
-       * slider shows the range and cannot leave it, so a server-side clamp never
-       * contradicts what was entered. The MIR is sent when the drag pauses for
-       * the idle delay, and again on release. */
-      makeSliderSetter : function(val, labelName, funcName, opts, gedFrame)
+      /** The pieces makeSliderSetter() and makeRangeSliderSetter() share: the
+       * bounds and step from opts, the readout format, the MIR sends and the
+       * wheel. The arguments of a send are the text between the parentheses
+       * of funcName(...). */
+      makeSliderKit : function(funcName, opts)
       {
-         if (!gedFrame)
-            gedFrame = this.getView().byId("GED");
-         if (!funcName)
-            funcName = "Set" + labelName;
-         opts = opts || {};
-
          let gcm = this;
 
          // How long the drag must pause before the value is sent: the HTimeout
@@ -802,9 +818,14 @@ sap.ui.define([
          let idle = this.mgr?.handle?.getUserArgs?.("HTimeout");
          if (idle === undefined || !(idle > 0)) idle = 250;
 
-         let send = (v) => gcm.mgr.SendMIR(funcName + "(" + v + ")",
-                                           gcm.editorElement.fElementId,
-                                           gcm.editorElement._typename);
+         // The editor can be closed under a gesture, by a full scene import
+         // that arrives before the release.
+         let send = (args) => {
+            if (gcm.editorElement)
+               gcm.mgr.SendMIR(funcName + "(" + args + ")",
+                               gcm.editorElement.fElementId,
+                               gcm.editorElement._typename);
+         };
 
          const step = (opts.step !== undefined) ? opts.step : 0.05;
          // The bounds are cut to the seven significant digits of a float, as
@@ -817,86 +838,196 @@ sap.ui.define([
          // Decimals shown, derived from the step: 0.2 gives one, 0.001 three.
          const dec = Math.max(0, -Math.floor(Math.log10(step)));
 
-         // A fixed readout beside the slider. showAdvancedTooltip is off because
-         // UI5 leaves its value chip over the handle after the drag ends.
-         let readout = new mText({
-            text: Number(val).toFixed(dec),
-            width: "42px",
-            textAlign: "End"
-         });
-         readout.addStyleClass("sapUiTinyMarginBegin");
+         return {
+            min, max, step,
+
+            // The readout text, which is also what the MIRs send, so the float
+            // error of the step arithmetic does not reach the server.
+            format: (v) => Number(v).toFixed(dec),
+
+            // A fixed readout beside the slider. The sliders keep
+            // showAdvancedTooltip off because UI5 leaves its value chip over
+            // the handle after the drag ends.
+            makeReadout: (text, width) => {
+               let readout = new mText({ text: text, width: width, textAlign: "End" });
+               readout.addStyleClass("sapUiTinyMarginBegin");
+               return readout;
+            },
+
+            // liveChange: send once the drag pauses for `idle` ms. Sending on
+            // every liveChange would be a round trip per step, and a font-size
+            // change rebuilds label geometry on every client of the viewer.
+            sendWhenIdle: (sl, args) => {
+               gcm.beginInteraction();
+               if (sl._ged_idle) clearTimeout(sl._ged_idle);
+               sl._ged_idle = setTimeout(() => { delete sl._ged_idle; send(args); }, idle);
+            },
+
+            // Release: send at once and drop any pending idle send, so the
+            // final value cannot be overtaken by a stale one still in flight.
+            sendNow: (sl, args) => {
+               if (sl._ged_idle) { clearTimeout(sl._ged_idle); delete sl._ged_idle; }
+               send(args);
+               gcm.endInteraction();
+            },
+
+            // A wheel bump is a gesture of its own.
+            sendBump: (args) => {
+               gcm.beginInteraction();
+               send(args);
+               gcm.endInteraction();
+            },
+
+            // The wheel moves a slider by one step, ten with shift, a hundred
+            // with ctrl+shift, for exact values a drag cannot hit. Returns v
+            // moved by the steps of the wheel event, on the step grid and
+            // within the bounds.
+            wheelValue: (ev, v) => {
+               let mult = 1;
+               if (ev.shiftKey && ev.ctrlKey) mult = 100;
+               else if (ev.shiftKey)          mult = 10;
+
+               const dir = (ev.deltaY < 0) ? 1 : -1;
+               v += dir * step * mult;
+
+               // Snap to the step grid, or repeated bumps accumulate the float
+               // error until the readout shows something the step cannot express.
+               v = min + Math.round((v - min) / step) * step;
+               return Math.max(min, Math.min(max, v));
+            },
+
+            listenWheel: (slider, onWheel) => {
+               slider.addEventDelegate({
+                  onAfterRendering: function() {
+                     const dom = slider.getDomRef();
+                     if (!dom || dom._ged_wheel) return;
+                     dom._ged_wheel = true;
+                     // Not passive: the handler has to preventDefault, or the
+                     // page scrolls under the pointer at the same time.
+                     dom.addEventListener("wheel", (ev) => { ev.preventDefault(); onWheel(ev); },
+                                          { passive: false });
+                  }
+               });
+            }
+         };
+      },
+
+      /** A bounded continuous value, as a slider with a numeric readout. The
+       * slider shows the range and cannot leave it, so a server-side clamp never
+       * contradicts what was entered. The MIR is sent when the drag pauses for
+       * the idle delay, and again on release. */
+      makeSliderSetter : function(val, labelName, funcName, opts, gedFrame)
+      {
+         if (!gedFrame)
+            gedFrame = this.getView().byId("GED");
+         if (!funcName)
+            funcName = "Set" + labelName;
+         opts = opts || {};
+
+         const kit = this.makeSliderKit(funcName, opts);
+         let readout = kit.makeReadout(kit.format(val), "42px");
 
          let slider = new sap.m.Slider({
             width: "150px",
             tooltip: opts.tip,
 
-            min: min,
-            max: max,
-            step: step,
+            min: kit.min,
+            max: kit.max,
+            step: kit.step,
             value: val,
             enableTickmarks: !!opts.tickmarks,
             showAdvancedTooltip: false,
 
-            // Send once the drag pauses for `idle` ms. Sending on every
-            // liveChange would be a round trip per step, and a font-size change
-            // rebuilds label geometry on every client of the viewer.
             liveChange: function(event) {
                const v = event.getParameter("value");
-               const sl = event.getSource();
-               gcm.beginInteraction();
                // The readout follows the handle at once, ahead of the held-back MIR.
-               readout.setText(Number(v).toFixed(dec));
-               if (sl._ged_idle) clearTimeout(sl._ged_idle);
-               sl._ged_idle = setTimeout(() => { delete sl._ged_idle; send(v); }, idle);
+               readout.setText(kit.format(v));
+               kit.sendWhenIdle(event.getSource(), kit.format(v));
             },
 
-            // Release: send at once and drop any pending idle send, so the
-            // final value cannot be overtaken by a stale one still in flight.
             change: function(event) {
-               const sl = event.getSource();
                const v = event.getParameter("value");
-               readout.setText(Number(v).toFixed(dec));
-               if (sl._ged_idle) { clearTimeout(sl._ged_idle); delete sl._ged_idle; }
-               send(v);
-               gcm.endInteraction();
+               readout.setText(kit.format(v));
+               kit.sendNow(event.getSource(), kit.format(v));
             }
          });
 
-         // The wheel over the slider moves it by one step, ten with shift, a
-         // hundred with ctrl+shift, for exact values a drag cannot hit.
-         const wheelBump = function(ev) {
-            ev.preventDefault();
-
-            let mult = 1;
-            if (ev.shiftKey && ev.ctrlKey) mult = 100;
-            else if (ev.shiftKey)          mult = 10;
-
-            const dir = (ev.deltaY < 0) ? 1 : -1;
-            let v = slider.getValue() + dir * step * mult;
-
-            // Snap to the step grid, or repeated bumps accumulate the float
-            // error until the readout shows something the step cannot express.
-            v = min + Math.round((v - min) / step) * step;
-            v = Math.max(min, Math.min(max, v));
-
+         kit.listenWheel(slider, function(ev) {
+            const v = kit.wheelValue(ev, slider.getValue());
             if (v === slider.getValue()) return;
-
             slider.setValue(v);
-            readout.setText(Number(v).toFixed(dec));
-            gcm.beginInteraction();
-            send(v);
-            gcm.endInteraction();
-         };
+            readout.setText(kit.format(v));
+            kit.sendBump(kit.format(v));
+         });
 
-         slider.addEventDelegate({
-            onAfterRendering: function() {
-               const dom = slider.getDomRef();
-               if (!dom || dom._ged_wheel) return;
-               dom._ged_wheel = true;
-               // Not passive: this has to preventDefault, or the page scrolls
-               // under the pointer at the same time.
-               dom.addEventListener("wheel", wheelBump, { passive: false });
+         // The tip goes on the label as well as on the slider.
+         this.makeGedRow(labelName,
+                         new sap.m.HBox({ alignItems: "Center",
+                                          items: [slider, readout] }),
+                         opts.tip, gedFrame);
+      },
+
+      /** A bounded range, as a slider with two handles and a readout of both
+       * ends, sent as funcName(lo, hi). It behaves as makeSliderSetter(): the
+       * MIR goes when a drag pauses and on release, and the wheel moves the
+       * handle nearer the pointer. */
+      makeRangeSliderSetter : function(minVal, maxVal, labelName, funcName, opts, gedFrame)
+      {
+         if (!gedFrame)
+            gedFrame = this.getView().byId("GED");
+         opts = opts || {};
+
+         const kit = this.makeSliderKit(funcName, opts);
+         const format = (r) => kit.format(r[0]) + " \u2013 " + kit.format(r[1]);
+         // The handles may cross in a drag; the range sent is ordered.
+         const ordered = (r) => [Math.min(r[0], r[1]), Math.max(r[0], r[1])];
+         const args = (r) => kit.format(r[0]) + ", " + kit.format(r[1]);
+         let readout = kit.makeReadout(format([minVal, maxVal]), "76px");
+
+         let slider = new sap.m.RangeSlider({
+            width: "150px",
+            tooltip: opts.tip,
+
+            min: kit.min,
+            max: kit.max,
+            step: kit.step,
+            range: [minVal, maxVal],
+            enableTickmarks: !!opts.tickmarks,
+            showAdvancedTooltip: false,
+
+            liveChange: function(event) {
+               const r = ordered(event.getParameter("range"));
+               readout.setText(format(r));
+               kit.sendWhenIdle(event.getSource(), args(r));
+            },
+
+            change: function(event) {
+               const r = ordered(event.getParameter("range"));
+               readout.setText(format(r));
+               kit.sendNow(event.getSource(), args(r));
             }
+         });
+
+         kit.listenWheel(slider, function(ev) {
+            let r = ordered(slider.getRange());
+
+            // The value under the pointer picks the handle. When the two
+            // coincide, the one on the pointer's side moves.
+            const inner = slider.getDomRef("inner") || slider.getDomRef();
+            const box = inner.getBoundingClientRect();
+            const at = kit.min + (ev.clientX - box.left) / box.width * (kit.max - kit.min);
+            const k = (r[0] === r[1]) ? (at > r[1] ? 1 : 0)
+                                      : (Math.abs(at - r[1]) < Math.abs(at - r[0]) ? 1 : 0);
+
+            // A handle stops at the other one rather than passing it.
+            let v = kit.wheelValue(ev, r[k]);
+            v = (k === 0) ? Math.min(v, r[1]) : Math.max(v, r[0]);
+            if (v === r[k]) return;
+            r[k] = v;
+
+            slider.setRange(r);
+            readout.setText(format(r));
+            kit.sendBump(args(r));
          });
 
          // The tip goes on the label as well as on the slider.
@@ -915,11 +1046,19 @@ sap.ui.define([
             funcName = "Set" + labelName;
 
          let gcm = this;
+         // The last value sent, which an emptied field returns to: the server
+         // cannot parse a call without its argument.
+         let last = val;
          let widget = new mInput({
             value: val,
             change: function (event)
             {
                let value = event.getParameter("value");
+               if (String(value).trim() === "") {
+                  event.getSource().setValue(last);
+                  return;
+               }
+               last = value;
                let mir =  funcName + "(" + value + " )";
                gcm.mgr.SendMIR(mir, gcm.editorElement.fElementId, gcm.editorElement._typename );
             }

@@ -309,132 +309,132 @@ void REveTrack::MakeTrack(Bool_t recurse)
    if (!fLockPoints)
    {
       Reset(0);
-      fLastPMIdx = 0;
 
       REveTrackPropagator& rTP((fPropagator != nullptr) ? *fPropagator : REveTrackPropagator::fgDefault);
 
-      const Double_t maxRsq = rTP.GetMaxR() * rTP.GetMaxR();
-      const Double_t maxZ   = rTP.GetMaxZ();
-
-      if ( ! REveTrackPropagator::IsOutsideBounds(fV, maxRsq, maxZ))
-      {
-         REveVectorD currP = fP;
-         Bool_t decay = kFALSE;
-         rTP.InitTrack(fV, fCharge);
-         for (auto pm = fPathMarks.begin(); pm != fPathMarks.end(); ++pm, ++fLastPMIdx)
-         {
-            Int_t start_point = rTP.GetCurrentPoint();
-
-            if (rTP.GetFitReferences() && pm->fType == REvePathMarkD::kReference)
-            {
-               if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
-                  break;
-               if (rTP.GoToVertex(pm->fV, currP))
-               {
-                  currP.fX = pm->fP.fX; currP.fY = pm->fP.fY; currP.fZ = pm->fP.fZ;
-               }
-               else
-               {
-                  break;
-               }
-            }
-            else if (rTP.GetFitDaughters() && pm->fType == REvePathMarkD::kDaughter)
-            {
-               if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
-                  break;
-               if (rTP.GoToVertex(pm->fV, currP))
-               {
-                  currP.fX -= pm->fP.fX; currP.fY -= pm->fP.fY; currP.fZ -= pm->fP.fZ;
-                  if (fDpDs != 0)
-                  {
-                     Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
-                     Double_t p  = currP.Mag();
-                     if (p > dp)   currP *= 1.0 - dp / p;
-                  }
-               }
-               else
-               {
-                  break;
-               }
-            }
-            else if (rTP.GetFitDecay() && pm->fType == REvePathMarkD::kDecay)
-            {
-               if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
-                  break;
-               rTP.GoToVertex(pm->fV, currP);
-               decay = kTRUE;
-               ++fLastPMIdx;
-               break;
-            }
-            else if (rTP.GetFitCluster2Ds() && pm->fType == REvePathMarkD::kCluster2D)
-            {
-               REveVectorD itsect;
-               if (rTP.IntersectPlane(currP, pm->fV, pm->fP, itsect))
-               {
-                  REveVectorD delta   = itsect - pm->fV;
-                  REveVectorD vtopass = pm->fV + pm->fE*(pm->fE.Dot(delta));
-                  if (REveTrackPropagator::IsOutsideBounds(vtopass, maxRsq, maxZ))
-                     break;
-                  if ( ! rTP.GoToVertex(vtopass, currP))
-                     break;
-
-                  if (fDpDs != 0)
-                  {
-                     Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
-                     Double_t p  = currP.Mag();
-                     if (p > dp)   currP *= 1.0 - dp / p;
-                  }
-               }
-               else
-               {
-                  Warning("REveTrack::MakeTrack", "Failed to intersect plane for Cluster2D. Ignoring path-mark.");
-               }
-            }
-            else if (rTP.GetFitLineSegments() && pm->fType == REvePathMarkD::kLineSegment)
-            {
-               if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
-                  break;
-
-               if (rTP.GoToLineSegment(pm->fV, pm->fE, currP))
-               {
-                  if (fDpDs != 0)
-                  {
-                     Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
-                     Double_t p  = currP.Mag();
-                     if (p > dp)   currP *= 1.0 - dp / p;
-                  }
-               }
-               else
-               {
-                  break;
-               }
-            }
-            else
-            {
-               if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
-                  break;
-            }
-         } // loop path-marks
-
-         if (!decay)
-         {
-            // printf("%s loop to bounds  \n",fName.Data() );
-            rTP.GoToBounds(currP);
-         }
-         fPEnd = currP;
+      if (Propagate(rTP)) {
          //  make_polyline:
          rTP.FillPointSet(this);
          rTP.ResetTrack();
       }
    }
 
-   if (recurse)
-   {
-      for (auto &c: fChildren) {
-         REveTrack* t = dynamic_cast<REveTrack *>(c);
-         if (t) t->MakeTrack(recurse);
+   if (recurse) {
+      for (auto &c : fChildren) {
+         REveTrack *t = dynamic_cast<REveTrack *>(c);
+         if (t)
+            t->MakeTrack(recurse);
       }
    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Propagate the track from its vertex through its path marks with `rTP` and
+/// leave the result in `rTP`: the caller reads the points, for example with
+/// FillPointSet() or FillHermite(), and then calls rTP.ResetTrack().
+/// Returns false, with nothing propagated, when the vertex is outside the
+/// propagator's bounds. If `kinks` is given, it receives the points where a
+/// daughter or reference path mark changed the momentum, with the momentum
+/// after the change. MakeTrack() is this followed by FillPointSet().
+
+Bool_t REveTrack::Propagate(REveTrackPropagator &rTP, std::vector<Kink_t> *kinks)
+{
+   fLastPMIdx = 0;
+
+   const Double_t maxRsq = rTP.GetMaxR() * rTP.GetMaxR();
+   const Double_t maxZ = rTP.GetMaxZ();
+
+   if (REveTrackPropagator::IsOutsideBounds(fV, maxRsq, maxZ))
+      return kFALSE;
+
+   REveVectorD currP = fP;
+   Bool_t decay = kFALSE;
+   rTP.InitTrack(fV, fCharge);
+   for (auto pm = fPathMarks.begin(); pm != fPathMarks.end(); ++pm, ++fLastPMIdx) {
+      Int_t start_point = rTP.GetCurrentPoint();
+
+      if (rTP.GetFitReferences() && pm->fType == REvePathMarkD::kReference) {
+         if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
+            break;
+         if (rTP.GoToVertex(pm->fV, currP)) {
+            currP.fX = pm->fP.fX;
+            currP.fY = pm->fP.fY;
+            currP.fZ = pm->fP.fZ;
+            if (kinks)
+               kinks->push_back({rTP.GetCurrentPoint(), currP});
+         } else {
+            break;
+         }
+      } else if (rTP.GetFitDaughters() && pm->fType == REvePathMarkD::kDaughter) {
+         if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
+            break;
+         if (rTP.GoToVertex(pm->fV, currP)) {
+            currP.fX -= pm->fP.fX;
+            currP.fY -= pm->fP.fY;
+            currP.fZ -= pm->fP.fZ;
+            if (fDpDs != 0) {
+               Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
+               Double_t p = currP.Mag();
+               if (p > dp)
+                  currP *= 1.0 - dp / p;
+            }
+            if (kinks)
+               kinks->push_back({rTP.GetCurrentPoint(), currP});
+         } else {
+            break;
+         }
+      } else if (rTP.GetFitDecay() && pm->fType == REvePathMarkD::kDecay) {
+         if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
+            break;
+         rTP.GoToVertex(pm->fV, currP);
+         decay = kTRUE;
+         ++fLastPMIdx;
+         break;
+      } else if (rTP.GetFitCluster2Ds() && pm->fType == REvePathMarkD::kCluster2D) {
+         REveVectorD itsect;
+         if (rTP.IntersectPlane(currP, pm->fV, pm->fP, itsect)) {
+            REveVectorD delta = itsect - pm->fV;
+            REveVectorD vtopass = pm->fV + pm->fE * (pm->fE.Dot(delta));
+            if (REveTrackPropagator::IsOutsideBounds(vtopass, maxRsq, maxZ))
+               break;
+            if (!rTP.GoToVertex(vtopass, currP))
+               break;
+
+            if (fDpDs != 0) {
+               Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
+               Double_t p = currP.Mag();
+               if (p > dp)
+                  currP *= 1.0 - dp / p;
+            }
+         } else {
+            Warning("REveTrack::MakeTrack", "Failed to intersect plane for Cluster2D. Ignoring path-mark.");
+         }
+      } else if (rTP.GetFitLineSegments() && pm->fType == REvePathMarkD::kLineSegment) {
+         if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
+            break;
+
+         if (rTP.GoToLineSegment(pm->fV, pm->fE, currP)) {
+            if (fDpDs != 0) {
+               Double_t dp = fDpDs * rTP.GetTrackLength(start_point);
+               Double_t p = currP.Mag();
+               if (p > dp)
+                  currP *= 1.0 - dp / p;
+            }
+         } else {
+            break;
+         }
+      } else {
+         if (REveTrackPropagator::IsOutsideBounds(pm->fV, maxRsq, maxZ))
+            break;
+      }
+   } // loop path-marks
+
+   if (!decay) {
+      // printf("%s loop to bounds  \n",fName.Data() );
+      rTP.GoToBounds(currP);
+   }
+   fPEnd = currP;
+   return kTRUE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
