@@ -3,7 +3,7 @@
 
 // TODO: add dependency from JSROOT components
 
-sap.ui.define([], function() {
+sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
 
    "use strict";
 
@@ -36,7 +36,8 @@ sap.ui.define([], function() {
          this.global_selection_id = null;
          this.global_highlight_id = null;
 
-         this.EChangeBits = { "kCBCoreJson": 1, "kCBTrans": 2, "kCBObjProps": 4, "kCBVisibility": 8,  "kCBAdded": 16 };
+         this.EChangeBits = { "kCBCoreJson": 1, "kCBTrans": 2, "kCBObjProps": 4, "kCBVisibility": 8,  "kCBAdded": 16,
+                              "kCBRenderEntries": 32 };
 
          this.controllers = [];
          this.gl_controllers = [];
@@ -506,6 +507,14 @@ sap.ui.define([], function() {
                }
             }
 
+            // New contents of some render data entries: the element keeps its
+            // render data and takes the new arrays; EveScene updates the GPU
+            // resources the entries became.
+            if ((em.changeBit & this.EChangeBits.kCBRenderEntries) && !(em.changeBit & this.EChangeBits.kCBObjProps)) {
+               em.changed_entries = RenderData.mergeEntries(obj.render_data, em.render_data);
+               delete em.render_data;
+            }
+
             if (em.changeBit & this.EChangeBits.kCBObjProps) {
                // Optional keys: clear the old values; the message brings the
                // current ones, if any.
@@ -566,20 +575,33 @@ sap.ui.define([], function() {
 
             if (!elem.render_data) continue;
 
-            // in the scene change update check change bits are kCBElementAdded or kCBObjProps
-           //  see REveScene::StreamRepresentationChanges binary stream
+            // In a scene change only kCBElementAdded, kCBObjProps and kCBRenderEntries
+            // carry binary data, see REveScene::StreamRepresentationChanges.
             if (this.scene_changes) {
                if (!(elem.changeBit & this.EChangeBits.kCBObjProps
-                  || elem.changeBit & this.EChangeBits.kCBAdded))
+                  || elem.changeBit & this.EChangeBits.kCBAdded
+                  || elem.changeBit & this.EChangeBits.kCBRenderEntries))
                   continue;
             }
 
             let rd = elem.render_data,
-                off = offset + rd.rnr_offset,
-                obj = this.GetElement(elem.fElementId);
+                off = offset + rd.rnr_offset;
 
             if (off !== lastoff)
                console.error('Element ' + elem.fName + ' offset mismatch ' + off + ' != ' + lastoff);
+
+            // The tagged entries: each a copy of its bytes, typed by the entry,
+            // and the old vtxBuff, nrmBuff and idxBuff from pos, nrm and idx.
+            if (rd.entries) {
+               try {
+                  lastoff = RenderData.readEntries(rd, rawdata, off);
+               } catch (e) {
+                  console.error('Element ' + elem.fName + ':', e);
+                  lastoff = off + (rd.size || 0);
+               }
+               RenderData.setCompatibilityArrays(rd);
+               continue;
+            }
 
             // Copies, not views: the message's buffer is then freed, and each
             // element's arrays go with the element.
