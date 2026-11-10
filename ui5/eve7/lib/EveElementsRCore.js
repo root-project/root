@@ -795,6 +795,139 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
 
    // ===================================================================================
+   // Track set maker class
+   // ===================================================================================
+
+   /** The maker of an REveTrackSet, drawn by one RC.ZLines from the entries
+     * `pts` and `tbl`, both as textures.
+     *
+     * Picking and selection: the pick pass returns a segment; the server
+     * selects strokes; the outline pass draws a list of segments. The tables
+     * texture's image maps between the two: texel 0 is (nStrokes, nSegs,
+     * segBase, version), stroke k at texel 1 + k is (firstSeg, nSeg, rgba,
+     * flags), segment s at texel segBase + 2 s has its stroke in .w. */
+   class TrackSetMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, en = rd.entries;
+         if (!en || !en.pts || !en.tbl || !en.pts.array || !en.tbl.array) return null;
+
+         const zl = new RC.ZLines(null, { samples: el.fSamples, screenWidth: el.fScreenWidth });
+         zl.setTextures(RenderData.toTexture(en.pts), RenderData.toTexture(en.tbl));
+         this.applyCoreJson(zl);
+
+         const creator = this.scene.creator;
+         zl.frustumCulled = false;
+         if (creator.RcSetElementBBox(zl.geometry, el)) zl.frustumCulled = true;
+
+         if (creator.RcPickable(el, zl, false))
+            zl.get_ctrl = () => this;
+         return zl;
+      }
+
+      /** Samples, the width mode and the line widths of the ZLines material's
+        * passes, from the core JSON. In pixels the drawing pass runs
+        * supersampled, picking and outline do not; picking takes twice the
+        * width, as for REveTrack's stripes. */
+      applyCoreJson(zl) {
+         const el = this.el, creator = this.scene.creator;
+         zl.samples = el.fSamples;
+         zl.screenWidth = el.fScreenWidth;
+         const w = el.fLineWidth;
+         if (el.fScreenWidth) {
+            const m = zl.material, MODE = RC.Material.MODE;
+            m.lineWidth = w * creator.LINE_WIDTH_FAC * creator.SSAA;
+            m.setLineWidth(2 * w * creator.LINE_WIDTH_FAC, MODE.PICK);
+            m.setLineWidth(w * creator.LINE_WIDTH_FAC, MODE.OUTLINE);
+         } else {
+            zl.lineWidth = w;
+         }
+      }
+
+      refresh() {
+         this.applyCoreJson(this.obj3d);
+         return true;
+      }
+
+      /** The planner walks the tables texture's image, so a new array for
+        * `tbl` means a new draw plan. */
+      updateEntries(tags) {
+         const zl = this.obj3d;
+         for (const tag of tags) {
+            const e = this.el.render_data.entries[tag];
+            if (!e || !e.gpu) continue;
+            e.gpu.image = e.array;
+            if (tag === "tbl") zl.tablesChanged();
+            else if (tag === "pts") zl.pointsChanged();
+         }
+         this.n_update_entries = (this.n_update_entries || 0) + 1;
+         return true;
+      }
+
+      // Control
+
+      tables() {
+         const tex = this.obj3d.tablesTexture;
+         return tex ? tex.image : null;
+      }
+
+      extractIndex(instance) {
+         const t = this.tables();
+         if (!t || !Number.isInteger(instance) || instance < 0 || instance >= t[1]) return undefined;
+         return t[4 * (t[2] + 2 * instance) + 3];
+      }
+
+      /** The segments of the visible strokes among `strokes`; all visible
+        * strokes when it is empty. */
+      segmentsOfStrokes(strokes) {
+         const t = this.tables();
+         const segs = [];
+         if (!t) return segs;
+         const nst = t[0];
+         const add = (k) => {
+            if (k < 0 || k >= nst) return;
+            const o = 4 * (1 + k);
+            if ((t[o + 3] & 1) === 0) return;
+            for (let s = t[o], e = t[o] + t[o + 1]; s < e; ++s) segs.push(s);
+         };
+         if (strokes.length > 0)
+            for (const k of strokes) add(k);
+         else
+            for (let k = 0; k < nst; ++k) add(k);
+         return segs;
+      }
+
+      DrawForSelection(sec_idcs, res) {
+         // An empty list would make ZLines draw its whole plan.
+         const segs = this.segmentsOfStrokes(sec_idcs);
+         if (segs.length > 0) {
+            res.instance_object = this.obj3d;
+            res.instance_sec_idcs = segs;
+         }
+      }
+
+      elementSelectedSendMIR(idx, selectionId, event) {
+         if (idx === undefined) return false;
+         const multi = event?.ctrlKey ? true : false;
+         const fcall = "NewShapePicked(" + idx + ", " + selectionId + ", " + multi + ")";
+         this.scene.mgr.SendMIR(fcall, this.el.fElementId, "ROOT::Experimental::REveTrackSet");
+         return true;
+      }
+
+      elementSelected(idx, event) {
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_selection_id, event);
+      }
+
+      elementHighlighted(idx, event) {
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_highlight_id, event);
+      }
+
+   } // class TrackSetMaker
+
+   ElementMaker.register("makeTrackSet", TrackSetMaker);
+
+
+   // ===================================================================================
    // Calorimeter maker classes
    // ===================================================================================
 
