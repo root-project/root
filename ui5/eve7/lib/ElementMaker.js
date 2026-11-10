@@ -46,15 +46,9 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
       //------------------------------------------------------------------------
 
       /** Read the entries of render data `rd` from `rawdata`, the block that
-        * starts at byte `base`, and set the old vtxBuff, nrmBuff and idxBuff
-        * from them. Returns the block's end. The old fields are set even when
-        * reading throws, for the entries read before the failure. */
+        * starts at byte `base`. Returns the block's end. */
       static ingest(rd, rawdata, base) {
-         try {
-            return RenderData.readEntries(rd, rawdata, base);
-         } finally {
-            RenderData.setCompatibilityArrays(rd);
-         }
+         return RenderData.readEntries(rd, rawdata, base);
       }
 
       /** Apply `delta`, the render data of a kCBRenderEntries change, to the
@@ -124,8 +118,8 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
       }
 
       //------------------------------------------------------------------------
-      // Control: picking and selection, as EveElemControl over the drawing.
-      // A pickable drawing returns its maker from get_ctrl.
+      // Control: picking and selection. A pickable drawing returns its maker
+      // from get_ctrl, and these are the defaults a maker class overrides.
       //------------------------------------------------------------------------
 
       invokeSceneMethod(fname, arg, event) {
@@ -171,20 +165,6 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
       }
 
    } // class ElementMaker
-
-
-   /** The maker of an rnr_func that has no class yet: build() calls the
-     * viewer's creator function of that name, makeXxx(el, rd). Everything
-     * else is the default; the creator functions set get_ctrl themselves, to
-     * their EveElemControl classes. Each class migration replaces one
-     * creator function by a registered class. */
-   class LegacyMaker extends ElementMaker {
-      build(rd) {
-         return this.scene.creator[rd.rnr_func](this.el, rd);
-      }
-   }
-
-   ElementMaker.LegacyMaker = LegacyMaker;
 
    return ElementMaker;
 });

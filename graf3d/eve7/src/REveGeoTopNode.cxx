@@ -728,18 +728,24 @@ void REveGeoTopNodeViz::CollectShapes(TGeoNode *tnode, std::set<TGeoShape *> &sh
    }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Render data: the entry `col`, u8 x 4, the RGBA colour of each node in the
+/// order of the node arrays of the core JSON, from the line colour of the
+/// node's volume. The shapes and the nodes' shape ids, matrices and
+/// visibilities stay in the core JSON. With no nodes there are no entries.
+
 void REveGeoTopNodeViz::BuildRenderData()
 {
    fRenderData = std::make_unique<REveRenderData>("makeGeoTopNode");
-   for (size_t i = 0; i < fNodes.size(); ++i) {
+   if (fNodes.empty())
+      return;
 
-      UChar_t c[4] = {1, 2, 3, 4};
-      REveUtil::ColorFromIdx(fNodes[i].color, c);
-      // if (i < 400) printf("%d > %d %d %d %d \n",fNodes[i].color, c[0], c[1], c[2], c[3]);
-      uint32_t v = (c[0] << 16) + (c[1] << 8) + c[2];
-      float pc;
-      std::memcpy(&pc, &v, sizeof(pc));
-      GetRenderData()->PushV(pc);
+   using RD = REveRenderData;
+   auto &col = fRenderData->NewEntry("col", RD::EType::kU8, 4).Role(RD::ERole::kData).Reserve(fNodes.size());
+   for (auto &n : fNodes) {
+      UChar_t c[4];
+      REveUtil::ColorFromIdx(n.color, c);
+      col.PushRGBA(c[0], c[1], c[2], c[3]);
    }
 }
 ////////////////////////////////////////////////////////////////////////////////

@@ -23,6 +23,10 @@ using namespace ROOT::Experimental;
 /** \class REveLine
 \ingroup REve
 An arbitrary polyline with fixed line and marker attributes.
+
+The render data is one entry, `pos`, f32 x 3: the fSize points, primitive
+line strip. The client draws the segments between consecutive points; a
+projected track gives `pos` one range per piece, see REveTrackProjected.
 */
 
 Bool_t REveLine::fgDefaultSmooth = kFALSE;
@@ -293,15 +297,20 @@ Int_t REveLine::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Virtual from REveElement. Prepares render data for binary streaming to client
+/// Write the render data entry `pos`, see the class description. A line
+/// without points has no render data.
 
 void REveLine::BuildRenderData()
 {
-   if (fSize > 0)
-   {
-      fRenderData = std::make_unique<REveRenderData>("makeTrack", 3*fSize);
-      fRenderData->PushV(&fPoints[0].fX, 3*fSize);
-   }
+   if (fSize <= 0)
+      return;
+
+   using RD = REveRenderData;
+   fRenderData = std::make_unique<RD>("makeTrack");
+   fRenderData->NewEntry("pos", RD::EType::kF32, 3)
+      .Role(RD::ERole::kVertex)
+      .Prim(RD::EPrim::kLineStrip)
+      .Push(&fPoints[0].fX, 3 * fSize);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

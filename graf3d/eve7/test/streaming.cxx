@@ -496,3 +496,26 @@ TEST(REveStreaming, GroupingElementNoBBox)
 
    delete g;
 }
+
+// A scene of texts streams no binary message, and each text still has the
+// render data that names its maker, at offset 0.
+TEST(REveStreaming, TextSceneHasNoBinary)
+{
+   auto s = REX::REveManager::Create()->SpawnNewScene("text_stream");
+   s->AddElement(new REX::REveText("one"));
+   s->AddElement(new REX::REveText("two"));
+
+   s->StreamElements();
+   auto j = nlohmann::json::parse(s->GetOutputJson());
+   // Header, scene, two texts, and the trailer with the server time.
+   ASSERT_EQ(j.size(), 5u);
+   EXPECT_EQ(j[0]["fTotalBinarySize"], 0);
+   EXPECT_TRUE(s->GetOutputBinary().empty());
+   for (int i : {2, 3}) {
+      auto &rd = j[i]["render_data"];
+      EXPECT_EQ(rd["rnr_func"], "makeZText") << i;
+      EXPECT_EQ(rd["rnr_offset"], 0) << i;
+      EXPECT_EQ(rd["size"], 0) << i;
+      EXPECT_TRUE(rd["entries"].empty()) << i;
+   }
+}

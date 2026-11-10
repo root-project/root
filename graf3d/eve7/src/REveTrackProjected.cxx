@@ -15,15 +15,22 @@
 #include <ROOT/REveTrans.hxx>
 #include <ROOT/REveRenderData.hxx>
 
-#include <nlohmann/json.hpp>
-
 using namespace ROOT::Experimental;
 
 /** \class REveTrackProjected
 \ingroup REve
 Projected copy of a REveTrack.
-*/
 
+A projection with several sub-spaces, RhoZ, breaks the track where it
+crosses from one to the other: MakeTrack() ends the piece at the bisected
+point on one side and starts the next one at the point on the other side.
+fBreakPoints holds the index of the first point of each piece after the
+first, and the number of points as the end of the last.
+
+The render data is REveLine's entry `pos` with one range per piece, from
+fBreakPoints. The client does not join the last point of a piece to the
+first point of the next.
+*/
 
 REveTrackProjected::~REveTrackProjected()
 {
@@ -312,27 +319,23 @@ void REveTrackListProjected::SetDepth(Float_t d, REveElement *el)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Creates client representation.
-
-Int_t REveTrackProjected::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
-{
-   Int_t ret = REveTrack::WriteCoreJson(j, rnr_offset);
-
-   if (j.contains("render_data"))
-      j["render_data"]["break_point_size"] = fBreakPoints.size();
-
-   return ret;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Creates client rendering info.
+/// Write REveTrack's render data, the entry `pos`, with one range per piece
+/// between break points, see the class description. A track whose points
+/// were not made by MakeTrack() has no break points and no ranges, and is
+/// drawn as one piece.
 
 void REveTrackProjected::BuildRenderData()
 {
    REveTrack::BuildRenderData();
 
-   if (fRenderData && !fBreakPoints.empty()) {
-      fRenderData->Reserve(0, 0, fBreakPoints.size());
-      fRenderData->PushI(fBreakPoints);
+   // REveLine leaves a previous render data in place when there are no points.
+   auto pos = (fSize > 0 && fRenderData) ? fRenderData->Find("pos") : nullptr;
+   if (!pos)
+      return;
+
+   UInt_t start = 0;
+   for (auto end : fBreakPoints) {
+      pos->Range(start, end - start);
+      start = end;
    }
 }

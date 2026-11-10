@@ -477,7 +477,6 @@ sap.ui.define([
          });
 
          dome.addEventListener('dblclick', function() {
-            //if (glc.controller.dblclick_action == "Reset")
             glc.positionCameraAndLights();
          });
 

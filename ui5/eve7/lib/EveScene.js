@@ -40,29 +40,26 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       //==============================================================================
 
       /** Make the drawing of `elem` through the maker class registered for
-        * its rnr_func, else through the creator function of that name. The
-        * drawing keeps its maker in `maker`, and the maker the drawing in
-        * `obj3d`. */
+        * its rnr_func. An rnr_func without a class is logged as an error and
+        * the element is not drawn. The drawing keeps its maker in `maker`, and
+        * the maker the drawing in `obj3d`. */
       makeGLRepresentation(elem) {
          if (!elem.render_data) return null;
 
          try {
             let fname = elem.render_data.rnr_func;
-            let Maker = ElementMaker.get(fname) || ElementMaker.LegacyMaker;
+            let Maker = ElementMaker.get(fname);
+            if (!Maker) {
+               console.error("EveScene: no maker class registered for rnr_func " + fname +
+                             ", element " + elem.fName + " (" + elem.fElementId + ") is not drawn");
+               return null;
+            }
             let maker = new Maker(this, elem);
             let obj3d = maker.build(elem.render_data);
 
             if (obj3d) {
-               // Read by nothing in the client since the JSRoot viewer went.
-               obj3d._typename = this.creator.GenerateTypeName(obj3d);
-
                obj3d.eve_el = elem; // reference to the EveElement
                obj3d.scene = this;  // required for change processing, esp. highlight/selection
-
-               // SL: this is just identifier for highlight, required to show items on other places, set in creator
-               obj3d.geo_object = elem.fMasterId || elem.fElementId;
-               obj3d.geo_name = elem.fName; // used for highlight
-
                obj3d.maker = maker;
                maker.obj3d = obj3d;
 
@@ -211,12 +208,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       /** Make the object that draws `elem`, or null if it does not draw. */
       makeContent(elem)
       {
-         if (!elem.render_data) return null;
-         let fname = elem.render_data.rnr_func;
-         if (!ElementMaker.get(fname) && !this.creator[fname]) {
-            console.error("Function " + fname + " missing in creator");
-            return null;
-         }
          return this.makeGLRepresentation(elem) || null;
       }
 

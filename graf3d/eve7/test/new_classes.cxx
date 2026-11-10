@@ -61,7 +61,7 @@ TEST(REveSMorph, Json)
 
    nlohmann::json j;
    int bin = m->WriteCoreJson(j, 0);
-   EXPECT_GT(bin, 0);
+   EXPECT_EQ(bin, 0);
    EXPECT_EQ(j["render_data"]["rnr_func"], "makeSMorph");
    EXPECT_EQ(j["fTLevel"], 12);
    EXPECT_EQ(j["fPLevel"], 16);

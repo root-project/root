@@ -35,16 +35,10 @@ namespace Experimental {
 /// each starting on a kAlign byte boundary. The blob holds the host's bytes,
 /// which the client reads as little-endian; REveRenderData.cxx does not
 /// compile on a big-endian host.
-///
-/// The PushV / PushN / PushI family is a compatibility layer over the entries
-/// `pos` (f32 x 3, vertex), `nrm` (f32 x 3, vertex) and `idx` (u32, index).
 ////////////////////////////////////////////////////////////////////////////////
 
 class REveRenderData {
 public:
-   // If Primitive_e is changed, change also definition in EveElements.js.
-   enum Primitive_e { GL_POINTS = 0, GL_LINES, GL_LINE_LOOP, GL_LINE_STRIP, GL_TRIANGLES };
-
    // clang-format off
    enum class EType : UChar_t { kF32, kU32, kI32, kU16, kI16, kU8, kI8 };
    enum class ERole : UChar_t { kVertex, kInstance, kIndex, kData };
@@ -96,7 +90,6 @@ public:
       ERole fRole{ERole::kVertex};
       EPrim fPrim{EPrim::kNone};
       ETexFormat fTexFormat{ETexFormat::kNone};
-      bool fLooseComps{false}; ///< compatibility entries: the item size falls back to 1 when the size is not a multiple
 
       void CheckType(EType t) const;
       void CheckAppend() const;
@@ -169,7 +162,7 @@ public:
       EType GetType() const { return fType; }
       ERole GetRole() const { return fRole; }
       EPrim GetPrim() const { return fPrim; }
-      int GetItemSize() const;
+      int GetItemSize() const { return fItemSize; }
       int GetTexW() const { return fTexW; }
       int GetTexH() const { return fTexH; }
       ETexFormat GetTexFormat() const { return fTexFormat; }
@@ -199,8 +192,9 @@ public:
    };
 
    REveRenderData() = default;
-   explicit REveRenderData(const std::string &func, int size_vert = 0, int size_norm = 0, int size_idx = 0);
-   // Not copyable: the compatibility layer keeps pointers into fEntries.
+   explicit REveRenderData(const std::string &func) : fRnrFunc(func) {}
+   // Not copyable: an assignment would destroy the entries that the references
+   // NewEntry() returned point to, and a copy would duplicate every entry's data.
    REveRenderData(const REveRenderData &) = delete;
    REveRenderData &operator=(const REveRenderData &) = delete;
 
@@ -232,43 +226,11 @@ public:
 
    static void CalcTextureSize(int nel, int align, int &sx, int &sy);
 
-   // ---- Compatibility layer over the entries pos, nrm and idx ----
-
-   void Reserve(int size_vert = 0, int size_norm = 0, int size_idx = 0);
-
-   void PushV(float x) { Pos().Push(x); }
-   void PushV(float x, float y, float z) { Pos().Push(x, y, z); }
-   void PushV(const REveVectorF &v) { Pos().Push(v); }
-   void PushV(float *v, int len) { Pos().Push((const float *)v, (size_t)len); }
-
-   void PushN(float x) { Nrm().Push(x); }
-   void PushN(float x, float y, float z) { Nrm().Push(x, y, z); }
-   void PushN(const REveVectorF &v) { Nrm().Push(v); }
-
-   void PushI(UInt_t i) { Idx().Push(i); }
-   void PushI(UInt_t i, UInt_t j, UInt_t k) { Idx().Push(i, j, k); }
-   void PushI(UInt_t *v, int len) { Idx().Push((const UInt_t *)v, (size_t)len); }
-   void PushI(std::vector<UInt_t> &v) { Idx().Push(v.data(), v.size()); }
-
-   void ResizeV(int s) { Pos().ResizeElements(s); }
-
-   int SizeV() const { return SizeOfCompat("pos"); }
-   int SizeN() const { return SizeOfCompat("nrm"); }
-   int SizeI() const { return SizeOfCompat("idx"); }
-
 private:
    std::string fRnrFunc;
    /// Creation order is the blob order. A deque, so that the reference NewEntry()
    /// returns stays valid when more entries are made.
    std::deque<Entry> fEntries;
-   /// The compatibility entries, cached so a push does not look them up by name.
-   Entry *fPos{nullptr}, *fNrm{nullptr}, *fIdx{nullptr};
-
-   Entry &NewOrFind(std::string_view tag, EType type, int item_size, ERole role);
-   Entry &Pos() { return fPos ? *fPos : *(fPos = &NewOrFind("pos", EType::kF32, 3, ERole::kVertex)); }
-   Entry &Nrm() { return fNrm ? *fNrm : *(fNrm = &NewOrFind("nrm", EType::kF32, 3, ERole::kVertex)); }
-   Entry &Idx() { return fIdx ? *fIdx : *(fIdx = &NewOrFind("idx", EType::kU32, 1, ERole::kIndex)); }
-   int SizeOfCompat(std::string_view tag) const;
 };
 
 } // namespace Experimental

@@ -1709,11 +1709,6 @@ Int_t REveElement::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
          rd["rnr_offset"] = rnr_offset;
          rd["rnr_func"]   = fRenderData->GetRnrFunc();
          fRenderData->WriteJson(rd);
-         // The fixed channels the client read before the entries, until every
-         // class writes entries of its own.
-         rd["vert_size"]  = fRenderData->SizeV();
-         rd["norm_size"]  = fRenderData->SizeN();
-         rd["index_size"] = fRenderData->SizeI();
 
          j["render_data"] = rd;
 

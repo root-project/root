@@ -5,71 +5,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
    // See also EveScene.js makeGLRepresentation(), there several members are
    // set for the top-level Object3D.
 
-   //==============================================================================
-   // EveElemControl
-   //==============================================================================
-
-   class EveElemControl {
-
-      // Class notes:
-      // invoke_obj is created in GLViewerRCore from RnrQutor pick state
-      // invoke_obj == state.obj
-      // top_obj is also derived from RnrQutor pick state
-      // if the pick state does not have EveElement defined ti look up nto parent hierarchy
-
-
-      constructor(iobj, tobj) {
-         this.invoke_obj = iobj;
-         this.top_obj = tobj ? tobj : iobj;
-      }
-
-      invokeSceneMethod(fname, arg, event) {
-         if (!this.top_obj || !this.top_obj.eve_el) return false;
-
-         let s = this.top_obj.scene;
-         if (s && (typeof s[fname] == "function"))
-            return s[fname](this.top_obj.eve_el, arg, event);
-         return false;
-      }
-
-      getTooltipText() {
-         let el = this.top_obj.eve_el;
-         return el.fTitle || el.fName || "";
-      }
-
-      extractIndex(instance) {
-         return instance;
-      }
-
-      elementHighlighted(indx, event) {
-         // default is simple selection, we ignore the indx
-         return this.invokeSceneMethod("processElementHighlighted", indx, event);
-      }
-
-      elementSelected(indx, event) {
-         // default is simple selection, we ignore the indx
-         return this.invokeSceneMethod("processElementSelected", indx, event);
-      }
-
-      DrawForSelection(sec_idcs, res) {
-         // Note: one needs to apply _modelViewMatrix and _normalMatrix
-         // on newly created objects
-         if (this.top_obj.eve_el.fSecondarySelect) {
-            if (sec_idcs.length > 0) {
-               res.instance_object = this.top_obj;
-               res.instance_sec_idcs = sec_idcs;
-               // this.invoke_obj.outlineMaterial.outline_instances_setup(sec_idcs);
-            } else {
-               // this.invoke_obj.outlineMaterial.outline_instances_reset();
-            }
-         }
-         else {
-            res.geom.push(this.top_obj);
-         }
-      }
-
-   } // class EveElemControl
-
 
    // ===================================================================================
    // Box set maker class
@@ -137,7 +72,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          zshape.instanced = true;
          zshape.material.normalFlat = true;
 
-         if (creator.RcPickable(el, zshape, true, null))
+         if (creator.RcPickable(el, zshape, true))
             zshape.get_ctrl = () => this;
          return zshape;
       }
@@ -193,7 +128,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
             mat.depthWrite = false;
          }
          const mesh = new RC.Mesh(body, mat);
-         if (creator.RcPickable(el, mesh, false, null))
+         if (creator.RcPickable(el, mesh, false))
             mesh.get_ctrl = () => this;
          return mesh;
       }
@@ -296,7 +231,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          // bounds them; with it the object can be culled.
          if (creator.RcSetElementBBox(s.geometry, el)) s.frustumCulled = true;
 
-         if (creator.RcPickable(el, s, true, null))
+         if (creator.RcPickable(el, s, true))
             s.get_ctrl = () => this;
          return s;
       }
@@ -481,7 +416,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          const line = new RC.Line(geo_rim, creator.RcLineMaterial(RcCol(el.fLineColor), 0.8, 1));
          mesh.add(line);
 
-         if (creator.RcPickable(el, mesh, true, null))
+         if (creator.RcPickable(el, mesh, true))
             mesh.get_ctrl = () => this;
          return mesh;
       }
@@ -604,7 +539,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
          mesh.add(line1);
          mesh.add(line2);
-         if (creator.RcPickable(el, mesh, false, null))
+         if (creator.RcPickable(el, mesh, false))
             mesh.get_ctrl = () => this;
          return mesh;
       }
@@ -658,7 +593,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          const line2 = creator.RcMakeStripes(geo_rays, 1, lcol);
          mesh.add(line1);
          mesh.add(line2);
-         if (creator.RcPickable(el, mesh, false, null))
+         if (creator.RcPickable(el, mesh, false))
             mesh.get_ctrl = () => this;
          return mesh;
       }
@@ -697,7 +632,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          mat.normalFlat = true;
 
          const mesh = new RC.Mesh(geo, mat);
-         if (creator.RcPickable(el, mesh, true, null))
+         if (creator.RcPickable(el, mesh, true))
             mesh.get_ctrl = () => this;
          return mesh;
       }
@@ -742,7 +677,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
             geo.computeVertexNormalsIdxRange(0, n);
 
             const mesh = new RC.Mesh(geo, material);
-            creator.RcPickable(el, mesh, true, null);
+            creator.RcPickable(el, mesh, true);
             group.add(mesh);
             this.meshes.push(mesh);
          }
@@ -775,87 +710,203 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
 
    // ===================================================================================
-   // Calorimeter control classes
+   // Track maker class
    // ===================================================================================
 
-   class Calo3DControl extends EveElemControl {
-      DrawForSelection(sec_idcs, res, extra) {
-         let eve_el = this.invoke_obj.eve_el;
-         // locate REveCaloData cells for this object
-         let cells;
-         for (let i = 0; i < extra.length; i++) {
-            if (extra[i].caloVizId == eve_el.fElementId) {
-               cells = extra[i].cells;
-               break;
-            }
+   /** The maker of an REveLine and an REveTrack, and of their projected
+     * copies: one RC.Stripes of the segments between consecutive points of
+     * the entry `pos`, a line strip, see REveLine, in the line colour and
+     * twice the line width. A projected track has one range of `pos` per
+     * piece between break points, see REveTrackProjected; the segment from
+     * the last point of a piece to the first point of the next is not drawn.
+     * It stays in the drawing as a segment of no length at the earlier point,
+     * so that segment k of the drawing starts at point k. Picking and
+     * selection are the default control's. */
+   class TrackMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator;
+         const pos = rd.entries && rd.entries.pos;
+         if (!pos || !pos.array) return null;
+
+         const v = pos.array, N = pos.count;
+
+         // A piece that starts after point 0 starts at a break.
+         const breaks = new Set();
+         for (const [start] of pos.ranges || [])
+            if (start > 0) breaks.add(start);
+
+         const buf = new Float32Array((N - 1) * 6);
+         for (let k = 0, o = 0; k < N - 1; ++k, o += 6) {
+            const e = breaks.has(k + 1) ? k : k + 1;
+            buf[o]     = v[3 * k];
+            buf[o + 1] = v[3 * k + 1];
+            buf[o + 2] = v[3 * k + 2];
+            buf[o + 3] = v[3 * e];
+            buf[o + 4] = v[3 * e + 1];
+            buf[o + 5] = v[3 * e + 2];
          }
 
-         let rnr_data = eve_el.render_data;
-         let ibuff = rnr_data.idxBuff;
-         let nbox = ibuff.length / 2;
-         let nBoxSelected = parseInt(cells.length);
-         let boxIdcs = [];
-         for (let i = 0; i < cells.length; i++) {
-            let tower = cells[i].t;
-            let slice = cells[i].s;
+         const geom = new RC.Geometry();
+         geom.vertices = new RC.Float32Attribute(buf, 3);
 
+         const line = creator.RcMakeStripes(geom, 2 * el.fLineWidth, RcCol(el.fLineColor));
+         creator.RcApplyStripesMaterials(el, line, 2);
+         if (creator.RcPickable(el, line, true))
+            line.get_ctrl = () => this;
+         return line;
+      }
+
+   } // class TrackMaker
+
+   ElementMaker.register("makeTrack", TrackMaker);
+
+
+   // ===================================================================================
+   // Calorimeter maker classes
+   // ===================================================================================
+
+   // The twelve face triangles of a calorimeter box over its eight vertices,
+   // see REveCalo3D.
+   const kCaloBoxIdcs = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
+
+   /** Per-vertex RGBA floats for the nCells cells of calorimeter `el`, nVert
+     * vertices each: every vertex of a cell has the colour of the cell's
+     * slice, the second component of `ids`, from the core JSON's
+     * sliceColors. */
+   function CaloVertexColors(el, ids, nCells, nVert) {
+      const colBuff = new Float32Array(nCells * nVert * 4);
+      const cols = [];
+      let off = 0;
+      for (let x = 0; x < nCells; ++x) {
+         const slice = ids[x * 2 + 1];
+         const tc = cols[slice] || (cols[slice] = RcCol(el.sliceColors[slice]));
+         for (let i = 0; i < nVert; ++i) {
+            colBuff[off] = tc.r;
+            colBuff[off + 1] = tc.g;
+            colBuff[off + 2] = tc.b;
+            colBuff[off + 3] = 1.0;
+            off += 4;
+         }
+      }
+      return colBuff;
+   }
+
+   /** The cells of calorimeter `el` in `extra`, the per-calorimeter records
+     * of a selection, see REveCaloViz::WriteCoreJsonSelection(). */
+   function CaloSelectedCells(el, extra) {
+      for (let i = 0; i < extra.length; i++)
+         if (extra[i].caloVizId == el.fElementId)
+            return extra[i].cells;
+   }
+
+   /** The maker of an REveCalo3D: an RC.Mesh of one box per cell, the eight
+     * vertices of each in the entry `pos`, see REveCalo3D, with the twelve
+     * face triangles indexed here and every vertex in the colour of its
+     * cell's slice. The entry `cell` holds each box's (tower, slice), `val`
+     * its value.
+     *
+     * Picking: a picked box sends NewTowerPicked(tower, slice). The server's
+     * selection comes back as cells with the fraction of each that is
+     * selected, and is outlined as those boxes with vertices 4 to 7 moved to
+     * that fraction of the way from vertices 0 to 3. */
+   class Calo3DMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator, en = rd.entries || {};
+         if (!en.pos || !en.pos.array || !en.cell || !en.cell.array) return null;
+
+         const protoSize = kCaloBoxIdcs.length;
+         const nBox = en.pos.count / 8;
+         const idxBuff = new Uint32Array(nBox * protoSize);
+         let p = 0;
+         for (let i = 0; i < nBox; ++i) {
+            const off = i * 8;
+            for (let c = 0; c < protoSize; c++)
+               idxBuff[p++] = kCaloBoxIdcs[c] + off;
+         }
+
+         const body = new RC.Geometry();
+         body.indices = new RC.BufferAttribute(idxBuff, 1);
+         body.vertices = RenderData.toAttribute(en.pos);
+         body.vertColor = new RC.BufferAttribute(CaloVertexColors(el, en.cell.array, nBox, 8), 4);
+
+         const mat = creator.RcFancyMaterial(creator.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
+         mat.useVertexColors = true;
+         mat.normalFlat = true;
+
+         const mesh = new RC.Mesh(body, mat);
+         if (creator.RcPickable(el, mesh, false))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+      // Control
+
+      DrawForSelection(sec_idcs, res, extra) {
+         const en = this.el.render_data.entries;
+         const vtx = en.pos.array, ids = en.cell.array;
+         const cells = CaloSelectedCells(this.el, extra);
+
+         // The box of each selected cell, by its (tower, slice).
+         const nbox = ids.length / 2;
+         const nBoxSelected = parseInt(cells.length);
+         const boxIdcs = [];
+         for (let i = 0; i < cells.length; i++) {
+            const tower = cells[i].t;
+            const slice = cells[i].s;
             for (let r = 0; r < nbox; r++) {
-               if (ibuff[r * 2] == slice && ibuff[r * 2 + 1] == tower) {
+               if (ids[r * 2] == tower && ids[r * 2 + 1] == slice) {
                   boxIdcs.push(r);
                   break;
                }
             }
          }
-         let protoIdcs = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
-         let idxBuff = [];
-         let vtxBuff = new Float32Array(nBoxSelected * 8 * 3);
+
+         const idxBuff = [];
+         const vtxBuff = new Float32Array(nBoxSelected * 8 * 3);
          for (let i = 0; i < nBoxSelected; ++i) {
-            let box_idx = boxIdcs[i];
+            const box_idx = boxIdcs[i];
             for (let c = 0; c < 8; c++) {
-               let off = i * 24 + c * 3;
-               let pos = box_idx * 24 + c * 3;
-               vtxBuff[off] = rnr_data.vtxBuff[pos];
-               vtxBuff[off + 1] = rnr_data.vtxBuff[pos + 1];
-               vtxBuff[off + 2] = rnr_data.vtxBuff[pos + 2];
+               const off = i * 24 + c * 3;
+               const pos = box_idx * 24 + c * 3;
+               vtxBuff[off] = vtx[pos];
+               vtxBuff[off + 1] = vtx[pos + 1];
+               vtxBuff[off + 2] = vtx[pos + 2];
             }
 
             // fix top corners, select can be partial
             for (let c = 0; c < 4; c++) {
-               // fix vertex 1
                let pos = box_idx * 24 + c * 3;
-               let v1x = rnr_data.vtxBuff[pos];
-               let v1y = rnr_data.vtxBuff[pos + 1];
-               let v1z = rnr_data.vtxBuff[pos + 2];
+               const v1x = vtx[pos];
+               const v1y = vtx[pos + 1];
+               const v1z = vtx[pos + 2];
                pos += 12;
-               let v2x = rnr_data.vtxBuff[pos];
-               let v2y = rnr_data.vtxBuff[pos + 1];
-               let v2z = rnr_data.vtxBuff[pos + 2];
+               const v2x = vtx[pos];
+               const v2y = vtx[pos + 1];
+               const v2z = vtx[pos + 2];
 
-               let off = i * 24 + 12 + c * 3;
+               const off = i * 24 + 12 + c * 3;
                vtxBuff[off] = v1x + cells[i].f * (v2x - v1x);
                vtxBuff[off + 1] = v1y + cells[i].f * (v2y - v1y);
                vtxBuff[off + 2] = v1z + cells[i].f * (v2z - v1z);
             }
 
-            for (let c = 0; c < 36; c++) {
-               let off = i * 8;
-               idxBuff.push(protoIdcs[c] + off);
-            }
-         } // loop boxes
+            for (let c = 0; c < 36; c++)
+               idxBuff.push(kCaloBoxIdcs[c] + i * 8);
+         }
 
-         let body = new RC.Geometry();
+         const body = new RC.Geometry();
          body.indices = RC.Uint32Attribute(idxBuff, 1);
-         body.vertices = new RC.BufferAttribute(vtxBuff, 3); // this.invoke_obj.geometry.vertices;
+         body.vertices = new RC.BufferAttribute(vtxBuff, 3);
          body.computeVertexNormals(); // XX should not need it when we have dFdx/y
 
-         let mesh = new RC.Mesh(body, null);
-         mesh._modelViewMatrix = this.invoke_obj._modelViewMatrix;
-         mesh._normalMatrix = this.invoke_obj._normalMatrix;
-         mesh._material = this.invoke_obj._material;
+         const mesh = new RC.Mesh(body, null);
+         mesh._modelViewMatrix = this.obj3d._modelViewMatrix;
+         mesh._normalMatrix = this.obj3d._normalMatrix;
+         mesh._material = this.obj3d._material;
 
          res.geom.push(mesh);
-
-         // console.log(body, mesh, res);
       }
 
       extractIndex(instance) {
@@ -863,21 +914,19 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       }
 
       getTooltipText(idx) {
-         // let t = this.obj3d.eve_el.fTitle || this.obj3d.eve_el.fName || "";
-         let eve_el = this.top_obj.eve_el;
-         let val = eve_el.render_data.nrmBuff[idx];
-         let idxBuff = eve_el.render_data.idxBuff;
-         let caloData = this.top_obj.scene.mgr.GetElement(eve_el.dataId);
-         let slice = idxBuff[idx * 2];
+         const el = this.el, en = el.render_data.entries;
+         const val = en.val.array[idx];
+         const slice = en.cell.array[idx * 2 + 1];
+         const caloData = this.scene.mgr.GetElement(el.dataId);
 
-         let vbuff = eve_el.render_data.vtxBuff;
-         let p = idx * 24;
-         let x = vbuff[p];
-         let y = vbuff[p + 1];
-         let z = vbuff[p + 2];
+         const vbuff = en.pos.array;
+         const p = idx * 24;
+         const x = vbuff[p];
+         const y = vbuff[p + 1];
+         const z = vbuff[p + 2];
 
-         let phi = Math.acos(x / Math.sqrt(x * x + y * y));
-         let cosTheta = z / Math.sqrt(x * x + y * y + z * z);
+         const phi = Math.acos(x / Math.sqrt(x * x + y * y));
+         const cosTheta = z / Math.sqrt(x * x + y * y + z * z);
          let eta = 0;
          if (cosTheta * cosTheta < 1) {
             eta = -0.5 * Math.log((1.0 - cosTheta) / (1.0 + cosTheta));
@@ -887,125 +936,153 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
             " (" + Math.floor(eta * 100) / 100 + ", " + Math.floor(phi * 100) / 100 + ")";
       }
 
+      /** NewTowerPicked(tower, slice, selectionId, multi) for box idx. */
+      towerPickedMIR(idx, selectionId, multi) {
+         const ids = this.el.render_data.entries.cell.array;
+         return "NewTowerPicked(" + ids[idx * 2] + ", " + ids[idx * 2 + 1] + ", " + selectionId + ", " + multi + ")";
+      }
+
       elementSelected(idx, event) {
-         let calo = this.top_obj.eve_el;
-         let idxBuff = calo.render_data.idxBuff;
-         let scene = this.top_obj.scene;
-         let selectionId = scene.mgr.global_selection_id;
-         let multi = event?.ctrlKey ? true : false;
-         let fcall = "NewTowerPicked(" + idxBuff[idx * 2 + 1] + ", " + idxBuff[idx * 2] + ", "
-            + selectionId + ", " + multi + ")";
-         scene.mgr.SendMIR(fcall, calo.fElementId, "ROOT::Experimental::REveCalo3D");
+         const mgr = this.scene.mgr;
+         const multi = event?.ctrlKey ? true : false;
+         mgr.SendMIR(this.towerPickedMIR(idx, mgr.global_selection_id, multi), this.el.fElementId, "ROOT::Experimental::REveCalo3D");
          return true;
       }
 
-      elementHighlighted(idx, event) {
-         let calo = this.top_obj.eve_el;
-         let idxBuff = calo.render_data.idxBuff;
-         let scene = this.top_obj.scene;
-         let selectionId = scene.mgr.global_highlight_id;
-         let fcall = "NewTowerPicked(" + idxBuff[idx * 2 + 1] + ", " + idxBuff[idx * 2] + ", " + selectionId + ", false)";
-         scene.mgr.SendMIR(fcall, calo.fElementId, "ROOT::Experimental::REveCalo3D");
+      elementHighlighted(idx /*, event */) {
+         const mgr = this.scene.mgr;
+         mgr.SendMIR(this.towerPickedMIR(idx, mgr.global_highlight_id, false), this.el.fElementId, "ROOT::Experimental::REveCalo3D");
       }
 
-      checkHighlightIndex(idx) {
-         if (this.top_obj && this.top_obj.scene) {
-            console.log("check highlight idx ?????? \n");
-            return this.invokeSceneMethod("processCheckHighlight", idx);
+   } // class Calo3DMaker
 
+   ElementMaker.register("makeCalo3D", Calo3DMaker);
+
+
+   /** The maker of an REveCalo2D: an RC.Mesh of one quad per slice and bin,
+     * the four corners of each in the entry `pos`, see REveCalo2D, as two
+     * triangles, every vertex in the colour of its quad's slice. The entry
+     * `bin` holds each quad's (bin, slice), `val` its value.
+     *
+     * Picking: a picked quad sends NewBinPicked(bin, slice), the bin negated
+     * when the quad's first corner has y < 0, which in RhoZ is a quad below
+     * the axis. The selection is outlined as the selected quads cut at the
+     * selected fraction of their height. */
+   class Calo2DMaker extends ElementMaker {
+
+      build(rd) {
+         const el = this.el, creator = this.scene.creator, en = rd.entries || {};
+         if (!en.pos || !en.pos.array || !en.bin || !en.bin.array) return null;
+
+         const nSquares = en.pos.count / 4;
+         const nTriang = 2 * nSquares;
+         const idxBuff = new Uint32Array(nTriang * 3);
+         for (let s = 0; s < nSquares; ++s) {
+            const boff = s * 6;
+            const ioff = s * 4;
+
+            // first triangle
+            idxBuff[boff] = ioff;
+            idxBuff[boff + 1] = ioff + 1;
+            idxBuff[boff + 2] = ioff + 2;
+
+            // second triangle
+            idxBuff[boff + 3] = ioff + 2;
+            idxBuff[boff + 4] = ioff + 3;
+            idxBuff[boff + 5] = ioff;
          }
 
-         return true; // means index is different
+         const body = new RC.Geometry();
+         body.indices = new RC.BufferAttribute(idxBuff, 1);
+         body.vertices = RenderData.toAttribute(en.pos);
+         body.vertColor = new RC.BufferAttribute(CaloVertexColors(el, en.bin.array, nSquares, 4), 4);
+
+         const mat = creator.RcFlatMaterial(creator.ColorBlack, 1);
+         mat.useVertexColors = true;
+
+         const mesh = new RC.Mesh(body, mat);
+         if (creator.RcPickable(el, mesh, false))
+            mesh.get_ctrl = () => this;
+         return mesh;
       }
 
-   } // class Calo3DControl
+      // Control
 
-
-   class Calo2DControl extends EveElemControl {
       DrawForSelection(sec_idcs, res, extra) {
-         let eve_el = this.invoke_obj.eve_el;
-         let cells;
-         for (let i = 0; i < extra.length; i++) {
-            if (extra[i].caloVizId == eve_el.fElementId) {
-               cells = extra[i].cells;
-               break;
-            }
-         }
-         let rnr_data = eve_el.render_data;
-         let ibuff = rnr_data.idxBuff;
-         let vbuff = rnr_data.vtxBuff;
-         let nbox = ibuff.length / 2;
-         let nBoxSelected = cells.length;
-         let boxIdcs = [];
-         for (let i = 0; i < cells.length; i++) {
-            let bin = cells[i].b;
-            let slice = cells[i].s;
-            // let fraction =  cells[i].f;
-            for (let r = 0; r < nbox; r++) {
-               if (ibuff[r * 2] == slice) {
+         const en = this.el.render_data.entries;
+         const vtx = en.pos.array, ids = en.bin.array;
+         const cells = CaloSelectedCells(this.el, extra);
 
-                  if (bin > 0 && ibuff[r * 2 + 1] == bin) {
+         // The quad of each selected (bin, slice); a negative bin is the
+         // quad below the axis.
+         const nbox = ids.length / 2;
+         const nBoxSelected = cells.length;
+         const boxIdcs = [];
+         for (let i = 0; i < cells.length; i++) {
+            const bin = cells[i].b;
+            const slice = cells[i].s;
+            for (let r = 0; r < nbox; r++) {
+               if (ids[r * 2 + 1] == slice) {
+                  if (bin > 0 && ids[r * 2] == bin) {
                      boxIdcs.push(r);
                      break;
-                  } else if (bin < 0 && ibuff[r * 2 + 1] == Math.abs(bin) && vbuff[r * 12 + 1] < 0) {
+                  } else if (bin < 0 && ids[r * 2] == Math.abs(bin) && vtx[r * 12 + 1] < 0) {
                      boxIdcs.push(r);
                      break;
                   }
                }
             }
          }
-         let idxBuff = [];
-         let vtxBuff = new Float32Array(nBoxSelected * 4 * 3);
-         let protoIdcs = [0, 1, 2, 2, 3, 0];
+
+         const idxBuff = [];
+         const vtxBuff = new Float32Array(nBoxSelected * 4 * 3);
+         const protoIdcs = [0, 1, 2, 2, 3, 0];
          for (let i = 0; i < nBoxSelected; ++i) {
-            let BoxIdcs = boxIdcs[i];
+            const BoxIdcs = boxIdcs[i];
             for (let v = 0; v < 4; v++) {
-               let off = i * 12 + v * 3;
-               let pos = BoxIdcs * 12 + v * 3;
-               vtxBuff[off] = rnr_data.vtxBuff[pos];
-               vtxBuff[off + 1] = rnr_data.vtxBuff[pos + 1];
-               vtxBuff[off + 2] = rnr_data.vtxBuff[pos + 2];
+               const off = i * 12 + v * 3;
+               const pos = BoxIdcs * 12 + v * 3;
+               vtxBuff[off] = vtx[pos];
+               vtxBuff[off + 1] = vtx[pos + 1];
+               vtxBuff[off + 2] = vtx[pos + 2];
             }
             {
                // fix vertex 1
                let pos = BoxIdcs * 12;
-               let v1x = rnr_data.vtxBuff[pos];
-               let v1y = rnr_data.vtxBuff[pos + 1];
+               const v1x = vtx[pos];
+               const v1y = vtx[pos + 1];
                pos += 3;
-               let v2x = rnr_data.vtxBuff[pos];
-               let v2y = rnr_data.vtxBuff[pos + 1];
-               let off = i * 12 + 3;
+               const v2x = vtx[pos];
+               const v2y = vtx[pos + 1];
+               const off = i * 12 + 3;
                vtxBuff[off] = v1x + cells[i].f * (v2x - v1x);
                vtxBuff[off + 1] = v1y + cells[i].f * (v2y - v1y);
             }
-
             {
                // fix vertex 2
                let pos = BoxIdcs * 12 + 3 * 3;
-               let v1x = rnr_data.vtxBuff[pos];
-               let v1y = rnr_data.vtxBuff[pos + 1];
+               const v1x = vtx[pos];
+               const v1y = vtx[pos + 1];
                pos -= 3;
-               let v2x = rnr_data.vtxBuff[pos];
-               let v2y = rnr_data.vtxBuff[pos + 1];
-               let off = i * 12 + 3 * 2;
+               const v2x = vtx[pos];
+               const v2y = vtx[pos + 1];
+               const off = i * 12 + 3 * 2;
                vtxBuff[off] = v1x + cells[i].f * (v2x - v1x);
                vtxBuff[off + 1] = v1y + cells[i].f * (v2y - v1y);
             }
-            for (let c = 0; c < 6; c++) {
-               let off = i * 4;
-               idxBuff.push(protoIdcs[c] + off);
-            }
+            for (let c = 0; c < 6; c++)
+               idxBuff.push(protoIdcs[c] + i * 4);
          }
 
-         let body = new RC.Geometry();
+         const body = new RC.Geometry();
          body.indices = RC.Uint32Attribute(idxBuff, 1);
          body.vertices = new RC.BufferAttribute(vtxBuff, 3);
          body.computeVertexNormals();
 
-         let mesh = new RC.Mesh(body, null);
-         mesh._modelViewMatrix = this.invoke_obj._modelViewMatrix;
-         mesh._normalMatrix = this.invoke_obj._normalMatrix;
-         mesh._material = this.invoke_obj._material;
+         const mesh = new RC.Mesh(body, null);
+         mesh._modelViewMatrix = this.obj3d._modelViewMatrix;
+         mesh._normalMatrix = this.obj3d._normalMatrix;
+         mesh._material = this.obj3d._material;
 
          res.geom.push(mesh);
       }
@@ -1015,26 +1092,24 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       }
 
       getTooltipText(idx) {
-         let eve_el = this.top_obj.eve_el;
-         let idxBuff = eve_el.render_data.idxBuff;
-         // let bin =  idxBuff[idx*2 + 1];
-         let val = eve_el.render_data.nrmBuff[idx];
-         let slice = idxBuff[idx * 2];
-         let sname = "Slice " + slice;
+         const el = this.el, en = el.render_data.entries;
+         const val = en.val.array[idx];
+         const slice = en.bin.array[idx * 2 + 1];
+         const sname = "Slice " + slice;
 
-         let vbuff = eve_el.render_data.vtxBuff;
-         let p = idx * 12;
-         let x = vbuff[p];
-         let y = vbuff[p + 1];
-         // let z = vbuff[p+2];
+         const vbuff = en.pos.array;
+         const p = idx * 12;
+         const x = vbuff[p];
+         const y = vbuff[p + 1];
 
-         if (eve_el.isRPhi) {
-            let phi = Math.acos(x / Math.sqrt(x * x + y * y)) * Math.sign(y);
+         if (el.isRPhi) {
+            const phi = Math.acos(x / Math.sqrt(x * x + y * y)) * Math.sign(y);
             return sname + " " + Math.floor(val * 100) / 100 +
                " (" + Math.floor(phi * 100) / 100 + ")";
          }
          else {
-            let cosTheta = x / Math.sqrt(x * x + y * y), eta = 0;
+            const cosTheta = x / Math.sqrt(x * x + y * y);
+            let eta = 0;
             if (cosTheta * cosTheta < 1) {
                eta = -0.5 * Math.log((1.0 - cosTheta) / (1.0 + cosTheta));
             }
@@ -1045,29 +1120,379 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       }
 
       elementSelectedSendMIR(idx, selectionId, event) {
-         let calo = this.top_obj.eve_el;
-         let idxBuff = calo.render_data.idxBuff;
-         let scene = this.top_obj.scene;
-         let multi = event?.ctrlKey ? true : false;
-         let bin = idxBuff[idx * 2 + 1];
-         let slice = idxBuff[idx * 2];
-         // get sign for the case of RhoZ projection
-         if (calo.render_data.vtxBuff[idx * 12 + 1] < 0) bin = -bin;
+         const el = this.el, en = el.render_data.entries;
+         const multi = event?.ctrlKey ? true : false;
+         let bin = en.bin.array[idx * 2];
+         const slice = en.bin.array[idx * 2 + 1];
+         // The sign tells RhoZ quads below the axis from those above.
+         if (en.pos.array[idx * 12 + 1] < 0) bin = -bin;
 
-         let fcall = "NewBinPicked(" + bin + ", " + slice + ", " + selectionId + ", " + multi + ")"
-         scene.mgr.SendMIR(fcall, calo.fElementId, "ROOT::Experimental::REveCalo2D");
+         const fcall = "NewBinPicked(" + bin + ", " + slice + ", " + selectionId + ", " + multi + ")";
+         this.scene.mgr.SendMIR(fcall, el.fElementId, "ROOT::Experimental::REveCalo2D");
          return true;
       }
 
       elementSelected(idx, event) {
-         return this.elementSelectedSendMIR(idx, this.top_obj.scene.mgr.global_selection_id, event);
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_selection_id, event);
       }
 
       elementHighlighted(idx, event) {
-         return this.elementSelectedSendMIR(idx, this.top_obj.scene.mgr.global_highlight_id, event);
+         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_highlight_id, event);
       }
 
-   } // class Calo2Control
+   } // class Calo2DMaker
+
+   ElementMaker.register("makeCalo2D", Calo2DMaker);
+
+
+   // ===================================================================================
+   // Text, logo, projection axis, SMorph and top node maker classes
+   // ===================================================================================
+
+   /** The maker of an REveText: an RC.ZText laid out from the core JSON; the
+     * render data has no entries. The font, an SDF atlas and its metrics,
+     * comes from the viewer's texture cache, at once when it is cached and
+     * else when it has loaded: the cache calls back with it, the callback
+     * gives the text its font and frame, and the cache then requests a
+     * render. The drawing is not rebuilt. A pickable text is picked as the
+     * default control does it. */
+   class ZTextMaker extends ElementMaker {
+
+      build() {
+         const el = this.el, creator = this.scene.creator, viewer = creator.viewer;
+
+         const text = new RC.ZText({
+            text: el.fText,
+            xPos: el.fPosX,
+            yPos: el.fPosY,
+            fontSize: el.fFontSize,
+            mode: el.fMode,
+            fontHinting: el.fFontHinting,
+            fontWeight: el.fFontWeight || 0.0,
+            color: RcCol(el.fTextColor),
+            alignH: el.fAlignH || 0,
+            alignV: el.fAlignV || 0,
+         });
+         const url_base = viewer.top_path + 'sdf-fonts/' + el.fFont;
+         creator.tex_cache.deliver_font(url_base,
+            (texture, font_metrics) => {
+               text.setupFrameStuff((100 - el.fMainTransparency) / 100.0, el.fDrawFrame,
+                  RcCol(el.fFillColor), el.fFillAlpha / 255.0,
+                  RcCol(el.fLineColor), el.fLineAlpha / 255.0,
+                  el.fExtraBorder, el.fLineWidth);
+               text.setTextureAndFont(texture, font_metrics);
+               if (el.fMode == 0) text.material.side = RC.FRONT_AND_BACK_SIDE;
+            },
+            (img) => RC.ZText.createDefaultTexture(img),
+            () => viewer.request_render()
+         );
+
+         // No position here: EveScene sets the element's matrix on its node.
+         // Movable if pickable; resizable unless the element turns it off.
+         text.resizable = (el.fResizable === undefined) ? true : !!el.fResizable;
+         if (creator.RcPickable(el, text, true))
+            text.get_ctrl = () => this;
+         return text;
+      }
+
+   } // class ZTextMaker
+
+   ElementMaker.register("makeZText", ZTextMaker);
+
+
+   /** The maker of an REveLogo: a screen-space image for an overlay scene,
+     * drawn as an RC.ZLogo (a ZSprite) of constant pixel size, its shape from
+     * the image alpha. It implements the ZText interaction interface, so
+     * Overlay moves and resizes it as is. The render data has no entries; the
+     * image named in the core JSON comes from the viewer's texture cache, as
+     * the text's font does. Picked as the default control does it. */
+   class LogoMaker extends ElementMaker {
+
+      build() {
+         const el = this.el, creator = this.scene.creator, viewer = creator.viewer;
+
+         const logo = new RC.ZLogo({
+            x:         el.fPosX,
+            y:         el.fPosY,
+            size:      el.fSize,
+            opacity:   el.fOpacity,
+            resizable: el.fResizable
+         });
+
+         // fSource is REveLogo::EImageSource_e: kImageDir (0) is the directory
+         // registered with REveLogo::SetImageDir, kTextures (1) is ui5/eve7/textures,
+         // kRemote (2) is an absolute URL. See REveLogo::GetFile for CORS caveats.
+         let url;
+         switch (el.fSource) {
+            case 2:  url = el.fFile; break;
+            case 1:  url = viewer.eve_path + 'textures/' + el.fFile; break;
+            default: url = viewer.top_path + 'eve-images/' + el.fFile;
+         }
+         let iw = 0, ih = 0;
+
+         creator.tex_cache.deliver(url,
+            (texture) => { logo.setLogoTexture(texture, iw, ih); },
+            (img) => {
+               iw = img.width; ih = img.height;
+               // RGBA, unlike ZText's single-channel SDF atlas: the logo carries
+               // its own colour and its outline comes from the alpha.
+               return new RC.Texture(img,
+                  RC.Texture.WRAPPING.ClampToEdgeWrapping, RC.Texture.WRAPPING.ClampToEdgeWrapping,
+                  RC.Texture.FILTER.LinearFilter, RC.Texture.FILTER.LinearFilter,
+                  RC.Texture.FORMAT.RGBA, RC.Texture.FORMAT.RGBA,
+                  RC.Texture.TYPE.UNSIGNED_BYTE, img.width, img.height);
+            },
+            () => viewer.request_render()
+         );
+
+         if (creator.RcPickable(el, logo, true))
+            logo.get_ctrl = () => this;
+         return logo;
+      }
+
+   } // class LogoMaker
+
+   ElementMaker.register("makeLogo", LogoMaker);
+
+
+   /** The maker of an REveProjectionAxis: an RC.ZTextAxis with the ticks of
+     * the core JSON. The render data has no entries.
+     *
+     * Ticks arrive in projected coordinates, over a wider range and at a finer
+     * subdivision than any one view needs. Under the orthographic camera of a
+     * 2D view the map to screen is affine, so Overlay.updateProjectionAxes()
+     * re-lays them on zoom and pan without a round trip to the server. The
+     * font loads as the text's does. The axis is not pickable. */
+   class ProjectionAxisMaker extends ElementMaker {
+
+      build() {
+         const el = this.el, creator = this.scene.creator, viewer = creator.viewer;
+
+         // Unless fUseFgColor is false, the axis takes the viewer's foreground
+         // colour, so it stays legible when the background changes.
+         const use_fg = (el.fUseFgColor === undefined) ? true : !!el.fUseFgColor;
+         const txt_col = use_fg ? viewer.fgCol : RcCol(el.fTextColor);
+
+         const axis = new RC.ZTextAxis({
+            fontSize:  el.fFontSize,
+            color:     txt_col,
+            axesMode:  el.fAxesMode,
+            fontHinting: el.fFontHinting,
+            fontWeight:  el.fFontWeight
+         });
+
+         // Ticks use the frame line colour; no plate behind an axis.
+         axis.setupFrameStuff(1.0, false,
+                              RcCol(el.fFillColor), 0.0,
+                              use_fg ? viewer.fgCol : RcCol(el.fLineColor),
+                              1.0, 0.0, 0.0);
+         axis.use_fg_color = use_fg;   // so a later background flip can recolour it
+
+         axis.setTicks({ pos: el.fTickPosH, lab: el.fTickLabH, maj: el.fTickMajH },
+                       { pos: el.fTickPosV, lab: el.fTickLabV, maj: el.fTickMajV },
+                       el.fAxesMode);
+
+         const url_base = viewer.top_path + 'sdf-fonts/' + el.fFont;
+         creator.tex_cache.deliver_font(url_base,
+            (texture, font_metrics) => { axis.setTextureAndFont(texture, font_metrics); },
+            (img) => RC.ZText.createDefaultTexture(img),
+            () => viewer.request_render()
+         );
+
+         return axis;
+      }
+
+   } // class ProjectionAxisMaker
+
+   ElementMaker.register("makeProjectionAxis", ProjectionAxisMaker);
+
+
+   /** The maker of an REveSMorph: an RC.Mesh of the surface generated from
+     * the parameters in the core JSON, at unit size; the element's
+     * transformation carries size, position and orientation. The render data
+     * has no entries; see the REveSMorph class doc. Picked as the default
+     * control does it. */
+   class SMorphMaker extends ElementMaker {
+
+      build() {
+         const el = this.el, creator = this.scene.creator;
+         const TWO_PI = 2 * Math.PI;
+
+         const tl = Math.max(2, el.fTLevel);
+         const pl = Math.max(3, el.fPLevel);
+
+         // A closed sweep repeats the first column at the seam, at phi + 2pi,
+         // so the texture can run to its right-hand edge instead of wrapping
+         // back across the last quad. Same position, different u.
+         const full  = (el.fPhiRange >= 1);
+         const nPhi  = pl + (full ? 1 : 0);
+         const nRing = tl + 1;
+
+         const pos = new Float32Array(nRing * nPhi * 3);
+         const nrm = new Float32Array(nRing * nPhi * 3);
+         const uv  = new Float32Array(nRing * nPhi * 2);
+
+         const dt = Math.PI * (el.fThetaMax - el.fThetaMin) / tl;
+         const phi0 = TWO_PI * (el.fPhiMean - 0.5 * el.fPhiRange);
+         // As in the original: the step divides by pl even on an open sweep,
+         // so a patch falls one step short of its nominal range. Kept for
+         // parity rather than corrected, since the two must agree.
+         const dphi = TWO_PI * el.fPhiRange / pl;
+
+         let t = Math.PI * el.fThetaMin;
+         let last_ct = Math.cos(t) + 2.0 / tl;
+         let vi = 0, ui = 0;
+
+         for (let i = 0; i < nRing; ++i) {
+            let ct, st;
+            if (el.fEquiSurf) {
+               // Equal surface area per ring rather than equal angle: cos(theta)
+               // steps uniformly, which stops the quads collapsing at the poles.
+               ct = last_ct - 2.0 / tl;
+               if (ct < -1) ct = -1;
+               st = Math.sin(Math.acos(ct));
+            } else {
+               ct = Math.cos(t);
+               st = Math.sin(t);
+               t += dt;
+            }
+
+            const twist = ct * el.fTx;
+            const conv  = ct * el.fCx;
+            let phi = phi0;
+
+            for (let j = 0; j < nPhi; ++j, phi += dphi) {
+               const x = ct;
+               const y = (1 + conv) * st * Math.cos(phi + twist);
+               const z = (1 + conv) * st * Math.sin(phi + twist);
+
+               // Rotate about z by an angle proportional to x, which is the
+               // polar axis here, as in SMorph.
+               const a = x * el.fRz, ca = Math.cos(a), sa = Math.sin(a);
+               const X = x * ca - y * sa;
+               const Y = x * sa + y * ca;
+               const Z = z;
+
+               pos[vi] = X; pos[vi + 1] = Y; pos[vi + 2] = Z;
+
+               // The position doubles as the normal. Exact on the unmorphed
+               // sphere and good enough for modest fTx / fCx / fRz; the original
+               // made the same trade.
+               const l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
+               nrm[vi] = X / l; nrm[vi + 1] = Y / l; nrm[vi + 2] = Z / l;
+               vi += 3;
+
+               let u = el.fTexX0 + el.fTexXC * phi / TWO_PI;
+               const v = el.fTexY0 + el.fTexYC * Math.acos(Math.max(-1, Math.min(1, ct))) / Math.PI;
+               // Offset successive wraps against each other -- a brick bond.
+               if (el.fTexYOff != 0) u += Math.trunc(v) * el.fTexYOff;
+               uv[ui] = u; uv[ui + 1] = v; ui += 2;
+            }
+            last_ct = ct;
+         }
+
+         const idx = new Uint32Array(tl * (nPhi - 1) * 6);
+         let ii = 0;
+         for (let i = 0; i < tl; ++i) {
+            for (let j = 0; j < nPhi - 1; ++j) {
+               const a = i * nPhi + j, b = a + nPhi;
+               idx[ii++] = a; idx[ii++] = b; idx[ii++] = a + 1;
+               idx[ii++] = b; idx[ii++] = b + 1; idx[ii++] = a + 1;
+            }
+         }
+
+         const geo = new RC.Geometry();
+         geo.vertices = new RC.BufferAttribute(pos, 3);
+         geo.normals  = new RC.BufferAttribute(nrm, 3);
+         geo.uv       = new RC.BufferAttribute(uv, 2);
+         geo.indices  = new RC.BufferAttribute(idx, 1);
+
+         const mop = 1 - el.fMainTransparency / 100;
+         const mat = creator.RcFancyMaterial(RcCol(el.fMainColor), mop);
+         // Two-sided: a partial sweep in theta or phi is an open shell.
+         mat.side = RC.FRONT_AND_BACK_SIDE;
+
+         // RcFancyMaterial's specular is a green-tinted (0.3, 0.4, 0.3), which
+         // tints a texture. Use a weaker neutral one.
+         mat._specular = new RC.Color(0.12, 0.12, 0.12);
+         mat._shininess = 24;
+
+         creator.RcSetElementBBox(geo, el);
+
+         const mesh = new RC.Mesh(geo, mat);
+
+         if (el.fTexture) {
+            creator.GetRgbaTexture(el.fTexture,
+                                   (tex) => { creator.AddMapToAllMaterials(mesh, tex); },
+                                   true);
+         }
+
+         if (creator.RcPickable(el, mesh, true))
+            mesh.get_ctrl = () => this;
+         return mesh;
+      }
+
+   } // class SMorphMaker
+
+   ElementMaker.register("makeSMorph", SMorphMaker);
+
+
+   /** The maker of an REveGeoTopNodeViz: an RC.ZMultiMesh that draws each
+     * node as one shape under its own matrix. The shapes and the nodes'
+     * shape ids, matrices and visibilities are in the core JSON; the node
+     * colours are the entry `col`, RGBA u8 per node, see REveGeoTopNodeViz.
+     *
+     * The drawing is pickable whether or not the element is; a pickable
+     * element is picked as the default control does it, a node being the
+     * secondary index. */
+   class GeoTopNodeMaker extends ElementMaker {
+
+      build(rd) {
+         const topNode = this.el, creator = this.scene.creator;
+
+         const g = new RC.Geometry();
+
+         creator.RcSetElementBBox(g, topNode);
+
+         g.vertices = RC.Float32Attribute(topNode.shapeVertices, 3);
+         g.indices = RC.Uint32Attribute(topNode.shapeIndices, 1);
+
+         const mm = new RC.ZMultiMesh(g);
+         // nodes info
+         mm.nodeShapeIds = topNode.nodeShapeIds;
+         mm.nodeTrans = topNode.nodeTrans;
+         mm.nodeVisibility = topNode.nodeVisibility;
+
+         // shapes poly info
+         mm.shapeIndices = topNode.shapeIndices; // already in RC.Geometry
+         mm.shapeIndicesOff = topNode.shapeIndicesOff;
+         mm.shapeIndicesSize = topNode.shapeIndicesSize;
+
+         // shape vertex info
+         mm.shapeVertices = topNode.shapeVertices; // already in RC.Geometry
+
+         // ZMultiMesh reads node i's colour as the bytes b, g, r at 4 i, so
+         // the r, g, b, a bytes of the entry are reordered into that.
+         const col = rd.entries && rd.entries.col;
+         const n = col && col.array ? col.count : 0;
+         const bgr = new Uint8Array(4 * n);
+         for (let i = 0; i < n; ++i) {
+            bgr[4 * i]     = col.array[4 * i + 2];
+            bgr[4 * i + 1] = col.array[4 * i + 1];
+            bgr[4 * i + 2] = col.array[4 * i];
+         }
+         mm.nodeColors = bgr;
+
+         mm.pickable = true;
+         if (creator.RcPickable(topNode, mm, false))
+            mm.get_ctrl = () => this;
+         return mm;
+      }
+
+   } // class GeoTopNodeMaker
+
+   ElementMaker.register("makeGeoTopNode", GeoTopNodeMaker);
+
 
    //==============================================================================
    //==============================================================================
@@ -1081,27 +1506,26 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
    }
 
    //------------------------------------------------------------------------------
-   // Builder functions of this class are called by EveScene to create RCore
-   // objects representing an EveElement. They can have children if multiple RCore
+   // EveElements holds the helpers the maker classes above draw with:
+   // materials, stripes, sprites, bounding boxes and picking. A maker class,
+   // registered with ElementMaker under its rnr_func, builds the RCore objects
+   // representing an EveElement. They can have children if multiple RCore
    // objects are required (e.g., mesh + lines + points).
    //
-   // The top-level object returned by these builder functions will get additional
-   // properties injected by EveScene:
+   // The top-level object a maker's build() returns gets additional properties
+   // injected by EveScene:
    // - eve_el
    // - scene
-   // - maker, the ElementMaker.LegacyMaker that called the builder function.
-   //
-   // A maker class registered with ElementMaker takes the place of a builder
-   // function of the same name.
+   // - maker, the maker that built it.
    //
    // Object picking functions in GlViewerRCore will navigate up the parent hierarchy
    // until an object with eve_el property is set.
    // If secondary selection is enabled on the eve_el, instance picking will be called
    // as well and the returned ID will be used as the index for secondary selection.
-   // This can be overriden by setting get_ctrl property of any RCore object to a function
-   // that takes a reference to the said argument and returns an instance of class
-   // EveElemControl, or the drawing's maker, which has the same methods.
-   // get_ctrl property needs to be set at least at the top-level object.
+   // The control object of a pick is what get_ctrl() returns, found on the
+   // picked object or the nearest ancestor that has it: the drawing's maker,
+   // whose control methods are specified in ElementMaker.js. A pickable
+   // drawing sets get_ctrl at least on its top-level object.
 
    class EveElements {
       constructor(rc, viewer) {
@@ -1122,8 +1546,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       //----------------------------------------------------------------------------
       // Helper functions
       //----------------------------------------------------------------------------
-
-      GenerateTypeName(obj) { return "RC." + obj.type; }
 
       SetupPointLineFacs(ssaa, pf, lf) {
          this.SSAA = ssaa; // to scale down points / lines for picking and outlines
@@ -1303,11 +1725,8 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          }
       }
 
-      RcPickable(el, obj3d, do_children = true, ctrl_class = EveElemControl) {
+      RcPickable(el, obj3d, do_children = true) {
          if (el.fPickable) {
-            if (ctrl_class) {
-               obj3d.get_ctrl = function (iobj, tobj) { return new ctrl_class(iobj, tobj); }
-            }
             obj3d.pickable = true;
             if (do_children) {
                for (let i = 0; i < obj3d.children.length; ++i)
@@ -1329,20 +1748,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          if (setMaterial) {
             outlineObj._material = origObj._material;
          }
-      }
-
-      TestRnr(name, obj, rnr_data) {
-         if (obj && rnr_data && rnr_data.vtxBuff) {
-            return false;
-         }
-         // console.log("test rnr failed for obj =  ", obj);
-         // console.log("test rnr failed for rnr_data =  ", rnr_data);
-         // console.log("test rnr failed for rnr_data vtcBuff =  ", rnr_data.vtxBuff);
-
-         let cnt = this[name] || 0;
-         if (cnt++ < 1) console.log(name, obj, rnr_data);
-         this[name] = cnt;
-         return true;
       }
 
       GetLumAlphaTexture(name, callback) {
@@ -1398,477 +1803,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
             o3d.material.clearMaps();
             o3d.material.addMap(tex);
          }
-      }
-
-      //----------------------------------------------------------------------------
-      // Builder functions
-      //----------------------------------------------------------------------------
-
-      //==============================================================================
-      // makeTrack
-      //==============================================================================
-
-      makeTrack(track, rnr_data) {
-         if (this.TestRnr("track", track, rnr_data)) return null;
-
-         let N = rnr_data.vtxBuff.length / 3;
-         let track_width = 2 * track.fLineWidth;
-         let track_color = RcCol(track.fLineColor);
-
-         // if (EVE.JSR.browser.isWin) track_width = 1;  // not supported on windows
-
-         let buf = new Float32Array((N - 1) * 6), pos = 0;
-         for (let k = 0; k < (N - 1); ++k) {
-            buf[pos] = rnr_data.vtxBuff[k * 3];
-            buf[pos + 1] = rnr_data.vtxBuff[k * 3 + 1];
-            buf[pos + 2] = rnr_data.vtxBuff[k * 3 + 2];
-
-            let breakTrack = false;
-            if (rnr_data.idxBuff)
-               for (let b = 0; b < rnr_data.idxBuff.length; b++) {
-                  if ((k + 1) == rnr_data.idxBuff[b]) {
-                     breakTrack = true;
-                     break;
-                  }
-               }
-
-            if (breakTrack) {
-               buf[pos + 3] = rnr_data.vtxBuff[k * 3];
-               buf[pos + 4] = rnr_data.vtxBuff[k * 3 + 1];
-               buf[pos + 5] = rnr_data.vtxBuff[k * 3 + 2];
-            }
-            else {
-               buf[pos + 3] = rnr_data.vtxBuff[k * 3 + 3];
-               buf[pos + 4] = rnr_data.vtxBuff[k * 3 + 4];
-               buf[pos + 5] = rnr_data.vtxBuff[k * 3 + 5];
-            }
-
-            pos += 6;
-         }
-
-         const geom = new RC.Geometry();
-         geom.vertices = new RC.Float32Attribute(buf, 3);
-
-         const line = this.RcMakeStripes(geom, track_width, track_color);
-         this.RcApplyStripesMaterials(track, line, 2);
-         this.RcPickable(track, line);
-
-         return line;
-      }
-
-      //==============================================================================
-      // makeZText
-      //==============================================================================
-
-      makeZText(el, rnr_data) {
-         // if (this.TestRnr("jet", el, rnr_data)) return null;
-
-         let text = new RC.ZText({
-            text: el.fText,
-            xPos: el.fPosX,
-            yPos: el.fPosY,
-            fontSize: el.fFontSize,
-            mode: el.fMode,
-            fontHinting: el.fFontHinting,
-            fontWeight: el.fFontWeight || 0.0,
-            color: RcCol(el.fTextColor),
-            alignH: el.fAlignH || 0,
-            alignV: el.fAlignV || 0,
-         });
-         let url_base = this.viewer.top_path + 'sdf-fonts/' + el.fFont;
-         this.tex_cache.deliver_font(url_base,
-            (texture, font_metrics) => {
-               text.setupFrameStuff((100 - el.fMainTransparency) / 100.0, el.fDrawFrame,
-                  RcCol(el.fFillColor), el.fFillAlpha / 255.0,
-                  RcCol(el.fLineColor), el.fLineAlpha / 255.0,
-                  el.fExtraBorder, el.fLineWidth);
-               text.setTextureAndFont(texture, font_metrics);
-               if (el.fMode == 0) text.material.side = RC.FRONT_AND_BACK_SIDE;
-            },
-            (img) => RC.ZText.createDefaultTexture(img),
-            () => this.viewer.request_render()
-         );
-
-         // No position here: EveScene sets the element's matrix on its node.
-         // Movable if pickable; resizable unless the element turns it off.
-         text.resizable = (el.fResizable === undefined) ? true : !!el.fResizable;
-         if (el.fPickable) this.RcPickable(el, text);
-         return text;
-      }
-
-      //==============================================================================
-      // makeLogo
-      //
-      // A screen-space image for an overlay scene, drawn as an RC.ZLogo (a
-      // ZSprite): constant pixel size, shape from the image alpha. It implements
-      // the ZText interaction interface, so Overlay moves and resizes it as is.
-      //==============================================================================
-
-      makeLogo(el, rnr_data)
-      {
-         let logo = new RC.ZLogo({
-            x:         el.fPosX,
-            y:         el.fPosY,
-            size:      el.fSize,
-            opacity:   el.fOpacity,
-            resizable: el.fResizable
-         });
-
-         // fSource is REveLogo::EImageSource_e: kImageDir (0) is the directory
-         // registered with REveLogo::SetImageDir, kTextures (1) is ui5/eve7/textures,
-         // kRemote (2) is an absolute URL. See REveLogo::GetFile for CORS caveats.
-         let url;
-         switch (el.fSource) {
-            case 2:  url = el.fFile; break;
-            case 1:  url = this.viewer.eve_path + 'textures/' + el.fFile; break;
-            default: url = this.viewer.top_path + 'eve-images/' + el.fFile;
-         }
-         let iw = 0, ih = 0;
-
-         this.tex_cache.deliver(url,
-            (texture) => { logo.setLogoTexture(texture, iw, ih); },
-            (img) => {
-               iw = img.width; ih = img.height;
-               // RGBA, unlike ZText's single-channel SDF atlas: the logo carries
-               // its own colour and its outline comes from the alpha.
-               return new RC.Texture(img,
-                  RC.Texture.WRAPPING.ClampToEdgeWrapping, RC.Texture.WRAPPING.ClampToEdgeWrapping,
-                  RC.Texture.FILTER.LinearFilter, RC.Texture.FILTER.LinearFilter,
-                  RC.Texture.FORMAT.RGBA, RC.Texture.FORMAT.RGBA,
-                  RC.Texture.TYPE.UNSIGNED_BYTE, img.width, img.height);
-            },
-            () => this.viewer.request_render()
-         );
-
-         if (el.fPickable) this.RcPickable(el, logo);
-         return logo;
-      }
-
-      //==============================================================================
-      // makeSMorph
-      //
-      // Generates the REveSMorph surface from its parameters, at unit size; the
-      // element's transformation carries size, position and orientation. See the
-      // REveSMorph class doc for why the geometry is built on the client.
-      //==============================================================================
-
-      makeSMorph(el, rnr_data)
-      {
-         const TWO_PI = 2 * Math.PI;
-
-         const tl = Math.max(2, el.fTLevel);
-         const pl = Math.max(3, el.fPLevel);
-
-         // A closed sweep repeats the first column at the seam, at phi + 2pi,
-         // so the texture can run to its right-hand edge instead of wrapping
-         // back across the last quad. Same position, different u.
-         const full  = (el.fPhiRange >= 1);
-         const nPhi  = pl + (full ? 1 : 0);
-         const nRing = tl + 1;
-
-         let pos = new Float32Array(nRing * nPhi * 3);
-         let nrm = new Float32Array(nRing * nPhi * 3);
-         let uv  = new Float32Array(nRing * nPhi * 2);
-
-         const dt = Math.PI * (el.fThetaMax - el.fThetaMin) / tl;
-         const phi0 = TWO_PI * (el.fPhiMean - 0.5 * el.fPhiRange);
-         // As in the original: the step divides by pl even on an open sweep,
-         // so a patch falls one step short of its nominal range. Kept for
-         // parity rather than corrected, since the two must agree.
-         const dphi = TWO_PI * el.fPhiRange / pl;
-
-         let t = Math.PI * el.fThetaMin;
-         let last_ct = Math.cos(t) + 2.0 / tl;
-         let vi = 0, ui = 0;
-
-         for (let i = 0; i < nRing; ++i) {
-            let ct, st;
-            if (el.fEquiSurf) {
-               // Equal surface area per ring rather than equal angle: cos(theta)
-               // steps uniformly, which stops the quads collapsing at the poles.
-               ct = last_ct - 2.0 / tl;
-               if (ct < -1) ct = -1;
-               st = Math.sin(Math.acos(ct));
-            } else {
-               ct = Math.cos(t);
-               st = Math.sin(t);
-               t += dt;
-            }
-
-            const twist = ct * el.fTx;
-            const conv  = ct * el.fCx;
-            let phi = phi0;
-
-            for (let j = 0; j < nPhi; ++j, phi += dphi) {
-               const x = ct;
-               const y = (1 + conv) * st * Math.cos(phi + twist);
-               const z = (1 + conv) * st * Math.sin(phi + twist);
-
-               // Rotate about z by an angle proportional to x, which is the
-               // polar axis here, as in SMorph.
-               const a = x * el.fRz, ca = Math.cos(a), sa = Math.sin(a);
-               const X = x * ca - y * sa;
-               const Y = x * sa + y * ca;
-               const Z = z;
-
-               pos[vi] = X; pos[vi + 1] = Y; pos[vi + 2] = Z;
-
-               // The position doubles as the normal. Exact on the unmorphed
-               // sphere and good enough for modest fTx / fCx / fRz; the original
-               // made the same trade.
-               const l = Math.sqrt(X * X + Y * Y + Z * Z) || 1;
-               nrm[vi] = X / l; nrm[vi + 1] = Y / l; nrm[vi + 2] = Z / l;
-               vi += 3;
-
-               let u = el.fTexX0 + el.fTexXC * phi / TWO_PI;
-               const v = el.fTexY0 + el.fTexYC * Math.acos(Math.max(-1, Math.min(1, ct))) / Math.PI;
-               // Offset successive wraps against each other -- a brick bond.
-               if (el.fTexYOff != 0) u += Math.trunc(v) * el.fTexYOff;
-               uv[ui] = u; uv[ui + 1] = v; ui += 2;
-            }
-            last_ct = ct;
-         }
-
-         let idx = new Uint32Array(tl * (nPhi - 1) * 6);
-         let ii = 0;
-         for (let i = 0; i < tl; ++i) {
-            for (let j = 0; j < nPhi - 1; ++j) {
-               const a = i * nPhi + j, b = a + nPhi;
-               idx[ii++] = a; idx[ii++] = b; idx[ii++] = a + 1;
-               idx[ii++] = b; idx[ii++] = b + 1; idx[ii++] = a + 1;
-            }
-         }
-
-         let geo = new RC.Geometry();
-         geo.vertices = new RC.BufferAttribute(pos, 3);
-         geo.normals  = new RC.BufferAttribute(nrm, 3);
-         geo.uv       = new RC.BufferAttribute(uv, 2);
-         geo.indices  = new RC.BufferAttribute(idx, 1);
-
-         let mop = 1 - el.fMainTransparency / 100;
-         let mat = this.RcFancyMaterial(RcCol(el.fMainColor), mop);
-         // Two-sided: a partial sweep in theta or phi is an open shell.
-         mat.side = RC.FRONT_AND_BACK_SIDE;
-
-         // RcFancyMaterial's specular is a green-tinted (0.3, 0.4, 0.3), which
-         // tints a texture. Use a weaker neutral one.
-         mat._specular = new RC.Color(0.12, 0.12, 0.12);
-         mat._shininess = 24;
-
-         this.RcSetElementBBox(geo, el);
-
-         let mesh = new RC.Mesh(geo, mat);
-
-         if (el.fTexture) {
-            this.GetRgbaTexture(el.fTexture,
-                                (tex) => { this.AddMapToAllMaterials(mesh, tex); },
-                                true);
-         }
-
-         this.RcPickable(el, mesh);
-         return mesh;
-      }
-
-      //==============================================================================
-      // makeProjectionAxis
-      //
-      // Ticks arrive in projected coordinates, over a wider range and at a finer
-      // subdivision than any one view needs. Under the orthographic camera of a
-      // 2D view the map to screen is affine, so Overlay.updateProjectionAxes()
-      // re-lays them on zoom and pan without a round trip to the server.
-      //==============================================================================
-
-      makeProjectionAxis(el, rnr_data)
-      {
-         // Unless fUseFgColor is false, the axis takes the viewer's foreground
-         // colour, so it stays legible when the background changes.
-         let use_fg = (el.fUseFgColor === undefined) ? true : !!el.fUseFgColor;
-         let txt_col = use_fg ? this.viewer.fgCol : RcCol(el.fTextColor);
-
-         let axis = new RC.ZTextAxis({
-            fontSize:  el.fFontSize,
-            color:     txt_col,
-            axesMode:  el.fAxesMode,
-            fontHinting: el.fFontHinting,
-            fontWeight:  el.fFontWeight
-         });
-
-         // Ticks use the frame line colour; no plate behind an axis.
-         axis.setupFrameStuff(1.0, false,
-                              RcCol(el.fFillColor), 0.0,
-                              use_fg ? this.viewer.fgCol : RcCol(el.fLineColor),
-                              1.0, 0.0, 0.0);
-         axis.use_fg_color = use_fg;   // so a later background flip can recolour it
-
-         axis.setTicks({ pos: el.fTickPosH, lab: el.fTickLabH, maj: el.fTickMajH },
-                       { pos: el.fTickPosV, lab: el.fTickLabV, maj: el.fTickMajV },
-                       el.fAxesMode);
-
-         let url_base = this.viewer.top_path + 'sdf-fonts/' + el.fFont;
-         this.tex_cache.deliver_font(url_base,
-            (texture, font_metrics) => { axis.setTextureAndFont(texture, font_metrics); },
-            (img) => RC.ZText.createDefaultTexture(img),
-            () => this.viewer.request_render()
-         );
-
-         return axis;
-      }
-
-      //==============================================================================
-      // make Calorimeters
-      //==============================================================================
-
-      makeCalo3D(calo3D, rnr_data) {
-         if (this.TestRnr("calo3D", calo3D, rnr_data)) return null;
-         let body = new RC.Geometry();
-         let vBuff = rnr_data.vtxBuff;
-         let protoSize = 6 * 2 * 3;
-         let protoIdcs = [0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0, 1, 2, 3, 1, 3, 0, 4, 7, 6, 4, 6, 5];
-         let nBox = vBuff.length / 24;
-         let idxBuff = new Uint32Array(nBox * protoSize);
-         let p = 0;
-         for (let i = 0; i < nBox; ++i) {
-            let off = i * 8;
-            for (let c = 0; c < protoSize; c++) {
-               idxBuff[p++] = protoIdcs[c] + off;
-            }
-         }
-
-         body.indices = new RC.BufferAttribute(idxBuff, 1);
-         body.vertices = new RC.BufferAttribute(rnr_data.vtxBuff, 3);
-         // body.computeVertexNormals();
-
-         let ci = rnr_data.idxBuff;
-         let off = 0
-         let colBuff = new Float32Array(nBox * 8 * 4);
-         for (let x = 0; x < nBox; ++x) {
-            let slice = ci[x * 2];
-            let sliceColor = calo3D.sliceColors[slice];
-            let tc = RcCol(sliceColor);
-            for (let i = 0; i < 8; ++i) {
-               colBuff[off] = tc.r;
-               colBuff[off + 1] = tc.g;
-               colBuff[off + 2] = tc.b;
-               colBuff[off + 3] = 1.0;
-               off += 4;
-            }
-         }
-         body.vertColor = new RC.BufferAttribute(colBuff, 4);
-
-         let mat = this.RcFancyMaterial(this.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
-         mat.useVertexColors = true;
-         mat.normalFlat = true;
-
-         let mesh = new RC.Mesh(body, mat);
-
-         this.RcPickable(calo3D, mesh, false, Calo3DControl);
-
-         return mesh;
-      }
-
-      makeCalo2D(calo2D, rnrData) {
-         if (this.TestRnr("calo2D", calo2D, rnrData)) return null;
-         let body = new RC.Geometry();
-         let nSquares = rnrData.vtxBuff.length / 12;
-         let nTriang = 2 * nSquares;
-
-         let idxBuff = new Uint32Array(nTriang * 3);
-         for (let s = 0; s < nSquares; ++s) {
-            let boff = s * 6;
-            let ioff = s * 4;
-
-            // first triangle
-            idxBuff[boff] = ioff;
-            idxBuff[boff + 1] = ioff + 1;
-            idxBuff[boff + 2] = ioff + 2;
-
-            // second triangle
-            idxBuff[boff + 3] = ioff + 2;
-            idxBuff[boff + 4] = ioff + 3;
-            idxBuff[boff + 5] = ioff;
-         }
-
-         body.indices = new RC.BufferAttribute(idxBuff, 1);
-         body.vertices = new RC.BufferAttribute(rnrData.vtxBuff, 3);
-         // body.computeVertexNormals();
-
-         let ci = rnrData.idxBuff;
-         let colBuff = new Float32Array(nSquares * 4 * 4);
-         let off = 0;
-         for (let x = 0; x < nSquares; ++x) {
-            let slice = ci[x * 2];
-            let sliceColor = calo2D.sliceColors[slice];
-            let tc = RcCol(sliceColor);
-            for (let i = 0; i < 4; ++i) {
-               colBuff[off] = tc.r;
-               colBuff[off + 1] = tc.g;
-               colBuff[off + 2] = tc.b;
-               colBuff[off + 3] = 1.0;
-               off += 4;
-            }
-         }
-         body.vertColor = new RC.BufferAttribute(colBuff, 4);
-
-         let mat = this.RcFlatMaterial(this.ColorBlack, 1);
-         mat.useVertexColors = true;
-         let mesh = new RC.Mesh(body, mat);
-
-         this.RcPickable(calo2D, mesh, false, Calo2DControl);
-
-         return mesh;
-      }
-
-      //==============================================================================
-      // makeGeoTopNode
-      //==============================================================================
-
-      makeGeoTopNode(topNode, rnr_data) {
-
-         const buf = new ArrayBuffer(4);
-         const f32 = new Float32Array(buf);
-         const u8 = new Uint8Array(buf);
-
-         // f32[0] = rnr_data.vtxBuff[0];   // write float bits little indian test
-         // console.log(u8[0], u8[1], u8[2], u8[3]);
-
-         let g = new RC.Geometry();
-
-         this.RcSetElementBBox(g, topNode);
-
-         // let vatt = new RC.BufferAttribute(topNode.shapeVertices, 3);
-         // g.vertices = new RC.BufferAttribute(topNode.shapeVertices, 3);
-         g.vertices = RC.Float32Attribute(topNode.shapeVertices, 3);
-         // g.indices = new RC.BufferAttribute(topNode.shapeIndices,1);
-         g.indices = RC.Uint32Attribute(topNode.shapeIndices, 1);
-
-         let mm = new RC.ZMultiMesh(g);
-         // nodes info
-         mm.nodeShapeIds = topNode.nodeShapeIds;
-         mm.nodeTrans = topNode.nodeTrans;
-         mm.nodeVisibility = topNode.nodeVisibility;
-
-         // shapes poly info
-         mm.shapeIndices = topNode.shapeIndices; // already in RC.Geomtery
-         mm.shapeIndicesOff = topNode.shapeIndicesOff;
-         mm.shapeIndicesSize = topNode.shapeIndicesSize;
-
-         // shape vertex info
-         mm.shapeVertices = topNode.shapeVertices; // aready in RC.Geometry
-
-         // color
-         const floatBuffer = new Float32Array(rnr_data.vtxBuff);
-         const bytes = new Uint8Array(floatBuffer.buffer);
-         // console.log("color ", bytes);
-         mm.nodeColors = bytes; // aready in RC.Geometry
-
-         // picking Ids: is this needed ???
-         mm.nodeIds = topNode.nodeIds;
-
-         mm.pickable = true;
-         let pick_children = false;
-         this.RcPickable(topNode, mm, pick_children);
-
-         return mm;
       }
 
    } // class EveElements

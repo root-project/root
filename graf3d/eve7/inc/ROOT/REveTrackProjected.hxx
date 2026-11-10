@@ -53,7 +53,6 @@ public:
 
    void SecSelected(REveTrack *) override; // marked as signal in REveTrack
 
-   Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
    void BuildRenderData() override;
 };
 

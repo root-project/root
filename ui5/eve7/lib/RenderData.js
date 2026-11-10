@@ -53,16 +53,6 @@ sap.ui.define([], function() {
          return end;
       }
 
-      /** The four fields the makers read before the entries: vtxBuff, nrmBuff
-        * and idxBuff from the entries pos, nrm and idx. */
-      static setCompatibilityArrays(rd) {
-         const en = rd.entries;
-         if (!en) return;
-         if (en.pos && en.pos.array) rd.vtxBuff = en.pos.array;
-         if (en.nrm && en.nrm.array) rd.nrmBuff = en.nrm.array;
-         if (en.idx && en.idx.array) rd.idxBuff = en.idx.array;
-      }
-
       /** Apply the entries of a kCBRenderEntries change, `delta`, to the
         * element's render data `rd`: each named entry takes the new array,
         * count and ranges. Returns the tags applied. */
@@ -88,7 +78,6 @@ sap.ui.define([], function() {
                delete e.ranges;
             tags.push(tag);
          }
-         RenderData.setCompatibilityArrays(rd);
          return tags;
       }
 

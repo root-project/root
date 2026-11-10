@@ -249,14 +249,13 @@ Int_t REveProjectionAxis::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Render data. The ticks travel as JSON above, since the labels are strings;
-/// this only names the client-side factory.
+/// Name the client maker, makeProjectionAxis. The render data has no
+/// entries: the ticks travel in the core JSON above, since the labels are
+/// strings.
 
 void REveProjectionAxis::BuildRenderData()
 {
    fRenderData = std::make_unique<REveRenderData>("makeProjectionAxis");
-   REveElement::BuildRenderData();
-   fRenderData->PushV(0.f, 0.f, 0.f); // keep the buffer non-empty
 }
 
 ////////////////////////////////////////////////////////////////////////////////

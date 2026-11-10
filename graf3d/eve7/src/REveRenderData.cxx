@@ -32,8 +32,8 @@ using namespace ROOT::Experimental;
 
 /** \class REveRenderData
 \ingroup REve
-Render data of an element: the name of the client function that makes its
-renderer object, `rnr_func`, and a list of tagged entries.
+Render data of an element: `rnr_func`, the name under which the client
+registers the maker class that draws it, and a list of tagged entries.
 
 An entry is a typed array of `count` items of `item_size` elements each, with
 a role saying what the client does with it: a vertex attribute, a per-instance
@@ -44,9 +44,6 @@ The entries of an element form one block in the scene's binary message, in
 the order they were created, each starting on a kAlign byte boundary and
 padded with zeros. WriteJson() describes them in `render_data.entries`, keyed
 by tag, with block-relative offsets.
-
-The PushV(), PushN() and PushI() families fill the entries `pos`, `nrm` and
-`idx`, as the three fixed channels this class used to have.
 */
 
 namespace {
@@ -205,18 +202,6 @@ REveRenderData::Entry &REveRenderData::Entry::ResizeElements(size_t n)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Elements per item. An entry filled through the compatibility layer counts
-/// single elements when its size is not a multiple of the item size, as
-/// REvePointSet's four floats per point in `pos`.
-
-int REveRenderData::Entry::GetItemSize() const
-{
-   if (fLooseComps && fItemSize > 1 && fNElements % fItemSize != 0)
-      return 1;
-   return fItemSize;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 /// Hold the entry in a texture of format f. The texture is w x h texels from
 /// CalcTextureSize(), the width a multiple of texels_per_item, and the data is
 /// zero-padded to fill it. The role becomes kInstance.
@@ -258,7 +243,7 @@ template <class Json>
 void REveRenderData::Entry::WriteJson(Json &j, size_t offset) const
 {
    const int item_size = GetItemSize();
-   if (!fLooseComps && fNElements % item_size != 0)
+   if (fNElements % item_size != 0)
       throw RDException() + "entry '" + fTag + "' has " + std::to_string(fNElements) + " elements, not a multiple of " +
          "the item size " + std::to_string(item_size);
 
@@ -283,14 +268,6 @@ void REveRenderData::Entry::WriteJson(Json &j, size_t offset) const
 //==============================================================================
 // REveRenderData
 //==============================================================================
-
-////////////////////////////////////////////////////////////////////////////////
-/// Constructor. The sizes reserve the compatibility entries, in elements.
-
-REveRenderData::REveRenderData(const std::string &func, int size_vert, int size_norm, int size_idx) : fRnrFunc(func)
-{
-   Reserve(size_vert, size_norm, size_idx);
-}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Create an entry. Tags are unique per element.
@@ -318,38 +295,6 @@ const REveRenderData::Entry *REveRenderData::Find(std::string_view tag) const
       if (e.fTag == tag)
          return &e;
    return nullptr;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// The compatibility entries: found, or created with the given type, item
-/// size and role.
-
-REveRenderData::Entry &REveRenderData::NewOrFind(std::string_view tag, EType type, int item_size, ERole role)
-{
-   if (auto e = Find(tag))
-      return *e;
-   auto &e = NewEntry(tag, type, item_size).Role(role);
-   e.fLooseComps = true;
-   return e;
-}
-
-int REveRenderData::SizeOfCompat(std::string_view tag) const
-{
-   auto e = Find(tag);
-   return e ? (int)e->NElements() : 0;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Reserve the compatibility entries, sizes in elements.
-
-void REveRenderData::Reserve(int size_vert, int size_norm, int size_idx)
-{
-   if (size_vert > 0)
-      Pos().fData.reserve(size_vert * sizeof(float));
-   if (size_norm > 0)
-      Nrm().fData.reserve(size_norm * sizeof(float));
-   if (size_idx > 0)
-      Idx().fData.reserve(size_idx * sizeof(UInt_t));
 }
 
 ////////////////////////////////////////////////////////////////////////////////

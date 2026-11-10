@@ -159,7 +159,6 @@ protected:
 
    Logger            fLogger;
    REveServerStatus  fServerStatus;
-   bool              fIsRCore{false};
 
    // restricted functionality for public use
    bool              fHttpPublic{false};
@@ -299,7 +298,6 @@ public:
    void ConnectEveViewer(REveViewer*);
 
    void GetServerStatus(REveServerStatus&);
-   bool IsRCore() const { return fIsRCore; }
 
    bool GetHttpPublic() { return fHttpPublic;}
    void SetHttpPublic(bool);

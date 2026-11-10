@@ -73,8 +73,6 @@ protected:
 
    Bool_t fDrawConeCap{false}; // Close the base of a cone.
 
-   int fTexX{0}, fTexY{0}; // Size of the instance-data texture.
-
    static Int_t SizeofAtom(EBoxType_e bt);
    void InstanceHalfSize(const DigitBase_t &digit, Float_t half[3]) const;
    void WriteShapeData(REveDigitSet::DigitBase_t &digit, REveRenderData::Entry &entry);

@@ -29,6 +29,38 @@
 
 using namespace ROOT::Experimental;
 
+namespace {
+
+////////////////////////////////////////////////////////////////////////////////
+/// The three entries of a calorimeter's render data, see REveCalo3D and
+/// REveCalo2D: `pos`, the vertices of each drawn cell; `cell` in REveCalo3D
+/// and `bin` in REveCalo2D, i32 x 2, the two integers that a pick of the
+/// cell sends back to the server; `val`, the cell's value. The constructor's
+/// argument `ids` is the tag of the second entry.
+
+struct CaloEntries {
+   REveRenderData::Entry &fPos, &fIds, &fVal;
+
+   CaloEntries(REveRenderData &rd, const char *ids, size_t n_reserve, int vertices_per_cell)
+      : fPos(rd.NewEntry("pos", REveRenderData::EType::kF32, 3).Role(REveRenderData::ERole::kVertex)),
+        fIds(rd.NewEntry(ids, REveRenderData::EType::kI32, 2).Role(REveRenderData::ERole::kData)),
+        fVal(rd.NewEntry("val", REveRenderData::EType::kF32, 1).Role(REveRenderData::ERole::kData))
+   {
+      fPos.Reserve(vertices_per_cell * n_reserve);
+      fIds.Reserve(n_reserve);
+      fVal.Reserve(n_reserve);
+   }
+
+   void Push(const float *pnts, int n_floats, Int_t id, Int_t slice, Float_t value)
+   {
+      fPos.Push(pnts, n_floats);
+      fIds.Push(id, slice);
+      fVal.Push(value);
+   }
+};
+
+} // namespace
+
 /** \class REveCaloViz
 \ingroup REve
 Base class for calorimeter data visualization.
@@ -443,8 +475,16 @@ Int_t REveCaloViz::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 /** \class REveCalo3D
 \ingroup REve
 Visualization of a calorimeter event data in 3D.
-*/
 
+The render data holds one box per cell of the cell list, in list order:
+  - `pos`, f32 x 3, the eight vertices of each box, see MakeBarrelCell()
+    and MakeEndCapCell(); the client indexes the twelve face triangles from
+    a fixed list.
+  - `cell`, i32 x 2, the (tower, slice) of each box, what NewTowerPicked()
+    takes and what the slice colour is looked up by.
+  - `val`, f32, the value of each cell, E or Et, for the tooltip.
+The slice colours travel in the core JSON, see REveCaloViz::WriteCoreJson().
+*/
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor.
@@ -597,15 +637,18 @@ void REveCalo3D::MakeBarrelCell(const REveCaloData::CellGeom_t &cellData, float 
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data entries `pos`, `cell` and `val`, see the class
+/// description. With no cells the render data has no entries.
 
 void REveCalo3D::BuildRenderData()
 {
    AssertCellIdCache();
    fRenderData = std::make_unique<REveRenderData>("makeCalo3D");
-   
+
    if (fCellList.empty())
-   return;
+      return;
+
+   CaloEntries entries(*fRenderData, "cell", fCellList.size(), 8);
 
    REveCaloData::CellData_t cellData;
    Float_t towerH = 0;
@@ -643,12 +686,7 @@ void REveCalo3D::BuildRenderData()
          printf("(%f %f %f)\n", pnts[t*3],  pnts[t*3+1], pnts[t*3+2] );
       }
       */
-      fRenderData->PushV(pnts, 24);
-
-      //      REveCaloData::SliceInfo_t& sliceInfo = fData->RefSliceInfo(i->fSlice);
-      fRenderData->PushI( i->fSlice);
-      fRenderData->PushI( i->fTower);
-      fRenderData->PushN(cellData.Value(fPlotEt));
+      entries.Push(pnts, 24, i->fTower, i->fSlice, cellData.Value(fPlotEt));
    }
 }
 
@@ -719,6 +757,19 @@ void REveCalo3D::ComputeBBox()
 /** \class REveCalo2D
 \ingroup REve
 Visualization of a calorimeter event data in 2D.
+
+The render data holds the quads of the bins, phi bins in RPhi and eta bins
+in RhoZ, one per slice and bin: in RPhi every slice of a bin with cells, in
+RhoZ the slices with a value above the axis and below it, which are two
+quads.
+  - `pos`, f32 x 3, the four projected corners of each quad; the client
+    makes two triangles of each.
+  - `bin`, i32 x 2, the (bin, slice) of each quad, the bin the axis bin.
+    When the first corner of a quad has y < 0 the client sends
+    NewBinPicked() the bin negated, which in RhoZ picks the cells below
+    the axis; in RPhi the sign is ignored.
+  - `val`, f32, the slice's sum over the bin, E or Et, for the tooltip.
+The slice colours travel in the core JSON, see REveCaloViz::WriteCoreJson().
 */
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1162,13 +1213,14 @@ void REveCalo2D::WriteCoreJsonSelection(nlohmann::json &j, REveCaloData::vCellId
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Creates 2D point array for rendering.
+/// Write the render data entries `pos`, `bin` and `val`, see the class
+/// description. With no data the render data has no entries.
 
 void REveCalo2D::BuildRenderData()
 {
    AssertCellIdCache();
    fRenderData = std::make_unique<REveRenderData>("makeCalo2D");
-   
+
    bool isEmpty = fData->Empty();
 
    for (vBinCells_i it = fCellLists.begin(); it != fCellLists.end(); ++it)
@@ -1205,6 +1257,7 @@ void REveCalo2D::BuildRenderDataRhoZ()
 
    TAxis* axis = fData->GetEtaBins();
    UInt_t nEta = axis->GetNbins();
+   CaloEntries entries(*fRenderData, "bin", 0, 4);
    Float_t pnts[12];
    for (UInt_t etaBin = 1; etaBin <= nEta; ++etaBin)
    {
@@ -1244,10 +1297,7 @@ void REveCalo2D::BuildRenderDataRhoZ()
                SetupHeight(sliceValsUp[s], s, towerH);
                MakeRhoZCell(thetaMin, thetaMax, offUp, isBarrel, kTRUE , towerH, pnts);
                offUp += towerH;
-               fRenderData->PushV(pnts, 12);
-               fRenderData->PushI( s);
-               fRenderData->PushI(etaBin);
-               fRenderData->PushN(sliceValsUp[s]);
+               entries.Push(pnts, 12, etaBin, s, sliceValsUp[s]);
             }
             // phi -
             if (sliceValsLow[s])
@@ -1255,10 +1305,7 @@ void REveCalo2D::BuildRenderDataRhoZ()
                SetupHeight(sliceValsLow[s], s, towerH);
                MakeRhoZCell(thetaMin, thetaMax, offLow, isBarrel, kFALSE , towerH, pnts);
                offLow += towerH;
-               fRenderData->PushV(pnts, 12);
-               fRenderData->PushI( s);
-               fRenderData->PushI(etaBin);
-               fRenderData->PushN(sliceValsLow[s]);
+               entries.Push(pnts, 12, etaBin, s, sliceValsLow[s]);
             }
 
          }
@@ -1339,6 +1386,7 @@ void REveCalo2D::BuildRenderDataRPhi()
 
    UInt_t nPhi = data->GetPhiBins()->GetNbins();
    TAxis* axis = data->GetPhiBins();
+   CaloEntries entries(*fRenderData, "bin", 0, 4);
    float pnts[12];
    for(UInt_t phiBin = 1; phiBin <= nPhi; ++phiBin)
    {
@@ -1360,10 +1408,7 @@ void REveCalo2D::BuildRenderDataRPhi()
          {
             SetupHeight(sliceVal[s], s, towerH);
             MakeRPhiCell(axis->GetBinLowEdge(phiBin), axis->GetBinUpEdge(phiBin), towerH, off, pnts);
-            fRenderData->PushV(pnts, 12);
-            fRenderData->PushI(s);
-            fRenderData->PushI(phiBin);
-            fRenderData->PushN(sliceVal[s]);
+            entries.Push(pnts, 12, phiBin, s, sliceVal[s]);
             off += towerH;
          }
       }
