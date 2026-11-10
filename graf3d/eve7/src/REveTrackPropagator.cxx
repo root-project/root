@@ -48,6 +48,7 @@ namespace
    const Double_t kPtMinSqr = 1e-20;
    const Double_t kAMin     = 1e-10;
    const Double_t kStepEps  = 1e-3;
+   const Double_t kBoundEps = 1e-6; // Arc length to which a bound crossing is found, in cm.
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -142,9 +143,10 @@ void REveTrackPropagator::Helix_t::UpdateRK(const REveVectorD& p, const REveVect
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Step helix for given momentum p from vertex v.
+/// Returns the arc length of the step.
 
-void REveTrackPropagator::Helix_t::Step(const REveVector4D& v, const REveVectorD& p,
-                                        REveVector4D& vOut, REveVectorD& pOut)
+Double_t
+REveTrackPropagator::Helix_t::Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut)
 {
    vOut = v;
 
@@ -157,6 +159,10 @@ void REveTrackPropagator::Helix_t::Step(const REveVector4D& v, const REveVectorD
       pOut = fPl + fE2*(fPtMag*fCos) + fE3*(fPtMag*fSin);
 
       fPhi += fPhiStep;
+
+      // Transverse arc fR fPhiStep and longitudinal advance fLStep.
+      const Double_t arcT = fR * fPhiStep;
+      return TMath::Sqrt(arcT * arcT + fLStep * fLStep);
    }
    else
    {
@@ -165,6 +171,8 @@ void REveTrackPropagator::Helix_t::Step(const REveVector4D& v, const REveVectorD
       vOut    += p * (fMaxStep / p.Mag());
       vOut.fT += fMaxStep;
       pOut  = p;
+
+      return fMaxStep;
    }
 }
 
@@ -187,9 +195,8 @@ consists of separate domains (like Rho-Z). The track-breaking is enabled by
 default.
 */
 
-Double_t             REveTrackPropagator::fgDefMagField = 0.5;
-const Double_t       REveTrackPropagator::fgkB2C        = 0.299792458e-2;
-REveTrackPropagator  REveTrackPropagator::fgDefault;
+Double_t REveTrackPropagator::fgDefMagField = 0.5;
+REveTrackPropagator REveTrackPropagator::fgDefault;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Default constructor.
@@ -286,7 +293,8 @@ void REveTrackPropagator::StampAllTracks()
 void REveTrackPropagator::InitTrack(const REveVectorD &v, Int_t charge)
 {
    fV = v;
-   fPoints.push_back(fV);
+   // The momentum is not known yet; the first GoTo call sets it, see SetStartMomentum().
+   AddPoint(fV, REveVectorD(), 0);
 
    // init helix
    fH.fPhi    = 0;
@@ -309,6 +317,8 @@ void REveTrackPropagator::ResetTrack()
 {
    fLastPoints.clear();
    fPoints.swap(fLastPoints);
+   fMomenta.clear();
+   fPathLen.clear();
 
    // reset helix
    fH.fPhi = 0;
@@ -339,19 +349,43 @@ Double_t REveTrackPropagator::GetTrackLength(Int_t start_point, Int_t end_point)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Append point `v` with the momentum `p` there and the path length `ds` from
+/// the previous point. This is the only place that adds points, so fPoints,
+/// fMomenta and fPathLen stay parallel.
+
+void REveTrackPropagator::AddPoint(const REveVector4D &v, const REveVectorD &p, Double_t ds)
+{
+   fPoints.push_back(v);
+   fMomenta.push_back(p);
+   fPathLen.push_back(fPathLen.empty() ? 0 : fPathLen.back() + ds);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Give the first point, added by InitTrack() without a momentum, the momentum
+/// that the first GoTo call starts with. A point added at a path-mark keeps the
+/// momentum with which the propagation arrived there.
+
+void REveTrackPropagator::SetStartMomentum(const REveVectorD &p)
+{
+   if (fMomenta.size() == 1)
+      fMomenta[0] = p;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Propagate particle with momentum p to vertex v.
 
 Bool_t REveTrackPropagator::GoToVertex(REveVectorD& v, REveVectorD& p)
 {
+   SetStartMomentum(p);
    Update(fV, p, kTRUE);
 
    if ((v-fV).Mag() < kStepEps)
    {
-      fPoints.push_back(v);
+      AddPoint(v, p, (v - fV).Mag());
       return kTRUE;
    }
 
-   return fH.fValid ? LoopToVertex(v, p) : LineToVertex(v);
+   return fH.fValid ? LoopToVertex(v, p) : LineToVertex(v, p);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -360,13 +394,14 @@ Bool_t REveTrackPropagator::GoToVertex(REveVectorD& v, REveVectorD& p)
 
 Bool_t REveTrackPropagator::GoToLineSegment(const REveVectorD& s, const REveVectorD& r, REveVectorD& p)
 {
+   SetStartMomentum(p);
    Update(fV, p, kTRUE);
 
    if (!fH.fValid)
    {
       REveVectorD v;
       ClosestPointBetweenLines(s, r, fV, p, v);
-      LineToVertex(v);
+      LineToVertex(v, p);
       return kTRUE;
    }
    else
@@ -403,6 +438,7 @@ Bool_t REveTrackPropagator::GoToLineSegment(const REveVectorF& s, const REveVect
 
 void REveTrackPropagator::GoToBounds(REveVectorD& p)
 {
+   SetStartMomentum(p);
    Update(fV, p, kTRUE);
 
    fH.fValid ? LoopToBounds(p): LineToBounds(p);
@@ -468,15 +504,53 @@ void REveTrackPropagator::Update(const REveVector4D& v, const REveVectorD& p,
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Wrapper to step helix.
+/// Returns the arc length of the step.
 
-void REveTrackPropagator::Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut)
+Double_t REveTrackPropagator::Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut)
+{
+   if (fStepper == kHelix) {
+      return fH.Step(v, p, vOut, pOut);
+   } else {
+      return StepFraction(v, p, 1, vOut, pOut);
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Make the fraction `f` of the current step from vertex `v` with momentum `p`,
+/// without advancing the accumulated helix angle. The helix turns by
+/// f fPhiStep, a straight step is f fMaxStep long and the Runge-Kutta step
+/// f fRKStep. Returns the arc length of the step.
+
+Double_t REveTrackPropagator::StepFraction(const REveVector4D &v, const REveVectorD &p, Double_t f, REveVector4D &vOut,
+                                           REveVectorD &pOut)
 {
    if (fStepper == kHelix)
    {
-      fH.Step(v, p, vOut, pOut);
+      vOut = v;
+      if (fH.fValid) {
+         const Double_t phi = f * fH.fPhiStep;
+         const Double_t lstep = f * fH.fLStep;
+         REveVectorD d = fH.fE2 * (fH.fR * TMath::Sin(phi)) + fH.fE3 * (fH.fR * (1 - TMath::Cos(phi))) + fH.fE1 * lstep;
+         vOut += d;
+         vOut.fT += TMath::Abs(lstep);
+
+         pOut = fH.fPl + fH.fE2 * (fH.fPtMag * TMath::Cos(phi)) + fH.fE3 * (fH.fPtMag * TMath::Sin(phi));
+
+         const Double_t arcT = fH.fR * phi;
+         return TMath::Sqrt(arcT * arcT + lstep * lstep);
+      } else {
+         const Double_t step = f * fH.fMaxStep;
+         vOut += p * (step / p.Mag());
+         vOut.fT += step;
+         pOut = p;
+
+         return step;
+      }
    }
    else
    {
+      const Double_t step = f * fH.fRKStep;
+
       Double_t vecRKIn[7];
       vecRKIn[0] = v.fX;
       vecRKIn[1] = v.fY;
@@ -489,16 +563,18 @@ void REveTrackPropagator::Step(const REveVector4D &v, const REveVectorD &p, REve
       vecRKIn[6] = p.Mag();
 
       Double_t vecRKOut[7];
-      StepRungeKutta(fH.fRKStep, vecRKIn, vecRKOut);
+      StepRungeKutta(step, vecRKIn, vecRKOut);
 
       vOut.fX = vecRKOut[0];
       vOut.fY = vecRKOut[1];
       vOut.fZ = vecRKOut[2];
-      vOut.fT = v.fT + fH.fRKStep;
+      vOut.fT = v.fT + step;
       pm = vecRKOut[6];
       pOut.fX = vecRKOut[3]*pm;
       pOut.fY = vecRKOut[4]*pm;
       pOut.fZ = vecRKOut[5]*pm;
+
+      return step;
    }
 }
 
@@ -519,40 +595,32 @@ void REveTrackPropagator::LoopToBounds(REveVectorD& p)
 
    while (fH.fPhi < maxPhi && np<fNMax)
    {
-      Step(currV, p, forwV, forwP);
+      const Double_t ds = Step(currV, p, forwV, forwP);
 
-      // cross R
-      if (forwV.Perp2() > maxRsq)
-      {
-         Float_t t = (fMaxR - currV.R()) / (forwV.R() - currV.R());
-         if (t < 0 || t > 1)
-         {
-            Warning("HelixToBounds", "In MaxR crossing expected t>=0 && t<=1: t=%f, r1=%f, r2=%f, MaxR=%f.",
-                    t, currV.R(), forwV.R(), fMaxR);
+      // cross R or Z
+      if (IsOutsideBounds(forwV, maxRsq, fMaxZ)) {
+         if (IsOutsideBounds(currV, maxRsq, fMaxZ)) {
+            Warning("LoopToBounds", "Step to the bounds starts outside of them: r=%f, z=%f, MaxR=%f, MaxZ=%f.",
+                    currV.Perp(), currV.fZ, fMaxR, fMaxZ);
             return;
          }
-         REveVectorD d(forwV);
-         d -= currV;
-         d *= t;
-         d += currV;
-         fPoints.push_back(d);
-         return;
-      }
 
-      // cross Z
-      else if (TMath::Abs(forwV.fZ) > fMaxZ)
-      {
-         Double_t t = (fMaxZ - TMath::Abs(currV.fZ)) / TMath::Abs((forwV.fZ - currV.fZ));
-         if (t < 0 || t > 1)
-         {
-            Warning("HelixToBounds", "In MaxZ crossing expected t>=0 && t<=1: t=%f, z1=%f, z2=%f, MaxZ=%f.",
-                    t, currV.fZ, forwV.fZ, fMaxZ);
-            return;
+         // The crossing is found on the curve of the step, by bisection in the
+         // fraction of the step, to kBoundEps in arc length. The point there gets
+         // the momentum and the arc length of the fractional step.
+         REveVector4D crossV;
+         REveVectorD crossP;
+         Double_t f0 = 0, f1 = 1;
+         for (Int_t i = 0; i < 64 && (f1 - f0) * ds > kBoundEps; ++i) {
+            const Double_t f = 0.5 * (f0 + f1);
+            StepFraction(currV, p, f, crossV, crossP);
+            if (IsOutsideBounds(crossV, maxRsq, fMaxZ))
+               f1 = f;
+            else
+               f0 = f;
          }
-         REveVectorD d(forwV -currV);
-         d *= t;
-         d += currV;
-         fPoints.push_back(d);
+         const Double_t cross_ds = StepFraction(currV, p, 0.5 * (f0 + f1), crossV, crossP);
+         AddPoint(crossV, crossP, cross_ds);
          return;
       }
 
@@ -560,7 +628,7 @@ void REveTrackPropagator::LoopToBounds(REveVectorD& p)
       p     = forwP;
       Update(currV, p);
 
-      fPoints.push_back(currV);
+      AddPoint(currV, p, ds);
       ++np;
    }
 }
@@ -584,7 +652,7 @@ Bool_t REveTrackPropagator::LoopToVertex(REveVectorD& v, REveVectorD& p)
 
    do
    {
-      Step(currV, p, forwV, forwP);
+      const Double_t ds = Step(currV, p, forwV, forwP);
       Update(forwV, forwP);
 
       if (PointOverVertex(v, forwV, &prod1))
@@ -598,7 +666,7 @@ Bool_t REveTrackPropagator::LoopToVertex(REveVectorD& v, REveVectorD& p)
          return kFALSE;
       }
 
-      fPoints.push_back(forwV);
+      AddPoint(forwV, forwP, ds);
       currV = forwV;
       p     = forwP;
       prod0 = prod1;
@@ -618,10 +686,10 @@ Bool_t REveTrackPropagator::LoopToVertex(REveVectorD& v, REveVectorD& p)
             Float_t orig_max_step = fH.fMaxStep;
             fH.fMaxStep = step_frac * (forwV - currV).Mag();
             Update(currV, p, kTRUE, kTRUE);
-            Step(currV, p, forwV, forwP);
+            const Double_t ds = Step(currV, p, forwV, forwP);
             p     = forwP;
             currV = forwV;
-            fPoints.push_back(currV);
+            AddPoint(currV, p, ds);
             ++np;
             fH.fMaxStep = orig_max_step;
          }
@@ -636,7 +704,22 @@ Bool_t REveTrackPropagator::LoopToVertex(REveVectorD& v, REveVectorD& p)
       }
    }
 
-   fPoints.push_back(v);
+   // The forced last segment ends at v with the momentum p and is drawn as a
+   // cubic Hermite segment between the directions at its ends. A mark within the
+   // first step gets the momentum of the fractional step to it instead, with the
+   // fraction prod0 / (prod0 - prod1) of the first step as in the branch above,
+   // and the arc length of that step. The momentum handed back stays p.
+   REveVectorD endP = p;
+   Double_t endDs = (v - currV).Mag();
+   if (np == first_point && prod1 < 0) {
+      Update(currV, p);
+      PointOverVertex(v, currV, &prod0);
+      if (prod0 > 0) {
+         REveVector4D fracV;
+         endDs = StepFraction(currV, p, prod0 / (prod0 - prod1), fracV, endP);
+      }
+   }
+   AddPoint(v, endP, endDs);
    fV = v;
    return kTRUE;
 }
@@ -662,7 +745,7 @@ Bool_t REveTrackPropagator::LoopToLineSegment(const REveVectorD& s, const REveVe
    REveVectorD currC;
    do
    {
-      Step(currV, p, forwV, forwP);
+      const Double_t ds = Step(currV, p, forwV, forwP);
       Update(forwV, forwP);
 
       ClosestPointFromVertexToLineSegment(forwV, s, r, rMagInv, forwC);
@@ -683,7 +766,7 @@ Bool_t REveTrackPropagator::LoopToLineSegment(const REveVectorD& s, const REveVe
          return kFALSE;
       }
 
-      fPoints.push_back(forwV);
+      AddPoint(forwV, forwP, ds);
       currV = forwV;
       p     = forwP;
       currC = forwC;
@@ -709,10 +792,10 @@ Bool_t REveTrackPropagator::LoopToLineSegment(const REveVectorD& s, const REveVe
             Float_t orig_max_step = fH.fMaxStep;
             fH.fMaxStep = step_frac * (forwV - currV).Mag();
             Update(currV, p, kTRUE, kTRUE);
-            Step(currV, p, forwV, forwP);
+            const Double_t ds = Step(currV, p, forwV, forwP);
             p     = forwP;
             currV = forwV;
-            fPoints.push_back(currV);
+            AddPoint(currV, p, ds);
             ++np;
             fH.fMaxStep = orig_max_step;
          }
@@ -727,7 +810,23 @@ Bool_t REveTrackPropagator::LoopToLineSegment(const REveVectorD& s, const REveVe
       }
    }
 
-   fPoints.push_back(v);
+   // The forced last segment ends at v with the momentum p and is drawn as a
+   // cubic Hermite segment between the directions at its ends. A mark within the
+   // first step gets the momentum of the fractional step to it instead, with the
+   // fraction from the projection of v on the step's chord, and the arc length of
+   // that step. The momentum handed back stays p.
+   REveVectorD endP = p;
+   Double_t endDs = (v - currV).Mag();
+   if (np == first_point) {
+      const REveVectorD chord = forwV - currV;
+      const Double_t step_frac = chord.Dot(v - currV) / chord.Mag2();
+      if (step_frac > 0 && step_frac < 1) {
+         Update(currV, p);
+         REveVector4D fracV;
+         endDs = StepFraction(currV, p, step_frac, fracV, endP);
+      }
+   }
+   AddPoint(v, endP, endDs);
    fV = v;
    return kTRUE;
 }
@@ -744,9 +843,50 @@ void REveTrackPropagator::DistributeOffset(const REveVectorD& off, Int_t first_p
    lpd0 -= fPoints[np-2];
    lpd0.Normalize();
 
+   std::vector<Double_t> chord0(np - first_point);
+   for (Int_t i = first_point; i < np; ++i) {
+      chord0[i - first_point] = (fPoints[i] - fPoints[i - 1]).Mag();
+   }
+
    for (Int_t i = first_point; i < np; ++i)
    {
       fPoints[i] += off * fPoints[i].fT;
+   }
+
+   // The offset grows with fT, which starts at 0 at the beginning of the leg, so
+   // it shears the path: a tangent d becomes d + off dT/ds. Turn the momenta to
+   // the sheared tangents, and scale each step's path length by the ratio of
+   // its chord after the shear to its chord before.
+   // The first point of the track has no step arriving at it, so its momentum
+   // turns to the tangent with which the sheared leg leaves it.
+   if (first_point == 1) {
+      const Double_t ds = fPathLen[1] - fPathLen[0];
+      const Double_t pm = fMomenta[0].Mag();
+      if (ds > 0 && pm > 0) {
+         REveVectorD d = fMomenta[0] * (1.0 / pm) + off * (fPoints[1].fT / ds);
+         fMomenta[0] = d * (pm / d.Mag());
+      }
+   }
+   Double_t s_old = fPathLen[first_point - 1];
+   Double_t s_new = s_old;
+   Double_t t_prev = 0;
+   for (Int_t i = first_point; i < np; ++i) {
+      Double_t ds = fPathLen[i] - s_old;
+      Double_t dt = fPoints[i].fT - t_prev;
+      s_old = fPathLen[i];
+      t_prev = fPoints[i].fT;
+      if (ds > 0) {
+         Double_t pm = fMomenta[i].Mag();
+         if (pm > 0) {
+            REveVectorD d = fMomenta[i] * (1.0 / pm) + off * (dt / ds);
+            fMomenta[i] = d * (pm / d.Mag());
+         }
+         Double_t c0 = chord0[i - first_point];
+         if (c0 > 0)
+            ds *= (fPoints[i] - fPoints[i - 1]).Mag() / c0;
+      }
+      s_new += ds;
+      fPathLen[i] = s_new;
    }
 
    REveVectorD lpd1(fPoints[np-1]);
@@ -767,14 +907,14 @@ void REveTrackPropagator::DistributeOffset(const REveVectorD& off, Int_t first_p
 ////////////////////////////////////////////////////////////////////////////////
 /// Propagate neutral particle to vertex v.
 
-Bool_t REveTrackPropagator::LineToVertex(REveVectorD& v)
+Bool_t REveTrackPropagator::LineToVertex(REveVectorD &v, const REveVectorD &p)
 {
    REveVector4D currV = v;
 
    currV.fX = v.fX;
    currV.fY = v.fY;
    currV.fZ = v.fZ;
-   fPoints.push_back(currV);
+   AddPoint(currV, p, (v - fV).Mag());
 
    fV = v;
    return kTRUE;
@@ -811,7 +951,7 @@ void REveTrackPropagator::LineToBounds(REveVectorD& p)
       tB = tZ;
    }
    REveVectorD nv(fV.fX + p.fX*tB, fV.fY + p.fY*tB, fV.fZ + p.fZ*tB);
-   LineToVertex(nv);
+   LineToVertex(nv, p);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -971,6 +1111,33 @@ void REveTrackPropagator::FillPointSet(REvePointSet* ps) const
    {
       const REveVector4D& v = fPoints[i];
       ps->SetNextPoint(v.fX, v.fY, v.fZ);
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Append the points in propagation cache to `out` as control points of cubic
+/// Hermite segments: position, unit direction of the momentum (zero where the
+/// momentum is zero) and, in param, the cumulative path length s, 0 at the
+/// first point. Width W is 1; S and the ribbon vector are 0.
+///
+/// A segment from point i to i+1 has the arc length L_i = s_{i+1} - s_i, see
+/// GetPathLengths(); the last point starts no segment. As in FillPointSet(), at
+/// most fNMax points are given.
+
+void REveTrackPropagator::FillHermite(std::vector<HermitePoint> &out) const
+{
+   Int_t size = TMath::Min(fNMax, (Int_t)fPoints.size());
+   out.reserve(out.size() + size);
+   for (Int_t i = 0; i < size; ++i) {
+      const REveVector4D &v = fPoints[i];
+      const REveVectorD &p = fMomenta[i];
+      const Double_t pm = p.Mag();
+      const REveVectorD d = pm > 0 ? p * (1.0 / pm) : REveVectorD();
+      // clang-format off
+      out.push_back({(float)v.fX, (float)v.fY, (float)v.fZ, 1.f,
+                     (float)d.fX, (float)d.fY, (float)d.fZ, 0.f,
+                     0.f, 0.f, 0.f, (float)fPathLen[i]});
+      // clang-format on
    }
 }
 
