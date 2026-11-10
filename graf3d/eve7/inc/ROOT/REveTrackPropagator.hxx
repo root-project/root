@@ -153,7 +153,7 @@ protected:
       void UpdateHelix(const REveVectorD &p, const REveVectorD &b, Bool_t full_update, Bool_t enforce_max_step);
       void UpdateRK(const REveVectorD &p, const REveVectorD &b);
 
-      void Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut);
+      Double_t Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut);
 
       Double_t GetStep() { return fLStep * TMath::Sqrt(1 + fLam * fLam); }
       Double_t GetStep2() { return fLStep * fLStep * (1 + fLam * fLam); }
@@ -164,6 +164,11 @@ private:
    REveTrackPropagator &operator=(const REveTrackPropagator &) = delete;
 
    void DistributeOffset(const REveVectorD &off, Int_t first_point, Int_t np, REveVectorD &p);
+
+   void AddPoint(const REveVector4D &v, const REveVectorD &p, Double_t ds);
+   void SetStartMomentum(const REveVectorD &p);
+   Double_t
+   StepFraction(const REveVector4D &v, const REveVectorD &p, Double_t f, REveVector4D &vOut, REveVectorD &pOut);
 
 protected:
    EStepper_e fStepper;
@@ -203,18 +208,20 @@ protected:
    // Propagation, state of current track
    std::vector<REveVector4D> fPoints;     // Calculated point.
    std::vector<REveVector4D> fLastPoints; // Copy of the latest calculated points.
+   std::vector<REveVectorD> fMomenta;     // Momentum at each point of fPoints.
+   std::vector<Double_t> fPathLen;        // Cumulative path length at each point of fPoints, 0 at the first.
    REveVectorD fV;                        // Start vertex.
    Helix_t fH;                            // Helix.
 
    void RebuildTracks();
    void Update(const REveVector4D &v, const REveVectorD &p, Bool_t full_update = kFALSE, Bool_t enforce_max_step = kFALSE);
-   void Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut);
+   Double_t Step(const REveVector4D &v, const REveVectorD &p, REveVector4D &vOut, REveVectorD &pOut);
 
    Bool_t LoopToVertex(REveVectorD &v, REveVectorD &p);
    Bool_t LoopToLineSegment(const REveVectorD &s, const REveVectorD &r, REveVectorD &p);
    void   LoopToBounds(REveVectorD &p);
 
-   Bool_t LineToVertex(REveVectorD &v);
+   Bool_t LineToVertex(REveVectorD &v, const REveVectorD &p);
    void   LineToBounds(REveVectorD &p);
 
    void   StepRungeKutta(Double_t step, Double_t *vect, Double_t *vout);
@@ -229,6 +236,14 @@ protected:
                                    REveVectorD &out);
 
 public:
+   /// A propagated point as a control point of a cubic Hermite segment, three RGBA32F texels
+   /// laid out as REveZLinesData::Point.
+   struct HermitePoint {
+      float x, y, z, W;        // position; width scale, 1
+      float dx, dy, dz, S;     // unit direction of the momentum, zero if there is none; dW/dt, 0
+      float nx, ny, nz, param; // ribbon vector, 0; cumulative path length
+   };
+
    REveTrackPropagator(const std::string& n = "REveTrackPropagator", const std::string& t = "", REveMagField *field = nullptr,
                        Bool_t own_field = kTRUE);
    ~REveTrackPropagator() override;
@@ -259,6 +274,11 @@ public:
    Bool_t IntersectPlane(const REveVectorD &p, const REveVectorD &point, const REveVectorD &normal, REveVectorD &itsect);
 
    void FillPointSet(REvePointSet *ps) const;
+   void FillHermite(std::vector<HermitePoint> &out) const;
+
+   /// The cumulative path length at every propagated point. Not capped at fNMax as FillHermite() and
+   /// FillPointSet() are, so a caller indexes it only as far as the points those gave.
+   const std::vector<Double_t> &GetPathLengths() const { return fPathLen; }
 
    void SetStepper(EStepper_e s) { fStepper = s; }
 
@@ -324,7 +344,7 @@ public:
    static Bool_t IsOutsideBounds(const REveVectorD &point, Double_t maxRsqr, Double_t maxZ);
 
    static Double_t fgDefMagField;        // Default value for constant solenoid magnetic field.
-   static const Double_t fgkB2C;         // Constant for conversion of momentum to curvature.
+   static constexpr Double_t fgkB2C = 0.299792458e-2; // Constant for conversion of momentum to curvature.
    static REveTrackPropagator fgDefault; // Default track propagator.
 };
 
