@@ -49,11 +49,11 @@ REX::REvePointSet *MakePoints(const char *name, int n)
 
 } // namespace
 
-// Core fields and render data of a point set; the layout depends on the
-// renderer, RCore packs the points into a texture.
+// Core fields and render data of a point set; the points are packed into a
+// texture.
 TEST(REveStreaming, PointSet)
 {
-   auto eve = REX::REveManager::Create();
+   REX::REveManager::Create();
    auto ps = MakePoints("points", 10);
 
    nlohmann::json j;
@@ -80,16 +80,12 @@ TEST(REveStreaming, PointSet)
    EXPECT_EQ(pos["count"].get<int>() * pos["item_size"].get<int>(), rd["vert_size"].get<int>());
    EXPECT_EQ(pos["bytes"].get<int>(), 4 * rd["vert_size"].get<int>());
 
-   if (eve->IsRCore()) {
-      // One texel of 4 floats per point.
-      EXPECT_EQ(j["fSize"], 10);
-      int tx = j["fTexX"], ty = j["fTexY"];
-      EXPECT_GE(tx * ty, 10);
-      EXPECT_EQ(rd["vert_size"], 4 * tx * ty);
-      EXPECT_EQ(rd["norm_size"], 0);
-   } else {
-      EXPECT_EQ(rd["vert_size"], 30);
-   }
+   // One texel of 4 floats per point.
+   EXPECT_EQ(j["fSize"], 10);
+   int tx = j["fTexX"], ty = j["fTexY"];
+   EXPECT_GE(tx * ty, 10);
+   EXPECT_EQ(rd["vert_size"], 4 * tx * ty);
+   EXPECT_EQ(rd["norm_size"], 0);
 
    // The bounding box, min then max, in the core fields.
    ASSERT_TRUE(j.contains("bbox"));
@@ -198,12 +194,10 @@ TEST(REveStreaming, SceneStream)
    std::memcpy(v, s->GetOutputBinary().data(), sizeof(v));
    EXPECT_FLOAT_EQ(v[0], 0.f);
    std::memcpy(v, s->GetOutputBinary().data() + 4 * sizeof(float), sizeof(v));
-   if (REX::gEve->IsRCore()) {
-      // Second texel: point 1.
-      EXPECT_FLOAT_EQ(v[0], 1.f);
-      EXPECT_FLOAT_EQ(v[1], 2.f);
-      EXPECT_FLOAT_EQ(v[2], 3.f);
-   }
+   // Second texel: point 1.
+   EXPECT_FLOAT_EQ(v[0], 1.f);
+   EXPECT_FLOAT_EQ(v[1], 2.f);
+   EXPECT_FLOAT_EQ(v[2], 3.f);
 }
 
 // Stamping kCBObjProps invalidates the bounding box; the next AssertBBox()

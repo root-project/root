@@ -205,16 +205,13 @@ TClass* REvePointSet::ProjectedClass(const REveProjection*) const
 
 Int_t REvePointSet::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
 {
-   if (gEve->IsRCore())
-      REveRenderData::CalcTextureSize(fSize, 1, fTexX, fTexY);
+   REveRenderData::CalcTextureSize(fSize, 1, fTexX, fTexY);
 
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
-   if (gEve->IsRCore()) {
-      j["fSize"] = fSize;
-      j["fTexX"] = fTexX;
-      j["fTexY"] = fTexY;
-   }
+   j["fSize"] = fSize;
+   j["fTexX"] = fTexX;
+   j["fTexY"] = fTexY;
    j["fMarkerSize"]  = GetMarkerSize();
    j["fMarkerColor"] = GetMarkerColor();
    j["fMarkerStyle"] = GetMarkerStyle();
@@ -230,17 +227,12 @@ void REvePointSet::BuildRenderData()
 {
    if (fSize > 0)
    {
-      if (gEve->IsRCore()) {
-         fRenderData = std::make_unique<REveRenderData>("makeHit", 4*fTexX*fTexY, 6);
-         for (int i = 0; i < fSize; ++i) {
-            fRenderData->PushV(&fPoints[i].fX, 3);
-            fRenderData->PushV(0);
-         }
-         fRenderData->ResizeV(4 * fTexX * fTexY);
-      } else {
-         fRenderData = std::make_unique<REveRenderData>("makeHit", 3*fSize);
-         fRenderData->PushV(&fPoints[0].fX, 3*fSize);
+      fRenderData = std::make_unique<REveRenderData>("makeHit", 4 * fTexX * fTexY, 6);
+      for (int i = 0; i < fSize; ++i) {
+         fRenderData->PushV(&fPoints[i].fX, 3);
+         fRenderData->PushV(0);
       }
+      fRenderData->ResizeV(4 * fTexX * fTexY);
 
       REveElement::BuildRenderData();
    }

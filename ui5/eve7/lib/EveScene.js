@@ -33,14 +33,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
 
          // register ourself for scene events
          this.mgr.RegisterSceneReceiver(this.id, this);
-
-         if(this.mgr.is_rcore) {
-            this.SelectElement = this.SelectElementRCore;
-            this.UnselectElement = this.UnselectElementRCore;
-         } else {
-            this.SelectElement = this.SelectElementStd;
-            this.UnselectElement = this.UnselectElementStd;
-         }
       }
 
       //==============================================================================
@@ -61,7 +53,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
             let obj3d = maker.build(elem.render_data);
 
             if (obj3d) {
-               // Used by JSRoot
+               // Read by nothing in the client since the JSRoot viewer went.
                obj3d._typename = this.creator.GenerateTypeName(obj3d);
 
                obj3d.eve_el = elem; // reference to the EveElement
@@ -111,9 +103,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       //
       // Motion moves nodes, and a scene's box is the server boxes moved by the
       // world matrices of their nodes.
-      //
-      // three.js has no `self` and `visibleChildren`. There the node helpers
-      // keep the children's nodes in a `kids` object and use its `visible`.
       //------------------------------------------------------------------------
 
       /** A new group node for `elem`, with its matrix. It has no eve_el, so
@@ -121,7 +110,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       makeNode(elem)
       {
          let node = this.glctrl.viewer.make_object("el " + elem.fElementId);
-         if (!this.mgr.is_rcore) node.eve_group = true;
          this.setNodeMatrix(node, elem);
          this.nodeSetChildrenVisible(node, elem.fRnrChildren);
          return node;
@@ -130,43 +118,20 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       /** Add `child` to `node`, a group node or the scene container. */
       nodeAdd(node, child)
       {
-         if (this.mgr.is_rcore || !node.eve_group) { node.add(child); return; }
-         if (!node.eve_kids) {
-            node.eve_kids = this.glctrl.viewer.make_object("kids");
-            node.eve_kids.eve_owner = node;
-            node.eve_kids.visible = node.eve_vis_children !== false;
-            node.add(node.eve_kids);
-         }
-         node.eve_kids.add(child);
-      }
-
-      /** The node `child` belongs to; on three.js the group, not its `kids`. */
-      nodeParent(child)
-      {
-         let p = child.parent;
-         return (p && p.eve_owner) || p;
+         node.add(child);
       }
 
       /** Make `obj` the drawing of group node `node`, at identity, in place of
         * the previous one; null removes it. */
       nodeSetSelf(node, obj)
       {
-         if (this.mgr.is_rcore) { node.self = obj; return; }
-         if (node.eve_self) node.remove(node.eve_self);
-         node.eve_self = obj;
-         if (!obj) return;
-         node.add(obj);
-         obj.matrix.identity();
-         obj.matrixAutoUpdate = false;
-         obj.updateMatrixWorld(true);
+         node.self = obj;
       }
 
       /** Show or hide the children of group node `node`; not its drawing. */
       nodeSetChildrenVisible(node, vis)
       {
-         if (this.mgr.is_rcore) { node.visibleChildren = vis; return; }
-         node.eve_vis_children = vis;
-         if (node.eve_kids) node.eve_kids.visible = vis;
+         node.visibleChildren = vis;
       }
 
       /** Replace `obj`, the own node of `elem`, by a group node with `obj` as
@@ -174,18 +139,11 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       wrapInGroup(obj, elem)
       {
          let node = this.glctrl.viewer.make_object("el " + elem.fElementId);
-         if (this.mgr.is_rcore) {
-            node.setMatrixFromArray(obj.matrix.elements);
-         } else {
-            node.eve_group = true;
-            node.matrix.copy(obj.matrix);
-            node.matrixAutoUpdate = false;
-         }
+         node.setMatrixFromArray(obj.matrix.elements);
          this.nodeSetChildrenVisible(node, elem.fRnrChildren);
          let parent = obj.parent;
          if (parent) { parent.remove(obj); parent.add(node); }
          this.nodeSetSelf(node, obj);
-         if (!this.mgr.is_rcore) node.updateMatrixWorld(true);
          return node;
       }
 
@@ -247,13 +205,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       /** Set the 16 values of `m`, column-major, as the matrix of `node`. */
       applyMatrix(node, m)
       {
-         if (this.mgr.is_rcore) {
-            node.setMatrixFromArray(m);
-         } else {
-            node.matrix.fromArray(m);
-            node.matrixAutoUpdate = false;
-            node.updateMatrixWorld(true);
-         }
+         node.setMatrixFromArray(m);
       }
 
       /** Make the object that draws `elem`, or null if it does not draw. */
@@ -350,18 +302,9 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
          if (node && node !== obj3d) this.nodeSetChildrenVisible(node, el.fRnrChildren);
       }
 
-      onSceneCreate(/* id */)
-      {
-         this.redrawScene();
-      }
-
       //==============================================================================
       // Scene changes processing
       //==============================================================================
-
-      beginChanges()
-      {
-      }
 
       endChanges()
       {
@@ -382,7 +325,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
          if (el.childs)
             for (let c of el.childs) {
                let cn = this.id2node_map.get(c.fElementId);
-               if (cn && this.nodeParent(cn) !== node) {
+               if (cn && cn.parent !== node) {
                   if (cn.parent) cn.parent.remove(cn);
                   this.nodeAdd(node, cn);
                }
@@ -503,13 +446,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
             if (!obj3d) continue;
             this.id2obj_map.delete(elId);
             this.disposeDrawing(obj3d);
-
-            if (!this.mgr.is_rcore) {
-               if (typeof obj3d.dispose !== 'function')
-                  console.log("EveScene.elementsRemoved no dispose function for " + this.mgr.GetElement(elId)._typename, ", rnr obj ", obj3d._typename, obj3d);
-               else
-                  obj3d.dispose();
-            }
          }
       }
 
@@ -624,10 +560,6 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
       /** interactive handler */
       processElementHighlighted(eve_el, index, event)
       {
-         // RenderCore viewer is organizing selection on stack, the last selection will set the color
-         if (!this.mgr.is_rcore && this.mgr.MatchSelection(this.mgr.global_selection_id, eve_el, index))
-            return true;
-
          // Need check for duplicates before call server, else server will un-higlight highlighted element
          if (this.mgr.MatchSelection(this.mgr.global_highlight_id, eve_el, index))
             return true;
@@ -689,57 +621,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
          });
       }
 
-      SelectElementStd(selection_obj, element_id, sec_idcs, extra)
-      {
-         let obj3d = this.getObj3D( element_id );
-         if (!obj3d) return;
-
-         let outline_map = this.glctrl.viewer.outline_map;
-         // console.log("EveScene.SelectElement ", selection_obj.fName, element_id, selection_obj.fElementId, outline_map);
-
-         outline_map[element_id] = outline_map[element_id] || [];
-
-         if (outline_map[element_id][selection_obj.fElementId] !== undefined) {
-            return;
-         }
-
-         const ST_Selection = 0; // Matching THREE.OutlinePassEve.selection_enum
-         const ST_Highlight = 1;
-         let stype  = selection_obj.fName.endsWith("Selection") ? ST_Selection : ST_Highlight;
-         let oe = this.mgr.GetElement(element_id);
-
-         let res = {
-            "sel_type" : stype,
-            "sec_sel"  : (oe.fSecondarySelect && sec_idcs.length > 0) ? true : false,
-            "geom"     : []
-         };
-
-         if (!res.sec_sel) outline_map[element_id] = [];
-
-         if (obj3d.get_ctrl) {
-            let ctrl = obj3d.get_ctrl(obj3d);
-            ctrl.DrawForSelection(sec_idcs, res, extra);
-         } else {
-            res.geom.push(obj3d);
-         }
-         outline_map[element_id][selection_obj.fElementId] = res;
-
-         if (stype == ST_Highlight && selection_obj.sel_list) {
-            this.glctrl.viewer.remoteToolTip(selection_obj.sel_list[0].tooltip);
-         }
-      }
-
-      UnselectElementStd(selection_obj, element_id)
-      {
-         let outline_map = this.glctrl.viewer.outline_map;
-         // console.log("EveScene.UnselectElement ", selection_obj.fName, element_id, selection_obj.fElementId, outline_map);
-
-         if (outline_map[element_id] !== undefined) {
-            delete outline_map[element_id][selection_obj.fElementId];
-         }
-      }
-
-      SelectElementRCore(selection_obj, element_id, sec_idcs, extra)
+      SelectElement(selection_obj, element_id, sec_idcs, extra)
       {
          let obj3d = this.getObj3D( element_id );
          if (!obj3d) return;
@@ -778,7 +660,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
          }
       }
 
-      UnselectElementRCore(selection_obj, element_id)
+      UnselectElement(selection_obj, element_id)
       {
          let sid = selection_obj.fElementId;
          let smap = this.glctrl.viewer.selection_map;
