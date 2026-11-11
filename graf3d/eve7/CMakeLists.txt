@@ -82,6 +82,7 @@ set(ROOTEVE_HEADERS
   ROOT/REveVector.hxx
   ROOT/REveViewContext.hxx
   ROOT/REveViewer.hxx
+  ROOT/REveZLinesData.hxx
 )
 
 ROOT_STANDARD_LIBRARY_PACKAGE(ROOTEve
@@ -147,6 +148,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTEve
     src/REveCamera.cxx
     src/REveVSD.cxx
     src/REveVSDStructs.cxx
+    src/REveZLinesData.cxx
   DEPENDENCIES
     Core
     Geom

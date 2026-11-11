@@ -69,11 +69,19 @@ protected:
    Int_t fLabel;           // Simulation label
    Int_t fIndex;           // Reconstruction index
    Int_t fStatus;          // Status-word, user-defined.
-   Bool_t fLockPoints;     // Lock points that are currently in - do nothing in MakeTrack().
    vPathMark_t fPathMarks; // REveVector of known points along the track
    Int_t fLastPMIdx;       ///<! Last path-mark index tried in track-propagation.
 
+   // Filled by MakeTrack() beside the points and fDirections, for drawing;
+   // empty for points that were not propagated. See BuildRenderData().
+   std::vector<Double_t> fPathLengths;       ///<! Path length at each point, 0 at the first.
+   std::vector<REveZLinesData::Kink> fKinks; ///<! Where a path mark changed the direction.
+
    REveTrackPropagator *fPropagator{nullptr}; // Pointer to shared render-style
+
+   // The points are MakeTrack()'s output.
+   using REveLine::SetNextPoint;
+   using REveLine::SetPoint;
 
 public:
    REveTrack();
@@ -127,8 +135,8 @@ public:
 
    void PrintPathMarks(); // *MENU*
 
-   void SetLockPoints(Bool_t l) { fLockPoints = l; }
-   Bool_t GetLockPoints() const { return fLockPoints; }
+   const std::vector<Double_t> &RefPathLengths() const { return fPathLengths; }
+   const std::vector<REveZLinesData::Kink> &RefKinks() const { return fKinks; }
 
    //-------------------------------------------------------------------
 

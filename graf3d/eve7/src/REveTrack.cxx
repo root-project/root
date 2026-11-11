@@ -29,56 +29,80 @@ using namespace ROOT::Experimental;
 
 /** \class REveTrack
 \ingroup REve
-Visual representation of a track.
+A track of a particle with vertex fV, momentum fP and charge fCharge.
+Propagate() takes it through its path marks in order, and then on until it
+leaves the propagator's MaxR and MaxZ, in the helix or Runge-Kutta steps of
+an REveTrackPropagator.
 
-If member fDpDs is set, the momentum is reduced on all path-marks that do
-not fix the momentum according to the distance travelled from the previous
-pathmark.
+A path mark steers the track when the propagator's fit flag for its kind is on:
+  - kReference: the track passes through the mark's point and takes the
+    mark's momentum;
+  - kDaughter: the track passes through the mark's point and loses the
+    daughter's momentum, the mark's fP;
+  - kDecay: the track ends at the mark's point;
+  - kCluster2D: the track passes the point of the line through the mark's
+    point along fE nearest to where it crosses the plane through that point
+    with normal fP;
+  - kLineSegment: the track passes the point closest to it on the segment
+    from the mark's point along fE.
+
+If fDpDs is set, a kDaughter, kCluster2D or kLineSegment mark also reduces
+the momentum by fDpDs times the path length from the previous mark. A mark
+whose flag is off does not steer the track. A mark outside the bounds ends the
+steering, and the track goes on from the previous mark to the bounds. fPEnd is
+the momentum where the propagation ends.
+
+Where a kReference or kDaughter mark changes the momentum, the track has a
+kink: the segment from that point starts with the new direction. The path is
+MakeTrack()'s output: the propagated points and, beside them, the unit
+momentum direction and the path length at each point and the kinks, from
+which BuildRenderData() writes the ZLines stroke. A path given by points is
+an REveLine, with a direction at each point for a fitted trajectory, or a
+stroke of an REveTrackSet, see REveTrackSet::AddSpline() and
+REveTrackSet::AddPolyline().
 */
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Default constructor.
 
-REveTrack::REveTrack() :
-   REveLine(),
+REveTrack::REveTrack()
+   : REveLine(),
 
-   fV(),
-   fP(),
-   fPEnd(),
-   fBeta(0),
-   fDpDs(0),
-   fPdg(0),
-   fCharge(0),
-   fLabel(kMinInt),
-   fIndex(kMinInt),
-   fStatus(0),
-   fLockPoints(kFALSE),
-   fPathMarks(),
-   fLastPMIdx(0),
-   fPropagator(nullptr)
+     fV(),
+     fP(),
+     fPEnd(),
+     fBeta(0),
+     fDpDs(0),
+     fPdg(0),
+     fCharge(0),
+     fLabel(kMinInt),
+     fIndex(kMinInt),
+     fStatus(0),
+     fPathMarks(),
+     fLastPMIdx(0),
+     fPropagator(nullptr)
 {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor from TParticle.
 
-REveTrack::REveTrack(TParticle *t, Int_t label, REveTrackPropagator *prop):
-   REveLine(),
+REveTrack::REveTrack(TParticle *t, Int_t label, REveTrackPropagator *prop)
+   : REveLine(),
 
-   fV(t->Vx(), t->Vy(), t->Vz()),
-   fP(t->Px(), t->Py(), t->Pz()),
-   fPEnd(),
-   fBeta(t->P()/t->Energy()),
-   fDpDs(0),
-   fPdg(0),
-   fCharge(0),
-   fLabel(label),
-   fIndex(kMinInt),
-   fStatus(t->GetStatusCode()),
-   fLockPoints(kFALSE),
-   fPathMarks(),
-   fLastPMIdx(0),
-   fPropagator(nullptr)
+     fV(t->Vx(), t->Vy(), t->Vz()),
+     fP(t->Px(), t->Py(), t->Pz()),
+     fPEnd(),
+     fBeta(t->P() / t->Energy()),
+     fDpDs(0),
+     fPdg(0),
+     fCharge(0),
+     fLabel(label),
+     fIndex(kMinInt),
+     fStatus(t->GetStatusCode()),
+     fPathMarks(),
+     fLastPMIdx(0),
+     fPropagator(nullptr)
 {
    SetPropagator(prop);
    SetMainColorPtr(&fLineColor);
@@ -94,23 +118,22 @@ REveTrack::REveTrack(TParticle *t, Int_t label, REveTrackPropagator *prop):
 
 ////////////////////////////////////////////////////////////////////////////////
 
-REveTrack::REveTrack(REveMCTrack* t, REveTrackPropagator* prop):
-   REveLine(),
+REveTrack::REveTrack(REveMCTrack *t, REveTrackPropagator *prop)
+   : REveLine(),
 
-   fV(t->Vx(), t->Vy(), t->Vz()),
-   fP(t->Px(), t->Py(), t->Pz()),
-   fPEnd(),
-   fBeta(t->P()/t->Energy()),
-   fDpDs(0),
-   fPdg(0),
-   fCharge(0),
-   fLabel(t->fLabel),
-   fIndex(t->fIndex),
-   fStatus(t->GetStatusCode()),
-   fLockPoints(kFALSE),
-   fPathMarks(),
-   fLastPMIdx(0),
-   fPropagator(nullptr)
+     fV(t->Vx(), t->Vy(), t->Vz()),
+     fP(t->Px(), t->Py(), t->Pz()),
+     fPEnd(),
+     fBeta(t->P() / t->Energy()),
+     fDpDs(0),
+     fPdg(0),
+     fCharge(0),
+     fLabel(t->fLabel),
+     fIndex(t->fIndex),
+     fStatus(t->GetStatusCode()),
+     fPathMarks(),
+     fLastPMIdx(0),
+     fPropagator(nullptr)
 {
    // Constructor from REveUtil Monte Carlo track.
 
@@ -128,23 +151,22 @@ REveTrack::REveTrack(REveMCTrack* t, REveTrackPropagator* prop):
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor from REveRecTrack<double> reconstructed track.
 
-REveTrack::REveTrack(REveRecTrackD* t, REveTrackPropagator* prop) :
-   REveLine(),
+REveTrack::REveTrack(REveRecTrackD *t, REveTrackPropagator *prop)
+   : REveLine(),
 
-   fV(t->fV),
-   fP(t->fP),
-   fPEnd(),
-   fBeta(t->fBeta),
-   fDpDs(0),
-   fPdg(0),
-   fCharge(t->fSign),
-   fLabel(t->fLabel),
-   fIndex(t->fIndex),
-   fStatus(t->fStatus),
-   fLockPoints(kFALSE),
-   fPathMarks(),
-   fLastPMIdx(0),
-   fPropagator(nullptr)
+     fV(t->fV),
+     fP(t->fP),
+     fPEnd(),
+     fBeta(t->fBeta),
+     fDpDs(0),
+     fPdg(0),
+     fCharge(t->fSign),
+     fLabel(t->fLabel),
+     fIndex(t->fIndex),
+     fStatus(t->fStatus),
+     fPathMarks(),
+     fLastPMIdx(0),
+     fPropagator(nullptr)
 {
    SetPropagator(prop);
    fMainColorPtr = &fLineColor;
@@ -155,54 +177,49 @@ REveTrack::REveTrack(REveRecTrackD* t, REveTrackPropagator* prop) :
 /// It is recommended to use constructor with  REveRecTrack<double> since
 /// REveTrackPropagator operates with double type.
 
-REveTrack::REveTrack(REveRecTrack* t, REveTrackPropagator* prop) :
-   REveLine(),
+REveTrack::REveTrack(REveRecTrack *t, REveTrackPropagator *prop)
+   : REveLine(),
 
-   fV(t->fV),
-   fP(t->fP),
-   fPEnd(),
-   fBeta(t->fBeta),
-   fDpDs(0),
-   fPdg(0),
-   fCharge(t->fSign),
-   fLabel(t->fLabel),
-   fIndex(t->fIndex),
-   fStatus(t->fStatus),
-   fLockPoints(kFALSE),
-   fPathMarks(),
-   fLastPMIdx(0),
-   fPropagator(nullptr)
+     fV(t->fV),
+     fP(t->fP),
+     fPEnd(),
+     fBeta(t->fBeta),
+     fDpDs(0),
+     fPdg(0),
+     fCharge(t->fSign),
+     fLabel(t->fLabel),
+     fIndex(t->fIndex),
+     fStatus(t->fStatus),
+     fPathMarks(),
+     fLastPMIdx(0),
+     fPropagator(nullptr)
 {
    SetPropagator(prop);
    fMainColorPtr = &fLineColor;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Copy constructor. Track parameters are copied but the
-/// extrapolation is not performed so you should still call
-/// MakeTrack() to do that.
-/// If points of 't' are locked, they are cloned.
+/// Copy constructor. Copies the track parameters, the path marks and the path
+/// of `t`.
 
-REveTrack::REveTrack(const REveTrack& t) :
-   REveLine(t),
-   fV(t.fV),
-   fP(t.fP),
-   fPEnd(),
-   fBeta(t.fBeta),
-   fDpDs(t.fDpDs),
-   fPdg(t.fPdg),
-   fCharge(t.fCharge),
-   fLabel(t.fLabel),
-   fIndex(t.fIndex),
-   fStatus(t.fStatus),
-   fLockPoints(t.fLockPoints),
-   fPathMarks(),
-   fLastPMIdx(t.fLastPMIdx),
-   fPropagator(nullptr)
+REveTrack::REveTrack(const REveTrack &t)
+   : REveLine(t),
+     fV(t.fV),
+     fP(t.fP),
+     fPEnd(),
+     fBeta(t.fBeta),
+     fDpDs(t.fDpDs),
+     fPdg(t.fPdg),
+     fCharge(t.fCharge),
+     fLabel(t.fLabel),
+     fIndex(t.fIndex),
+     fStatus(t.fStatus),
+     fPathMarks(),
+     fLastPMIdx(t.fLastPMIdx),
+     fPathLengths(t.fPathLengths),
+     fKinks(t.fKinks),
+     fPropagator(nullptr)
 {
-   if (fLockPoints)
-      ClonePoints(t);
-
    SetPathMarks(t);
    SetPropagator (t.fPropagator);
 
@@ -245,8 +262,6 @@ void REveTrack::SetStdTitle()
 ////////////////////////////////////////////////////////////////////////////////
 /// Copy track parameters from t. Track-propagator is set, too.
 /// PathMarks are cleared - you can copy them via SetPathMarks(t).
-/// If track 't' is locked, you should probably clone its points
-/// over - use REvePointSet::ClonePoints(t);
 
 void REveTrack::SetTrackParams(const REveTrack& t)
 {
@@ -306,17 +321,33 @@ void REveTrack::SetAttLineAttMarker(REveTrackList* tl)
 
 void REveTrack::MakeTrack(Bool_t recurse)
 {
-   if (!fLockPoints)
-   {
-      Reset(0);
+   Reset(0);
+   fPathLengths.clear();
+   fKinks.clear();
 
-      REveTrackPropagator& rTP((fPropagator != nullptr) ? *fPropagator : REveTrackPropagator::fgDefault);
+   REveTrackPropagator &rTP((fPropagator != nullptr) ? *fPropagator : REveTrackPropagator::fgDefault);
 
-      if (Propagate(rTP)) {
-         //  make_polyline:
-         rTP.FillPointSet(this);
-         rTP.ResetTrack();
+   std::vector<Kink_t> kinks;
+   if (Propagate(rTP, &kinks)) {
+      //  make_polyline:
+      rTP.FillPointSet(this);
+
+      // Keep the momentum direction and the path length beside each point,
+      // as REveTrackSet::AddTrack() takes them, so that the track is drawn
+      // as the same curve.
+      std::vector<REveTrackPropagator::HermitePoint> hp;
+      rTP.FillHermite(hp);
+      fDirections.reserve(hp.size());
+      for (auto &h : hp)
+         fDirections.emplace_back(h.dx, h.dy, h.dz);
+      const std::vector<Double_t> &s = rTP.GetPathLengths();
+      fPathLengths.assign(s.begin(), s.begin() + hp.size());
+      for (auto &k : kinks) {
+         const Double_t m = k.fP.Mag();
+         fKinks.push_back({k.fPoint, m > 0 ? REveVector(k.fP * (1.0 / m)) : REveVector()});
       }
+
+      rTP.ResetTrack();
    }
 
    if (recurse) {
@@ -335,7 +366,8 @@ void REveTrack::MakeTrack(Bool_t recurse)
 /// Returns false, with nothing propagated, when the vertex is outside the
 /// propagator's bounds. If `kinks` is given, it receives the points where a
 /// daughter or reference path mark changed the momentum, with the momentum
-/// after the change. MakeTrack() is this followed by FillPointSet().
+/// after the change. MakeTrack() calls this and keeps the points, their
+/// directions and path lengths, and the kinks.
 
 Bool_t REveTrack::Propagate(REveTrackPropagator &rTP, std::vector<Kink_t> *kinks)
 {
@@ -517,12 +549,19 @@ Int_t REveTrack::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Crates 3D point array for rendering.
+/// Write the render data: REveLine's one stroke through the points, with the
+/// directions, path lengths and kinks MakeTrack() left beside them. A kink adds
+/// a second point with the new direction to the stroke only; fPoints, which the
+/// bounding box and the projections read, keeps each position once. Without
+/// directions the track is drawn as REveLine draws it.
 
 void REveTrack::BuildRenderData()
 {
    // TODO: missing streaming o fitting points
-   REveLine::BuildRenderData();
+   if ((Int_t)fDirections.size() == fSize && (Int_t)fPathLengths.size() == fSize)
+      BuildStrokeRenderData(fDirections.data(), fPathLengths.data(), &fKinks, nullptr, 0);
+   else
+      REveLine::BuildRenderData();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -541,6 +580,10 @@ void REveTrack::SecSelected(REveTrack* /*track*/)
 \ingroup REve
 A list of tracks supporting change of common attributes and
 selection based on track parameters.
+
+Each track is an element of its own, drawn as one ZLines stroke, picked and
+projected on its own; for thousands of tracks as one object see
+REveTrackSet.
 */
 
 ////////////////////////////////////////////////////////////////////////////////

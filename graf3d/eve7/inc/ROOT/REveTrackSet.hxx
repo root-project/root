@@ -16,6 +16,7 @@
 #include <ROOT/REveSecondarySelectable.hxx>
 #include <ROOT/REveVector.hxx>
 #include <ROOT/REveVSDStructs.hxx>
+#include <ROOT/REveZLinesData.hxx>
 
 #include <limits>
 #include <set>
@@ -37,45 +38,8 @@ class REveTrackSet : public REveElement, public REveSecondarySelectable {
    REveTrackSet(const REveTrackSet &) = delete;
    REveTrackSet &operator=(const REveTrackSet &) = delete;
 
-public:
-   /// A control point, three RGBA32F texels of the points texture.
-   struct Point {
-      float x, y, z, W;        // position; width scale, 1 = the set's width
-      float dx, dy, dz, S;     // unit direction, zero = none given; dW/dt
-      float nx, ny, nz, param; // ribbon vector, zero = camera-facing; path length
-   };
-   /// A cubic Hermite segment between two points, two RGBA32I texels of the tables texture.
-   struct Segment {
-      int i0, i1; // points at t = 0 and t = 1
-      float L;    // arc length, the tangents' magnitude
-      int stroke; // the stroke the segment belongs to
-      int iPrev;  // the point before i0, -1 for none
-      int iNext;  // the point after i1, -1 for none
-      int flags;  // ESegFlags_e
-      int spare;
-   };
-   /// A stroke, one track: a contiguous range of segments, one RGBA32I texel.
-   struct Stroke {
-      int firstSeg, nSeg;
-      unsigned rgba; // 0xRRGGBBAA
-      int flags;     // EStrokeFlags_e
-   };
-
-   enum EStrokeFlags_e {
-      kSF_Visible = BIT(0)
-   };
-   enum ESegFlags_e {
-      kSegBreak = BIT(0),
-      kSegCapStart = BIT(1),
-      kSegCapEnd = BIT(2)
-   };
-
-   static constexpr int kTablesVersion = 1;
-
 protected:
-   std::vector<Point> fPoints;       ///<!
-   std::vector<Segment> fSegments;   ///<!
-   std::vector<Stroke> fStrokes;     ///<!
+   REveZLinesData fZLines;           ///<! Points, segments and strokes.
    std::vector<std::string> fTitles; ///<! Tooltip of each stroke.
    std::vector<Float_t> fPt;         ///<! pT of each stroke at its first point, NaN without kinematics.
    std::vector<Float_t> fEta;        ///<! Pseudorapidity of each stroke, NaN without kinematics.
@@ -97,9 +61,8 @@ protected:
    Float_t fLimPt{0};  // Highest pT of the strokes.
    Float_t fLimEta{0}; // Highest |eta| of the strokes.
 
-   int BeginStroke(const std::string &title);
+   int BeginStroke(const std::string &title, int seg_flags = 0);
    void EndStroke(int k);
-   void PackTables(Int_t *t) const;
    void StampStrokes();
    void SetStrokeKinematics(int k, const REveVectorD &p);
    bool UpdateStrokeVisible(int k);
@@ -113,29 +76,27 @@ public:
 
    int AddTrack(REveTrack &track);
    int AddTrack(const REveRecTrackD &rt);
-   int AddSegmentTrack(const REveVectorD &x0, const REveVectorD &p0, const REveVectorD &x1, const REveVectorD &p1);
+   int AddSpline(const std::vector<REveVectorD> &pts);
+   int AddSpline(const std::vector<REveVectorD> &pts, const std::vector<REveVectorD> &momenta,
+                 const std::vector<int> &straight = {});
    int AddPolyline(const std::vector<REveVectorD> &pts);
 
    REveTrackPropagator *GetPropagator() const { return fPropagator; }
    void SetPropagator(REveTrackPropagator *prop);
 
-   int GetNStrokes() const { return (int)fStrokes.size(); }
-   int GetNSegments() const { return (int)fSegments.size(); }
-   int GetNPoints() const { return (int)fPoints.size(); }
-   const std::vector<Point> &RefPoints() const { return fPoints; }
-   const std::vector<Segment> &RefSegments() const { return fSegments; }
-   const std::vector<Stroke> &RefStrokes() const { return fStrokes; }
+   int GetNStrokes() const { return fZLines.GetNStrokes(); }
+   int GetNSegments() const { return fZLines.GetNSegments(); }
+   int GetNPoints() const { return fZLines.GetNPoints(); }
+   const REveZLinesData &RefZLines() const { return fZLines; }
 
-   /// The texel where the segments start in the tables texture: after the
-   /// header and the strokes, on an even texel.
-   static int SegBase(int n_strokes) { return (1 + n_strokes) + ((1 + n_strokes) & 1); }
+   static int SegBase(int n_strokes) { return REveZLinesData::SegBase(n_strokes); }
 
    void SetStrokeColor(int k, Color_t c);
    void SetStrokeColorRGBA(int k, UChar_t r, UChar_t g, UChar_t b, UChar_t a = 255);
    void SetStrokeVisible(int k, bool on);
    void SetStrokeTitle(int k, const std::string &title);
-   unsigned GetStrokeRGBA(int k) const { return fStrokes.at(k).rgba; }
-   bool GetStrokeVisible(int k) const { return fStrokes.at(k).flags & kSF_Visible; }
+   unsigned GetStrokeRGBA(int k) const { return fZLines.RefStrokes().at(k).rgba; }
+   bool GetStrokeVisible(int k) const { return fZLines.RefStrokes().at(k).flags & REveZLinesData::kSF_Visible; }
    const std::string &GetStrokeTitle(int k) const { return fTitles.at(k); }
 
    Float_t GetStrokePt(int k) const { return fPt.at(k); }
@@ -159,7 +120,7 @@ public:
    Int_t GetSamples() const { return fSamples; }
    void SetSamples(Int_t n);
 
-   static unsigned RGBA(Color_t c);
+   static unsigned RGBA(Color_t c) { return REveZLinesData::RGBA(c); }
 
    void NewShapePicked(int strokeIdx, Int_t selectionId, bool multi);
 

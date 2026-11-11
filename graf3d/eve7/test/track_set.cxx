@@ -37,6 +37,7 @@
 namespace REX = ROOT::Experimental;
 using RD = REX::REveRenderData;
 using TS = REX::REveTrackSet;
+using ZL = REX::REveZLinesData;
 
 namespace {
 
@@ -96,7 +97,7 @@ struct NMaxPropagator : public REX::REveTrackPropagator {
    }
 };
 
-/// Three polylines of 4, 2 and 6 points, and one two-state track.
+/// Three splines without momenta of 4, 2 and 6 points, and one two-state track.
 void FillSimple(TS &ts)
 {
    std::vector<REX::REveVectorD> a = {{0, 0, 0}, {1, 0, 0}, {2, 1, 0}, {3, 1, 1}};
@@ -104,10 +105,10 @@ void FillSimple(TS &ts)
    std::vector<REX::REveVectorD> c;
    for (int i = 0; i < 6; ++i)
       c.emplace_back(i, i * i, -i);
-   ts.AddPolyline(a);
-   ts.AddPolyline(b);
-   ts.AddPolyline(c);
-   ts.AddSegmentTrack({0, 0, 0}, {0, 0, 2}, {0, 0, 5}, {0, 1, 0});
+   ts.AddSpline(a);
+   ts.AddSpline(b);
+   ts.AddSpline(c);
+   ts.AddSpline({{0, 0, 0}, {0, 0, 5}}, {{0, 0, 2}, {0, 1, 0}});
 }
 
 } // namespace
@@ -121,6 +122,7 @@ TEST(REveTrackSet, Entries)
 {
    REX::REveManager::Create();
    TS ts("pack");
+   const auto &zl = ts.RefZLines();
    FillSimple(ts);
    ASSERT_EQ(ts.GetNStrokes(), 4);
    ASSERT_EQ(ts.GetNSegments(), 3 + 1 + 5 + 1);
@@ -135,13 +137,13 @@ TEST(REveTrackSet, Entries)
 
    EXPECT_EQ(pts->Count(), 3u * ts.GetNPoints());
    EXPECT_EQ(pts->GetTexW() % 3, 0);
-   EXPECT_EQ(std::memcmp(pts->RawData(), ts.RefPoints().data(), ts.GetNPoints() * sizeof(TS::Point)), 0);
+   EXPECT_EQ(std::memcmp(pts->RawData(), zl.RefPoints().data(), ts.GetNPoints() * sizeof(ZL::Point)), 0);
 
    const Int_t *t = (const Int_t *)tbl->RawData();
    const int nst = 4, nsg = 10, sb = t[2];
    EXPECT_EQ(t[0], nst);
    EXPECT_EQ(t[1], nsg);
-   EXPECT_EQ(t[3], TS::kTablesVersion);
+   EXPECT_EQ(t[3], ZL::kTablesVersion);
    EXPECT_EQ(sb % 2, 0);
    EXPECT_GE(sb, 1 + nst);
    EXPECT_LE(sb, 2 + nst);
@@ -150,7 +152,7 @@ TEST(REveTrackSet, Entries)
    int next = 0;
    for (int k = 0; k < nst; ++k) {
       const Int_t *st = t + 4 * (1 + k);
-      const TS::Stroke &z = ts.RefStrokes()[k];
+      const ZL::Stroke &z = zl.RefStrokes()[k];
       EXPECT_EQ(st[0], next) << "stroke " << k;
       EXPECT_EQ(st[1], z.nSeg) << "stroke " << k;
       EXPECT_EQ((unsigned)st[2], z.rgba) << "stroke " << k;
@@ -160,7 +162,7 @@ TEST(REveTrackSet, Entries)
    EXPECT_EQ(next, nsg);
    for (int s = 0; s < nsg; ++s) {
       const Int_t *sg = t + 4 * (sb + 2 * s);
-      const TS::Segment &z = ts.RefSegments()[s];
+      const ZL::Segment &z = zl.RefSegments()[s];
       EXPECT_EQ(sg[0], z.i0) << "segment " << s;
       EXPECT_EQ(sg[1], z.i1) << "segment " << s;
       EXPECT_EQ(At<float>(sg, 8), z.L) << "segment " << s;
@@ -213,6 +215,7 @@ TEST(REveTrackSet, AddTrack)
       // to a static data member of the library on Windows.
       TP def;
       TP &rp = prop ? *prop : def;
+      const auto &zl = ts.RefZLines();
 
       const auto rt = RecTrack(c.fCharge, c.fPt, 0.4, c.fPz);
       REX::REveRecTrackD copy(rt);
@@ -251,27 +254,27 @@ TEST(REveTrackSet, AddTrack)
 
       int p_base = 0;
       for (int k : strokes) {
-         const TS::Stroke &st = ts.RefStrokes()[k];
+         const ZL::Stroke &st = zl.RefStrokes()[k];
          ASSERT_EQ(st.nSeg, n - 1) << "stroke " << k;
          for (int i = 0; i < n; ++i) {
-            const TS::Point &p = ts.RefPoints()[p_base + i];
-            EXPECT_EQ(std::memcmp(&p, &hp[i], sizeof(TS::Point)), 0) << "stroke " << k << " point " << i;
+            const ZL::Point &p = zl.RefPoints()[p_base + i];
+            EXPECT_EQ(std::memcmp(&p, &hp[i], sizeof(ZL::Point)), 0) << "stroke " << k << " point " << i;
             EXPECT_NEAR(std::hypot(p.dx, p.dy, p.dz), 1, 1e-6) << "stroke " << k << " point " << i;
          }
          for (int i = 0; i + 1 < n; ++i) {
-            const TS::Segment &sg = ts.RefSegments()[st.firstSeg + i];
+            const ZL::Segment &sg = zl.RefSegments()[st.firstSeg + i];
             const bool kink = !kinks.empty() && i == kinks[0].fPoint;
             EXPECT_EQ(sg.i1, p_base + i + 1) << "stroke " << k << " segment " << i;
             EXPECT_EQ(sg.L, (float)(s[i + 1] - s[i])) << "stroke " << k << " segment " << i;
             EXPECT_GT(sg.L, 0);
-            EXPECT_EQ((sg.flags & TS::kSegBreak) != 0, kink) << "stroke " << k << " segment " << i;
+            EXPECT_EQ((sg.flags & ZL::kSegBreak) != 0, kink) << "stroke " << k << " segment " << i;
             if (!kink) {
                EXPECT_EQ(sg.i0, p_base + i) << "stroke " << k << " segment " << i;
                continue;
             }
             EXPECT_EQ(sg.i0, p_base + n);
             EXPECT_EQ(sg.iPrev, -1);
-            const TS::Point &q = ts.RefPoints()[sg.i0];
+            const ZL::Point &q = zl.RefPoints()[sg.i0];
             EXPECT_EQ(q.x, hp[i].x);
             EXPECT_EQ(q.y, hp[i].y);
             EXPECT_EQ(q.z, hp[i].z);
@@ -333,6 +336,7 @@ TEST(REveTrackSet, NMaxTruncationWithKinks)
    for (auto [n_max, at] : std::vector<std::pair<int, int>>{{10, 3}, {late_kink + 1, 12}}) {
       auto prop = new NMaxPropagator(n_max);
       TS ts("nmax", "", prop);
+      const auto &zl = ts.RefZLines();
       auto track = make_track(prop, hp_free[at]);
 
       std::vector<REX::REveTrack::Kink_t> kinks;
@@ -352,17 +356,17 @@ TEST(REveTrackSet, NMaxTruncationWithKinks)
          EXPECT_EQ(kinks[0].fPoint, n - 1);
 
       const int k = ts.AddTrack(*track);
-      const TS::Stroke &st = ts.RefStrokes()[k];
+      const ZL::Stroke &st = zl.RefStrokes()[k];
       EXPECT_EQ(st.nSeg, n - 1) << "n_max " << n_max;
       EXPECT_EQ(ts.GetNPoints(), n + (kink_inside ? 1 : 0)) << "n_max " << n_max;
       int n_break = 0;
       for (int i = 0; i < st.nSeg; ++i) {
-         const TS::Segment &sg = ts.RefSegments()[st.firstSeg + i];
+         const ZL::Segment &sg = zl.RefSegments()[st.firstSeg + i];
          EXPECT_LT(sg.i0, ts.GetNPoints());
          EXPECT_LT(sg.i1, n);
          EXPECT_LT(sg.iNext, n);
          EXPECT_EQ(sg.L, (float)(s[i + 1] - s[i])) << "segment " << i;
-         if (sg.flags & TS::kSegBreak) {
+         if (sg.flags & ZL::kSegBreak) {
             ++n_break;
             EXPECT_EQ(i, kinks[0].fPoint);
          }
@@ -371,47 +375,68 @@ TEST(REveTrackSet, NMaxTruncationWithKinks)
    }
 }
 
-// AddSegmentTrack() and AddPolyline() give one stroke per call, numbered in
-// the order of the calls. A segment joins two consecutive points, with the
-// chord as its arc length and the neighbour points, -1 at the ends of the
-// stroke, where the segments have the caps. A point has the unit momentum as
-// its direction, none on a polyline or for a zero momentum, and the sum of the
-// chords as its path length. The pT and eta of a segment track are those of
-// its first momentum. A polyline of one point gives a stroke without segments
-// and without kinematics.
+// AddSpline() and AddPolyline() give one stroke per call, numbered in the order
+// of the calls. A segment joins two consecutive points, with the chord as its
+// arc length and the neighbour points, -1 at the ends of the stroke, where the
+// segments have the caps. A point has the unit momentum as its direction, none
+// without momenta or for a zero momentum, and the sum of the chords as its path
+// length. A polyline's segments have the straight flag, and so do the segments
+// a spline lists, in any order and with repeats; indices outside the path are
+// ignored. The pT and eta of a spline with momenta are those of the first
+// momentum. Fewer than two points, or a different number of momenta and
+// points, give a stroke without segments and without kinematics.
 TEST(REveTrackSet, Strokes)
 {
    using V = std::vector<REX::REveVectorD>;
    REX::REveManager::Create();
    struct Case {
       const char *fName;
-      V fPts, fMom; // with momenta: AddSegmentTrack(), else AddPolyline()
+      V fPts, fMom;               // no momenta: AddSpline(pts)
+      std::vector<int> fIdcs;     // the straight indices given
+      bool fPolyline;             // AddPolyline(pts)
+      std::vector<int> fStraight; // the straight flag of each segment, none if empty
    };
+   V seven;
+   for (int i = 0; i < 7; ++i)
+      seven.emplace_back(i, 0.1 * i * i, 0);
+   // Segment 2 ends and segment 3 starts at the zero momentum.
+   const V mom7 = {{1, 0, 0}, {2, 0.2, 0}, {3, 1, 0}, {0, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, 4, 0}};
+   const V three = {{0, 0, 0}, {3, 4, 0}, {3, 4, 12}};
    // clang-format off
    const std::vector<Case> cases = {
-      {"two states", {{1, 2, 3}, {4, 6, 3}}, {{0, 3, 4}, {3, 0, 0}}},
-      {"two states, zero momentum first", {{0, 0, 0}, {0, 0, 2}}, {{0, 0, 0}, {0, 7, 0}}},
-      {"polyline", {{0, 0, 0}, {3, 4, 0}, {3, 4, 12}}, {}},
-      {"one point", {{1, 1, 1}}, {}},
+      {"two states", {{1, 2, 3}, {4, 6, 3}}, {{0, 3, 4}, {3, 0, 0}}, {}, false, {}},
+      {"two states, zero momentum first", {{0, 0, 0}, {0, 0, 2}}, {{0, 0, 0}, {0, 7, 0}}, {}, false, {}},
+      {"zero momentum inside and last", {{0, 0, 0}, {3, 4, 0}, {3, 4, 12}, {6, 8, 12}},
+       {{0, 2, 0}, {0, 0, 0}, {1, 1, 0}, {0, 0, 0}}, {}, false, {}},
+      {"no momenta", three, {}, {}, false, {}},
+      {"polyline", three, {}, {}, true, {}},
+      {"straight indices", seven, mom7, {4, 1, 4, 2}, false, {0, 1, 1, 0, 1, 0}},
+      {"straight indices outside", seven, mom7, {-1, 6, 7, 100}, false, {}},
+      {"straight at the ends and the zero momentum", seven, mom7, {5, 0, -3, 3}, false, {1, 0, 0, 1, 0, 1}},
+      {"one point", {{1, 1, 1}}, {}, {}, false, {}},
+      {"one point with a momentum", {{1, 1, 1}}, {{1, 0, 0}}, {0}, false, {}},
+      {"more momenta than points", {{0, 0, 0}, {1, 0, 0}}, {{1, 0, 0}, {1, 0, 0}, {1, 0, 0}}, {}, false, {}},
    };
    // clang-format on
 
    TS ts("strokes");
+   const auto &zl = ts.RefZLines();
    for (size_t c = 0; c < cases.size(); ++c) {
       const Case &cs = cases[c];
       SCOPED_TRACE(cs.fName);
       const int p_base = ts.GetNPoints(), s_base = ts.GetNSegments();
-      const int k =
-         cs.fMom.empty() ? ts.AddPolyline(cs.fPts) : ts.AddSegmentTrack(cs.fPts[0], cs.fMom[0], cs.fPts[1], cs.fMom[1]);
+      const int k = cs.fPolyline      ? ts.AddPolyline(cs.fPts)
+                    : cs.fMom.empty() ? ts.AddSpline(cs.fPts)
+                                      : ts.AddSpline(cs.fPts, cs.fMom, cs.fIdcs);
       ASSERT_EQ(k, (int)c);
 
       const int n = cs.fPts.size();
-      const bool valid = n >= 2;
-      const TS::Stroke &st = ts.RefStrokes()[k];
+      const bool valid = n >= 2 && (cs.fMom.empty() || cs.fMom.size() == cs.fPts.size());
+      const ZL::Stroke &st = zl.RefStrokes()[k];
       EXPECT_EQ(st.firstSeg, s_base);
       ASSERT_EQ(st.nSeg, valid ? n - 1 : 0);
       ASSERT_EQ(ts.GetNPoints() - p_base, valid ? n : 0);
-      if (!cs.fMom.empty()) {
+      if (valid && !cs.fMom.empty()) {
          EXPECT_FLOAT_EQ(ts.GetStrokePt(k), cs.fMom[0].Perp());
          if (cs.fMom[0].Perp() > 0) {
             EXPECT_NEAR(ts.GetStrokeEta(k), cs.fMom[0].Eta(), 1e-6);
@@ -424,7 +449,7 @@ TEST(REveTrackSet, Strokes)
 
       double len = 0;
       for (int i = 0; i < n; ++i) {
-         const TS::Point &p = ts.RefPoints()[p_base + i];
+         const ZL::Point &p = zl.RefPoints()[p_base + i];
          if (i > 0)
             len += (cs.fPts[i] - cs.fPts[i - 1]).Mag();
          const REX::REveVectorD m = cs.fMom.empty() ? REX::REveVectorD() : cs.fMom[i];
@@ -439,8 +464,10 @@ TEST(REveTrackSet, Strokes)
          EXPECT_EQ(p.W, 1) << "point " << i;
       }
       for (int i = 0; i + 1 < n; ++i) {
-         const TS::Segment &g = ts.RefSegments()[s_base + i];
-         const int flags = (i == 0 ? TS::kSegCapStart : 0) | (i == n - 2 ? TS::kSegCapEnd : 0);
+         const ZL::Segment &g = zl.RefSegments()[s_base + i];
+         const bool straight = cs.fPolyline || (!cs.fStraight.empty() && cs.fStraight[i]);
+         const int flags =
+            (straight ? ZL::kSegStraight : 0) | (i == 0 ? ZL::kSegCapStart : 0) | (i == n - 2 ? ZL::kSegCapEnd : 0);
          EXPECT_EQ(g.i0, p_base + i) << "segment " << i;
          EXPECT_EQ(g.i1, p_base + i + 1) << "segment " << i;
          EXPECT_EQ(g.stroke, k) << "segment " << i;
@@ -495,7 +522,7 @@ TEST(REveTrackSet, StrokeVisibleDelta)
    ASSERT_EQ(bin.size(), tbl->AlignedBytes());
    EXPECT_EQ(At<Int_t>(bin.data(), 0), 4);
    for (int k = 0; k < 4; ++k)
-      EXPECT_EQ(At<Int_t>(bin.data(), 16 * (1 + k) + 12) & TS::kSF_Visible, k == 2 ? 0 : 1) << "stroke " << k;
+      EXPECT_EQ(At<Int_t>(bin.data(), 16 * (1 + k) + 12) & ZL::kSF_Visible, k == 2 ? 0 : 1) << "stroke " << k;
    EXPECT_EQ(std::memcmp(bin.data(), tbl->RawData(), tbl->Bytes()), 0);
 
    // The main colour recolours the strokes that have it: tbl and the core JSON.
@@ -633,7 +660,7 @@ TEST(REveTrackSet, SelectByPtEta)
    EXPECT_EQ(j["arr"][0]["fMaxPt"], 5);
    ASSERT_EQ(j["arr"][0]["render_data"]["entries"].size(), 1u);
    for (int k = 0; k < 6; ++k)
-      EXPECT_EQ((At<Int_t>(bin.data(), 16 * (1 + k) + 12) & TS::kSF_Visible) != 0, (bool)visible()[k])
+      EXPECT_EQ((At<Int_t>(bin.data(), 16 * (1 + k) + 12) & ZL::kSF_Visible) != 0, (bool)visible()[k])
          << "stroke " << k;
 
    // The eta range combines with the pT range.
