@@ -742,77 +742,25 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
 
    // ===================================================================================
-   // Track maker class
+   // ZLines maker classes: tracks and lines
    // ===================================================================================
 
-   /** The maker of an REveLine and an REveTrack, and of their projected
-     * copies: one RC.Stripes of the segments between consecutive points of
-     * the entry `pos`, a line strip, see REveLine, in the line colour and
-     * twice the line width. A projected track has one range of `pos` per
-     * piece between break points, see REveTrackProjected; the segment from
-     * the last point of a piece to the first point of the next is not drawn.
-     * It stays in the drawing as a segment of no length at the earlier point,
-     * so that segment k of the drawing starts at point k. Picking and
-     * selection are the default control's. */
-   class TrackMaker extends ElementMaker {
-
-      build(rd) {
-         const el = this.el, creator = this.scene.creator;
-         const pos = rd.entries && rd.entries.pos;
-         if (!pos || !pos.array) return null;
-
-         const v = pos.array, N = pos.count;
-
-         // A piece that starts after point 0 starts at a break.
-         const breaks = new Set();
-         for (const [start] of pos.ranges || [])
-            if (start > 0) breaks.add(start);
-
-         const buf = new Float32Array((N - 1) * 6);
-         for (let k = 0, o = 0; k < N - 1; ++k, o += 6) {
-            const e = breaks.has(k + 1) ? k : k + 1;
-            buf[o]     = v[3 * k];
-            buf[o + 1] = v[3 * k + 1];
-            buf[o + 2] = v[3 * k + 2];
-            buf[o + 3] = v[3 * e];
-            buf[o + 4] = v[3 * e + 1];
-            buf[o + 5] = v[3 * e + 2];
-         }
-
-         const geom = new RC.Geometry();
-         geom.vertices = new RC.Float32Attribute(buf, 3);
-
-         const line = creator.RcMakeStripes(geom, 2 * el.fLineWidth, RcCol(el.fLineColor));
-         creator.RcApplyStripesMaterials(el, line, 2);
-         if (creator.RcPickable(el, line, true))
-            line.get_ctrl = () => this;
-         return line;
-      }
-
-   } // class TrackMaker
-
-   ElementMaker.register("makeTrack", TrackMaker);
-
-
-   // ===================================================================================
-   // Track set maker class
-   // ===================================================================================
-
-   /** The maker of an REveTrackSet, drawn by one RC.ZLines from the entries
-     * `pts` and `tbl`, both as textures.
+   /** The base of the makers whose drawing is one RC.ZLines over the entries
+     * `pts` and `tbl`, both as textures; REveZLinesData on the server writes
+     * them. The tables texture's image starts with the header texel
+     * (nStrokes, nSegs, segBase, version), from which ZLines reads the counts;
+     * stroke k at texel 1 + k is (firstSeg, nSeg, rgba, flags), segment s at
+     * texel segBase + 2 s has its stroke in .w.
      *
-     * Picking and selection: the pick pass returns a segment; the server
-     * selects strokes; the outline pass draws a list of segments. The tables
-     * texture's image maps between the two: texel 0 is (nStrokes, nSegs,
-     * segBase, version), stroke k at texel 1 + k is (firstSeg, nSeg, rgba,
-     * flags), segment s at texel segBase + 2 s has its stroke in .w. */
-   class TrackSetMaker extends ElementMaker {
+     * A subclass gives the quads per segment, the width mode and the width,
+     * samples(), screenWidth() and lineWidth(). */
+   class ZLinesMaker extends ElementMaker {
 
       build(rd) {
          const el = this.el, en = rd.entries;
          if (!en || !en.pts || !en.tbl || !en.pts.array || !en.tbl.array) return null;
 
-         const zl = new RC.ZLines(null, { samples: el.fSamples, screenWidth: el.fScreenWidth });
+         const zl = new RC.ZLines(null, { samples: this.samples(), screenWidth: this.screenWidth() });
          zl.setTextures(RenderData.toTexture(en.pts), RenderData.toTexture(en.tbl));
          this.applyCoreJson(zl);
 
@@ -828,13 +776,13 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       /** Samples, the width mode and the line widths of the ZLines material's
         * passes, from the core JSON. In pixels the drawing pass runs
         * supersampled, picking and outline do not; picking takes twice the
-        * width, as for REveTrack's stripes. */
+        * width, as the Stripes of REveStraightLineSet do. */
       applyCoreJson(zl) {
-         const el = this.el, creator = this.scene.creator;
-         zl.samples = el.fSamples;
-         zl.screenWidth = el.fScreenWidth;
-         const w = el.fLineWidth;
-         if (el.fScreenWidth) {
+         const creator = this.scene.creator;
+         zl.samples = this.samples();
+         zl.screenWidth = this.screenWidth();
+         const w = this.lineWidth();
+         if (zl.screenWidth) {
             const m = zl.material, MODE = RC.Material.MODE;
             m.lineWidth = w * creator.LINE_WIDTH_FAC * creator.SSAA;
             m.setLineWidth(2 * w * creator.LINE_WIDTH_FAC, MODE.PICK);
@@ -860,16 +808,105 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
             if (tag === "tbl") zl.tablesChanged();
             else if (tag === "pts") zl.pointsChanged();
          }
-         this.n_update_entries = (this.n_update_entries || 0) + 1;
          return true;
       }
 
-      // Control
+      /** Frees the ZLines' arena memory, the walk state and the mirrors of
+        * the textures; the textures belong to the entries. */
+      dispose() {
+         if (this.obj3d && this.obj3d.dispose) this.obj3d.dispose();
+      }
 
       tables() {
-         const tex = this.obj3d.tablesTexture;
+         const tex = this.obj3d ? this.obj3d.tablesTexture : null;
          return tex ? tex.image : null;
       }
+
+   } // class ZLinesMaker
+
+
+   /** The maker of an REveLine and an REveTrack, and of their projected
+     * copies: one stroke of a ZLines, see REveLine. A line without
+     * directions that is not smooth has the straight flag on every segment
+     * and is drawn with straight segments, a smooth one as the Catmull-Rom
+     * curve through its points. A line with directions is the curve with
+     * those tangents, Catmull-Rom where a direction is zero. A track's points
+     * have the unit momenta, and a projected track's stroke has no segment
+     * across a break.
+     *
+     * The width is the line width in pixels. A segment has up to 32 quads,
+     * fewer by the level of detail. The colour is
+     * the stroke's, set from the main colour when the drawing is built and
+     * written in place when the main colour changes. Picking and selection
+     * are the default control's: a track has no secondary selection, so the
+     * picked segment does not matter. The control does not support
+     * fAlwaysSecSelect on a line or a track: it would send the picked segment
+     * as the index of a point, which a kink or a break offsets. */
+   class TrackMaker extends ZLinesMaker {
+
+      samples() { return 32; }
+      screenWidth() { return true; }
+      lineWidth() { return this.el.fLineWidth || 1; }
+
+      /** The main colour from the client's palette as the stroke's
+        * 0xRRGGBBAA, as RcCol() gives it to the other makers. A component can
+        * differ by one from the server's packing, REveZLinesData::RGBA(). */
+      strokeRGBA() {
+         const c = RcCol(this.el.fMainColor);
+         const b = (v) => Math.max(0, Math.min(255, Math.round(255 * v)));
+         return ((b(c.r) << 24) | (b(c.g) << 16) | (b(c.b) << 8) | 255) | 0;
+      }
+
+      /** The stroke takes the main colour before the drawing is made, so that
+        * a drawing built from data cached before a colour change, in a viewer
+        * opened later, has the new colour. refresh() then compares with the
+        * colour written here and rewrites the tables only for a new colour. */
+      build(rd) {
+         const t = rd.entries && rd.entries.tbl && rd.entries.tbl.array;
+         const rgba = this.strokeRGBA();
+         const changed = t && t[0] === 1 && t[6] !== rgba;
+         if (changed) t[6] = rgba;
+         const zl = super.build(rd);
+         if (zl && changed) zl.tablesChanged();
+         this.applied_rgba = rgba;
+         return zl;
+      }
+
+      /** A core JSON change, of the width or of the main colour: both are
+        * applied in place, the colour into the stroke texel of the tables
+        * image, which every viewer's drawing shares. */
+      refresh() {
+         super.refresh();
+         const t = this.tables();
+         if (t && t[0] === 1) {
+            const rgba = this.strokeRGBA();
+            if (rgba !== this.applied_rgba) {
+               t[6] = rgba;
+               this.applied_rgba = rgba;
+               this.obj3d.tablesChanged();
+            }
+         }
+         return true;
+      }
+
+   } // class TrackMaker
+
+   ElementMaker.register("makeTrack", TrackMaker);
+
+
+   /** The maker of an REveTrackSet, drawn by one RC.ZLines from the entries
+     * `pts` and `tbl`, see ZLinesMaker.
+     *
+     * Picking and selection: the pick pass returns a segment; the server
+     * selects strokes; the outline pass draws a list of segments. The tables
+     * texture's image maps between the two. */
+   class TrackSetMaker extends ZLinesMaker {
+
+      samples() { return this.el.fSamples; }
+      screenWidth() { return this.el.fScreenWidth; }
+      lineWidth() { return this.el.fLineWidth; }
+
+      // Control
 
       extractIndex(instance) {
          const t = this.tables();
@@ -918,8 +955,20 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          return this.elementSelectedSendMIR(idx, this.scene.mgr.global_selection_id, event);
       }
 
+      /** The highlight is sent only when it changes. The server toggles a
+        * stroke that is picked again, so a second hover on the highlighted
+        * stroke would clear its highlight and its tooltip. */
       elementHighlighted(idx, event) {
-         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_highlight_id, event);
+         if (idx === undefined) return false;
+         const mgr = this.scene.mgr;
+         const hs = mgr.GetElement(mgr.global_highlight_id);
+         const a = hs ? hs.prev_sel_list : null;
+         if (a && a.length === 1 && a[0].primary === this.el.fElementId &&
+             a[0].sec_idcs && a[0].sec_idcs.length === 1 && a[0].sec_idcs[0] === idx)
+            return true;
+         if (mgr.CheckSendThreshold())
+            return true;
+         return this.elementSelectedSendMIR(idx, mgr.global_highlight_id, event);
       }
 
    } // class TrackSetMaker

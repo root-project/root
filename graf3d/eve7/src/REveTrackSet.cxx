@@ -23,6 +23,8 @@
 
 using namespace ROOT::Experimental;
 
+using ZL = REveZLinesData;
+
 /** \class REveTrackSet
 \ingroup REve
 A set of tracks drawn as one object. Each track is a stroke, a contiguous run
@@ -35,24 +37,19 @@ tracks are not addressable as elements, have no Ged page of their own and are
 not projected into RhoZ or RPhi. The client draws the set as one ZLines object
 from two textures, whatever the number of tracks.
 
-The data are three tables, the layouts of RenderCore's ZLines:
-  - points, three RGBA32F texels each: position and width scale; direction and
-    width rate; ribbon vector and the path length;
-  - segments, two RGBA32I texels each: the two points, the arc length as float
-    bits and the stroke; the neighbour points before and after, and flags;
-  - strokes, one RGBA32I texel each: the first segment, the segment count, the
-    colour as 0xRRGGBBAA and flags, bit 0 visible.
-
-BuildRenderData() writes two texture entries, `pts` with the points and `tbl`
-with a header texel (number of strokes, number of segments, segBase, version),
-the strokes from texel 1 and the segments from texel segBase. A change of
-stroke colour or visibility rewrites `tbl` in place and goes to the client as
-a kCBRenderEntries update, without the points.
+The data are the three tables of RenderCore's ZLines, points, segments and
+strokes, held and packed by REveZLinesData. BuildRenderData() writes them as
+two texture entries, `pts` with the points and `tbl` with the header, strokes
+and segments. A change of stroke colour or visibility rewrites `tbl` in place
+and goes to the client as a kCBRenderEntries update, without the points.
 
 Tracks are added from a propagated REveTrack, AddTrack(), whose propagator
-gives each point its momentum direction and path length; from two states,
-AddSegmentTrack(); or as a polyline without directions, AddPolyline(), for
-which the client takes Catmull-Rom tangents from the neighbour points.
+gives each point its momentum direction and path length; from points with a
+momentum at each, AddSpline(), as a simulated particle's recorded trajectory
+or, with two points, a track between two states; from points alone,
+AddSpline() without momenta, for which the client takes Catmull-Rom tangents
+from the neighbour points; or as a polyline of straight segments,
+AddPolyline().
 
 A stroke is a snapshot of its track at the time it is added. The set keeps no
 reference to the track, and the propagator rebuilds only the REveTrack elements
@@ -73,16 +70,6 @@ REveTrackList after its SelectByPt() are shown.
 */
 
 namespace {
-
-static_assert(sizeof(REveTrackSet::Point) == 48, "Point is three RGBA32F texels");
-static_assert(sizeof(REveTrackSet::Segment) == 32, "Segment is two RGBA32I texels");
-static_assert(sizeof(REveTrackSet::Stroke) == 16, "Stroke is one RGBA32I texel");
-
-REveTrackSet::Point MakePoint(const REveVectorD &x, const REveVectorD &d, double s)
-{
-   return {(float)x.fX, (float)x.fY, (float)x.fZ, 1.f, (float)d.fX, (float)d.fY,
-           (float)d.fZ, 0.f,         0.f,         0.f, 0.f,         (float)s};
-}
 
 REveVectorD Unit(const REveVectorD &p)
 {
@@ -137,9 +124,7 @@ void REveTrackSet::SetPropagator(REveTrackPropagator *prop)
 
 void REveTrackSet::Reset()
 {
-   fPoints.clear();
-   fSegments.clear();
-   fStrokes.clear();
+   fZLines.Clear();
    fTitles.clear();
    fPt.clear();
    fEta.clear();
@@ -152,42 +137,27 @@ void REveTrackSet::Reset()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Colour index c as 0xRRGGBBAA.
-
-unsigned REveTrackSet::RGBA(Color_t c)
-{
-   UChar_t rgba[4];
-   REveUtil::ColorFromIdx(c, rgba, kTRUE);
-   return ((unsigned)rgba[0] << 24) | ((unsigned)rgba[1] << 16) | ((unsigned)rgba[2] << 8) | (unsigned)rgba[3];
-}
-
-////////////////////////////////////////////////////////////////////////////////
 /// Open a new stroke in the set's main colour, visible and inside the
-/// kinematic ranges, starting at the next segment. Returns its index.
+/// kinematic ranges, starting at the next segment, with `seg_flags` on each of
+/// its segments. Returns its index.
 
-int REveTrackSet::BeginStroke(const std::string &title)
+int REveTrackSet::BeginStroke(const std::string &title, int seg_flags)
 {
-   fStrokes.push_back({(int)fSegments.size(), 0, RGBA(GetMainColor()), kSF_Visible});
    fTitles.push_back(title);
    fPt.push_back(std::numeric_limits<Float_t>::quiet_NaN());
    fEta.push_back(std::numeric_limits<Float_t>::quiet_NaN());
    fItemVisible.push_back(true);
    fInRange.push_back(true);
-   return (int)fStrokes.size() - 1;
+   return fZLines.BeginStroke(RGBA(GetMainColor()), ZL::kSF_Visible, seg_flags);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Close the open stroke, see REveZLinesData::EndStroke(), and stamp the set
 /// for a full update.
 
-void REveTrackSet::EndStroke(int k)
+void REveTrackSet::EndStroke(int /* k */)
 {
-   Stroke &st = fStrokes[k];
-   st.nSeg = (int)fSegments.size() - st.firstSeg;
-   if (st.nSeg > 0) {
-      fSegments[st.firstSeg].flags |= kSegCapStart;
-      fSegments[st.firstSeg + st.nSeg - 1].flags |= kSegCapEnd;
-   }
+   fZLines.EndStroke();
    StampObjProps();
 }
 
@@ -216,9 +186,9 @@ void REveTrackSet::SetStrokeKinematics(int k, const REveVectorD &p)
 /// the segments, with arc lengths from the propagator's path lengths. Where a
 /// daughter or reference path mark changes the momentum, the outgoing segment
 /// starts at a second point at the same position, with the new direction and
-/// the break flag. A track whose vertex is outside the bounds gives a stroke
-/// without segments, so that stroke indices follow the order of the calls.
-/// Returns the stroke index.
+/// the break flag, see REveZLinesData::AddPath(). A track whose vertex is
+/// outside the bounds gives a stroke without segments, so that stroke indices
+/// follow the order of the calls. Returns the stroke index.
 
 int REveTrackSet::AddTrack(REveTrack &track)
 {
@@ -238,34 +208,15 @@ int REveTrackSet::AddTrack(REveTrack &track)
       const std::vector<Double_t> &s = rTP.GetPathLengths();
       const int n = (int)hp.size();
 
-      if (n >= 2) {
-         const int base = (int)fPoints.size();
-         for (auto &h : hp)
-            fPoints.push_back({h.x, h.y, h.z, h.W, h.dx, h.dy, h.dz, h.S, h.nx, h.ny, h.nz, h.param});
-
-         auto kink = kinks.begin();
-         for (int i = 0; i + 1 < n; ++i) {
-            int i0 = base + i;
-            int iPrev = i > 0 ? base + i - 1 : -1;
-            int flags = 0;
-            while (kink != kinks.end() && kink->fPoint < i)
-               ++kink;
-            if (kink != kinks.end() && kink->fPoint == i && i > 0) {
-               // The outgoing record of the kink: same position, new direction.
-               Point p = fPoints[base + i];
-               const REveVectorD d = Unit(kink->fP);
-               p.dx = d.fX;
-               p.dy = d.fY;
-               p.dz = d.fZ;
-               fPoints.push_back(p);
-               i0 = (int)fPoints.size() - 1;
-               iPrev = -1;
-               flags = kSegBreak;
-            }
-            const int iNext = i + 2 < n ? base + i + 2 : -1;
-            fSegments.push_back({i0, base + i + 1, (float)(s[i + 1] - s[i]), k, iPrev, iNext, flags, 0});
-         }
+      std::vector<REveVector> pos(n), dir(n);
+      for (int i = 0; i < n; ++i) {
+         pos[i].Set(hp[i].x, hp[i].y, hp[i].z);
+         dir[i].Set(hp[i].dx, hp[i].dy, hp[i].dz);
       }
+      std::vector<ZL::Kink> zk;
+      for (auto &kk : kinks)
+         zk.push_back({kk.fPoint, REveVector(Unit(kk.fP))});
+      fZLines.AddPath(n, pos.data(), dir.data(), s.data(), &zk);
       rTP.ResetTrack();
    }
 
@@ -286,48 +237,71 @@ int REveTrackSet::AddTrack(const REveRecTrackD &rt)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Add a track of one segment between two states, positions x0 and x1 and
-/// momenta p0 and p1, with the chord as its arc length. Its kinematics for
-/// the selection are those of p0. Returns the stroke index.
+/// Add a smooth curve through `pts`, with no directions: the client takes the
+/// tangents from the neighbour points, Catmull-Rom. The arc lengths are the
+/// chords. The stroke has no kinematics, and the kinematic selection leaves it
+/// alone. Fewer than two points give a stroke without segments, so that stroke
+/// indices follow the order of the calls. Returns the stroke index.
 
-int REveTrackSet::AddSegmentTrack(const REveVectorD &x0, const REveVectorD &p0, const REveVectorD &x1,
-                                  const REveVectorD &p1)
+int REveTrackSet::AddSpline(const std::vector<REveVectorD> &pts)
 {
    const int k = BeginStroke("");
-   SetStrokeKinematics(k, p0);
-   const double L = (x1 - x0).Mag();
-   const int base = (int)fPoints.size();
-   fPoints.push_back(MakePoint(x0, Unit(p0), 0));
-   fPoints.push_back(MakePoint(x1, Unit(p1), L));
-   fSegments.push_back({base, base + 1, (float)L, k, -1, -1, 0, 0});
+   fZLines.AddPath((int)pts.size(), pts.data());
    EndStroke(k);
    return k;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Add a polyline through pts, with no directions: the client takes the
-/// tangents from the neighbour points. The arc lengths are the chords.
-/// A polyline has no kinematics, and the kinematic selection leaves it alone.
-/// Returns the stroke index.
+/// Add a smooth curve through `pts` with the momentum at each point, as recorded
+/// along a simulated particle's trajectory; with two points, a track between
+/// two states. Each segment is a cubic Hermite whose tangents point along the
+/// momenta at its two points; its chord is its arc length and the tangents'
+/// magnitude. A point with zero momentum, as where a particle stops, has no
+/// direction, and the client takes the direction of the chord between its
+/// neighbour points, or of its one segment at an end of the path. The
+/// kinematics for the selection are those of the first momentum. Fewer than
+/// two points, or a different number of momenta and points, give a stroke
+/// without segments and without kinematics, so that stroke indices follow the
+/// order of the calls. Returns the stroke index.
+///
+/// The segments listed in `straight` get the straight flag and are drawn as
+/// their chords, with a corner at each end. Segment i runs from point i to
+/// point i + 1. Indices outside the path are ignored, and the order and
+/// repeats of the indices do not matter. The list suits a trajectory on which
+/// the caller has found segments that a curve along the momenta would not
+/// follow, such as one holding a scattering or an interaction.
 
-int REveTrackSet::AddPolyline(const std::vector<REveVectorD> &pts)
+int REveTrackSet::AddSpline(const std::vector<REveVectorD> &pts, const std::vector<REveVectorD> &momenta,
+                            const std::vector<int> &straight)
 {
    const int k = BeginStroke("");
    const int n = (int)pts.size();
-   if (n >= 2) {
-      const int base = (int)fPoints.size();
-      double s = 0;
-      for (int i = 0; i < n; ++i) {
-         if (i > 0)
-            s += (pts[i] - pts[i - 1]).Mag();
-         fPoints.push_back(MakePoint(pts[i], REveVectorD(), s));
-      }
-      for (int i = 0; i + 1 < n; ++i) {
-         const float L = (pts[i + 1] - pts[i]).Mag();
-         fSegments.push_back(
-            {base + i, base + i + 1, L, k, i > 0 ? base + i - 1 : -1, i + 2 < n ? base + i + 2 : -1, 0, 0});
-      }
+   if (n >= 2 && momenta.size() == pts.size()) {
+      SetStrokeKinematics(k, momenta[0]);
+      std::vector<REveVector> dir(n);
+      for (int i = 0; i < n; ++i)
+         dir[i].Set(Unit(momenta[i]));
+      const int first = fZLines.GetNSegments();
+      fZLines.AddPath(n, pts.data(), dir.data());
+      // Without kinks or breaks, segment i of the path runs from point i to i + 1.
+      for (int i : straight)
+         if (i >= 0 && i + 1 < n)
+            fZLines.RefSegment(first + i).flags |= ZL::kSegStraight;
    }
+   EndStroke(k);
+   return k;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Add a polyline through `pts`, each segment drawn as its chord whatever its
+/// neighbours. The arc lengths are the chords. A polyline has no kinematics,
+/// and the kinematic selection leaves it alone. Fewer than two points give a
+/// stroke without segments. Returns the stroke index.
+
+int REveTrackSet::AddPolyline(const std::vector<REveVectorD> &pts)
+{
+   const int k = BeginStroke("", ZL::kSegStraight);
+   fZLines.AddPath((int)pts.size(), pts.data());
    EndStroke(k);
    return k;
 }
@@ -346,7 +320,7 @@ void REveTrackSet::StampStrokes()
 
 void REveTrackSet::SetStrokeColor(int k, Color_t c)
 {
-   fStrokes.at(k).rgba = RGBA(c);
+   fZLines.RefStroke(k).rgba = RGBA(c);
    StampStrokes();
 }
 
@@ -355,7 +329,7 @@ void REveTrackSet::SetStrokeColor(int k, Color_t c)
 
 void REveTrackSet::SetStrokeColorRGBA(int k, UChar_t r, UChar_t g, UChar_t b, UChar_t a)
 {
-   fStrokes.at(k).rgba = ((unsigned)r << 24) | ((unsigned)g << 16) | ((unsigned)b << 8) | (unsigned)a;
+   fZLines.RefStroke(k).rgba = ((unsigned)r << 24) | ((unsigned)g << 16) | ((unsigned)b << 8) | (unsigned)a;
    StampStrokes();
 }
 
@@ -377,9 +351,9 @@ void REveTrackSet::SetStrokeVisible(int k, bool on)
 
 bool REveTrackSet::UpdateStrokeVisible(int k)
 {
-   Stroke &st = fStrokes[k];
+   ZL::Stroke &st = fZLines.RefStroke(k);
    const bool on = fItemVisible[k] && fInRange[k];
-   const int f = on ? (st.flags | kSF_Visible) : (st.flags & ~kSF_Visible);
+   const int f = on ? (st.flags | ZL::kSF_Visible) : (st.flags & ~ZL::kSF_Visible);
    if (f == st.flags)
       return false;
    st.flags = f;
@@ -451,7 +425,8 @@ void REveTrackSet::SetMainColor(Color_t c)
 {
    const unsigned old_rgba = RGBA(GetMainColor()), new_rgba = RGBA(c);
    bool changed = false;
-   for (auto &st : fStrokes) {
+   for (int k = 0; k < GetNStrokes(); ++k) {
+      ZL::Stroke &st = fZLines.RefStroke(k);
       if (st.rgba == old_rgba && old_rgba != new_rgba) {
          st.rgba = new_rgba;
          changed = true;
@@ -556,44 +531,16 @@ Int_t REveTrackSet::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// The tables as texels: the header (nStrokes, nSegs, segBase, version), the
-/// strokes from texel 1 and the segments from texel segBase. t holds at least
-/// 4 * (segBase + 2 * nSegs) ints.
-
-void REveTrackSet::PackTables(Int_t *t) const
-{
-   const int nst = GetNStrokes(), nsg = GetNSegments(), sb = SegBase(nst);
-   t[0] = nst;
-   t[1] = nsg;
-   t[2] = sb;
-   t[3] = kTablesVersion;
-   std::memcpy(t + 4, fStrokes.data(), nst * sizeof(Stroke));
-   std::memset(t + 4 * (1 + nst), 0, 4 * (sb - 1 - nst) * sizeof(Int_t));
-   std::memcpy(t + 4 * sb, fSegments.data(), nsg * sizeof(Segment));
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Two texture entries: `pts`, the points, three RGBA32F texels each, and
-/// `tbl`, the header, strokes and segments in RGBA32I texels. A set without
-/// segments has nothing to draw and builds no render data.
+/// Write two texture entries, `pts` and `tbl`, see REveZLinesData::WriteEntries().
+/// A set without segments has nothing to draw and builds no render data.
 
 void REveTrackSet::BuildRenderData()
 {
-   if (fSegments.empty())
+   if (GetNSegments() == 0)
       return;
 
-   using RD = REveRenderData;
-   fRenderData = std::make_unique<RD>("makeTrackSet");
-
-   auto &pts = fRenderData->NewEntry("pts", RD::EType::kF32, 4);
-   auto p = pts.Alloc<float>(3 * fPoints.size());
-   std::memcpy(p.data(), fPoints.data(), fPoints.size() * sizeof(Point));
-   pts.AsTexture(RD::ETexFormat::kRGBA32F, 3);
-
-   auto &tbl = fRenderData->NewEntry("tbl", RD::EType::kI32, 4);
-   auto t = tbl.Alloc<Int_t>(SegBase(GetNStrokes()) + 2 * GetNSegments());
-   PackTables(t.data());
-   tbl.AsTexture(RD::ETexFormat::kRGBA32I);
+   fRenderData = std::make_unique<REveRenderData>("makeTrackSet");
+   fZLines.WriteEntries(*fRenderData);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -603,16 +550,8 @@ void REveTrackSet::BuildRenderData()
 
 void REveTrackSet::BuildRenderEntries(const std::set<std::string> &tags)
 {
-   REveRenderData::Entry *tbl = fRenderData ? fRenderData->Find("tbl") : nullptr;
-   REveRenderData::Entry *pts = fRenderData ? fRenderData->Find("pts") : nullptr;
-   if (!tbl || !pts) {
+   if (!fRenderData || !fZLines.RefreshEntries(*fRenderData, tags))
       REveElement::BuildRenderEntries(tags);
-      return;
-   }
-   if (tags.count("tbl"))
-      PackTables(tbl->DataAs<Int_t>());
-   if (tags.count("pts"))
-      std::memcpy(pts->DataAs<float>(), fPoints.data(), fPoints.size() * sizeof(Point));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -623,6 +562,6 @@ void REveTrackSet::BuildRenderEntries(const std::set<std::string> &tags)
 void REveTrackSet::ComputeBBox()
 {
    BBoxInit();
-   for (auto &p : fPoints)
+   for (auto &p : fZLines.RefPoints())
       BBoxCheckPoint(p.x, p.y, p.z);
 }

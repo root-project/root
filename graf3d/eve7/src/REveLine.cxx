@@ -24,9 +24,21 @@ using namespace ROOT::Experimental;
 \ingroup REve
 An arbitrary polyline with fixed line and marker attributes.
 
-The render data is one entry, `pos`, f32 x 3: the fSize points, primitive
-line strip. The client draws the segments between consecutive points; a
-projected track gives `pos` one range per piece, see REveTrackProjected.
+The render data is one stroke of RenderCore's ZLines through the fSize
+points, packed by REveZLinesData into its two texture entries, `pts` and
+`tbl`; rnr_func is "makeTrack". A line that is not smooth, the default, is a
+polyline: every segment has the straight flag and is drawn as its chord. A
+smooth line, SetSmooth(), has no flag, and the client draws the curve through
+the points with Catmull-Rom tangents from the neighbour points. REveTrack gives
+its points the momentum directions, and REveTrackProjected breaks its stroke at
+its break points.
+
+SetNextPoint(p, dir) gives a point a direction, as for a fitted trajectory. A
+line with directions is drawn as the curve through the points with those
+tangents, whatever its smooth flag. A zero direction stands for none: points
+added with SetNextPoint(x, y, z), and the points before the first direction,
+have a zero direction, and the client takes the tangent there from the
+neighbour points.
 */
 
 Bool_t REveLine::fgDefaultSmooth = kFALSE;
@@ -48,13 +60,63 @@ REveLine::REveLine(const std::string &name, const std::string &title, Int_t n_po
 ////////////////////////////////////////////////////////////////////////////////
 /// Copy constructor.
 
-REveLine::REveLine(const REveLine &l) :
-   REvePointSet(l),
-   TAttLine    (l),
-   fRnrLine    (l.fRnrLine),
-   fRnrPoints  (l.fRnrPoints),
-   fSmooth     (l.fSmooth)
+REveLine::REveLine(const REveLine &l)
+   : REvePointSet(l),
+     TAttLine(l),
+     fRnrLine(l.fRnrLine),
+     fRnrPoints(l.fRnrPoints),
+     fSmooth(l.fSmooth),
+     fDirections(l.fDirections)
 {
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Copy the points of `e`, and its directions if `e` is a line.
+
+void REveLine::ClonePoints(const REvePointSet &e)
+{
+   REvePointSet::ClonePoints(e);
+   const REveLine *l = dynamic_cast<const REveLine *>(&e);
+   if (l)
+      fDirections = l->fDirections;
+   else
+      fDirections.clear();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Drop the points and the directions, and reserve space for `n_points`
+/// points.
+
+void REveLine::Reset(Int_t n_points)
+{
+   REvePointSet::Reset(n_points);
+   fDirections.clear();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Append the point (x, y, z). If the line has directions, the point gets a
+/// zero direction. Returns the number of points.
+
+int REveLine::SetNextPoint(float x, float y, float z)
+{
+   REvePointSet::SetNextPoint(x, y, z);
+   if (!fDirections.empty())
+      fDirections.resize(fSize);
+   return fSize;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Append the point `p` with direction `dir`, which is normalised; a zero
+/// `dir` stays zero, for none. The earlier points without a direction get a
+/// zero direction. Returns the number of points.
+
+int REveLine::SetNextPoint(const REveVector &p, const REveVector &dir)
+{
+   REvePointSet::SetNextPoint(p.fX, p.fY, p.fZ);
+   fDirections.resize(fSize - 1);
+   const Float_t m = dir.Mag();
+   fDirections.push_back(m > 0 ? dir * (1.0f / m) : REveVector());
+   return fSize;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -297,20 +359,41 @@ Int_t REveLine::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Write the render data entry `pos`, see the class description. A line
-/// without points has no render data.
+/// Write the render data: one stroke through the points in the line colour,
+/// see the class description and REveZLinesData::AddPath() for `dir`, `s`,
+/// `kinks`, `breaks` and `seg_flags`. A line with fewer than two points has no
+/// segment, and no render data.
+
+void REveLine::BuildStrokeRenderData(const REveVector *dir, const Double_t *s,
+                                     const std::vector<REveZLinesData::Kink> *kinks, const std::vector<int> *breaks,
+                                     int seg_flags)
+{
+   if (fSize < 2)
+      return;
+
+   REveZLinesData zl;
+   zl.BeginStroke(REveZLinesData::RGBA(GetMainColor()), REveZLinesData::kSF_Visible, seg_flags);
+   zl.AddPath(fSize, fPoints.data(), dir, s, kinks, breaks);
+   zl.EndStroke();
+   if (zl.GetNSegments() == 0)
+      return;
+
+   fRenderData = std::make_unique<REveRenderData>("makeTrack");
+   zl.WriteEntries(*fRenderData);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Write the render data, one stroke through the points: the curve with the
+/// directions as tangents if the line has directions, else straight segments,
+/// or a curve through the points if the line is smooth. The arc lengths are
+/// the chords.
 
 void REveLine::BuildRenderData()
 {
-   if (fSize <= 0)
-      return;
-
-   using RD = REveRenderData;
-   fRenderData = std::make_unique<RD>("makeTrack");
-   fRenderData->NewEntry("pos", RD::EType::kF32, 3)
-      .Role(RD::ERole::kVertex)
-      .Prim(RD::EPrim::kLineStrip)
-      .Push(&fPoints[0].fX, 3 * fSize);
+   if ((Int_t)fDirections.size() == fSize)
+      BuildStrokeRenderData(fDirections.data(), nullptr, nullptr, nullptr, 0);
+   else
+      BuildStrokeRenderData(nullptr, nullptr, nullptr, nullptr, fSmooth ? 0 : REveZLinesData::kSegStraight);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

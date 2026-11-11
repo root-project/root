@@ -14,6 +14,7 @@
 
 #include <ROOT/REvePointSet.hxx>
 #include <ROOT/REveVector.hxx>
+#include <ROOT/REveZLinesData.hxx>
 
 #include "TAttLine.h"
 
@@ -36,12 +37,25 @@ protected:
    Bool_t fRnrPoints;
    Bool_t fSmooth;
 
+   std::vector<REveVector> fDirections; ///<! Unit direction at each point, zero for none; empty if none is given.
+
    static Bool_t fgDefaultSmooth;
+
+   void BuildStrokeRenderData(const REveVector *dir, const Double_t *s, const std::vector<REveZLinesData::Kink> *kinks,
+                              const std::vector<int> *breaks, int seg_flags);
 
 public:
    REveLine(const std::string &name = "", const std::string &title = "", Int_t n_points = 0);
    REveLine(const REveLine &l);
    ~REveLine() override {}
+
+   void ClonePoints(const REvePointSet &e) override;
+   void Reset(Int_t n_points = 0);
+
+   int SetNextPoint(float x, float y, float z);
+   int SetNextPoint(const REveVector &p, const REveVector &dir);
+
+   const std::vector<REveVector> &RefDirections() const { return fDirections; }
 
    void SetMarkerColor(Color_t col) override;
 
