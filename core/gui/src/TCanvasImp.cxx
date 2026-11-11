@@ -22,6 +22,16 @@ and a drawing area).
 
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Returns true if gVirtualX instance used by the canvas implementation
+/// Currently it is on by default - means all necessary libraries will be loaded and initialized
+/// In future ROOT versions this probably will be switched off meand graphical backend libraries has to be loaded explicitely
+
+Bool_t TCanvasImp::IsUsesVirtualX() const
+{
+   return kTRUE;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Change mouse pointer, redirect to gVirtualX
 
 void TCanvasImp::Warp(Int_t ix, Int_t iy)
