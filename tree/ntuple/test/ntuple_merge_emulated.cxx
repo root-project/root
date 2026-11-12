@@ -213,6 +213,8 @@ TEST_P(RNTupleMergeEmulated, MergeLateEmulated)
 
       ASSERT_TRUE(gInterpreter->Declare("#include \"CustomStruct.hxx\""));
       ASSERT_EQ(gSystem->Load("libCustomStruct"), 0);
+      ASSERT_TRUE(TClass::GetClass(param.fClassName.c_str())->IsLoaded());
+      ASSERT_TRUE(TClass::GetClass(param.fContainerType.c_str())->IsLoaded());
 
       {
          auto writer = RNTupleWriter::Recreate(ROOT::RNTupleModel::Create(), "ntuple", fileGuard1.GetPath());
@@ -250,7 +252,6 @@ TEST_P(RNTupleMergeEmulated, MergeLateEmulated)
 
       writer2.reset();
 
-      ASSERT_TRUE(TClass::GetClass(param.fClassName.c_str())->IsLoaded());
       DoMerge({fileGuard1, fileGuard2}, fileGuardOut, ENTupleMergingMode::kUnion);
    });
 
@@ -264,9 +265,15 @@ TEST_P(RNTupleMergeEmulated, MergeLateEmulated)
 
 INSTANTIATE_TEST_SUITE_P(
    Seq, RNTupleMergeEmulated,
-   testing::Values(
-      RNTupleMergeEmulatedParams{"CustomMergeBasic", "CustomMergeBasic", "p->fA = %d"},
-      RNTupleMergeEmulatedParams{"CustomMergeVec", "std::vector<CustomMergeVec>", "p->emplace_back(%d)"},
-      RNTupleMergeEmulatedParams{"CustomMergeMap", "std::map<std::string, CustomMergeMap>",
-                                 "p->try_emplace(\"%d\", CustomMergeMap{%d})"},
-      RNTupleMergeEmulatedParams{"CustomMergeSet", "std::set<CustomMergeSet>", "p->emplace(%d)"}));
+   testing::Values(RNTupleMergeEmulatedParams{"CustomMergeBasic", "CustomMergeBasic", "p->fA = %d"},
+                   RNTupleMergeEmulatedParams{"CustomMergeVec", "std::vector<CustomMergeVec>", "p->emplace_back(%d)"},
+                   RNTupleMergeEmulatedParams{"CustomMergeMap", "std::map<std::string, CustomMergeMap>",
+                                              "p->try_emplace(\"%d\", CustomMergeMap{%d})"},
+                   RNTupleMergeEmulatedParams{"CustomMergeSet", "std::set<CustomMergeSet>", "p->emplace(%d)"},
+                   RNTupleMergeEmulatedParams{"CustomMergePair", "std::pair<CustomMergePair, CustomMergePair>",
+                                              "*p = std::make_pair<CustomMergePair>(%d, %d)"})
+   // TODO: tuple currently does not support emulation
+   // RNTupleMergeEmulatedParams{"CustomMergeTuple",
+   //                            "std::tuple<CustomMergeTuple, CustomMergeTuple, CustomMergeTuple>",
+   //                            "*p = std::make_tuple<CustomMergeTuple>(%d, %d, %d)"})
+);
