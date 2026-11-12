@@ -1700,7 +1700,7 @@ void TBufferXML::ReadFastArray(Char_t *c, Long64_t n)
 /// Read array of n characters from the I/O buffer.
 /// Used only from TLeafC, dummy implementation here
 
-void TBufferXML::ReadFastArrayString(Char_t *c, Int_t n)
+void TBufferXML::ReadFastArrayString(Char_t *c, Long64_t n)
 {
    ReadFastArray(c, n);
 }

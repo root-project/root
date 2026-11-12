@@ -2940,7 +2940,7 @@ void TBufferJSON::ReadFastArray(Char_t *c, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Char_t from buffer
 
-void TBufferJSON::ReadFastArrayString(Char_t *c, Int_t n)
+void TBufferJSON::ReadFastArrayString(Char_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n, true);
 }

@@ -51,6 +51,7 @@ Byte Count values:
 #include "TStreamerInfoActions.h"
 #include "TInterpreter.h"
 #include "TVirtualMutex.h"
+#include "TStreamerInfoCollectionUtils.h"
 
 #if (defined(__linux) || defined(__APPLE__)) && defined(__i386__) && \
      defined(__GNUC__)
@@ -60,6 +61,8 @@ Byte Count values:
 #ifdef USE_BSWAPCPY
 #include "Bswapcpy.h"
 #endif
+
+using namespace TStreamerInfoUtils;
 
 constexpr UInt_t kOverflowPosition   = 0xFFFFFFFF;
 constexpr UInt_t kOverflowCount      = 0xFFFFFFFF;
@@ -1433,7 +1436,7 @@ void TBufferFile::ReadFastArrayString(Char_t *c, Long64_t n)
    if (lenchar < 255) {
       len = lenchar;
    } else {
-      len = ReadCollectionSize(b, 12);
+      len = ReadCollectionSize(*this, 12);
    }
    if (len) {
       if (ShouldNotReadCollection(len)) return;
@@ -2177,7 +2180,7 @@ void TBufferFile::WriteFastArrayString(const Char_t *c, Long64_t n)
       *this << (UChar_t)255;
       // Write the size as a 32-bit integer or a 63-bit integer depending
       // on the actual size.
-      WriteCollectionSize(b, n);
+      WriteCollectionSize(*this, n);
    }
 
    auto l = sizeof(Char_t)*n;
