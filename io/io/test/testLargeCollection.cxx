@@ -102,6 +102,7 @@ static double available_swap_mb()
 {
 #if defined(__APPLE__)
    struct xsw_usage swapinfo;
+
    size_t len = sizeof(swapinfo);
    if (sysctlbyname("vm.swapusage", &swapinfo, &len, nullptr, 0) == 0)
       return swapinfo.xsu_avail / (1024.0 * 1024.0);
@@ -122,18 +123,24 @@ static double available_swap_mb()
 #endif
 }
 
-#define TIME_SUBTEST(timing, label, call)                                               \
-   do {                                                                                 \
-      std::cerr << (label) << " ...\n";                                                \
-      double _t0 = (timing) ? now_sec() : 0.0;                                        \
-      errors += (call);                                                                 \
-      if (timing) {                                                                     \
-         timingLog() << (label) << " done in " << (now_sec() - _t0)                   \
-                     << " s  peak RSS: " << peak_rss_mb() << " MB\n";                 \
-         timingLog().flush();                                                           \
-      }                                                                                 \
+#define TIME_SUBTEST(timing, label, call)                            \
+   do {                                                              \
+      std::cerr << (label) << " ...\n";                              \
+      double _t0  = (timing) ? now_sec() : 0.0;                      \
+      errors     += (call);                                          \
+      if (timing) {                                                  \
+         timingLog() << (label) << " done in " << (now_sec() - _t0)  \
+                    << " s  peak RSS: " << peak_rss_mb() << " MB\n"; \
+         timingLog().flush();                                        \
+      }                                                              \
    } while (0)
-#define TLOG(timing, msg) do { if (timing) { timingLog() << msg << "\n"; timingLog().flush(); } } while(0)
+#define TLOG(timing, msg)            \
+   do {                              \
+      if (timing) {                  \
+         timingLog() << msg << "\n"; \
+         timingLog().flush();        \
+      }                              \
+   } while (0)
 
 // -----------------------------------------------------------------------
 // Spot-check a large array: verify the first/last kSpot elements and
