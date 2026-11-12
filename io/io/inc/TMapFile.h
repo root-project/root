@@ -35,7 +35,7 @@ private:
    char       *fOption;         ///< Directory creation options
    void       *fMmallocDesc;    ///< Pointer to mmalloc descriptor
    ULongptr_t  fBaseAddr;       ///< Base address of mapped memory region
-   Int_t       fSize;           ///< Original start size of memory mapped region
+   Long64_t    fSize;           ///< Original start size of memory mapped region
    TMapRec    *fFirst;          ///< List of streamed objects is shared memory
    TMapRec    *fLast;           ///< Last object in list of shared objects
    Longptr_t   fOffset;         ///< Offset in bytes for region mapped by reader
@@ -45,7 +45,7 @@ private:
    Longptr_t   fSemaphore;      ///< Modification semaphore (or getpid() for WIN32)
    ULongptr_t  fhSemaphore;     ///< HANDLE of WIN32 Mutex object to implement semaphore
    TObject    *fGetting;        ///< Don't deadlock in update mode, when from Get() Add() is called
-   Int_t       fWritten;        ///< Number of objects written so far
+   Long64_t    fWritten;        ///< Number of objects written so far
    Double_t    fSumBuffer;      ///< Sum of buffer sizes of objects written so far
    Double_t    fSum2Buffer;     ///< Sum of squares of buffer sizes of objects written so far
 
@@ -64,7 +64,7 @@ protected:
    TObject   *Remove(TObject *obj, Bool_t lock);
    TObject   *Remove(const char *name, Bool_t lock);
    void       SumBuffer(Long64_t bufsize);
-   Int_t      GetBestBuffer();
+   Long64_t   GetBestBuffer();
 
    void   CreateSemaphore(Int_t pid = 0);
    Int_t  AcquireSemaphore();
@@ -91,7 +91,7 @@ public:
    Int_t         GetFd() const { return fFd; }
    void         *GetMmallocDesc() const { return fMmallocDesc; }
    const char   *GetName() const override { return fName; }
-   Int_t         GetSize() const { return fSize; }
+   Long64_t      GetSize() const { return fSize; }
    const char   *GetOption() const override { return fOption; }
    const char   *GetTitle() const override { return fTitle; }
    TMapRec      *GetFirst() const { return (TMapRec*)((Longptr_t) fFirst + fOffset); }
@@ -138,19 +138,19 @@ private:
    char            *fClassName;  ///< Class name
    TObject         *fObject;     ///< Pointer to original object
    void            *fBuffer;     ///< Buffer containing object of class name
-   Int_t            fBufSize;    ///< Buffer size
+   Long64_t         fBufSize;    ///< Buffer size
    TMapRec         *fNext;       ///< Next MapRec in list
 
    TMapRec(const TMapRec&) = delete;
    TMapRec &operator=(const TMapRec&) = delete;
 
 public:
-   TMapRec(const char *name, const TObject *obj, Int_t size, void *buf);
+   TMapRec(const char *name, const TObject *obj, Long64_t size, void *buf);
    ~TMapRec();
    const char   *GetName(Longptr_t offset = 0) const { return (char *)((Longptr_t) fName + offset); }
    const char   *GetClassName(Longptr_t offset = 0) const { return (char *)((Longptr_t) fClassName + offset); }
    void         *GetBuffer(Longptr_t offset = 0) const { return (void *)((Longptr_t) fBuffer + offset); }
-   Int_t         GetBufSize() const { return fBufSize; }
+   Long64_t      GetBufSize() const { return fBufSize; }
    TObject      *GetObject() const;
    TMapRec      *GetNext(Longptr_t offset = 0) const { return (TMapRec *)((Longptr_t) fNext + offset); }
 };
