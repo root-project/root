@@ -448,8 +448,8 @@ public: // Public Interface
    bool   ClassInfo_IsValidMethod(ClassInfo_t* info, const char* method, const char* proto, Bool_t objectIsConst, Longptr_t* offset, ROOT::EFunctionMatchMode /* mode */ = ROOT::kConversionMatch) const final;
    int    ClassInfo_Next(ClassInfo_t* info) const final;
    void*  ClassInfo_New(ClassInfo_t* info) const final;
-   void*  ClassInfo_New(ClassInfo_t* info, int n) const final;
-   void*  ClassInfo_New(ClassInfo_t* info, int n, void* arena) const final;
+   void*  ClassInfo_New(ClassInfo_t* info, Long64_t n) const final;
+   void*  ClassInfo_New(ClassInfo_t* info, Long64_t n, void* arena) const final;
    void*  ClassInfo_New(ClassInfo_t* info, void* arena) const final;
    Long_t ClassInfo_Property(ClassInfo_t* info) const final;
    int    ClassInfo_Size(ClassInfo_t* info) const final;
