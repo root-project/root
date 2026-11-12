@@ -106,7 +106,7 @@ public:
 
    void     ReadFastArray(bool      *, Long64_t ) final;
    void     ReadFastArray(Char_t    *, Long64_t ) final;
-   void     ReadFastArrayString(Char_t   *, Int_t ) final;
+   void     ReadFastArrayString(Char_t *, Long64_t ) final;
    void     ReadFastArray(UChar_t   *, Long64_t ) final;
    void     ReadFastArray(Short_t   *, Long64_t ) final;
    void     ReadFastArray(UShort_t  *, Long64_t ) final;
