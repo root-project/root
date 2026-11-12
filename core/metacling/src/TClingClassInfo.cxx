@@ -1123,7 +1123,7 @@ void *TClingClassInfo::New(const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) co
    return obj;
 }
 
-void *TClingClassInfo::New(int n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
+void *TClingClassInfo::New(Long64_t n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
 {
    // Invoke a new expression to use the class constructor
    // that takes no arguments to create an array object
@@ -1173,7 +1173,7 @@ void *TClingClassInfo::New(int n, const ROOT::TMetaUtils::TNormalizedCtxt &normC
    return obj;
 }
 
-void *TClingClassInfo::New(int n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
+void *TClingClassInfo::New(Long64_t n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
 {
    // Invoke a placement new expression to use the class
    // constructor that takes no arguments to create an
