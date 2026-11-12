@@ -2842,20 +2842,20 @@ Int_t TBufferJSON::ReadStaticArray(Double_t *d)
 /// Template method to read array from the JSON
 
 template <typename T>
-void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
+void TBufferJSON::JsonReadFastArray(T *arr, Long64_t arrsize, bool asstring)
 {
    if (!arr || (arrsize <= 0))
       return;
    nlohmann::json *json = Stack()->fNode;
    if (gDebug > 2)
-      Info("ReadFastArray", "Reading array sz %d from JSON %s", arrsize, json->dump().substr(0, 30).c_str());
+      Info("ReadFastArray", "Reading array sz %lld from JSON %s", arrsize, json->dump().substr(0, 30).c_str());
    auto indexes = Stack()->MakeReadIndexes();
    if (indexes) { /* at least two dims */
       TArrayI &indx = indexes->GetIndices();
       Int_t lastdim = indx.GetSize() - 1;
       if (indexes->TotalLength() != arrsize)
-         Error("ReadFastArray", "Mismatch %d-dim array sizes %d %d", lastdim + 1, arrsize, (int)indexes->TotalLength());
-      for (int cnt = 0; cnt < arrsize; ++cnt) {
+         Error("ReadFastArray", "Mismatch %d-dim array sizes %lld %lld", lastdim + 1, arrsize, (Long64_t)indexes->TotalLength());
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt) {
          nlohmann::json *elem = &(json->at(indx[0]));
          for (int k = 1; k < lastdim; ++k)
             elem = &((*elem)[indx[k]]);
@@ -2864,13 +2864,13 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
       }
    } else if (asstring && json->is_string()) {
       std::string str = json->get<std::string>();
-      for (int cnt = 0; cnt < arrsize; ++cnt)
-         arr[cnt] = (cnt < (int)str.length()) ? str[cnt] : 0;
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
+         arr[cnt] = (cnt < (Long64_t)str.length()) ? str[cnt] : 0;
    } else if (json->is_object() && (json->count("$arr") == 1)) {
       if (json->at("len").get<int>() != arrsize)
-         Error("ReadFastArray", "Mismatch compressed array size %d %d", arrsize, json->at("len").get<int>());
+         Error("ReadFastArray", "Mismatch compressed array size %lld %d", arrsize, json->at("len").get<int>());
 
-      for (int cnt = 0; cnt < arrsize; ++cnt)
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
          arr[cnt] = 0;
 
       if (json->count("b") == 1) {
@@ -2891,7 +2891,8 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
          return;
       }
 
-      int p = 0, id = 0;
+      Long64_t p = 0;
+      int id = 0;
       std::string idname = "", pname, vname, nname;
       while (p < arrsize) {
          pname = std::string("p") + idname;
@@ -2913,9 +2914,9 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
          idname = std::to_string(++id);
       }
    } else {
-      if ((int)json->size() != arrsize)
-         Error("ReadFastArray", "Mismatch array sizes %d %d", arrsize, (int)json->size());
-      for (int cnt = 0; cnt < arrsize; ++cnt)
+      if ((Long64_t)json->size() != arrsize)
+         Error("ReadFastArray", "Mismatch array sizes %lld %lld", arrsize, (Long64_t)json->size());
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
          arr[cnt] = json->at(cnt).get<T>();
    }
 }
