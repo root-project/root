@@ -183,26 +183,26 @@ public:
    Int_t    ReadStaticArrayFloat16(Float_t  *f, TStreamerElement *ele = nullptr) override;
    Int_t    ReadStaticArrayDouble32(Double_t  *d, TStreamerElement *ele = nullptr) override;
 
-   void     ReadFastArray(Bool_t    *b, Int_t n) override;
-   void     ReadFastArray(Char_t    *c, Int_t n) override;
+   void     ReadFastArray(Bool_t    *b, Long64_t n) override;
+   void     ReadFastArray(Char_t    *c, Long64_t n) override;
    void     ReadFastArrayString(Char_t    *c, Int_t n) override;
-   void     ReadFastArray(UChar_t   *c, Int_t n) override;
-   void     ReadFastArray(Short_t   *h, Int_t n) override;
-   void     ReadFastArray(UShort_t  *h, Int_t n) override;
-   void     ReadFastArray(Int_t     *i, Int_t n) override;
-   void     ReadFastArray(UInt_t    *i, Int_t n) override;
-   void     ReadFastArray(Long_t    *l, Int_t n) override;
-   void     ReadFastArray(ULong_t   *l, Int_t n) override;
-   void     ReadFastArray(Long64_t  *l, Int_t n) override;
-   void     ReadFastArray(ULong64_t *l, Int_t n) override;
+   void     ReadFastArray(UChar_t   *c, Long64_t n) override;
+   void     ReadFastArray(Short_t   *h, Long64_t n) override;
+   void     ReadFastArray(UShort_t  *h, Long64_t n) override;
+   void     ReadFastArray(Int_t     *i, Long64_t n) override;
+   void     ReadFastArray(UInt_t    *i, Long64_t n) override;
+   void     ReadFastArray(Long_t    *l, Long64_t n) override;
+   void     ReadFastArray(ULong_t   *l, Long64_t n) override;
+   void     ReadFastArray(Long64_t  *l, Long64_t n) override;
+   void     ReadFastArray(ULong64_t *l, Long64_t n) override;
    void     ReadFastArray(Float_t   *f, Long64_t n) override;
-   void     ReadFastArray(Double_t  *d, Int_t n) override;
-   void     ReadFastArrayFloat16(Float_t  *f, Int_t n, TStreamerElement *ele = nullptr) override;
-   void     ReadFastArrayDouble32(Double_t  *d, Int_t n, TStreamerElement *ele = nullptr) override;
-   void     ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue)  override;
-   void     ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits) override;
-   void     ReadFastArrayWithFactor(Double_t *ptr, Int_t n, Double_t factor, Double_t minvalue) override;
-   void     ReadFastArrayWithNbits(Double_t *ptr, Int_t n, Int_t nbits)  override;
+   void     ReadFastArray(Double_t  *d, Long64_t n) override;
+   void     ReadFastArrayFloat16(Float_t  *f, Long64_t n, TStreamerElement *ele = nullptr) override;
+   void     ReadFastArrayDouble32(Double_t  *d, Long64_t n, TStreamerElement *ele = nullptr) override;
+   void     ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)  override;
+   void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) override;
+   void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) override;
+   void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits)  override;
    void     ReadFastArray(void  *start , const TClass *cl, Int_t n=1, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
    void     ReadFastArray(void **startp, const TClass *cl, Int_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
 
@@ -528,19 +528,19 @@ inline Int_t TBufferFile::ReadStaticArray(ULong64_t *ll)
    {  return TBufferFile::ReadStaticArray((Long64_t *)ll); }
 
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UChar_t *c, Int_t n)
+inline void TBufferFile::ReadFastArray(UChar_t *c, Long64_t n)
    {        TBufferFile::ReadFastArray((Char_t *)c, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UShort_t *h, Int_t n)
+inline void TBufferFile::ReadFastArray(UShort_t *h, Long64_t n)
    {        TBufferFile::ReadFastArray((Short_t *)h, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UInt_t *i, Int_t n)
+inline void TBufferFile::ReadFastArray(UInt_t *i, Long64_t n)
    {        TBufferFile::ReadFastArray((Int_t *)i, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(ULong_t *l, Int_t n)
+inline void TBufferFile::ReadFastArray(ULong_t *l, Long64_t n)
    {        TBufferFile::ReadFastArray((Long_t *)l, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(ULong64_t *ll, Int_t n)
+inline void TBufferFile::ReadFastArray(ULong64_t *ll, Long64_t n)
    {        TBufferFile::ReadFastArray((Long64_t *)ll, n); }
 
 //______________________________________________________________________________

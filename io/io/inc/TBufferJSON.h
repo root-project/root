@@ -149,20 +149,20 @@ public:
    Int_t ReadStaticArray(Float_t *f) final;
    Int_t ReadStaticArray(Double_t *d) final;
 
-   void ReadFastArray(Bool_t *b, Int_t n) final;
-   void ReadFastArray(Char_t *c, Int_t n) final;
+   void ReadFastArray(Bool_t *b, Long64_t n) final;
+   void ReadFastArray(Char_t *c, Long64_t n) final;
    void ReadFastArrayString(Char_t *c, Int_t n) final;
-   void ReadFastArray(UChar_t *c, Int_t n) final;
-   void ReadFastArray(Short_t *h, Int_t n) final;
-   void ReadFastArray(UShort_t *h, Int_t n) final;
-   void ReadFastArray(Int_t *i, Int_t n) final;
-   void ReadFastArray(UInt_t *i, Int_t n) final;
-   void ReadFastArray(Long_t *l, Int_t n) final;
-   void ReadFastArray(ULong_t *l, Int_t n) final;
-   void ReadFastArray(Long64_t *l, Int_t n) final;
-   void ReadFastArray(ULong64_t *l, Int_t n) final;
+   void ReadFastArray(UChar_t *c, Long64_t n) final;
+   void ReadFastArray(Short_t *h, Long64_t n) final;
+   void ReadFastArray(UShort_t *h, Long64_t n) final;
+   void ReadFastArray(Int_t *i, Long64_t n) final;
+   void ReadFastArray(UInt_t *i, Long64_t n) final;
+   void ReadFastArray(Long_t *l, Long64_t n) final;
+   void ReadFastArray(ULong_t *l, Long64_t n) final;
+   void ReadFastArray(Long64_t *l, Long64_t n) final;
+   void ReadFastArray(ULong64_t *l, Long64_t n) final;
    void ReadFastArray(Float_t *f, Long64_t n) final;
-   void ReadFastArray(Double_t *d, Int_t n) final;
+   void ReadFastArray(Double_t *d, Long64_t n) final;
    void ReadFastArray(void *start, const TClass *cl, Int_t n = 1, TMemberStreamer *s = nullptr,
                       const TClass *onFileClass = nullptr) final;
    void ReadFastArray(void **startp, const TClass *cl, Int_t n = 1, Bool_t isPreAlloc = kFALSE,

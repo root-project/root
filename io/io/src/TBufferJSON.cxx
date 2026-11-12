@@ -2923,7 +2923,7 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Bool_t from buffer
 
-void TBufferJSON::ReadFastArray(Bool_t *b, Int_t n)
+void TBufferJSON::ReadFastArray(Bool_t *b, Long64_t n)
 {
    JsonReadFastArray(b, n);
 }
@@ -2931,7 +2931,7 @@ void TBufferJSON::ReadFastArray(Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Char_t from buffer
 
-void TBufferJSON::ReadFastArray(Char_t *c, Int_t n)
+void TBufferJSON::ReadFastArray(Char_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n, true);
 }
@@ -2947,7 +2947,7 @@ void TBufferJSON::ReadFastArrayString(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UChar_t from buffer
 
-void TBufferJSON::ReadFastArray(UChar_t *c, Int_t n)
+void TBufferJSON::ReadFastArray(UChar_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n);
 }
@@ -2955,7 +2955,7 @@ void TBufferJSON::ReadFastArray(UChar_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Short_t from buffer
 
-void TBufferJSON::ReadFastArray(Short_t *h, Int_t n)
+void TBufferJSON::ReadFastArray(Short_t *h, Long64_t n)
 {
    JsonReadFastArray(h, n);
 }
@@ -2963,7 +2963,7 @@ void TBufferJSON::ReadFastArray(Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UShort_t from buffer
 
-void TBufferJSON::ReadFastArray(UShort_t *h, Int_t n)
+void TBufferJSON::ReadFastArray(UShort_t *h, Long64_t n)
 {
    JsonReadFastArray(h, n);
 }
@@ -2971,7 +2971,7 @@ void TBufferJSON::ReadFastArray(UShort_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Int_t from buffer
 
-void TBufferJSON::ReadFastArray(Int_t *i, Int_t n)
+void TBufferJSON::ReadFastArray(Int_t *i, Long64_t n)
 {
    JsonReadFastArray(i, n);
 }
@@ -2979,7 +2979,7 @@ void TBufferJSON::ReadFastArray(Int_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UInt_t from buffer
 
-void TBufferJSON::ReadFastArray(UInt_t *i, Int_t n)
+void TBufferJSON::ReadFastArray(UInt_t *i, Long64_t n)
 {
    JsonReadFastArray(i, n);
 }
@@ -2987,7 +2987,7 @@ void TBufferJSON::ReadFastArray(UInt_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Long_t from buffer
 
-void TBufferJSON::ReadFastArray(Long_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(Long_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -2995,7 +2995,7 @@ void TBufferJSON::ReadFastArray(Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of ULong_t from buffer
 
-void TBufferJSON::ReadFastArray(ULong_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(ULong_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3003,7 +3003,7 @@ void TBufferJSON::ReadFastArray(ULong_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Long64_t from buffer
 
-void TBufferJSON::ReadFastArray(Long64_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(Long64_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3011,7 +3011,7 @@ void TBufferJSON::ReadFastArray(Long64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of ULong64_t from buffer
 
-void TBufferJSON::ReadFastArray(ULong64_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(ULong64_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3027,7 +3027,7 @@ void TBufferJSON::ReadFastArray(Float_t *f, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Double_t from buffer
 
-void TBufferJSON::ReadFastArray(Double_t *d, Int_t n)
+void TBufferJSON::ReadFastArray(Double_t *d, Long64_t n)
 {
    JsonReadFastArray(d, n);
 }
