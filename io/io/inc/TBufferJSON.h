@@ -314,7 +314,7 @@ protected:
    Int_t JsonReadArray(T *value);
 
    template <typename T>
-   void JsonReadFastArray(T *arr, Int_t arrsize, bool asstring = false);
+   void JsonReadFastArray(T *arr, Long64_t arrsize, bool asstring = false);
 
    template <typename T>
    void JsonWriteFastArray(const T *arr, Long64_t arrsize, const char *typname,

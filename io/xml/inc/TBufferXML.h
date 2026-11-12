@@ -297,13 +297,13 @@ protected:
    const char *XmlReadValue(const char *name);
 
    template <typename T>
-   R__ALWAYS_INLINE void XmlReadArrayContent(T *arr, Int_t arrsize);
+   R__ALWAYS_INLINE void XmlReadArrayContent(T *arr, Long64_t arrsize);
 
    template <typename T>
    R__ALWAYS_INLINE Int_t XmlReadArray(T *&arr, bool is_static = false);
 
    template <typename T>
-   R__ALWAYS_INLINE void XmlReadFastArray(T *arr, Int_t n);
+   R__ALWAYS_INLINE void XmlReadFastArray(T *arr, Long64_t n);
 
    template <typename T>
    R__ALWAYS_INLINE void XmlWriteArrayContent(const T *arr, Int_t arrsize);
