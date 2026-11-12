@@ -1402,9 +1402,10 @@ void TBufferXML::WriteObjectClass(const void *actualObjStart, const TClass *actu
 /// Template method to read array content
 
 template <typename T>
-R__ALWAYS_INLINE void TBufferXML::XmlReadArrayContent(T *arr, Int_t arrsize)
+R__ALWAYS_INLINE void TBufferXML::XmlReadArrayContent(T *arr, Long64_t arrsize)
 {
-   Int_t indx = 0, cnt, curr;
+   Long64_t indx = 0, curr;
+   Int_t cnt;
    while (indx < arrsize) {
       cnt = 1;
       if (fXML->HasAttr(StackNode(), xmlio::cnt))
@@ -1655,7 +1656,7 @@ Int_t TBufferXML::ReadStaticArray(Double_t *d)
 /// of several elements should be produced
 
 template <typename T>
-R__ALWAYS_INLINE void TBufferXML::XmlReadFastArray(T *arr, Int_t n)
+R__ALWAYS_INLINE void TBufferXML::XmlReadFastArray(T *arr, Long64_t n)
 {
    BeforeIOoperation();
    if (n <= 0)
