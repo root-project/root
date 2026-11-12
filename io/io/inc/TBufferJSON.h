@@ -151,7 +151,7 @@ public:
 
    void ReadFastArray(Bool_t *b, Long64_t n) final;
    void ReadFastArray(Char_t *c, Long64_t n) final;
-   void ReadFastArrayString(Char_t *c, Int_t n) final;
+   void ReadFastArrayString(Char_t *c, Long64_t n) final;
    void ReadFastArray(UChar_t *c, Long64_t n) final;
    void ReadFastArray(Short_t *h, Long64_t n) final;
    void ReadFastArray(UShort_t *h, Long64_t n) final;

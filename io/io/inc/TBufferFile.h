@@ -185,7 +185,7 @@ public:
 
    void     ReadFastArray(Bool_t    *b, Long64_t n) override;
    void     ReadFastArray(Char_t    *c, Long64_t n) override;
-   void     ReadFastArrayString(Char_t    *c, Int_t n) override;
+   void     ReadFastArrayString(Char_t *c, Long64_t n) override;
    void     ReadFastArray(UChar_t   *c, Long64_t n) override;
    void     ReadFastArray(Short_t   *h, Long64_t n) override;
    void     ReadFastArray(UShort_t  *h, Long64_t n) override;
@@ -224,7 +224,7 @@ public:
 
    void     WriteFastArray(const Bool_t    *b, Long64_t n) override;
    void     WriteFastArray(const Char_t    *c, Long64_t n) override;
-   void     WriteFastArrayString(const Char_t    *c, Long64_t n) override;
+   void     WriteFastArrayString(const Char_t *c, Long64_t n) override;
    void     WriteFastArray(const UChar_t   *c, Long64_t n) override;
    void     WriteFastArray(const Short_t   *h, Long64_t n) override;
    void     WriteFastArray(const UShort_t  *h, Long64_t n) override;

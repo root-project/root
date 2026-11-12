@@ -130,7 +130,7 @@ public:
    void ReadFastArray(ULong64_t *l, Long64_t n) final;
    void ReadFastArray(Float_t *f, Long64_t n) final;
    void ReadFastArray(Double_t *d, Long64_t n) final;
-   void ReadFastArrayString(Char_t *c, Int_t n) final;
+   void ReadFastArrayString(Char_t *c, Long64_t n) final;
    void ReadFastArray(void *start, const TClass *cl, Int_t n = 1, TMemberStreamer *s = nullptr,
                       const TClass *onFileClass = nullptr) final;
    void ReadFastArray(void **startp, const TClass *cl, Int_t n = 1, Bool_t isPreAlloc = kFALSE,
