@@ -175,8 +175,8 @@ public:
    int                  InternalNext();
    int                  Next();
    void                *New(const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
-   void                *New(int n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
-   void                *New(int n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
+   void                *New(Long64_t n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
+   void                *New(Long64_t n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
    void                *New(void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
    long                 Property() const;
    int                  RootFlag() const;

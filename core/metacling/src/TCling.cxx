@@ -8603,7 +8603,7 @@ void* TCling::ClassInfo_New(ClassInfo_t* cinfo) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n) const
+void* TCling::ClassInfo_New(ClassInfo_t* cinfo, Long64_t n) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->New(n,*fNormalizedCtxt);
@@ -8611,7 +8611,7 @@ void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n, void* arena) const
+void* TCling::ClassInfo_New(ClassInfo_t* cinfo, Long64_t n, void* arena) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->New(n, arena,*fNormalizedCtxt);
