@@ -101,7 +101,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          body.indices = new RC.BufferAttribute(idxBuff, 1);
          body.vertices = RenderData.toAttribute(pos);
 
-         const mat = creator.RcFancyMaterial(creator.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
+         const mat = creator.RcFancyMaterial(creator.ColorWhite, 1.0, { side: RC.FRONT_SIDE });
          mat.normalFlat = true;
          const col = rd.entries.col;
          if (!el.fSingleColor && col && col.array) {
@@ -863,7 +863,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          body.vertices = RenderData.toAttribute(en.pos);
          body.vertColor = new RC.BufferAttribute(CaloVertexColors(el, en.cell.array, nBox, 8), 4);
 
-         const mat = creator.RcFancyMaterial(creator.ColorBlack, 1.0, { side: RC.FRONT_SIDE });
+         const mat = creator.RcFancyMaterial(creator.ColorWhite, 1.0, { side: RC.FRONT_SIDE });
          mat.useVertexColors = true;
          mat.normalFlat = true;
 
@@ -1029,7 +1029,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          body.vertices = RenderData.toAttribute(en.pos);
          body.vertColor = new RC.BufferAttribute(CaloVertexColors(el, en.bin.array, nSquares, 4), 4);
 
-         const mat = creator.RcFlatMaterial(creator.ColorBlack, 1);
+         const mat = creator.RcFlatMaterial(creator.ColorWhite, 1);
          mat.useVertexColors = true;
 
          const mesh = new RC.Mesh(body, mat);
@@ -1598,27 +1598,10 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          return RcCol(root_col);
       }
 
-      RcPointMaterial(color, opacity, point_size, props) {
-         let mat = new RC.PointBasicMaterial;
-         mat._color = this.ColorBlack; // color;
-         mat._emissive = color;
-         if (opacity !== undefined && opacity < 1.0) {
-            mat._opacity = opacity;
-            mat._transparent = true;
-            mat._depthWrite = false;
-         }
-         mat._pointSize = this.POINT_SIZE_FAC;
-         if (point_size !== undefined) mat._pointSize *= point_size;
-         if (props !== undefined) {
-            mat.update(props);
-         }
-         return mat;
-      }
-
       RcLineMaterial(color, opacity, line_width, props) {
          let mat = new RC.MeshBasicMaterial; // StripeBasicMaterial
-         mat._color = this.ColorBlack;
-         mat._emissive = color;
+         mat._color = color;
+         mat._emissive = this.ColorBlack;
          if (opacity !== undefined && opacity < 1.0) {
             mat._opacity = opacity;
             mat._transparent = true;
@@ -1635,11 +1618,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
       RcFlatMaterial(color, opacity, props) {
          let mat = new RC.MeshBasicMaterial;
          mat._color = color;
-         mat._emissive = color; // mat.emissive.offsetHSL(0, 0.1, 0);
-         // Something is strange here. Tried also white (no change) / black (no fill -- ?).
-         // mat._emissive = new RC.Color(color);
-         // mat.emissive.multiplyScalar(0.1);
-         // offsetHSL(0, -0.5, -0.5);
+         mat._emissive = this.ColorBlack;
 
          if (opacity !== undefined && opacity < 1.0) {
             mat._opacity = opacity;
@@ -1704,8 +1683,10 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          s.instanced = true;
          s.instanceCount = nInstance;
 
-         // Now that outline and picking shaders are setup with final pixel-size,
-         // scale up the main size to account for SSAA.
+         // Picking and outline take the size in pixels, the drawing pass
+         // scales it up to account for SSAA.
+         sm.setUniform("SpriteSize", [sSize, sSize], RC.Material.MODE.PICK);
+         sm.setUniform("SpriteSize", [sSize, sSize], RC.Material.MODE.OUTLINE);
          sSize *= this.SSAA;
          sm.setUniform("SpriteSize", [sSize, sSize]);
 

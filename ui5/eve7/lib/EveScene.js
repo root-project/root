@@ -633,11 +633,11 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], 
          if (obj3d.get_ctrl) {
             let ctrl = obj3d.get_ctrl(obj3d);
             ctrl.DrawForSelection(sec_idcs, res, extra);
-            // RenderCore outlines only objects with a parent. Meshes made for the selected
-            // parts, e.g. digits of a box set, are not in the scene tree: give them the
-            // parent of the element's object.
-            for (let g of res.geom)
-               if (g && !g._parent) g._parent = obj3d._parent;
+            // Convert the list to an Int32Array once, here. The viewer assigns
+            // the same array to outlineInstances on every frame, and RenderCore
+            // takes an Int32Array as it is.
+            if (res.instance_sec_idcs && !(res.instance_sec_idcs instanceof Int32Array))
+               res.instance_sec_idcs = Int32Array.from(res.instance_sec_idcs);
          } else {
             res.geom.push(obj3d);
          }

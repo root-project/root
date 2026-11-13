@@ -153,7 +153,6 @@ sap.ui.define([
          RC.GLManager.sCheckFrameBuffer = false;
          RC.Object3D.sDefaultQuaternionsAndAutoUpdate = false;
          RC.Mesh.sDefaultPickable = false;
-         RC.PickingShaderMaterial.DEFAULT_PICK_MODE = RC.PickingShaderMaterial.PICK_MODE.UINT;
 
          this.createRCoreRenderer();
 
@@ -494,62 +493,6 @@ sap.ui.define([
 
          dome.addEventListener("mousemove", function(event) {
             glc.overlay.onMouseMove(event);
-         });
-
-         // Key-handlers go on window ...
-
-         window.addEventListener('keydown', function(event) {
-            // console.log("GLC::keydown", event.key, event.code, event);
-
-            let handled = true;
-
-            if (event.key == "t")
-            {
-               glc.scene.traverse( function( node ) {
-
-                  if ( node.lineWidth )
-                  {
-                     if ( ! node.lineWidth_orig) node.lineWidth_orig = node.lineWidth;
-
-                     node.lineWidth *= 1.2;
-                  }
-               });
-            }
-            else if (event.key == "e")
-            {
-               glc.scene.traverse( function( node ) {
-
-                  if ( node.lineWidth )
-                  {
-                     if ( ! node.lineWidth_orig) node.lineWidth_orig = node.lineWidth;
-
-                     node.lineWidth *= 0.8;
-                  }
-               });
-            }
-            else if (event.key == "r")
-            {
-               glc.scene.traverse( function( node ) {
-
-                  if ( node.lineWidth && node.lineWidth_orig )
-                  {
-                     node.lineWidth = node.lineWidth_orig;
-                  }
-               });
-            }
-            else
-            {
-               handled = false;
-            }
-
-            if (handled)
-            {
-               // // // event.stopPropagation();
-               // event.preventDefault();
-               // event.stopImmediatePropagation();
-
-               glc.render();
-            }
          });
 
          // implement the camera control to client side (and look into how to locate the camera)
@@ -967,7 +910,6 @@ sap.ui.define([
             let sel_entry = this._selection_map[ sel_id ];
 
             let obj_list = this.rqt.RP_GBuffer.obj_list;
-            // let instance_list = [];
 
             for (let el_idx in sel_entry)
             {
@@ -977,15 +919,18 @@ sap.ui.define([
                // or setup secondary indices for sub-instance drawing
 
                if (el_entry.instance_object) {
-                     // instance_list.push(el_entry.instance_object);
                      obj_list.push(el_entry.instance_object);
-                     el_entry.instance_object.outlineMaterial.outline_instances_setup( el_entry.instance_sec_idcs );
+                     el_entry.instance_object.outlineInstances = el_entry.instance_sec_idcs;
                } else {
                   for (let geo of el_entry.geom) {
                      if (geo === undefined)
                         console.warn("Processing viewer selection, undefined object for element", this.mgr.GetElement(el_idx));
-                     else
+                     else {
+                        // An object outlined whole must not keep the instance
+                        // list of an earlier selection.
+                        if (geo.outlineInstances) geo.outlineInstances = null;
                         obj_list.push(geo);
+                     }
                   }
                }
             }
@@ -998,10 +943,6 @@ sap.ui.define([
             let c = this.creator.RcCol(sel_object.fVisibleEdgeColor);
             this.rqt.RP_Outline_mat.setUniform("edgeColor", [ 2*c.r, 2*c.g, 2*c.b, 1 ]);
             this.rqt.render_outline();
-
-            // for (const obj of instance_list) {
-            //    obj.outlineMaterial.outline_instances_reset();
-            // }
 
             this.rqt.RP_GBuffer.obj_list = [];
          }
