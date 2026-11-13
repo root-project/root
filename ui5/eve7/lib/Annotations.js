@@ -563,7 +563,6 @@ sap.ui.define([], function() {
          const m = new RC.MeshBasicMaterial();
          m.color = this.owner.viewer.fgCol;
          m.diffuse = this.owner.viewer.fgCol;
-         m.lights = false;
          m.depthTest = false;
          // Both faces: the quad's winding follows the line direction, so it
          // flips as the annotation moves around its anchor.
@@ -788,9 +787,9 @@ sap.ui.define([], function() {
          row.appendChild(button("Save", "Ctrl-Enter", true));
 
          ta.addEventListener('keydown', (e) => {
-            // Every key is stopped here. The viewer keeps a window-level keydown
-            // handler in which bare t, e and r rescale line widths, so typing any
-            // of the three into the editor would also rescale the scene.
+            // Every key is stopped here, so no window-level keydown handler
+            // acts on what is typed into the editor. The camera controls keep
+            // one, in which the arrow keys pan.
             e.stopPropagation();
             // Esc discards and Ctrl/Cmd-Enter saves. Plain Enter is a newline.
             if (e.key === "Escape") { e.preventDefault(); close(false); }

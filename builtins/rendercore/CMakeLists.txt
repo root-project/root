@@ -5,16 +5,18 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
 # RenderCore, the WebGL engine of the REve client, taken as the distribution
-# tarball of its release: LICENSE, the bundle REveRenderCore-min.mjs and the
-# shaders. The ROOT http server serves it from ui5/eve7/rcore, and the client
-# has no web fallback for it, so it is always built.
-set(ROOT_RENDERCORE_VERSION 2.3.2)
-set(ROOT_RENDERCORE_HASH "a9f786baa49b923f45d09c589ca2e31d927790196968d7ebd1d4fda86e63c4d8")
+# tarball of its release: LICENSE and the bundle REveRenderCore-min.mjs, which
+# embeds the shaders. The ROOT http server serves it from ui5/eve7/rcore, and
+# the client has no web fallback for it, so it is always built.
+set(ROOT_RENDERCORE_VERSION 2.4.0-pre.1)
+set(ROOT_RENDERCORE_HASH "a09bfb1aebb0b576c6bc328fdb313fae8ee5280db91584e4a739df4873376554")
 
 ExternalProject_Add(RENDERCORE
   DOWNLOAD_DIR      ${ROOT_DOWNLOAD_DIR}
-  URL               ${lcgpackages}/RenderCore-${ROOT_RENDERCORE_VERSION}.tar.gz
-                    https://github.com/UL-FRI-LGM/RenderCore/releases/download/${ROOT_RENDERCORE_VERSION}/RenderCore-${ROOT_RENDERCORE_VERSION}.tar.gz
+  # lcgpackages has no copy of a pre-release, and the configuration lists the
+  # first URL as the download URL. Put the lcgpackages URL back for 2.4.0.
+  # URL             ${lcgpackages}/RenderCore-${ROOT_RENDERCORE_VERSION}.tar.gz
+  URL               https://github.com/UL-FRI-LGM/RenderCore/releases/download/${ROOT_RENDERCORE_VERSION}/RenderCore-${ROOT_RENDERCORE_VERSION}.tar.gz
   URL_HASH          SHA256=${ROOT_RENDERCORE_HASH}
   SOURCE_DIR        ${CMAKE_BINARY_DIR}/ui5/eve7/rcore
   TIMEOUT           600
