@@ -2,7 +2,7 @@
 
 // TODO: add dependency from JSROOT components
 
-sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
+sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/ElementMaker'], function(EveManager, ElementMaker) {
 
    "use strict";
 
@@ -47,12 +47,18 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
       // Render object creation / management
       //==============================================================================
 
+      /** Make the drawing of `elem` through the maker class registered for
+        * its rnr_func, else through the creator function of that name. The
+        * drawing keeps its maker in `maker`, and the maker the drawing in
+        * `obj3d`. */
       makeGLRepresentation(elem) {
          if (!elem.render_data) return null;
 
          try {
             let fname = elem.render_data.rnr_func;
-            let obj3d = this.creator[fname](elem, elem.render_data);
+            let Maker = ElementMaker.get(fname) || ElementMaker.LegacyMaker;
+            let maker = new Maker(this, elem);
+            let obj3d = maker.build(elem.render_data);
 
             if (obj3d) {
                // Used by JSRoot
@@ -65,6 +71,9 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
                obj3d.geo_object = elem.fMasterId || elem.fElementId;
                obj3d.geo_name = elem.fName; // used for highlight
 
+               obj3d.maker = maker;
+               maker.obj3d = obj3d;
+
                return obj3d;
             }
          }
@@ -76,6 +85,19 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
       getObj3D(elementId)
       {
          return this.id2obj_map.get(elementId);
+      }
+
+      /** Tell the maker of drawing `obj3d` that the drawing is dropped. */
+      disposeDrawing(obj3d)
+      {
+         if (obj3d && obj3d.maker) obj3d.maker.dispose();
+      }
+
+      /** Dispose of every drawing in id2obj_map, before the map is cleared. */
+      disposeAllDrawings()
+      {
+         for (let obj3d of this.id2obj_map.values())
+            this.disposeDrawing(obj3d);
       }
 
       //------------------------------------------------------------------------
@@ -238,8 +260,9 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
       makeContent(elem)
       {
          if (!elem.render_data) return null;
-         if (!this.creator[elem.render_data.rnr_func]) {
-            console.error("Function " + elem.render_data.rnr_func + " missing in creator");
+         let fname = elem.render_data.rnr_func;
+         if (!ElementMaker.get(fname) && !this.creator[fname]) {
+            console.error("Function " + fname + " missing in creator");
             return null;
          }
          return this.makeGLRepresentation(elem) || null;
@@ -292,6 +315,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          let cont = this.glctrl.getSceneContainer(this);
          while (cont.children.length > 0)
             cont.remove(cont.children[0]);
+         this.disposeAllDrawings();
          this.id2obj_map.clear();
          this.id2node_map.clear();
 
@@ -310,6 +334,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          let cont = this.glctrl.getSceneContainer(this);
          while (cont.children.length > 0)
             cont.remove(cont.children[0]);
+         this.disposeAllDrawings();
 
          this.mgr.UnRegisterSceneReceiver(this.id, this);
          this.first_time = true;
@@ -377,6 +402,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          try {
             let obj3d = this.getObj3D(el.fElementId);
             this.id2obj_map.delete(el.fElementId);
+            this.disposeDrawing(obj3d);
             if (obj3d && obj3d === node) {
                // The element is its own node: the new drawing takes its place.
                let m = keepMatrix ? Array.from(node.matrix.elements) : null;
@@ -420,6 +446,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
          let obj3d = this.getObj3D(elem.fElementId);
          if (!obj3d) return;
          this.id2obj_map.delete(elem.fElementId);
+         this.disposeDrawing(obj3d);
          this.need_bbox_update = true;
          ++this.content_stamp;
 
@@ -475,6 +502,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
             let obj3d = this.getObj3D(elId);
             if (!obj3d) continue;
             this.id2obj_map.delete(elId);
+            this.disposeDrawing(obj3d);
 
             if (!this.mgr.is_rcore) {
                if (typeof obj3d.dispose !== 'function')
@@ -486,34 +514,17 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
       }
 
       /** A kCBRenderEntries change: the entries named in `tags` have new
-        * arrays, see RenderData.mergeEntries(). A drawing that defines
-        * updateEntries(el, tags) applies them itself. Otherwise each entry's
-        * array goes into the texture or attribute it became, entry.gpu, which
-        * re-uploads it. A drawing whose entries became nothing is rebuilt from
-        * the render data, which holds the new arrays. */
+        * arrays, see ElementMaker.merge(). The drawing's maker applies them,
+        * see ElementMaker.updateEntries(). When it cannot, the drawing is
+        * rebuilt from the render data, which holds the new arrays. */
       updateRenderEntries(el, tags)
       {
          let obj3d = this.getObj3D(el.fElementId);
          if (!obj3d || !el.render_data || !el.render_data.entries) return;
 
-         if (typeof obj3d.updateEntries === 'function') {
-            obj3d.updateEntries(el, tags);
-         } else {
-            let rebuild = false;
-            for (const tag of tags) {
-               const e = el.render_data.entries[tag];
-               const g = e && e.gpu;
-               if (!g)
-                  rebuild = true;
-               else if ('image' in g && !('divisor' in g))
-                  g.image = e.array;
-               else
-                  g.array = e.array;
-            }
-            if (rebuild) {
-               this.replaceElement(el, true);
-               return;
-            }
+         if (!obj3d.maker || !obj3d.maker.updateEntries(tags)) {
+            this.replaceElement(el, true);
+            return;
          }
          this.glctrl.viewer.request_render();
       }
@@ -548,16 +559,15 @@ sap.ui.define(['rootui5/eve7/lib/EveManager'], function(EveManager) {
             }
          }
 
-         // A full update rebuilds the drawing. A core JSON change calls
-         // refresh(el) of a drawing that has one, else rebuilds it from the
-         // cached render data and keeps the node's matrix.
+         // A full update rebuilds the drawing. A core JSON change goes to the
+         // drawing's maker, see ElementMaker.refresh(); when the maker does
+         // not update the drawing in place, it is rebuilt from the cached
+         // render data and keeps the node's matrix.
          if (el.render_data) {
             let rebuild = !!(msg.changeBit & this.mgr.EChangeBits.kCBObjProps);
             if (!rebuild && (msg.changeBit & this.mgr.EChangeBits.kCBCoreJson)) {
                let obj3d = this.getObj3D(el.fElementId);
-               if (obj3d && typeof obj3d.refresh === 'function')
-                  obj3d.refresh(el);
-               else
+               if (!(obj3d && obj3d.maker && obj3d.maker.refresh()))
                   rebuild = true;
             }
             if (rebuild) {
