@@ -21,7 +21,6 @@
 
 #include <memory>
 
-class ChangeOperModeRAII;
 class RooAbsArg;
 
 namespace RooBatchCompute {
@@ -52,8 +51,6 @@ public:
 
    void setOffsetMode(RooFit::EvalContext::OffsetMode);
 
-   std::unique_ptr<ChangeOperModeRAII> setOperModes(RooAbsArg::OperMode opMode);
-
    void unregisterNode(RooAbsArg const &arg);
 
 private:
@@ -64,7 +61,6 @@ private:
    void markGPUNodes();
    void assignToGPU(NodeInfo &info);
    void computeCPUNode(const RooAbsArg *node, NodeInfo &info);
-   void setOperMode(RooAbsArg *arg, RooAbsArg::OperMode opMode);
    void syncDataTokens();
    void setupLogEvaluation();
    void updateOutputSizes();
@@ -81,7 +77,6 @@ private:
    std::vector<unsigned char> _isDirty;                      // whether a node needs recomputing, ordered like _nodes
    std::vector<VariableInfo> _variables;                     // the variables that are checked for changed values
    std::vector<CategoryInfo> _categories;                    // the categories that are checked for changed values
-   std::unique_ptr<ChangeOperModeRAII> _operModeChanges;
    // the single CUDA stream on which all GPU work of this Evaluator is enqueued
    RooBatchCompute::CudaInterface::CudaStream *_cudaStream = nullptr;
 };

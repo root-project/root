@@ -59,7 +59,6 @@ Various methods are available to control verbosity or profiling.
 #include "RooFit/MultiProcess/ProcessTimer.h"
 #endif
 
-#include "RooFitImplHelpers.h"
 
 #include <Math/Minimizer.h>
 #include <TGraph.h>
@@ -116,22 +115,6 @@ void reorderCombinations(std::vector<std::vector<int>> &combos, const std::vecto
          combo[i] = (combo[i] + base[i]) % max[i];
       }
    }
-}
-
-// The RooEvaluatorWrapper uses its own logic to decide what needs to be
-// re-evaluated. We can therefore disable the regular dirty state propagation
-// temporarily during minimization. However, some RooAbsArgs shared with other
-// regular RooFit computation graphs outside the minimized likelihood, so we
-// have to make sure that the operation mode is reset after the minimization.
-//
-// This should be called before running any routine via the _minimizer data
-// member. The RAII object should only be destructed after the routine is done.
-std::unique_ptr<ChangeOperModeRAII> setOperModesDirty(RooAbsReal &function)
-{
-   if (auto *wrapper = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper *>(&function)) {
-      return wrapper->setOperModes(RooAbsArg::ADirty);
-   }
-   return {};
 }
 
 } // namespace
@@ -697,7 +680,6 @@ RooPlot *RooMinimizer::contour(RooRealVar &var1, RooRealVar &var2, double n1, do
    n[4] = n5;
    n[5] = n6;
 
-   auto operModeRAII = setOperModesDirty(_function);
    for (int ic = 0; ic < 6; ic++) {
       if (n[ic] > 0) {
 
@@ -912,8 +894,6 @@ bool RooMinimizer::fitFCN()
    // fit a user provided FCN function
    // create fit parameter settings
 
-   auto operModeRAII = setOperModesDirty(_function);
-
    // Check number of parameters
    unsigned int npar = getNPar();
    if (npar == 0) {
@@ -1054,8 +1034,6 @@ bool RooMinimizer::calculateHessErrors()
    // compute the Hesse errors according to configuration
    // set in the parameters and append value in fit result
 
-   auto operModeRAII = setOperModesDirty(_function);
-
    // update  minimizer (recreate if not done or if name has changed
    if (!updateMinimizerOptions()) {
       coutE(Minimization) << "RooMinimizer::calculateHessErrors() Error re-initializing the minimizer" << std::endl;
@@ -1089,8 +1067,6 @@ bool RooMinimizer::calculateMinosErrors()
    // normally Minos errors are computed just after the minimization
    // (in DoMinimization) aftewr minimizing if the
    //  FitConfig::MinosErrors() flag is set
-
-   auto operModeRAII = setOperModesDirty(_function);
 
    // update  minimizer (but cannot re-create in this case). Must use an existing one
    if (!updateMinimizerOptions(false)) {
