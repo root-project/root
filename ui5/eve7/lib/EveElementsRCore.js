@@ -1,4 +1,5 @@
-sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData'], function (EveManager, RenderData) {
+sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'rootui5/eve7/lib/ElementMaker'],
+              function (EveManager, RenderData, ElementMaker) {
    "use strict";
 
    // See also EveScene.js makeGLRepresentation(), there several members are
@@ -463,7 +464,11 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData'], fu
    // The top-level object returned by these builder functions will get additional
    // properties injected by EveScene:
    // - eve_el
-   // - scene.
+   // - scene
+   // - maker, the ElementMaker.LegacyMaker that called the builder function.
+   //
+   // A maker class registered with ElementMaker takes the place of a builder
+   // function of the same name.
    //
    // Object picking functions in GlViewerRCore will navigate up the parent hierarchy
    // until an object with eve_el property is set.
@@ -471,7 +476,7 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData'], fu
    // as well and the returned ID will be used as the index for secondary selection.
    // This can be overriden by setting get_ctrl property of any RCore object to a function
    // that takes a reference to the said argument and returns an instance of class
-   // EveElemControl.
+   // EveElemControl, or the drawing's maker, which has the same methods.
    // get_ctrl property needs to be set at least at the top-level object.
 
    class EveElements {

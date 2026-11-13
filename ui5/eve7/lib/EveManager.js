@@ -3,7 +3,7 @@
 
 // TODO: add dependency from JSROOT components
 
-sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
+sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
 
    "use strict";
 
@@ -405,6 +405,8 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
             else {
                console.warn("EveManager.removeElements can't remove child from mother, mother id = ", elem.fMotherId);
             }
+            if (elem.render_data)
+               ElementMaker.forRenderData(elem.render_data).release(elem.render_data);
             delete this.map[elId];
          }
       }
@@ -511,13 +513,15 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
             // render data and takes the new arrays; EveScene updates the GPU
             // resources the entries became.
             if ((em.changeBit & this.EChangeBits.kCBRenderEntries) && !(em.changeBit & this.EChangeBits.kCBObjProps)) {
-               em.changed_entries = RenderData.mergeEntries(obj.render_data, em.render_data);
+               em.changed_entries = ElementMaker.forRenderData(obj.render_data).merge(obj.render_data, em.render_data);
                delete em.render_data;
             }
 
             if (em.changeBit & this.EChangeBits.kCBObjProps) {
                // Optional keys: clear the old values; the message brings the
                // current ones, if any.
+               if (obj.render_data)
+                  ElementMaker.forRenderData(obj.render_data).release(obj.render_data);
                delete obj.render_data;
                delete obj.bbox;
                delete obj.bbox_not_in_world;
@@ -590,16 +594,16 @@ sap.ui.define(['rootui5/eve7/lib/RenderData'], function(RenderData) {
             if (off !== lastoff)
                console.error('Element ' + elem.fName + ' offset mismatch ' + off + ' != ' + lastoff);
 
-            // The tagged entries: each a copy of its bytes, typed by the entry,
-            // and the old vtxBuff, nrmBuff and idxBuff from pos, nrm and idx.
+            // The tagged entries, read by the maker class of rnr_func; by
+            // default each is a copy of its bytes, typed by the entry, and the
+            // old vtxBuff, nrmBuff and idxBuff come from pos, nrm and idx.
             if (rd.entries) {
                try {
-                  lastoff = RenderData.readEntries(rd, rawdata, off);
+                  lastoff = ElementMaker.forRenderData(rd).ingest(rd, rawdata, off);
                } catch (e) {
                   console.error('Element ' + elem.fName + ':', e);
                   lastoff = off + (rd.size || 0);
                }
-               RenderData.setCompatibilityArrays(rd);
                continue;
             }
 
