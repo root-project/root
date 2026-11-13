@@ -154,6 +154,16 @@ The section names lost their `master:` and `worker:` prefixes, since every
 process is its own track in the trace, and the task sections include the job
 ID, as in `eval_task:<job>:<task>`.
 
+### Removal of `RooExpensiveObjectCache`
+
+The **RooExpensiveObjectCache** is removed, as no RooFit class stored objects
+in it anymore. `RooAbsArg::expensiveObjectCache()`,
+`RooAbsArg::setExpensiveObjectCache()` and
+`RooWorkspace::expensiveObjectCache()` are removed with it. Workspaces written
+by older ROOT versions can still be read; the cache they contain is ignored.
+For this purpose, the class remains as an empty shell in
+`RooFitLegacy/RooExpensiveObjectCache.h`.
+
 ## Graphics and GUI
 
 ### REve
