@@ -79,6 +79,7 @@ element type.
 #include <memory>
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <new>
 
 std::atomic<Int_t> TStreamerInfo::fgCount{0};
@@ -6140,6 +6141,16 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
    // This TStreamerInfo is then used as if it was read from a file to generate
    // and emulated TClass.
 
+   if (hint_pair_offset > static_cast<size_t>(std::numeric_limits<Int_t>::max())) {
+      Error("GenerateInfoForPair", "Pair offset %zu exceeds the maximum supported Int_t value %d.",
+            hint_pair_offset, std::numeric_limits<Int_t>::max());
+      return nullptr;
+   }
+   if (hint_pair_size > static_cast<size_t>(std::numeric_limits<Long64_t>::max())) {
+      Error("GenerateInfoForPair", "Pair size %zu exceeds the maximum supported Long64_t value %lld.",
+            hint_pair_size, std::numeric_limits<Long64_t>::max());
+      return nullptr;
+   }
    if (hint_pair_offset && hint_pair_offset >= hint_pair_size) {
       const char *msg = "problematic";
       if (hint_pair_offset == hint_pair_size)
@@ -6151,8 +6162,8 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
             msg = "smaller";
       }
       Error("GenerateInfoForPair",
-            "Called with inconsistent offset and size. For \"std::pair<%s,%s>\" the requested offset is %ld but the size is %s (%ld)",
-            firstname.c_str(), secondname.c_str(), (long)hint_pair_offset, msg, (long)hint_pair_offset);
+            "Called with inconsistent offset and size. For \"std::pair<%s,%s>\" the requested offset is %zu but the size is %s (%zu)",
+            firstname.c_str(), secondname.c_str(), hint_pair_offset, msg, hint_pair_size);
       return nullptr;
    }
    TStreamerInfo *i = (TStreamerInfo*)TClass::GetClass("pair<const int,int>")->GetStreamerInfo()->Clone();
@@ -6171,7 +6182,7 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
       return 0;
    }
    if (hint_pair_offset)
-      size = hint_pair_offset;
+      size = static_cast<Int_t>(hint_pair_offset);
    TStreamerElement *second =
       R__CreateEmulatedElement("second", secondname, size, silent, /*needAlign=*/!hint_pair_offset);
    if (second) {
@@ -6199,14 +6210,14 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
    // Note: we should consider adding a new state just for this (the hints indicates that we are mapping a compiled class but
    // then we would have to investigate all use of the state with <= and >= condition to make sure they are still appropriate).
    if (hint_pair_size) {
-      i->GetClass()->SetClassSize(hint_pair_size);
+      i->GetClass()->SetClassSize(static_cast<Long64_t>(hint_pair_size));
       i->GetClass()->fIsSyntheticPair = kTRUE;
    }
 
    i->BuildOld();
 
    if (hint_pair_size)
-      i->GetClass()->SetClassSize(hint_pair_size);
+      i->GetClass()->SetClassSize(static_cast<Long64_t>(hint_pair_size));
    return i;
 }
 

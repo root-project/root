@@ -582,11 +582,11 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
                   b.WriteVersion( vClass, kFALSE );
                   DOLOOP {
                      char *obj = (char*)(arr[k]+ioffset);
-                     Int_t n = compinfo[i]->fLength;
+                     auto n = compinfo[i]->fLength;
                      if (!n) n=1;
-                     int size = cl->Size();
+                     auto size = cl->Size();
 
-                     for(Int_t j=0; j<n; j++,obj+=size) {
+                     for (decltype(n) j = 0; j < n; ++j, obj += size) {
                         TVirtualCollectionProxy::TPushPop helper( proxy, obj );
                         ULong64_t nobjects64 = proxy->Size();
                         TStreamerInfoUtils::WriteCollectionSize(b, nobjects64);

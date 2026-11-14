@@ -30,6 +30,7 @@ Persistent version of a TClass.
 #include "TVirtualCollectionProxy.h"
 
 #include <cassert>
+#include <limits>
 #include <unordered_map>
 
 #ifdef WIN32
@@ -303,7 +304,7 @@ Bool_t TProtoClass::FillTClass(TClass* cl) {
 
    if (cl->fSizeof != -1 && cl->fSizeof != fSizeof) {
       Error("FillTClass",
-            "For %s the sizeof provided by GenerateInitInstance (%d) is different from the one provided by TProtoClass (%d)",
+            "For %s the sizeof provided by GenerateInitInstance (%lld) is different from the one provided by TProtoClass (%lld)",
             cl->GetName(), cl->fSizeof.load(std::memory_order_relaxed), fSizeof);
    } else
       cl->fSizeof = fSizeof;
@@ -358,16 +359,31 @@ Bool_t TProtoClass::FillTClass(TClass* cl) {
             if (!currentRDClass && !element.TestFlag(TProtoRealData::kIsTransient)) {
 
                if (TClassEdit::IsStdPair(classname) && element.fDMIndex == 0 && fPRealData.size() > element_next_idx) {
-                  size_t hint_offset = fPRealData[element_next_idx].fOffset - element.fOffset;
+                  Long64_t hint_offset64 = fPRealData[element_next_idx].fOffset - element.fOffset;
+                  size_t hint_offset =
+                     hint_offset64 > 0 &&
+                           static_cast<ULong64_t>(hint_offset64) <= std::numeric_limits<size_t>::max()
+                        ? static_cast<size_t>(hint_offset64)
+                        : 0;
                   size_t hint_size = 0;
                   // Now find the size.
                   size_t end = element_next_idx + 1;
                   while (end < fPRealData.size() && fPRealData[end].fLevel > element.fLevel)
                      ++end;
                   if (end < fPRealData.size()) {
-                     hint_size = fPRealData[end].fOffset - element.fOffset;
+                     Long64_t hint_size64 = fPRealData[end].fOffset - element.fOffset;
+                     hint_size =
+                        hint_size64 > 0 &&
+                              static_cast<ULong64_t>(hint_size64) <= std::numeric_limits<size_t>::max()
+                           ? static_cast<size_t>(hint_size64)
+                           : 0;
                   } else {
-                     hint_size = fSizeof - element.fOffset;
+                     Long64_t hint_size64 = fSizeof - element.fOffset;
+                     hint_size =
+                        fSizeof >= 0 && hint_size64 > 0 &&
+                              static_cast<ULong64_t>(hint_size64) <= std::numeric_limits<size_t>::max()
+                           ? static_cast<size_t>(hint_size64)
+                           : 0;
                   }
                   currentRDClass = TClass::GetClass(classname, true, false, hint_offset, hint_size);
                }
