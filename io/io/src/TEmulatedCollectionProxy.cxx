@@ -265,7 +265,7 @@ void TEmulatedCollectionProxy::Clear(const char* opt)
    Resize(0, opt && *opt=='f');
 }
 
-void TEmulatedCollectionProxy::Shrink(UInt_t nCurr, UInt_t left, Bool_t force )
+void TEmulatedCollectionProxy::Shrink(ULong64_t nCurr, ULong64_t left, Bool_t force )
 {
    // Shrink the container
 
@@ -372,7 +372,7 @@ void TEmulatedCollectionProxy::Shrink(UInt_t nCurr, UInt_t left, Bool_t force )
    return;
 }
 
-void TEmulatedCollectionProxy::Expand(UInt_t nCurr, UInt_t left, Bool_t force)
+void TEmulatedCollectionProxy::Expand(ULong64_t nCurr, ULong64_t left, Bool_t force)
 {
    // Expand the container
    size_t i;

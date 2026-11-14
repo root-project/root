@@ -134,7 +134,7 @@ void TConvertClonesArrayToProxy::operator()(TBuffer &b, void *pmember, Int_t siz
                // No object found at this location in map. It might have been skipped
                // as part of a skipped object. Try to explicitly read the object.
                b.MapObject(*(void**)addr, fCollectionClass, 0);
-               Int_t currentpos = b.Length();
+               auto currentpos = b.Length();
                b.SetBufferOffset( tag - kMapOffset );
 
                (*this)(b,&objptr,1);

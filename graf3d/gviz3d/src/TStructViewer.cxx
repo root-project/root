@@ -220,7 +220,7 @@ void TStructViewer::CountMembers(TClass* cl, TStructNode* parent, void* pointer)
          }
          TVirtualCollectionProxy::TPushPop helper(proxy, ptr);
 
-         UInt_t count = proxy->Size();
+         auto count = proxy->Size();
          parent->SetMembersCount(parent->GetMembersCount() + count);
 
          if (!proxy->HasPointers() || proxy->GetType() != kNoType_t) { // only objects or pointers to basic type
