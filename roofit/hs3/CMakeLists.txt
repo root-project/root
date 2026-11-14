@@ -9,7 +9,6 @@
 # @author Carsten Burgard, CERN
 ############################################################################
 
-
 # The RooFit-independent part is compiled as a separate object library, so we
 # don't accidentally include RooFit again without getting compiler errors.
 add_library(hs3cpp OBJECT)
@@ -67,7 +66,6 @@ get_target_property(RooFitCore_Friend_Dirs RooFitCore HEADER_DIRS_friend_header_
 if(RooFitCore_Friend_Dirs)
   target_include_directories(RooFitHS3 PRIVATE ${RooFitCore_Friend_Dirs})
 endif()
-<<<<<<< HEAD
 get_target_property(RooBatchComputeGeneric_Friend_Dirs RooBatchCompute_GENERIC HEADER_DIRS_friend_header_files)
 if(RooBatchComputeGeneric_Friend_Dirs)
   target_include_directories(RooFitHS3 PRIVATE ${RooBatchComputeGeneric_Friend_Dirs})
@@ -75,7 +73,5 @@ endif()
 
 ROOT_GENERATE_TARGET_DICTIONARY(RooFitHS3 "-writeEmptyRootPCM")
 ROOT_INSTALL_TARGET(RooFitHS3)
-=======
->>>>>>> 8f4a58e4e5c ([RF] roofitcore use standard CMake)
 
 ROOT_ADD_TEST_SUBDIRECTORY(test)
