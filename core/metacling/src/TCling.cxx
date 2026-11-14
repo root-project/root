@@ -2915,7 +2915,7 @@ void TCling::InspectMembers(TMemberInspector& insp, const void* obj,
    //          cl->GetName());
    // }
    if (cl->Size() != recLayout.getSize().getQuantity()) {
-      Error("InspectMembers","TClass and cling disagree on the size of the class %s, respectively %d %lld\n",
+      Error("InspectMembers","TClass and cling disagree on the size of the class %s, respectively %lld %lld\n",
             cl->GetName(),cl->Size(),(Long64_t)recLayout.getSize().getQuantity());
    }
 

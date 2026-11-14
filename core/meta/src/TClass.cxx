@@ -717,7 +717,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
    static TClassRef stdClass("std::string");
    Bool_t isStdString = (dataClass == stdClass);
 
-   Int_t i;
+   size_t i;
    for (i = 0;i < kline; i++) line[i] = ' ';
    line[kline-1] = 0;
    snprintf(line,kline,"%s%s ",pname,mname);
@@ -740,7 +740,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
             i = strlen(*ppointer);
             if (kvalue+i > kline) i=kline-1-kvalue;
             Bool_t isPrintable = kTRUE;
-            for (Int_t j = 0; j < i; j++) {
+            for (size_t j = 0; j < i; j++) {
                if (!std::isprint((*ppointer)[j])) {
                   isPrintable = kFALSE;
                   break;
@@ -762,7 +762,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
          i = strlen(*ppointer);
          if (kvalue+i >= kline) i=kline-1-kvalue;
          Bool_t isPrintable = kTRUE;
-         for (Int_t j = 0; j < i; j++) {
+         for (size_t j = 0; j < i; j++) {
             if (!std::isprint((*ppointer)[j])) {
                isPrintable = kFALSE;
                break;
@@ -1077,7 +1077,7 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
           bwname.Length()==0 ||
           strcmp(bwname.Data(),actualClass->GetName())==0) {
          bwname = name;
-         int l = strcspn(bwname.Data(),"[ ");
+         size_t l = strcspn(bwname.Data(),"[ ");
          if (l<bwname.Length() && bwname[l]=='[') {
             char cbuf[13]; snprintf(cbuf,13,"[%02d]",i);
             ts.Replace(0,999,bwname,l);
@@ -1101,12 +1101,12 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
             TVirtualCollectionProxy::TPushPop env(proxy, obj);
             TClass *actualCl = nullptr;
 
-            int sz = proxy->Size();
+            auto sz = proxy->Size();
 
             char fmt[] = {"#%09d"};
             fmt[3]  = '0'+(int)log10(double(sz))+1;
             char buf[20];
-            for (int ii=0;ii<sz;ii++) {
+            for (decltype(sz) ii = 0; ii < sz; ii++) {
                void *p = proxy->At(ii);
 
                if (proxy->HasPointers()) {
@@ -5872,7 +5872,7 @@ size_t TClass::GetClassAlignment() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Return size of object of this class.
 
-Int_t TClass::Size() const
+Long64_t TClass::Size() const
 {
    auto size = fSizeof.load(std::memory_order_relaxed);
    if (size != -1) return size;
@@ -5894,7 +5894,7 @@ TClass *TClass::Load(TBuffer &b)
    UInt_t maxsize = 256;
    char *s = new char[maxsize];
 
-   Int_t pos = b.Length();
+   auto pos = b.Length();
 
    b.ReadString(s, maxsize); // Reads at most maxsize - 1 characters, plus null at end.
    while (strlen(s) == (maxsize - 1)) {
