@@ -21,6 +21,8 @@ protocols and to pack binary data in HTTP messages.
 #include "TBase64.h"
 
 #include <ROOT/RConfig.hxx>
+#include <TError.h>
+#include <limits>
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -111,8 +113,13 @@ TString TBase64::Encode(const char *data)
 ////////////////////////////////////////////////////////////////////////////////
 /// Transform len bytes from data into a null terminated base64 string.
 
-TString TBase64::Encode(const char *data, Int_t len)
+TString TBase64::Encode(const char *data, Long64_t ilen)
 {
+   if (ilen > std::numeric_limits<int>::max()) {
+      Error("TBase64::Encode", "Input length %lld exceeds maximum supported length %d", ilen, std::numeric_limits<int>::max());
+      return TString();
+   }
+   int len = static_cast<int>(ilen);
    TString ret((len < 8) ? 16 : (int) (len * 1.25 + 8)); // every 3 bytes coded in 4 base64
 
    char oo[4];
@@ -129,10 +136,14 @@ TString TBase64::Encode(const char *data, Int_t len)
 
 TString TBase64::Decode(const char *data)
 {
-   int len = strlen(data);
-   TString ret(len);
+   Long64_t len = strlen(data);
+   if (len > std::numeric_limits<int>::max()) {
+      Error("TBase64::Decode", "Input length %lld exceeds maximum supported length %d", len, std::numeric_limits<int>::max());
+      return TString();
+   }
+   TString ret(static_cast<int>(len));
 
-   for (int i = 0; i < len; i += 4)
+   for (Long64_t i = 0; i < len; i += 4)
       FromB64low(data+i, ret);
 
    return ret;
