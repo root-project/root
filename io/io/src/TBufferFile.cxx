@@ -2406,15 +2406,15 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
    // TStreamerElement.
    const TStreamerElement *ele = elem;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Float_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (ele && ele->GetFactor()) {
@@ -2472,15 +2472,15 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
    // TStreamerElement.
    const TStreamerElement *ele = elem;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Float_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (ele && ele->GetFactor()) {

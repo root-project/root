@@ -288,7 +288,7 @@ protected:
    void JsonWriteBasic(ULong_t value);
    void JsonWriteBasic(ULong64_t value);
 
-   void JsonWriteConstChar(const char *value, Int_t len = -1, const char * /*typname*/ = nullptr);
+   void JsonWriteConstChar(const char *value, Long64_t len = -1, const char * /*typname*/ = nullptr);
 
    void JsonWriteObject(const void *obj, const TClass *objClass, Bool_t check_map = kTRUE);
 
@@ -305,7 +305,7 @@ protected:
    void JsonPushValue();
 
    template <typename T>
-   void JsonWriteArrayCompress(const T *vname, Int_t arrsize, const char *typname);
+   void JsonWriteArrayCompress(const T *vname, Long64_t arrsize, const char *typname);
 
    template <typename T>
    void JsonReadBasic(T &value);
@@ -318,7 +318,7 @@ protected:
 
    template <typename T>
    void JsonWriteFastArray(const T *arr, Long64_t arrsize, const char *typname,
-                                            void (TBufferJSON::*method)(const T *, Int_t, const char *));
+                           void (TBufferJSON::*method)(const T *, Long64_t, const char *));
 
    TString fOutBuffer;                 ///<!  main output buffer for json code
    TString *fOutput{nullptr};          ///<!  current output buffer for json code

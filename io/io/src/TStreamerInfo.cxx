@@ -1947,7 +1947,7 @@ void TStreamerInfo::BuildOld()
 
    TIter next(fElements);
    TStreamerElement* element;
-   Int_t offset = 0;
+   Long64_t offset = 0;
    TMemberStreamer* streamer = 0;
 
    int nBaze = 0;
@@ -2151,8 +2151,8 @@ void TStreamerInfo::BuildOld()
             // Not a base elem but still base, string or STL as a base
             nBaze++;
             TList* listOfBases = fClass->GetListOfBases();
-            Int_t baseOffset = -1;
-            Int_t asize = 0;
+            Long64_t baseOffset = -1;
+            Long64_t asize = 0;
             if (listOfBases) {
                // Do a search for the classname and some of its alternatives spelling.
 
