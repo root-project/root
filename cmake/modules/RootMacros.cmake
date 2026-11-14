@@ -1468,6 +1468,7 @@ endfunction()
 # - not4dict_header_files for public headers purposely excluded from dictionaries
 #---------------------------------------------------------------------------------------------------
 function(ROOT_INSTALL_TARGET target)
+  set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
   install(TARGETS ${target}
     EXPORT ${CMAKE_PROJECT_NAME}Exports
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT libraries
