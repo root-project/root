@@ -468,10 +468,6 @@ PUBLIC
 )
 
 # The following definitions are PUBLIC so they can also be used in ROOT-internal tests
-if(roofit_legacy_eval_backend)
-  target_compile_definitions(RooFitCore PUBLIC ROOFIT_LEGACY_EVAL_BACKEND)
-endif()
-
 if(NOT WIN32)
   target_compile_definitions(RooFitCore PUBLIC ROOFIT_MULTIPROCESS)
   target_link_libraries(RooFitCore PRIVATE RooFitMultiProcess)
@@ -528,18 +524,11 @@ get_target_property(RooBatchComputeGeneric_Friend_Dirs RooBatchCompute_GENERIC H
 if(RooBatchComputeGeneric_Friend_Dirs)
   target_include_directories(RooFitCore PRIVATE ${RooBatchComputeGeneric_Friend_Dirs})
 endif()
-get_target_property(RooBatchCompute_Friend_Dirs RooBatchCompute HEADER_DIRS_friend_header_files)
-if(RooBatchCompute_Friend_Dirs)
-  target_include_directories(RooFitCore PRIVATE ${RooBatchCompute_Friend_Dirs})
-endif()
 
 set (EXTRA_DICT_OPTS)
 if (runtime_cxxmodules AND WIN32)
   set (EXTRA_DICT_OPTS NO_CXXMODULE)
 endif()
-ROOT_GENERATE_TARGET_DICTIONARY(RooFitCore "-writeEmptyRootPCM" ${EXTRA_DICT_OPTS})
-ROOT_INSTALL_TARGET(RooFitCore)
-
 ROOT_GENERATE_TARGET_DICTIONARY(RooFitCore "-writeEmptyRootPCM" ${EXTRA_DICT_OPTS})
 ROOT_INSTALL_TARGET(RooFitCore)
 
