@@ -471,6 +471,7 @@ PUBLIC
 
 if(NOT WIN32)
   target_compile_definitions(RooFitCore PUBLIC ROOFIT_MULTIPROCESS)
+  target_link_libraries(RooFitCore PRIVATE RooFitMultiProcess)
 endif()
 
 if(clad)
