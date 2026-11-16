@@ -37,6 +37,7 @@
 #include <ROOT/REveProjectionManager.hxx>
 #include <ROOT/REveStraightLineSet.hxx>
 #include <ROOT/REveTrackSet.hxx>
+#include <ROOT/REveWindowManager.hxx>
 #include <ROOT/RLogger.hxx>
 
 #include "TClass.h"
@@ -571,6 +572,83 @@ TEST_F(MIRArgs, ScheduledCall)
    scene->DestroyElements();
 }
 
+// The calls that the client of the window manager sends, EveWindowManager.js
+// and EveWindowLayout.js, are MIR-callable and act. In public mode
+// REveWindowManager refuses the layout edits and the layout stays as it was,
+// while the program's own edits go through.
+TEST_F(MIRArgs, WindowManagerClientCalls)
+{
+   auto wm = fEve->GetWindowManager();
+   auto viewers = fEve->GetViewers();
+   auto va = fEve->SpawnNewViewer("MIR WM A"), vb = fEve->SpawnNewViewer("MIR WM B");
+   // A view creator cannot be removed: this one replaces that of the test
+   // REveWindowManager.NewView, which expects its name alone.
+   wm->AddViewCreator("WM test", [] { return REX::gEve->SpawnNewViewer("MIR WM new"); });
+   auto layout = wm->NewLayout("MIR client");
+   auto s0 = layout->NewSlot(), s1 = layout->NewSlot(), s2 = layout->NewSlot();
+   const std::string slot_cls = "ROOT::Experimental::REveWindowSlot";
+   const std::string wm_cls = "ROOT::Experimental::REveWindowManager";
+   auto id = [](REX::REveElement *el) { return std::to_string(el->GetElementId()); };
+   auto ids = [](REX::REveWindowPack *p) {
+      std::vector<REX::ElementId_t> v;
+      for (auto c : p->RefChildren())
+         v.push_back(c->GetElementId());
+      return v;
+   };
+
+   EXPECT_FALSE(Rejected("SetViewerById(" + id(va) + ")", s0, slot_cls));
+   EXPECT_EQ(s0->GetViewer(), va);
+   EXPECT_FALSE(Rejected("SetWeight(0.33333)", s0, slot_cls));
+   EXPECT_FLOAT_EQ(s0->GetWeight(), 0.33333f);
+   EXPECT_FALSE(Rejected("SwapContentWith(" + id(s1) + ")", s0, slot_cls));
+   EXPECT_EQ(s1->GetViewer(), va);
+   EXPECT_FALSE(Rejected("Dock(" + id(vb) + ", false, true)", s1, slot_cls));
+   EXPECT_EQ(layout->GetSlot(1)->GetViewer(), vb);
+   EXPECT_FALSE(Rejected(R"(NewView("WM test"))", s0, slot_cls));
+   ASSERT_NE(s0->GetViewer(), nullptr);
+   EXPECT_EQ(s0->GetViewer()->GetName(), "MIR WM new");
+   EXPECT_FALSE(Rejected("RemoveSlot(" + id(s2) + ")", wm, wm_cls));
+   EXPECT_EQ(layout->NumChildren(), 3);
+   EXPECT_FALSE(Rejected("DuplicateLayout(" + id(layout) + R"(, "MIR copy"))", wm, wm_cls));
+   auto copy = wm->GetLayout("MIR copy");
+   ASSERT_NE(copy, nullptr);
+   EXPECT_FALSE(Rejected("RemoveLayout(" + id(copy) + ")", wm, wm_cls));
+   EXPECT_EQ(wm->GetLayout("MIR copy"), nullptr);
+   EXPECT_FALSE(Rejected("ConnectClient()", va, "ROOT::Experimental::REveViewer"));
+   EXPECT_FALSE(Rejected("DisconnectClient()", va, "ROOT::Experimental::REveViewer"));
+
+   // A weight from a MIR is clamped into the range of SetWeight().
+   EXPECT_FALSE(Rejected("SetWeight(1e9)", s0, slot_cls));
+   EXPECT_FLOAT_EQ(s0->GetWeight(), 1e4f);
+   EXPECT_FALSE(Rejected("SetWeight(1e-9)", s0, slot_cls));
+   EXPECT_FLOAT_EQ(s0->GetWeight(), 1e-4f);
+
+   fEve->SetHttpPublic(true);
+   auto slots = ids(layout);
+   auto viewer0 = s0->GetViewer();
+   for (const std::string &mir : {"SetViewerById(" + id(va) + ")", std::string("SetWeight(3)"),
+                                  "SwapContentWith(" + id(layout->GetSlot(1)) + ")",
+                                  "Dock(" + id(va) + ", true, false)", std::string(R"(NewView("WM test"))")})
+      MIRCaller::Execute(mir, s0, slot_cls);
+   MIRCaller::Execute("RemoveSlot(" + id(s0) + ")", wm, wm_cls);
+   MIRCaller::Execute("DuplicateLayout(" + id(layout) + R"(, "MIR copy"))", wm, wm_cls);
+   MIRCaller::Execute("RemoveLayout(" + id(layout) + ")", wm, wm_cls);
+   EXPECT_EQ(ids(layout), slots);
+   EXPECT_EQ(s0->GetViewer(), viewer0);
+   EXPECT_FLOAT_EQ(s0->GetWeight(), 1e-4f);
+   EXPECT_EQ(wm->GetLayout("MIR copy"), nullptr);
+   EXPECT_EQ(wm->GetLayout("MIR client"), layout);
+   // The program's own edits.
+   s0->SetViewer(va);
+   EXPECT_EQ(s0->GetViewer(), va);
+   fEve->SetHttpPublic(false);
+
+   layout->Destroy();
+   for (auto v : {va, vb, viewer0})
+      if (v->GetMother() == viewers)
+         v->Destroy();
+}
+
 // The check of filter and table expressions, which are compiled as code.
 TEST(MIRExpressions, FilterAndTableExpressions)
 {
@@ -867,6 +945,10 @@ const char *kAutomaticSetters[] = {
    "REveViewer::SetTooltipFontSize(Float_t) range=0.004:0.05",
    "REveViewerList::SetColorBrightness(Float_t)",
    "REveViewerList::SetShowTooltip(Bool_t)",
+   "REveWindowPack::NewSlot(float) range=0.0001:10000",
+   "REveWindowPack::SetVertical(bool)",
+   "REveWindowSlot::SetViewerById(unsigned int)",
+   "REveWindowSlot::SetWeight(float) range=0.0001:10000",
    "TAttLine::SetLineColorAlpha(Color_t, Float_t)",
    "TAttLine::SetLineStyle(Style_t)",
    "TAttLine::SetLineWidth(Width_t)",

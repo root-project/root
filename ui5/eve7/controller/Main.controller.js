@@ -1,18 +1,27 @@
 sap.ui.define(['sap/ui/core/Component',
                'sap/ui/core/UIComponent',
                'sap/ui/core/mvc/Controller',
-               'sap/ui/layout/Splitter',
-               'sap/ui/layout/SplitterLayoutData',
                'sap/m/library',
                'sap/m/Button',
                'sap/m/MenuItem',
                'sap/m/MessageBox',
                'rootui5/eve7/lib/EveManager',
+               'rootui5/eve7/lib/EveWindowLayout',
+               'rootui5/eve7/lib/EveWindowManager',
                "sap/ui/core/mvc/XMLView",
                'sap/ui/model/json/JSONModel'
-], function(Component, UIComponent, Controller, Splitter, SplitterLayoutData, MobileLibrary, mButton, mMenuItem, MessageBox, EveManager, XMLView, JSONModel) {
+], function(Component, UIComponent, Controller, MobileLibrary, mButton, mMenuItem, MessageBox, EveManager, EveWindowLayout, EveWindowManager, XMLView, JSONModel) {
 
    "use strict";
+
+   /** UI5 views and router targets of the viewer types, see REveViewer::SetViewType() */
+   const viewerTypes = {
+      GL:              { view: "rootui5.eve7.view.GL",              route: "View" },
+      Table:           { view: "rootui5.eve7.view.EveTable",        route: "Table" },
+      Lego:            { view: "rootui5.eve7.view.Lego",            route: "Lego" },
+      GeoTable:        { view: "rootui5.eve7.view.GeoTable",        route: "GeoTable" },
+      GeoOverlapTable: { view: "rootui5.eve7.view.GeoOverlapTable", route: "GeoOverlapTable" }
+   };
 
    return Controller.extend("rootui5.eve7.controller.Main", {
       onInit: function () {
@@ -30,7 +39,8 @@ sap.ui.define(['sap/ui/core/Component',
          ctrl.SetMgr(this.mgr);
 
          this.primarySplitter = this.getView().byId("MainAreaSplitter");
-         this.primarySplitter.secondary = null;
+         // the viewers right of the summary view, in the layout named by the Layout URL parameter
+         this.wm = new EveWindowManager(this, new URLSearchParams(window.location.search).get("Layout"));
       },
 
       onDisconnect : function() {
@@ -113,76 +123,57 @@ sap.ui.define(['sap/ui/core/Component',
       },
 
       viewItemPressed: function (elem, oEvent) {
-         let item = oEvent.getSource();
-         // console.log('item pressed', item.getText(), elem);
-
-         let name = item.getText();
-         if (name.indexOf(" ") > 0) name = name.substr(0, name.indexOf(" "));
          // FIXME: one need better way to deliver parameters to the selected view
          EVE.$eve7tmp = { mgr: this.mgr, eveViewerId: elem.fElementId};
-         let oRouter = UIComponent.getRouterFor(this);
-         if (name == "Table")
-            oRouter.navTo("Table", { viewName: name });
-         else if (name == "Lego")
-            oRouter.navTo("Lego", { viewName: name });
-         else
-            oRouter.navTo("View", { viewName: name });
+         UIComponent.getRouterFor(this).navTo(this.getViewerType(elem).route, { viewName: elem.fName });
+      },
+
+      /** Returns UI5 view and router target for the type of the viewer element */
+      getViewerType: function(elem)
+      {
+         let t = viewerTypes[elem.ViewType || "GL"];
+         if (!t) {
+            console.error("Unknown type", elem.ViewType, "of viewer", elem.fName, ", showing it as GL view");
+            t = viewerTypes.GL;
+         }
+         return t;
       },
 
       updateViewers: function(loading_done) {
-         let viewers = this.mgr.FindViewers();
-
-         // first check number of views to create
-         let staged = [];
-         for (let n=0;n<viewers.length;++n) {
-            let el = viewers[n];
+         let staged = this.mgr.FindViewers().filter(el => {
             // at startup show only mandatory views
             if (typeof el.subscribed == 'undefined')
                el.subscribed = el.Mandatory;
-
-            if (!el.$view_created && el.fRnrSelf) staged.push(el);
-         }
+            return !el.$view_created && el.fRnrSelf;
+         });
          if (staged.length == 0) return;
 
-         let vMenu = this.getView().byId("menuViewId");
-
-         for (let n=0;n<staged.length;++n) {
-            let eveView = staged[n];
-
-            // add menu item
-            let vi = new mMenuItem({ text: staged[n].fName, press: this.subscribeView.bind(this, staged[n]) });
-            vi.setEnabled(!eveView.subscribed);
-            vi.eveView = eveView;
-            vMenu.addItem(vi);
-
-            eveView.$view_created = true;
-            if(eveView.subscribed) this.makeEveViewController(eveView);
-         }
-
-         if (staged.length === 1) {
-            let eveView = staged[0];
-            let t = eveView.ca.byId("tbar");
-            t.getContent()[2].setEnabled(false);
-         }
+         staged.forEach(el => {
+            this.addViewMenuItem(el);
+            if (el.subscribed) this.makeEveViewController(el, true);
+         });
+         this.wm.rebuild();
       },
 
-      makeEveViewController: function(elem)
+      /** Entry of the viewer in the Views menu, made once */
+      addViewMenuItem: function(viewer)
+      {
+         if (viewer.$view_created) return;
+         viewer.$view_created = true;
+         let vi = new mMenuItem({ text: viewer.fName, press: this.subscribeView.bind(this, viewer) });
+         vi.setEnabled(!viewer.subscribed);
+         vi.eveView = viewer;
+         this.getView().byId("menuViewId").addItem(vi);
+      },
+
+      makeEveViewController: function(elem, skip_layout)
       {
          let viewid = "EveViewer" + elem.fElementId;
          let main = this;
          // create missing view
          console.log("Creating view", viewid);
  
-         // TODO: Generalize instantiation without  the if/else statements
-         let vtype = "rootui5.eve7.view.GL";
-         if (elem.fName === "Table")
-            vtype = "rootui5.eve7.view.EveTable";
-         else if (elem.fName === "Lego")
-            vtype = "rootui5.eve7.view.Lego";
-         else if (elem.fName === "GeoTable")
-               vtype = "rootui5.eve7.view.GeoTable";
-         else if (elem.fName === "GeoOverlapTable")
-               vtype = "rootui5.eve7.view.GeoOverlapTable";
+         let vtype = this.getViewerType(elem).view;
 
          let oOwnerComponent = Component.getOwnerComponentFor(this.getView());
          let view = oOwnerComponent.runAsOwner(function() {
@@ -193,139 +184,69 @@ sap.ui.define(['sap/ui/core/Component',
             });
          });
 
-         if (elem.fRnrSelf) {
-            if (this.primarySplitter.getContentAreas().length == 1) {
-               this.primarySplitter.addContentArea(view);
-            }
-            else {
-               if (!this.primarySplitter.secondary) {
-                  let vv = new Splitter("SecondaryViewSplitter", { orientation: "Vertical" });
-                  vv.setLayoutData(new SplitterLayoutData({ resizable: true, size: "25%" }));
-                  this.primarySplitter.addContentArea(vv);
-                  this.primarySplitter.secondary = vv;
-               }
-               this.primarySplitter.secondary.addContentArea(view);
-               this.setToolbarSwapIcon(view, "arrow-left");
-            }
-         }
          elem.ca = view;
+         this.wm.setupViewDragAndDrop(view, elem);
+         // a viewer made later, e.g. with New view, gets its entry here
+         this.addViewMenuItem(elem);
 
          // reset flag needed by UT_PostStream callback
          delete elem.pendInstance;
+
+         if (!skip_layout)
+            this.wm.rebuild();
       },
 
+      /** Viewer was switched on or off, e.g. in the summary view */
+      onViewerRnrSelfChanged: function(viewer)
+      {
+         if (viewer.fRnrSelf && !viewer.$view_created)
+            this.updateViewers(); // makes the menu entry and, when subscribed, the view; rebuilds the layout
+         else
+            this.wm?.rebuild();
+      },
+
+      // The window layout for controllers that extend Main: layout trees as in EveWindowLayout
+      rebuildLayout: function(layout) { this.wm.rebuild(layout); },
+      setupViewDragAndDrop: function(view, viewer) { this.wm.setupViewDragAndDrop(view, viewer); },
+      isViewerShown: function(viewer) { return EveWindowLayout.isShown(viewer); },
+      getEffectiveLayout: function() { return this.wm.model.effective(); },
+      swapViewers: function(id1, id2) { this.wm.edit(this.wm.model.swap(id1, id2)); },
+
+      updateViewMenu: function()
+      {
+         this.getView().byId("menuViewId")?.getItems().forEach(c => {
+            if (c.eveView) c.setEnabled(!c.eveView.subscribed || !!c.eveView.layoutOff);
+         });
+      },
+
+      /** View menu: show the viewer, also when the shown layout does not have it */
       subscribeView: function(viewer, e)
       {
-         let vMenu = this.getView().byId("menuViewId");
-         viewer.subscribed = true;
-         viewer.pendInstance = true;
+         delete viewer.layoutOff;
          e.getSource().setEnabled(false);
-
-         this.mgr.SendMIR("ConnectClient()", viewer.fElementId, "ROOT::Experimental::REveViewer");
+         if (viewer.subscribed)
+            this.wm.rebuild();
+         else
+            this.wm.connectViewer(viewer);
       },
 
       switchSingle: function (elem, oEvent) {
          let viewer = this.mgr.GetElement(elem.fElementId);
          // console.log('item pressed', item.getText(), elem);
 
-         let name = viewer.fName;
-        // if (name.indexOf(" ") > 0) name = name.substr(0, name.indexOf(" "));
          // FIXME: one need better way to deliver parameters to the selected view
          EVE.$eve7tmp = { mgr: this.mgr, eveViewerId: elem.fElementId};
 
-         let oRouter = UIComponent.getRouterFor(this);
-         if (name == "Table") {
-            oRouter.navTo("Table", { viewName: name });
-         }
-         else if (name == "Lego")
-         {
-            oRouter.navTo("Lego", { viewName: name });
-         }
-         else {
-            oRouter.navTo("View", { viewName: name });
-         }
+         UIComponent.getRouterFor(this).navTo(this.getViewerType(viewer).route, { viewName: viewer.fName });
       },
 
       removeView: function(viewer) {
-         let primary = this.getView().byId("MainAreaSplitter");
-         let secondary;
-         if (primary.getContentAreas().length == 3)
-            secondary = primary.getContentAreas()[2];
-
          if (viewer.fRnrSelf) {
-            let pa = primary.getContentAreas()[1];
-            if (viewer.fElementId == pa.oViewData.eveViewerId) {
-               //  viewer.ca = pa;
-               ca.destroy();
-               primary.removeContentArea(pa);
-               if (secondary) {
-                  let ss = secondary.getContentAreas();
-                  let ssf = ss[0];
-                  secondary.removeContentArea(ssf);
-                  primary.removeContentArea(secondary);
-                  primary.addContentArea(ssf);
-                  primary.addContentArea(secondary);
-               }
-            }
-            else {
-               secondary.getContentAreas().forEach(ca => {
-                  if (viewer.fElementId == ca.oViewData.eveViewerId) {
-                     // viewer.ca = ca;
-                     secondary.removeContentArea(ca);
-                     ca.destroy();
-                     return false;
-                  }
-               });
-            }
             viewer.subscribed = false;
-
-
-            let vMenu = this.getView().byId("menuViewId");
-            vMenu.getItems().forEach(c => { if (c.eveView == viewer) c.setEnabled(true); });
-
-            let siList = viewer.childs;
-            for (let i = 0; i < siList.length; ++i)
-            {
-               let scene = this.mgr.GetElement(siList[i].fSceneId);
-               this.mgr.recursiveDestroy(scene);
-            }
-
-            let mir = "DisconnectClient()";
-            this.mgr.SendMIR(mir, viewer.fElementId, "ROOT::Experimental::REveViewer");
+            this.wm.rebuild(); // detaches the view before it is destroyed
+            this.wm.disconnectViewer(viewer);
+            this.updateViewMenu();
          }
-      },
-
-      switchViewSides: function (viewer) {
-         let primary = this.primarySplitter;
-         let secondary = primary.secondary;
-         let pa = this.primarySplitter.getContentAreas()[1];
-         this.setToolbarSwapIcon(pa, "arrow-left");
-
-         if (viewer.fElementId == pa.oViewData.eveViewerId)
-         {
-            let sa = secondary.getContentAreas()[0];
-            primary.removeContentArea(pa);
-            secondary.removeContentArea(sa);
-            primary.insertContentArea(sa, 1);
-            secondary.insertContentArea(pa, 0);
-            this.setToolbarSwapIcon(sa, "arrow-right");
-         }
-         else {
-            let idx = secondary.indexOfContentArea(viewer.ca);
-            primary.removeContentArea(pa);
-            secondary.removeContentArea(viewer.ca);
-            primary.insertContentArea(viewer.ca, 1);
-            secondary.insertContentArea(pa, idx);
-            this.setToolbarSwapIcon(viewer.ca, "arrow-right");
-         }
-         secondary.resetContentAreasSizes();
-      },
-
-      setToolbarSwapIcon(va, iName)
-      {
-         let t = va.byId("tbar");
-         let sBtn = t.getContent()[2];
-         sBtn.setIcon("sap-icon://" + iName);
       },
 
       setToolbarExpandedAction(va) {
@@ -349,6 +270,12 @@ sap.ui.define(['sap/ui/core/Component',
          // console.log("manager updated");
          this.UpdateCommandsButtons(this.mgr.commands);
          this.updateViewers();
+         // the layout elements are in the world scene
+         if (!this.layoutReceiver) {
+            this.layoutReceiver = true;
+            this.mgr.RegisterSceneReceiver(1, this.wm);
+         }
+         this.wm.update();
       },
 
       /*

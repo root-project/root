@@ -502,6 +502,10 @@ sap.ui.define([
          // sync camera trans to server after camera change have ended
          this.controls.addEventListener('end', function() {
             glc.controlsChanged = true;
+            glc.camera_fit_on_resize = false;
+         });
+         this.controls.addEventListener('start', function() {
+            glc.camera_fit_on_resize = false;
          });
 
          // camera center marker
@@ -763,6 +767,10 @@ sap.ui.define([
          }
 
          this.controls.update();
+
+         // Fit again on resize until the user moves the camera, see onResizeTimeout(); a camera set by the server
+         // stays as it is.
+         this.camera_fit_on_resize = !camera.fInitialized;
 
          this.centerMarker.visible = false;
       }
@@ -1236,6 +1244,10 @@ sap.ui.define([
          }
          this.overlay.updatePixelScale();
          this.rqt.updateViewport(w, h);
+         // The fit depends on the aspect: a camera the user has not moved, nor the server set, is fitted again for
+         // the new size, e.g. after a divider of the window layout moved.
+         if (this.camera_fit_on_resize && w > 0 && h > 0)
+            this.positionCameraAndLights();
          this.controls.update();
 
          this.render();

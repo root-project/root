@@ -89,3 +89,56 @@
 .sapMSlider, .sapMSlider * {
 	user-select: none;
 }
+
+/* viewer drag and drop in the window layout: the view toolbar is the handle,
+   marked with a grip of dots and highlighted on hover */
+.eveViewDragHandle {
+	cursor: grab;
+}
+
+.eveViewDragHandle:active {
+	cursor: grabbing;
+}
+
+.eveViewDragHandle::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 16px;
+	margin-right: 4px;
+	/* the icon color of the theme, so that the grip shows like the toolbar's
+	   buttons in light and dark themes; the toolbar's own text color stays
+	   black in a dark theme */
+	background-image: radial-gradient(circle, var(--sapContent_IconColor, #0854a0) 1.2px, transparent 1.7px);
+	background-size: 4px 4px;
+	opacity: 0.75;
+}
+
+.sapMTB.eveViewDragHandle:hover {
+	background-color: rgba(0, 112, 242, 0.08);
+}
+
+.eveViewDragHandle:hover::before {
+	opacity: 1;
+}
+
+/* view being dragged */
+.eveViewDragSource {
+	opacity: 0.4;
+}
+
+/* pane of an empty slot of the window layout */
+.eveEmptySlot {
+	box-sizing: border-box;
+	border: 1px dashed #888;
+}
+
+.eveViewDropIndicator {
+	position: fixed;
+	display: none;
+	pointer-events: none;
+	z-index: 1000;
+	box-sizing: border-box;
+	background: rgba(0, 112, 242, 0.2);
+	border: 2px dashed #0070f2;
+}

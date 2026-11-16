@@ -170,6 +170,8 @@ ID, as in `eval_task:<job>:<task>`.
 * `REveLogo::SetUnits()` selects the units of a logo's position and size: fractions of the view, the default, or CSS pixels from an edge of the view, for a logo that keeps its size and margin. In 6.42 the position was a fraction and the size was in pixels; such a logo now needs `SetUnits(REveLogo::kPixels)` and a position in pixels.
 * `REveViewer::SetAxesColor()` sets the colour of the 3D axes.
 * `REveElement::AddElement()`, `RemoveElement()` and `RemoveElements()` are no longer virtual. A subclass acts on a new or removed child in the protected hooks `OnAddElement()`, which is new, `OnRemoveElement()` and `OnRemoveElements()`. The last two were `RemoveElementLocal()` and `RemoveElementsLocal()`, and an override of an old name is no longer called.
+* `REveWindowManager` arranges the viewers of the web client in nested layouts. A program builds a layout from packs and slots, and a user edits it by dragging the views. The layouts are elements of the world scene, so the server keeps them, and each browser can show a layout of its own with the `Layout` URL parameter. The tutorials `window_manager.C` and `nested_layouts.C` show both.
+* `REveViewer::SetViewType()` names the client view of a viewer: GL, Table, Lego, GeoTable or GeoOverlapTable. A viewer without a type gets the type of its name when the name is a type, and GL otherwise.
 
 ## Geometry
 
