@@ -362,15 +362,10 @@ sap.ui.define(['sap/ui/core/Component',
 
       },
 
+      /** Make the main splitter fill the page content, whatever bars the page has
+       *  above it. */
       setMainVerticalSplitterHeight: function(){
-         let mainViewHeight = document.body.clientHeight;
-         let mainToolbarHeight = 49;
-         let height = mainViewHeight - mainToolbarHeight;
-         let splitter =  this.getView().byId("MainAreaSplitter");
-         if (splitter) {
-            // console.log("set splitter height >>> " , height);
-            splitter.setHeight(height + "px");
-         }
+         this.getView().byId("MainAreaSplitter")?.setHeight("100%");
       },
 
       onAfterRendering: function(){
