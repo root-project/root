@@ -109,6 +109,15 @@ ID, as in `eval_task:<job>:<task>`.
 
 ## Graphics and GUI
 
+### REve
+
+* The server now sends the render data of an element as named, typed arrays, described in the element's JSON, and each element class has its own drawing class on the client.
+* RenderCore is now the only viewer backend. The three.js and JSRoot backends, which no longer ran, have been removed, and the option `WebEve.GLViewer` is ignored.
+* The new `REveTrackSet` draws many tracks as one object, each a smooth curve through its propagated points. It selects tracks by pT and eta, sets the color and the visibility of single tracks, and picks and selects single tracks. The tutorials `track_set.C` and `track_set_collection.C` show it, the second fed by an `REveDataCollection`.
+* `REveLine` and `REveTrack` are now drawn the same way, so a track follows the curve it was propagated on instead of the chords between its points.
+* `REveLine` now takes a direction at each point, with `SetNextPoint(p, dir)`, and is then drawn as the curve through its points with those directions. A path given by points is an `REveLine`: `REveTrack::SetLockPoints()` and `GetLockPoints()` have been removed, and only `REveTrack::MakeTrack()` fills the points of a track.
+* `REveTrackPropagator` now keeps the momentum and the path length of every point, and ends a track at the bound it crosses first.
+
 ## Geometry
 
 ## Documentation and Examples
