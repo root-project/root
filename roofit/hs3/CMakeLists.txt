@@ -40,7 +40,7 @@ if(found_double_to_chars)
   target_compile_definitions(hs3cpp PRIVATE R__HS3_HAS_DOUBLE_TO_CHARS)
 endif()
 
-add_library(RooFitHS3 SHARED)
+add_library(RooFitHS3)
 target_sources(RooFitHS3
 PRIVATE
     src/JSONIO.cxx
