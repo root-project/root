@@ -32,7 +32,7 @@ PRIVATE
 set_target_properties(hs3cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(hs3cpp PRIVATE nlohmann_json::nlohmann_json)
 
-add_library(RooFitHS3 SHARED)
+add_library(RooFitHS3)
 target_sources(RooFitHS3
 PRIVATE
     src/JSONIO.cxx
