@@ -14,6 +14,9 @@
 #include "TGDNDManager.h"
 #include "TRootCanvas.h"
 #include "TVirtualX.h"
+#include "TError.h"
+
+#include <limits>
 
 
 #define ROOTDND_PROTOCOL_VERSION      4
@@ -807,7 +810,7 @@ Bool_t TGDNDManager::HandleSelectionRequest(Event_t *event)
    if ((Atom_t)event->fUser[1] == fgDNDSelection) {
       TDNDData *dnddata = nullptr;
       char *data;
-      int len;
+      Long64_t len;
 
       // get the data from the drag source widget
       if (fLocalSource)
@@ -821,9 +824,14 @@ Bool_t TGDNDManager::HandleSelectionRequest(Event_t *event)
          event->fUser[3] = fgXCDNDData;
       }
 
-      gVirtualX->ChangeProperties(event->fUser[0], event->fUser[3],
-                                  event->fUser[2], 8,
-                                  (unsigned char *) data, len);
+      if (len < 0 || len > std::numeric_limits<Int_t>::max()) {
+         Error("HandleSelectionRequest", "DND data length %lld cannot be represented by the X property API\n", len);
+         event->fUser[3] = kNone;
+      } else {
+         gVirtualX->ChangeProperties(event->fUser[0], event->fUser[3],
+                                     event->fUser[2], 8,
+                                     (unsigned char *) data, static_cast<Int_t>(len));
+      }
 #ifndef R__WIN32
       Event_t xevent;
       xevent.fType    = kSelectionNotify;
