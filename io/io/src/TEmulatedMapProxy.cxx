@@ -34,6 +34,7 @@ is separated from the TEmulatedProxy.
 #include "TEmulatedMapProxy.h"
 #include "TClassEdit.h"
 #include "TStreamerInfo.h"
+#include "TStreamerInfoCollectionUtils.h"
 #include "TError.h"
 
 TEmulatedMapProxy::TEmulatedMapProxy(const TEmulatedMapProxy& copy)
@@ -88,11 +89,12 @@ TVirtualCollectionProxy::size_type TEmulatedMapProxy::Size() const
    return 0;
 }
 
-void TEmulatedMapProxy::ReadMap(UInt_t nElements, TBuffer &b)
+void TEmulatedMapProxy::ReadMap(ULong64_t nElements, TBuffer &b)
 {
    // Map input streamer.
    Bool_t vsn3 = b.GetInfo() && b.GetInfo()->GetOldVersion()<=3;
-   UInt_t idx, loop;
+   ULong64_t idx;
+   UInt_t loop;
    Int_t off[2] = {0, fValOffset };
    Value  *v, *val[2] = { fKey, fVal };
    StreamHelper* helper;
@@ -100,7 +102,7 @@ void TEmulatedMapProxy::ReadMap(UInt_t nElements, TBuffer &b)
    char* addr = 0;
    char* temp = (char*)At(0);
    for ( idx = 0; idx < nElements; ++idx )  {
-      addr = temp + ElementOffset(idx);
+      addr = temp + ElementOffset(static_cast<std::size_t>(idx));
       for ( loop=0; loop<2; loop++)  {
          addr += off[loop];
          helper = (StreamHelper*)addr;
@@ -152,7 +154,7 @@ void TEmulatedMapProxy::ReadMap(UInt_t nElements, TBuffer &b)
    }
 }
 
-void TEmulatedMapProxy::WriteMap(UInt_t nElements, TBuffer &b)
+void TEmulatedMapProxy::WriteMap(ULong64_t nElements, TBuffer &b)
 {
    // Map output streamer.
    Value  *v, *val[2] = { fKey, fVal };
@@ -160,9 +162,9 @@ void TEmulatedMapProxy::WriteMap(UInt_t nElements, TBuffer &b)
    StreamHelper* i;
    char* addr = 0;
    char* temp = (char*)At(0);
-   for (UInt_t loop, idx = 0; idx < nElements; ++idx )  {
-      addr = temp + ElementOffset(idx);
-      for ( loop = 0; loop<2; ++loop )  {
+   for (ULong64_t idx = 0; idx < nElements; ++idx )  {
+      addr = temp + ElementOffset(static_cast<std::size_t>(idx));
+      for (UInt_t loop = 0; loop<2; ++loop )  {
          addr += off[loop];
          i = (StreamHelper*)addr;
          v = val[loop];
@@ -224,8 +226,7 @@ void TEmulatedMapProxy::ReadBuffer(TBuffer &b, void *obj)
    // Read portion of the streamer.
 
    TPushPop env(this,obj);
-   int nElements = 0;
-   b >> nElements;
+   ULong64_t nElements = TStreamerInfoUtils::ReadCollectionSize(b, TStreamerInfo::Class_Version());
    if ( fEnv->fObject )  {
       Resize(nElements,true);
    }
@@ -238,8 +239,7 @@ void TEmulatedMapProxy::Streamer(TBuffer &b)
 {
    // TClassStreamer IO overload.
    if ( b.IsReading() ) {  //Read mode
-      UInt_t nElements = 0;
-      b >> nElements;
+      ULong64_t nElements = TStreamerInfoUtils::ReadCollectionSize(b, TStreamerInfo::Class_Version());
       if ( fEnv->fObject )  {
          Resize(nElements,true);
       }
@@ -248,8 +248,8 @@ void TEmulatedMapProxy::Streamer(TBuffer &b)
       }
    }
    else {     // Write case
-      UInt_t nElements = fEnv->fObject ? Size() : 0;
-      b << nElements;
+      ULong64_t nElements = fEnv->fObject ? Size() : 0;
+      TStreamerInfoUtils::WriteCollectionSize(b, nElements);
       if ( nElements > 0 )  {
          WriteMap(nElements, b);
       }
