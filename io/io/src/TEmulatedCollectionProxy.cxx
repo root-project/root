@@ -27,6 +27,7 @@ the class TEmulatedMapProxy.
 #include "TClass.h"
 #include "TStreamerElement.h"
 #include "TStreamerInfo.h"
+#include "TStreamerInfoCollectionUtils.h"
 #include "TClassEdit.h"
 #include "TError.h"
 #include "TEnum.h"
@@ -552,7 +553,7 @@ void TEmulatedCollectionProxy::Commit(void* /* env */ )
 {
 }
 
-void TEmulatedCollectionProxy::ReadItems(int nElements, TBuffer &b)
+void TEmulatedCollectionProxy::ReadItems(ULong64_t nElements, TBuffer &b)
 {
    // Object input streamer
    Bool_t vsn3 = b.GetInfo() && b.GetInfo()->GetOldVersion()<=3;
@@ -584,7 +585,7 @@ void TEmulatedCollectionProxy::ReadItems(int nElements, TBuffer &b)
          break;
 
          // clang-format off
-#define DOLOOP(x) {int idx=0; while(idx<nElements) {StreamHelper* i=(StreamHelper*)(((char*)itm) + ElementOffset(idx)); { x ;} ++idx;} break;}
+#define DOLOOP(x) {ULong64_t idx=0; while(idx<nElements) {StreamHelper* i=(StreamHelper*)(((char*)itm) + ElementOffset(idx)); { x ;} ++idx;} break;}
          // clang-format on
 
       case kIsClass:
@@ -603,7 +604,7 @@ void TEmulatedCollectionProxy::ReadItems(int nElements, TBuffer &b)
 
 }
 
-void TEmulatedCollectionProxy::WriteItems(int nElements, TBuffer &b)
+void TEmulatedCollectionProxy::WriteItems(ULong64_t nElements, TBuffer &b)
 {
    // Object output streamer
    StreamHelper* itm = (StreamHelper*)At(0);
@@ -634,7 +635,7 @@ void TEmulatedCollectionProxy::WriteItems(int nElements, TBuffer &b)
          }
          break;
          // clang-format off
-#define DOLOOP(x) {int idx=0; while(idx<nElements) {StreamHelper* i=(StreamHelper*)(((char*)itm) + ElementOffset(idx)); { x ;} ++idx;} break;}
+#define DOLOOP(x) {ULong64_t idx=0; while(idx<nElements) {StreamHelper* i=(StreamHelper*)(((char*)itm) + ElementOffset(idx)); { x ;} ++idx;} break;}
          // clang-format on
       case kIsClass:
          DOLOOP( b.StreamObject(i,fVal->fType) );
@@ -663,8 +664,7 @@ void TEmulatedCollectionProxy::ReadBuffer(TBuffer &b, void *obj)
    // Read portion of the streamer.
 
    TPushPop env(this,obj);
-   int nElements = 0;
-   b >> nElements;
+   ULong64_t nElements = TStreamerInfoUtils::ReadCollectionSize(b, TStreamerInfo::Class_Version());
    if ( fEnv->fObject )  {
       Resize(nElements,true);
    }
@@ -677,8 +677,7 @@ void TEmulatedCollectionProxy::Streamer(TBuffer &b)
 {
    // TClassStreamer IO overload
    if ( b.IsReading() ) {  //Read mode
-      int nElements = 0;
-      b >> nElements;
+      ULong64_t nElements = TStreamerInfoUtils::ReadCollectionSize(b, TStreamerInfo::Class_Version());
       if ( fEnv->fObject )  {
          Resize(nElements,true);
       }
@@ -687,8 +686,8 @@ void TEmulatedCollectionProxy::Streamer(TBuffer &b)
       }
    }
    else {     // Write case
-      int nElements = fEnv->fObject ? Size() : 0;
-      b << nElements;
+      ULong64_t nElements = fEnv->fObject ? Size() : 0;
+      TStreamerInfoUtils::WriteCollectionSize(b, nElements);
       if ( nElements > 0 )  {
          WriteItems(nElements, b);
       }
