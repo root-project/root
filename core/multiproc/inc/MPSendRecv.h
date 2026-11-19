@@ -16,6 +16,7 @@
 #include "TClass.h"
 #include "TError.h"
 #include "TSocket.h"
+#include <limits>
 #include <memory> //unique_ptr
 #include <type_traits> //enable_if
 #include <typeinfo> //typeid
@@ -30,6 +31,21 @@
 /// but only consists of a code. See MPRecv() description on how to
 /// retrieve the object from the TBufferFile.
 using MPCodeBufPair = std::pair<unsigned, std::unique_ptr<TBufferFile>>;
+
+namespace ROOT {
+namespace Internal {
+inline int MPSendBuffer(TSocket *s, TBufferFile &wBuf)
+{
+   const auto length = wBuf.Length();
+   if (length > static_cast<decltype(wBuf.Length())>(std::numeric_limits<Int_t>::max())) {
+      Error("MPSend", "Buffer length %zu exceeds the maximum supported length (%d)\n", length,
+            std::numeric_limits<Int_t>::max());
+      return -1;
+   }
+   return s->SendRaw(wBuf.Buffer(), static_cast<Int_t>(length));
+}
+} // namespace Internal
+} // namespace ROOT
 
 
 /************ FUNCTIONS' DECLARATIONS *************/
@@ -102,7 +118,7 @@ int MPSend(TSocket *s, unsigned code, T obj)
    wBuf.WriteUInt(code);
    wBuf.WriteULong(objBuf.Length());
    wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length());
-   return s->SendRaw(wBuf.Buffer(), wBuf.Length());
+   return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
 /// \cond
@@ -114,7 +130,7 @@ int MPSend(TSocket *s, unsigned code, T obj)
    TBufferFile wBuf(TBuffer::kWrite);
    ULong_t size = sizeof(T);
    wBuf << code << size << obj;
-   return s->SendRaw(wBuf.Buffer(), wBuf.Length());
+   return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
 // send an null-terminated c-string or an std::string (which is converted to a c-string)
@@ -126,7 +142,7 @@ int MPSend(TSocket *s, unsigned code, T obj)
    wBuf.WriteUInt(code);
    wBuf.WriteULong(strlen(obj) + 1); //strlen does not count the trailing \0
    wBuf.WriteString(obj);
-   return s->SendRaw(wBuf.Buffer(), wBuf.Length());
+   return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
 // send a TObject*. Allows polymorphic behaviour and pters to derived classes
@@ -144,7 +160,7 @@ int MPSend(TSocket *s, unsigned code, T obj)
    wBuf.WriteULong(objBuf.Length());
    if(objBuf.Length())
       wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length());
-   return s->SendRaw(wBuf.Buffer(), wBuf.Length());
+   return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
 /// \endcond
