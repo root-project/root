@@ -206,7 +206,7 @@ public:
    virtual TStreamerInfoActions::TActionSequence *GetWriteMemberWiseActions() = 0;
 
    /// The size of a small buffer that can be allocated on the stack to store iterator-specific information
-   static const Int_t fgIteratorArenaSize = 16; // greater than sizeof(void*) + sizeof(UInt_t)
+   static const Int_t fgIteratorArenaSize = 24; // accommodates a pointer and a size_type
 
    /// `*begin_arena` and `*end_arena` should contain the location of a memory arena of size `fgIteratorArenaSize`.
    /// If iterator-specific information is of that size or less, the iterators will be constructed in place in the given

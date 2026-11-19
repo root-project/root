@@ -64,7 +64,7 @@ namespace Detail {
    public:
 
       // Same value as TVirtualCollectionProxy.
-      static const UInt_t fgIteratorArenaSize = 16; // greater than sizeof(void*) + sizeof(UInt_t)
+      static const UInt_t fgIteratorArenaSize = 24; // accommodates a pointer and a size_type
 
    /** @class ROOT::Detail::TCollectionProxyInfo::IteratorValue
     *
