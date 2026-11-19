@@ -54,7 +54,7 @@ private:
 
 protected:
    TMapFile();
-   TMapFile(const char *name, const char *title, Option_t *option, Int_t size, TMapFile *&newMapFile);
+   TMapFile(const char *name, const char *title, Option_t *option, Long64_t size, TMapFile *&newMapFile);
    TMapFile(const TMapFile &f, Longptr_t offset = 0);
 
    TMapFile &operator=(const TMapFile &rhs) = delete;
@@ -110,7 +110,7 @@ public:
    void          RemoveAll();
    TObject      *Get(const char *name, TObject *retObj = nullptr);
 
-   static TMapFile *Create(const char *name, Option_t *option="READ", Int_t size=kDefaultMapSize, const char *title="");
+   static TMapFile *Create(const char *name, Option_t *option="READ", Long64_t size=kDefaultMapSize, const char *title="");
    static TMapFile *WhichMapFile(void *addr);
    static void      SetMapAddress(Longptr_t addr);
 

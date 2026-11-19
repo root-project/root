@@ -86,6 +86,7 @@ robust Streamer mechanism I opted for 3).
 
 #include <fcntl.h>
 #include <cerrno>
+#include <limits>
 
 #include "TMapFile.h"
 #include "TKeyMapFile.h"
@@ -242,8 +243,12 @@ TMapFile::TMapFile()
 /// This protected ctor is called via the static Create() method.
 
 TMapFile::TMapFile(const char *name, const char *title, Option_t *option,
-                   Int_t size, TMapFile *&newMapFile)
+                   Long64_t size, TMapFile *&newMapFile)
 {
+   if (size < 0 || size > std::numeric_limits<Int_t>::max()) {
+      Fatal("TMapFile", "Requested size (%lld) must be between 0 and %d bytes.", size,
+            std::numeric_limits<Int_t>::max());
+   }
 #ifndef WIN32
    fFd          = -1;
    fSemaphore   = -1;
@@ -373,9 +378,9 @@ TMapFile::TMapFile(const char *name, const char *title, Option_t *option,
 
    if (((mapto = MapToAddress()) == (void *)-1) ||
 #ifndef WIN32
-       ((fMmallocDesc = mmalloc_attach(fFd, mapto, fSize)) == 0)) {
+       ((fMmallocDesc = mmalloc_attach(static_cast<int>(fFd), mapto, static_cast<Int_t>(fSize))) == 0)) {
 #else
-       ((fMmallocDesc = mmalloc_attach((HANDLE) fFd, mapto, fSize)) == 0)) {
+       ((fMmallocDesc = mmalloc_attach((HANDLE) fFd, mapto, static_cast<Int_t>(fSize))) == 0)) {
 #endif
 
       if (mapto == (void *)-1) {
@@ -1169,7 +1174,7 @@ void *TMapFile::GetBreakval() const
 /// a TMapFile is always on the memory mapped heap (when "NEW", "CREATE"
 /// or "RECREATE" are used).
 
-TMapFile *TMapFile::Create(const char *name, Option_t *option, Int_t size,
+TMapFile *TMapFile::Create(const char *name, Option_t *option, Long64_t size,
                            const char *title)
 {
    TMapFile *newMapFile;
