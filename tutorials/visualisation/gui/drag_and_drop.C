@@ -268,7 +268,7 @@ void DNDMainFrame::DataDropped(TGListTreeItem *, TDNDData *data)
          TBufferFile buf(TBuffer::kRead, data->fDataLength, (void *)data->fData);
          buf.SetReadMode();
          TObject *obj = (TObject *)buf.ReadObjectAny(TObject::Class());
-         sprintf(tmp, "Received DND data : Type = \"%s\"; Length = %d bytes;", obj->ClassName(), data->fDataLength);
+         sprintf(tmp, "Received DND data : Type = \"%s\"; Length = %lld bytes;", obj->ClassName(), data->fDataLength);
          if (obj->InheritsFrom("TGraph"))
             pic = gClient->GetPicture("f1_t.xpm");
          else if (obj->InheritsFrom("TH2F"))

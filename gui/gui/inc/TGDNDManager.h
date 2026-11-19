@@ -67,14 +67,14 @@ private:
    TDNDData& operator=(const TDNDData&) = delete;
 
 public:
-   TDNDData(Atom_t dt = kNone, void *d = nullptr, Int_t len = 0, Atom_t act = kNone) :
+   TDNDData(Atom_t dt = kNone, void *d = nullptr, Long64_t len = 0, Atom_t act = kNone) :
       fDataType(dt), fAction(act), fData(d), fDataLength(len) {}
    ~TDNDData() override {}
 
    Atom_t    fDataType;       ///< Data type description
    Atom_t    fAction;         ///< Action description
    void     *fData;           ///< Actual data
-   Int_t     fDataLength;     ///< Length of data
+   Long64_t  fDataLength;     ///< Length of data
 
    ClassDefOverride(TDNDData, 0) // Drag and drop specific data
 };
@@ -201,4 +201,3 @@ public:
 R__EXTERN TGDNDManager *gDNDManager; // global drag and drop manager
 
 #endif  // ROOT_TGDNDManager
-
