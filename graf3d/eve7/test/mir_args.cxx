@@ -848,6 +848,7 @@ const char *kAutomaticSetters[] = {
    "REveTrackSet::SetStrokeVisible(int, bool)",
    "REveViewer::SetAxesAtten(Float_t) range=0:4",
    "REveViewer::SetAxesBBox(Float_t, Float_t, Float_t, Float_t, Float_t, Float_t)",
+   "REveViewer::SetAxesColor(Color_t)",
    "REveViewer::SetAxesFontSize(Float_t) range=0.004:0.05",
    "REveViewer::SetAxesType(int)",
    "REveViewer::SetAxesUpAxis(int)",
