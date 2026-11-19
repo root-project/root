@@ -198,10 +198,10 @@ TGenCollectionProxy *TEmulatedCollectionProxy::InitializeEx(Bool_t silent)
                   fProperties |= kNeedDelete;
                }
                if ( 0 == fValOffset )  {
-                  fValOffset = alignedSize(fKey->fSize, (*fValue).fType.GetClass());
+                  fValOffset = static_cast<int>(alignedSize(fKey->fSize, (*fValue).fType.GetClass()));
                }
                if ( 0 == fValDiff )  {
-                  fValDiff = alignedSize(fValOffset + fVal->fSize, (*fValue).fType.GetClass());
+                  fValDiff = static_cast<int>(alignedSize(fValOffset + fVal->fSize, (*fValue).fType.GetClass()));
                }
                if (num > 3 && !inside[3].empty()) {
                   if (! TClassEdit::IsDefAlloc(inside[3].c_str(),inside[0].c_str())) {
@@ -218,8 +218,8 @@ TGenCollectionProxy *TEmulatedCollectionProxy::InitializeEx(Bool_t silent)
                if ( !(*fValue).IsValid() || !fVal->IsValid() ) {
                   return 0;
                }
-               if ( 0 == fValDiff )  {
-                  fValDiff  = fVal->fSize;
+               if ( 0 == fValDiff ) {
+                  fValDiff  = static_cast<int>(fVal->fSize);
                   // No need to align, the size even for a class should already
                   // be correctly padded for use in a vector.
                }
