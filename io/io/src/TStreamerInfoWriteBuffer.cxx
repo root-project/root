@@ -28,7 +28,7 @@
 
 //==========CPP macros
 
-#define DOLOOP for(int k=0; k<narr; ++k)
+#define DOLOOP for(Long64_t k=0; k<narr; ++k)
 
 #define WriteBasicTypeElem(name,index)          \
    {                                            \
@@ -43,7 +43,7 @@
 
 #define WriteBasicTypeLoop(name)                            \
    {                                                        \
-      for(int k=0; k<narr; ++k) WriteBasicTypeElem(name,k); \
+      for(Long64_t k=0; k<narr; ++k) WriteBasicTypeElem(name,k); \
    }
 
 #define WriteBasicArrayElem(name,index)         \
@@ -59,7 +59,7 @@
 
 #define WriteBasicArrayLoop(name)                              \
    {                                                           \
-      for(int k=0; k<narr; ++k) WriteBasicArrayElem(name,k);   \
+      for(Long64_t k=0; k<narr; ++k) WriteBasicArrayElem(name,k);   \
    }
 
 #define WriteBasicPointerElem(name,index)       \
@@ -84,7 +84,7 @@
 #define WriteBasicPointerLoop(name)             \
    {                                            \
       int imethod = compinfo[i]->fMethod+eoffset;         \
-      for(int k=0; k<narr; ++k) {               \
+      for(Long64_t k=0; k<narr; ++k) {               \
          WriteBasicPointerElem(name,k);         \
       }                                         \
    }
@@ -114,7 +114,7 @@ namespace {
 template <class T>
 Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
                                     TCompInfo *const*const compinfo, Int_t first, Int_t last,
-                                    Int_t narr, Int_t eoffset, Int_t arrayMode)
+                                    Long64_t narr, Int_t eoffset, Int_t arrayMode)
 {
    Bool_t needIncrement = !( arrayMode & 2 );
    arrayMode = arrayMode & (~2);
@@ -224,14 +224,14 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
          case TStreamerInfo::kULong   + kHaveLoop: WriteBasicTypeLoop(ULong_t);   continue;
          case TStreamerInfo::kULong64 + kHaveLoop: WriteBasicTypeLoop(ULong64_t); continue;
          case TStreamerInfo::kFloat16+ kHaveLoop: {
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Float_t *x=(Float_t*)(arr[k]+ioffset);
                b.WriteFloat16(x,aElement);
             }
             continue;
          }
          case TStreamerInfo::kDouble32+ kHaveLoop: {
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Double_t *x=(Double_t*)(arr[k]+ioffset);
                b.WriteDouble32(x,aElement);
             }
@@ -275,13 +275,13 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetL + TStreamerInfo::kULong   + kHaveLoop: WriteBasicArrayLoop(ULong_t);   continue;
          case TStreamerInfo::kOffsetL + TStreamerInfo::kULong64 + kHaveLoop: WriteBasicArrayLoop(ULong64_t); continue;
          case TStreamerInfo::kOffsetL + TStreamerInfo::kFloat16+ kHaveLoop: {
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                b.WriteFastArrayFloat16((Float_t*)(arr[k]+ioffset),compinfo[i]->fLength,aElement);
             }
             continue;
          }
          case TStreamerInfo::kOffsetL + TStreamerInfo::kDouble32+ kHaveLoop: {
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                b.WriteFastArrayDouble32((Double_t*)(arr[k]+ioffset),compinfo[i]->fLength,aElement);
             }
             continue;
@@ -343,7 +343,7 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetP + TStreamerInfo::kULong64 + kHaveLoop: WriteBasicPointerLoop(ULong64_t); continue;
          case TStreamerInfo::kOffsetP + TStreamerInfo::kFloat16+ kHaveLoop: {
             int imethod = compinfo[i]->fMethod+eoffset;
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Int_t *l = (Int_t*)(arr[k]+imethod);
                Float_t **f = (Float_t**)(arr[k]+ioffset);
                Float_t *af = *f;
@@ -358,7 +358,7 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
          }
          case TStreamerInfo::kOffsetP + TStreamerInfo::kDouble32+ kHaveLoop: {
             int imethod = compinfo[i]->fMethod+eoffset;
-            for(int k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Int_t *l = (Int_t*)(arr[k]+imethod);
                Double_t **f = (Double_t**)(arr[k]+ioffset);
                Double_t *af = *f;
@@ -825,12 +825,12 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
    return 0;
 }
 
-template Int_t TStreamerInfo::WriteBufferAux<char**>(TBuffer &b, char ** const &arr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Int_t narr,Int_t eoffset,Int_t mode);
+template Int_t TStreamerInfo::WriteBufferAux<char**>(TBuffer &b, char ** const &arr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Long64_t narr,Int_t eoffset,Int_t mode);
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Write for STL container. ('first' is an id between -1 and fNfulldata).
 
-Int_t TStreamerInfo::WriteBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont, Int_t nc)
+Int_t TStreamerInfo::WriteBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont, Long64_t nc)
 {
    if (!nc) return 0;
    R__ASSERT((unsigned int)nc==cont->Size());
@@ -844,7 +844,7 @@ Int_t TStreamerInfo::WriteBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont, I
 /// Write for STL container.  ('first' is an id between -1 and fNfulldata).
 /// Note: This is no longer used.
 
-Int_t TStreamerInfo::WriteBufferSTLPtrs(TBuffer &b, TVirtualCollectionProxy *cont, Int_t nc, Int_t first, Int_t eoffset )
+Int_t TStreamerInfo::WriteBufferSTLPtrs(TBuffer &b, TVirtualCollectionProxy *cont, Long64_t nc, Int_t first, Int_t eoffset )
 {
    if (!nc) return 0;
    R__ASSERT((unsigned int)nc==cont->Size());
@@ -867,10 +867,8 @@ Int_t TStreamerInfo::WriteBuffer(TBuffer &b, char *ipointer, Int_t first)
 /// Note: This is no longer used.
 
 Int_t TStreamerInfo::WriteBufferClones(TBuffer &b, TClonesArray *clones,
-                                       Int_t nc, Int_t first, Int_t eoffset)
+                                       Long64_t nc, Int_t first, Int_t eoffset)
 {
    char **arr = reinterpret_cast<char**>(clones->GetObjectRef(0));
    return WriteBufferAux(b,arr,fCompFull,first==-1?0:first,first==-1?fNfulldata:first+1,nc,eoffset,1);
 }
-
-
