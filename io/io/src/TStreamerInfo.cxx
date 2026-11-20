@@ -4624,7 +4624,7 @@ TStreamerElement* TStreamerInfo::GetStreamerElementReal(Int_t i, Int_t j) const
 /// Get the value from inside a collection.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
+T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Long64_t k, Int_t len)
 {
    if (type>=kConv && type<kSTL) {
       type -= kConv;
@@ -4675,8 +4675,8 @@ T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
 
 #define READ_ARRAY(TYPE_t)                               \
          {                                               \
-            Int_t sub_instance, index;                   \
-            Int_t instance = k;                          \
+            Long64_t sub_instance, index;                \
+            Long64_t instance = k;                       \
             if (len) {                                   \
                index = instance / len;                   \
                sub_instance = instance % len;            \
@@ -4717,9 +4717,9 @@ T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
 
 
 
-template Double_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
-template Long64_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
-template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
+template Double_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
+template Long64_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
+template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object at pointer.
@@ -4728,7 +4728,7 @@ template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t
 ///   - method2 len >= 0: i is the type, address of variable is directly pointer.
 
 template <typename T>
-T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
+T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const
 {
    char *ladd;
    Int_t atype;
@@ -4753,7 +4753,7 @@ T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
             // EDataType is a subset of TStreamerInfo::EReadWrite
             atype = (TStreamerInfo::EReadWrite)proxy->GetType();
             TVirtualCollectionProxy::TPushPop pop(proxy,ladd);
-            Int_t nc = proxy->Size();
+            ULong64_t nc = proxy->Size();
             if (j >= nc) return 0;
             char *element_ptr = (char*)proxy->At(j);
             return GetTypedValueAux<T>(atype,element_ptr,0,1);
@@ -4765,12 +4765,12 @@ T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-template Double_t TStreamerInfo::GetTypedValueClones<Double_t>(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueClones<Double_t>(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 template <typename T>
-T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
    //  return value of element i in object number j in a TClonesArray and eventually
    // element k in a sub-array.
@@ -4783,18 +4783,18 @@ T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int
    return GetTypedValueAux<T>(fCompFull[i]->fType,ladd,k,((TStreamerElement*)fCompFull[i]->fElem)->GetArrayLength());
 }
 
-template Double_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object number j in an STL container and eventually
 /// element k in a sub-array.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
-   Int_t nc = cont->Size();
+   ULong64_t nc = cont->Size();
    if (j >= nc) return 0;
 
    char *pointer = (char*)cont->At(j);
@@ -4802,18 +4802,18 @@ T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t 
    return GetTypedValueAux<T>(fCompFull[i]->fType,ladd,k,((TStreamerElement*)fCompFull[i]->fElem)->GetArrayLength());
 }
 
-template Double_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object number j in a pointer to STL container and eventually
 /// element k in a sub-array.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
-   Int_t nc = cont->Size();
+   ULong64_t nc = cont->Size();
 
    if (j >= nc) return 0;
 
