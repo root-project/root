@@ -381,7 +381,7 @@ public:
    Int_t   GetCollectionType() const override;
 
    // Return the offset between two consecutive value_types (memory layout).
-   ULong_t   GetIncrement() const override;
+   size_type GetIncrement() const override;
 
    // Return the sizeof the collection object.
    size_type Sizeof() const override;
@@ -498,4 +498,3 @@ struct AnyCollectionProxy : public TGenCollectionProxy  {
 };
 
 #endif
-
