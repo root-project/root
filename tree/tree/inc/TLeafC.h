@@ -41,7 +41,7 @@ public:
    Int_t           GetMaximum() const override {return fMaximum;}
    Int_t           GetMinimum() const override {return fMinimum;}
    const char     *GetTypeName() const override;
-   Double_t        GetValue(Int_t i=0) const override;
+   Double_t        GetValue(Long64_t i=0) const override;
    void           *GetValuePointer() const override {return fValue;}
    virtual char   *GetValueString() const {return fValue;}
    bool            IncludeRange(TLeaf *) override;
@@ -57,6 +57,6 @@ public:
    ClassDefOverride(TLeafC,1);  //A TLeaf for a variable length string.
 };
 
-inline Double_t TLeafC::GetValue(Int_t i) const { return fValue[i]; }
+inline Double_t TLeafC::GetValue(Long64_t i) const { return fValue[i]; }
 
 #endif

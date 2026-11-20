@@ -85,7 +85,7 @@ protected:
    TLeaf& operator=(const TLeaf&);
 
   template <typename T> struct GetValueHelper {
-    static T Exec(const TLeaf *leaf, Int_t i = 0) { return leaf->GetValue(i); }
+    static T Exec(const TLeaf *leaf, Long64_t i = 0) { return leaf->GetValue(i); }
   };
 
   Int_t *GenerateOffsetArrayBase(Int_t base, Int_t events) const; // For leaves containing fixed-size objects (no
@@ -141,10 +141,10 @@ public:
    virtual void    *GetValuePointer() const { return nullptr; }
    virtual const char *GetTypeName() const { return ""; }
 
-   virtual Double_t GetValue(Int_t i = 0) const;
-   virtual Long64_t GetValueLong64(Int_t i = 0) const { return GetValue(i); }         // overload only when it matters.
-   virtual LongDouble_t GetValueLongDouble(Int_t i = 0) const { return GetValue(i); } // overload only when it matters.
-   template <typename T> T GetTypedValue(Int_t i = 0) const { return GetValueHelper<T>::Exec(this, i); }
+   virtual Double_t GetValue(Long64_t i = 0) const;
+   virtual Long64_t GetValueLong64(Long64_t i = 0) const { return GetValue(i); }         // overload only when it matters.
+   virtual LongDouble_t GetValueLongDouble(Long64_t i = 0) const { return GetValue(i); } // overload only when it matters.
+   template <typename T> T GetTypedValue(Long64_t i = 0) const { return GetValueHelper<T>::Exec(this, i); }
 
    virtual bool     IncludeRange(TLeaf *) { return false; } // overload to copy/set fMinimum and fMaximum to include/be wide than those of the parameter
    virtual void     Import(TClonesArray *, Int_t) {}
@@ -183,7 +183,7 @@ template <> struct TLeaf::GetValueHelper<LongDouble_t> {
 };
 
 
-inline Double_t TLeaf::GetValue(Int_t /*i = 0*/) const { return 0.0; }
+inline Double_t TLeaf::GetValue(Long64_t /*i = 0*/) const { return 0.0; }
 inline void     TLeaf::PrintValue(Int_t /* i = 0*/) const {}
 inline void     TLeaf::SetAddress(void* /* add = 0 */) {}
 

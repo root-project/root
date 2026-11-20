@@ -40,7 +40,7 @@ public:
    void            FillBasket(TBuffer &b) override;
    DeserializeType GetDeserializeType() const override { return DeserializeType::kInPlace; }
    const char     *GetTypeName() const override { return "Float_t"; }
-   Double_t        GetValue(Int_t i=0) const override;
+   Double_t        GetValue(Long64_t i=0) const override;
    void           *GetValuePointer() const override { return fValue; }
    void            Import(TClonesArray *list, Int_t n) override;
    void            PrintValue(Int_t i=0) const override;
@@ -56,6 +56,6 @@ public:
 
 // if leaf is a simple type, i must be set to 0
 // if leaf is an array, i is the array element number to be returned
-inline Double_t TLeafF::GetValue(Int_t i) const { return fValue[i]; }
+inline Double_t TLeafF::GetValue(Long64_t i) const { return fValue[i]; }
 
 #endif

@@ -3005,12 +3005,12 @@ const char* TBranchElement::GetTypeName() const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-template Double_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
-template Long64_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
-template LongDouble_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
+template Double_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
+template Long64_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
+template LongDouble_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
 
 template <typename T>
-T TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const
+T TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const
 {
    // -- Returns the branch value.
    //
