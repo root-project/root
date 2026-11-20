@@ -54,7 +54,7 @@ public:
       return new SimpleCollectionProxy<CollectionT, CollectionKind>(*this);
    }
    Int_t GetCollectionType() const override { return CollectionKind; }
-   ULong_t GetIncrement() const override { return sizeof(typename CollectionT::ValueType); }
+   size_type GetIncrement() const override { return sizeof(typename CollectionT::ValueType); }
    size_type Sizeof() const override { return sizeof(CollectionT); }
    bool HasPointers() const override { return false; }
 

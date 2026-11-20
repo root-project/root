@@ -1005,7 +1005,7 @@ Int_t TGenCollectionProxy::GetCollectionType() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Return the offset between two consecutive value_types (memory layout).
 
-ULong_t TGenCollectionProxy::GetIncrement() const {
+TVirtualCollectionProxy::size_type TGenCollectionProxy::GetIncrement() const {
    if (!fValue.load(std::memory_order_relaxed)) {
       Initialize(kFALSE);
    }

@@ -149,8 +149,8 @@ public:
 
 class TGenericCollectionIterator::VectorIterator : public TGenericCollectionIterator {
 
-   ULong_t fIncrement;
-   Bool_t  fHasPointer;
+   ULong64_t fIncrement;
+   Bool_t    fHasPointer;
 
    inline void *GetValue() const {
       if ((bool)*this) return fHasPointer ? *(void**)fIterators.fBegin : fIterators.fBegin;
@@ -363,4 +363,3 @@ public:
 };
 
 #endif // ROOT_TVirtualCollectionIterators
-

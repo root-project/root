@@ -104,7 +104,7 @@ public:
 
    /// Return the offset between two consecutive in-memory values (which depends on the `sizeof()` and alignment of the
    /// value type).
-   virtual ULong_t GetIncrement() const = 0;
+   virtual size_type GetIncrement() const = 0;
 
    /// Return miscallenous properties of the proxy (see TVirtualCollectionProxy::EProperty)
    virtual Int_t GetProperties() const { return fProperties; }
