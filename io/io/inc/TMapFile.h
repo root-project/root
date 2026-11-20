@@ -88,7 +88,7 @@ public:
    void         *GetBaseAddr() const { return (void *)fBaseAddr; }
    void         *GetBreakval() const;
    TDirectory   *GetDirectory() const {return fDirectory;}
-   Int_t         GetFd() const { return fFd; }
+   Longptr_t     GetFd() const { return fFd; }
    void         *GetMmallocDesc() const { return fMmallocDesc; }
    const char   *GetName() const override { return fName; }
    Long64_t      GetSize() const { return fSize; }
