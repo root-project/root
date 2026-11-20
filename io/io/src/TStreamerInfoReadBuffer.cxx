@@ -792,7 +792,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
       if (aElement->TestBit(TStreamerElement::kWrite)) continue;
 
       if (R__TestUseCache<T>(aElement)) {
-         Int_t bufpos = b.Length();
+         auto bufpos = b.Length();
          if (b.PeekDataCache() == 0) {
             Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",thisVar->GetName(),aElement->GetName());
             thisVar->ReadBufferSkip(b,arr,compinfo[i],compinfo[i]->fType+TStreamerInfo::kSkip,aElement,narr,eoffset);
