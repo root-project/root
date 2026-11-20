@@ -33,14 +33,14 @@ namespace TStreamerInfoActions {
       TVirtualStreamerInfo *fInfo;    ///< TStreamerInfo form which the action is derived
       UInt_t                fElemId;  ///< Identifier of the TStreamerElement
       TCompInfo_t          *fCompInfo;///< Access to compiled information (for legacy code)
-      Int_t                 fOffset;  ///< Offset within the object
+      Long64_t              fOffset;  ///< Offset within the object
       UInt_t                fLength;  ///< Number of element in a fixed length array.
    public:
-      TConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset) : fInfo(info), fElemId(id), fCompInfo(compinfo), fOffset(offset),fLength(1) {};
-      TConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, UInt_t length) : fInfo(info), fElemId(id), fCompInfo(compinfo), fOffset(offset),fLength(length) {};
+      TConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset) : fInfo(info), fElemId(id), fCompInfo(compinfo), fOffset(offset),fLength(1) {};
+      TConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, UInt_t length) : fInfo(info), fElemId(id), fCompInfo(compinfo), fOffset(offset),fLength(length) {};
       virtual ~TConfiguration() {};
 
-      virtual void AddToOffset(Int_t delta);
+      virtual void AddToOffset(Long64_t delta);
       virtual void SetMissing();
 
       virtual TConfiguration *Copy() { return new TConfiguration(*this); }
@@ -141,13 +141,13 @@ namespace TStreamerInfoActions {
    // a sub-object
    struct TNestedIDs {
       TNestedIDs() = default;
-      TNestedIDs(TStreamerInfo *info, Int_t offset);
+      TNestedIDs(TStreamerInfo *info, Long64_t offset);
       ~TNestedIDs();
 
       TStreamerInfo *fInfo = nullptr; ///< Not owned.
       TVirtualArray *fOnfileObject = nullptr;
       Bool_t         fOwnOnfileObject = kFALSE;
-      Int_t          fOffset;
+      Long64_t       fOffset;
       TIDs           fIDs;
    };
 
@@ -157,7 +157,7 @@ namespace TStreamerInfoActions {
    struct TIDNode {
       TIDNode() = default;
       TIDNode(Int_t id) : fElemID(id), fElement(nullptr), fInfo(nullptr) {}
-      TIDNode(TStreamerInfo *info, Int_t offset) : fElemID(-1), fElement(nullptr), fInfo(nullptr)  {
+      TIDNode(TStreamerInfo *info, Long64_t offset) : fElemID(-1), fElement(nullptr), fInfo(nullptr)  {
          fNestedIDs = std::make_unique<TNestedIDs>(info, offset);
       }
       Int_t fElemID = -1;
@@ -166,7 +166,7 @@ namespace TStreamerInfoActions {
       std::unique_ptr<TNestedIDs> fNestedIDs;
    };
 
-   inline TNestedIDs::TNestedIDs(TStreamerInfo *info, Int_t offset) : fInfo(info), fOffset(offset) {}
+   inline TNestedIDs::TNestedIDs(TStreamerInfo *info, Long64_t offset) : fInfo(info), fOffset(offset) {}
    inline TNestedIDs::~TNestedIDs() {
          if (fOwnOnfileObject)
             delete fOnfileObject;
@@ -210,7 +210,7 @@ namespace TStreamerInfoActions {
       std::unique_ptr<TLoopConfiguration> fLoopConfig;   ///< If this is a bundle of memberwise streaming action, this configures the looping
       ActionContainer_t     fActions;
 
-      void AddToOffset(Int_t delta);
+      void AddToOffset(Long64_t delta);
       void SetMissing();
 
       TActionSequence *CreateCopy();
@@ -218,10 +218,10 @@ namespace TStreamerInfoActions {
       static TActionSequence *CreateReadMemberWiseActions(TVirtualStreamerInfo &info, std::unique_ptr<TLoopConfiguration> loopConfig);
       static TActionSequence *CreateWriteMemberWiseActions(TVirtualStreamerInfo *info, TVirtualCollectionProxy &proxy);
       static TActionSequence *CreateWriteMemberWiseActions(TVirtualStreamerInfo &info, std::unique_ptr<TLoopConfiguration> loopConfig);
-      TActionSequence *CreateSubSequence(const std::vector<Int_t> &element_ids, size_t offset);
+      TActionSequence *CreateSubSequence(const std::vector<Int_t> &element_ids, Long64_t offset);
 
-      TActionSequence *CreateSubSequence(const TIDs &element_ids, size_t offset, SequenceGetter_t create);
-      void AddToSubSequence(TActionSequence *sequence, const TIDs &element_ids, Int_t offset, SequenceGetter_t create);
+      TActionSequence *CreateSubSequence(const TIDs &element_ids, Long64_t offset, SequenceGetter_t create);
+      void AddToSubSequence(TActionSequence *sequence, const TIDs &element_ids, Long64_t offset, SequenceGetter_t create);
 
       void Print(Option_t * = "") const override;
 
@@ -305,5 +305,4 @@ namespace TStreamerInfoActions {
 }
 
 #endif // ROOT_TStreamerInfoActions
-
 
