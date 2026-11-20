@@ -184,12 +184,12 @@ namespace TStreamerInfoActions {
       struct SequencePtr;
       using SequenceGetter_t = SequencePtr(*)(TStreamerInfo *info, TVirtualCollectionProxy *collectionProxy, TClass *originalClass);
 
-      TActionSequence(TVirtualStreamerInfo *info, UInt_t maxdata, Bool_t isForVecPtr = kFALSE)
+      TActionSequence(TVirtualStreamerInfo *info, ActionContainer_t::size_type maxactions, Bool_t isForVecPtr = kFALSE)
          : fStreamerInfo(info), fLoopConfig(nullptr)
       {
          if (isForVecPtr)
             SetBit((UInt_t)EStatusBits::kVectorPtrLooper);
-         fActions.reserve(maxdata);
+         fActions.reserve(maxactions);
       };
       // We have no owner pointer, so the default is perfect.
       ~TActionSequence() override = default;
