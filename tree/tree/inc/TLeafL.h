@@ -43,9 +43,9 @@ public:
    const char     *GetTypeName() const override;
    Int_t           GetMaximum() const override { return (Int_t)fMaximum; }
    Int_t           GetMinimum() const override { return (Int_t)fMinimum; }
-   Double_t        GetValue(Int_t i=0) const override;
-   Long64_t        GetValueLong64(Int_t i = 0) const override;
-   LongDouble_t    GetValueLongDouble(Int_t i = 0) const override;
+   Double_t        GetValue(Long64_t i=0) const override;
+   Long64_t        GetValueLong64(Long64_t i = 0) const override;
+   LongDouble_t    GetValueLongDouble(Long64_t i = 0) const override;
    void           *GetValuePointer() const override { return fValue; }
    bool            IncludeRange(TLeaf *) override;
    void            Import(TClonesArray *list, Int_t n) override;
@@ -63,6 +63,6 @@ public:
 
 // if leaf is a simple type, i must be set to 0
 // if leaf is an array, i is the array element number to be returned
-inline Long64_t TLeafL::GetValueLong64(Int_t i) const { return fValue[i]; }
+inline Long64_t TLeafL::GetValueLong64(Long64_t i) const { return fValue[i]; }
 
 #endif
