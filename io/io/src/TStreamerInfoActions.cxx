@@ -690,14 +690,14 @@ namespace TStreamerInfoActions
       // Base class of the Configurations used in member wise streaming.
    protected:
    public:
-      Long_t fIncrement; // Either a value to increase the cursor by and
+      ULong64_t fIncrement; ///< Byte stride between consecutive collection elements.
    public:
-      TVectorLoopConfig(TVirtualCollectionProxy *proxy, Long_t increment, Bool_t /* read */) : TLoopConfiguration(proxy), fIncrement(increment) {};
+      TVectorLoopConfig(TVirtualCollectionProxy *proxy, ULong64_t increment, Bool_t /* read */) : TLoopConfiguration(proxy), fIncrement(increment) {};
       //virtual void PrintDebug(TBuffer &buffer, void *);
       ~TVectorLoopConfig() override {};
       void Print() const override
       {
-         printf("TVectorLoopConfig: increment=%ld\n",fIncrement);
+         printf("TVectorLoopConfig: increment=%llu\n",fIncrement);
       }
 
       void* GetFirstAddress(void *start, const void * /* end */) const override
@@ -2012,7 +2012,7 @@ namespace TStreamerInfoActions
       template <Int_t (*iter_action)(TBuffer&,void *,const TConfiguration*)>
       static inline Int_t LoopOverCollection(TBuffer &buf, void *start, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          //Idea: can we factor out the addition of fOffset
          //  iter = (char*)iter + config->fOffset;
          for(void *iter = start; iter != end; iter = (char*)iter + incr ) {
@@ -2024,7 +2024,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t ReadBasicType(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          iter = (char*)iter + config->fOffset;
          end = (char*)end + config->fOffset;
          for(; iter != end; iter = (char*)iter + incr ) {
@@ -2040,7 +2040,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2057,7 +2057,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             UInt_t temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2080,7 +2080,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfWithFactor *conf = (TConfWithFactor *)config;
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2098,7 +2098,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfNoFactor *conf = (TConfNoFactor *)config;
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2112,7 +2112,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t WriteBasicType(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          iter = (char*)iter + config->fOffset;
          end = (char*)end + config->fOffset;
          for(; iter != end; iter = (char*)iter + incr ) {
@@ -2126,7 +2126,7 @@ namespace TStreamerInfoActions
       struct WriteConvertBasicType {
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2143,7 +2143,7 @@ namespace TStreamerInfoActions
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
             const TStreamerElement *elem = config->fCompInfo->fElem;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2160,7 +2160,7 @@ namespace TStreamerInfoActions
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
             const TStreamerElement *elem = config->fCompInfo->fElem;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2177,7 +2177,7 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial since we do not have a proxy for the container of _only_ the base class.  For now
          // punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
          ULong64_t i = 0;
@@ -2194,7 +2194,7 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial since we do not have a proxy for the container of _only_ the base class.  For now
          // punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
          ULong64_t i = 0;
@@ -2210,7 +2210,7 @@ namespace TStreamerInfoActions
       {
          // Well the implementation is non trivial. For now punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
          ULong64_t i = 0;
@@ -2226,7 +2226,7 @@ namespace TStreamerInfoActions
       {
          // Well the implementation is non trivial. For now punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
          ULong64_t i = 0;
@@ -5185,14 +5185,14 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
       }
 
       // We can speed up the iteration in case of vector.  We also know that all emulated collection are stored internally as a vector.
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kTRUE);
    } else if (proxy.GetCollectionType() == ROOT::kSTLset || proxy.GetCollectionType() == ROOT::kSTLunorderedset
               || proxy.GetCollectionType() == ROOT::kSTLmultiset || proxy.GetCollectionType() == ROOT::kSTLunorderedmultiset
               || proxy.GetCollectionType() == ROOT::kSTLmap || proxy.GetCollectionType() == ROOT::kSTLmultimap
               || proxy.GetCollectionType() == ROOT::kSTLunorderedmap || proxy.GetCollectionType() == ROOT::kSTLunorderedmultimap)
    {
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kTRUE);
       // sequence->fLoopConfig = new TAssocLoopConfig(proxy);
    } else {
@@ -5309,7 +5309,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
       }
 
       // We can speed up the iteration in case of vector.  We also know that all emulated collection are stored internally as a vector.
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kFALSE);
    } else {
       loopConfig = std::make_unique<TGenericLoopConfig>(&proxy, /* read */ kFALSE);
