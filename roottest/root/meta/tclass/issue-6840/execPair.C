@@ -88,12 +88,12 @@ int execPair(const char *filename = "pair.root")
       return 5;
    }
 #ifdef R__B64
-   constexpr int ssExpectedSize = 32;
+   constexpr Long64_t ssExpectedSize = 32;
 #else
-   constexpr int ssExpectedSize = 16;
+   constexpr Long64_t ssExpectedSize = 16;
 #endif
    if (cl->GetClassSize() != ssExpectedSize) {
-      Error("pair offset-size", "Test is ineffective, the calculated size for pair<short, short> is no longer conservative (%d instead of %d)", cl->GetClassSize(), ssExpectedSize);
+      Error("pair offset-size", "Test is ineffective, the calculated size for pair<short, short> is no longer conservative (%lld instead of %lld)", cl->GetClassSize(), ssExpectedSize);
       return 6;
    }
    auto info = cl->GetStreamerInfo();
@@ -118,12 +118,12 @@ int execPair(const char *filename = "pair.root")
       return 12;
    }
 #ifdef R__B64
-   constexpr int saExpectedSize = 24;
+   constexpr Long64_t saExpectedSize = 24;
 #else
-   constexpr int saExpectedSize = 12;
+   constexpr Long64_t saExpectedSize = 12;
 #endif
    if (cl->GetClassSize() != saExpectedSize) {
-      Error("pair offset-size", "Test is ineffective, the calculated size for pair<short, SameAsShort> is no longer conservative (%d instead of %d)", cl->GetClassSize(), saExpectedSize);
+      Error("pair offset-size", "Test is ineffective, the calculated size for pair<short, SameAsShort> is no longer conservative (%lld instead of %lld)", cl->GetClassSize(), saExpectedSize);
       return 13;
    }
    info = cl->GetStreamerInfo();
@@ -166,4 +166,3 @@ int execPair(const char *filename = "pair.root")
 
    return 0;
 }
-
