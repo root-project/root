@@ -75,7 +75,7 @@ protected:
       TPointerCollectionAdapter( TVirtualCollectionProxy *proxy ):
          fProxy( proxy ) {}
 
-      char* operator[]( UInt_t idx ) const
+      char* operator[]( ULong64_t idx ) const
       {
          char **el = (char**)fProxy->At(idx);
          return *el;
@@ -207,16 +207,16 @@ public:
    void                PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, Int_t lenmax=1000) const;
 
    template <class T>
-   Int_t               ReadBuffer(TBuffer &b, const T &arrptr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Int_t narr=1,Int_t eoffset=0,Int_t mode=0);
+   Int_t               ReadBuffer(TBuffer &b, const T &arrptr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Long64_t narr=1,Int_t eoffset=0,Int_t mode=0);
    template <class T>
-   Int_t               ReadBufferSkip(TBuffer &b, const T &arrptr, const TCompInfo *compinfo,Int_t kase, TStreamerElement *aElement, Int_t narr, Int_t eoffset);
+   Int_t               ReadBufferSkip(TBuffer &b, const T &arrptr, const TCompInfo *compinfo,Int_t kase, TStreamerElement *aElement, Long64_t narr, Int_t eoffset);
    template <class T>
-   Int_t               ReadBufferConv(TBuffer &b, const T &arrptr, const TCompInfo *compinfo,Int_t kase, TStreamerElement *aElement, Int_t narr, Int_t eoffset);
+   Int_t               ReadBufferConv(TBuffer &b, const T &arrptr, const TCompInfo *compinfo,Int_t kase, TStreamerElement *aElement, Long64_t narr, Int_t eoffset);
    template <class T>
-   Int_t               ReadBufferArtificial(TBuffer &b, const T &arrptr, TStreamerElement *aElement, Int_t narr, Int_t eoffset);
+   Int_t               ReadBufferArtificial(TBuffer &b, const T &arrptr, TStreamerElement *aElement, Long64_t narr, Int_t eoffset);
 
-   Int_t               ReadBufferClones(TBuffer &b, TClonesArray *clones, Int_t nc, Int_t first, Int_t eoffset);
-   Int_t               ReadBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont, Int_t nc, Int_t eoffset, Bool_t v7 = kTRUE );
+   Int_t               ReadBufferClones(TBuffer &b, TClonesArray *clones, Long64_t nc, Int_t first, Int_t eoffset);
+   Int_t               ReadBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont, Long64_t nc, Int_t eoffset, Bool_t v7 = kTRUE );
    void                SetCheckSum(UInt_t checksum) override { fCheckSum = checksum; }
    void                SetClass(TClass *cl) override;
    void                SetClassVersion(Int_t vers) override { fClassVersion = vers; }
@@ -225,9 +225,9 @@ public:
 private:
    // Try to remove those functions from the public interface.
    Int_t               WriteBuffer(TBuffer &b, char *pointer, Int_t first);
-   Int_t               WriteBufferClones(TBuffer &b, TClonesArray *clones, Int_t nc, Int_t first, Int_t eoffset);
-   Int_t               WriteBufferSTL   (TBuffer &b, TVirtualCollectionProxy *cont,   Int_t nc);
-   Int_t               WriteBufferSTLPtrs( TBuffer &b, TVirtualCollectionProxy *cont, Int_t nc, Int_t first, Int_t eoffset);
+   Int_t               WriteBufferClones(TBuffer &b, TClonesArray *clones, Long64_t nc, Int_t first, Int_t eoffset);
+   Int_t               WriteBufferSTL   (TBuffer &b, TVirtualCollectionProxy *cont, Long64_t nc);
+   Int_t               WriteBufferSTLPtrs( TBuffer &b, TVirtualCollectionProxy *cont, Long64_t nc, Int_t first, Int_t eoffset);
 public:
    void                Update(const TClass *oldClass, TClass *newClass) override;
 
@@ -250,7 +250,7 @@ public:
 public:
    // For access by the StreamerInfoActions.
    template <class T>
-   Int_t               WriteBufferAux      (TBuffer &b, const T &arr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Int_t narr,Int_t eoffset,Int_t mode);
+   Int_t               WriteBufferAux      (TBuffer &b, const T &arr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Long64_t narr,Int_t eoffset,Int_t mode);
 
    //WARNING this class version must be the same as TVirtualStreamerInfo
    ClassDefOverride(TStreamerInfo, 11) // Streamer information for one class version

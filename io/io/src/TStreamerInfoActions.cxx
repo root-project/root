@@ -1317,7 +1317,7 @@ namespace TStreamerInfoActions
       auto onfileObject = config->fOnfileObject;
 
       TVirtualCollectionProxy *proxy = ((TGenericLoopConfig*)loopconfig)->fProxy;
-      UInt_t n = proxy->Size();
+      ULong64_t n = proxy->Size();
 
       onfileObject->SetSize(n);
       b.PushDataCache( onfileObject );
@@ -1406,7 +1406,7 @@ namespace TStreamerInfoActions
          TStreamerInfo *info = (TStreamerInfo*)config->fInfo;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
          char *ptr = (char*)start;
-         UInt_t n = (((void**)end)-((void**)start));
+         ULong64_t n = ((void**)end)-((void**)start);
          info->ReadBufferSkip(b,&ptr,config->fCompInfo,conf->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -1432,7 +1432,7 @@ namespace TStreamerInfoActions
          TStreamerInfo *info = (TStreamerInfo*)config->fInfo;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
          char *ptr = (char*)start;
-         UInt_t n = (((char*)end)-((char*)start))/((TVectorLoopConfig*)loopconf)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/((TVectorLoopConfig*)loopconf)->fIncrement;
          info->ReadBufferSkip(b,&ptr,config->fCompInfo,config->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -1459,7 +1459,7 @@ namespace TStreamerInfoActions
 
          TVirtualCollectionProxy *proxy = ((TGenericLoopConfig*)loopconfig)->fProxy;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
-         UInt_t n = proxy->Size();
+         ULong64_t n = proxy->Size();
          info->ReadBufferSkip(b, *proxy,config->fCompInfo,config->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -2178,9 +2178,9 @@ namespace TStreamerInfoActions
          // punt.
 
          UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2195,9 +2195,9 @@ namespace TStreamerInfoActions
          // punt.
 
          UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2211,9 +2211,9 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial. For now punt.
 
          UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2227,9 +2227,9 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial. For now punt.
 
          UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2696,14 +2696,14 @@ namespace TStreamerInfoActions
 
       static inline Int_t GenericRead(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         Int_t n = ( ((void**)end) - ((void**)iter) );
+         ULong64_t n = ((void**)end) - ((void**)iter);
          char **arr = (char**)iter;
          return ((TStreamerInfo*)config->fInfo)->ReadBuffer(buf, arr, &(config->fCompInfo), /*first*/ 0, /*last*/ 1, /*narr*/ n, config->fOffset, 1|2 );
       }
 
       static inline Int_t GenericWrite(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         Int_t n = ( ((void**)end) - ((void**)iter) );
+         ULong64_t n = ((void**)end) - ((void**)iter);
          char **arr = (char**)iter;
          return ((TStreamerInfo*)config->fInfo)->WriteBufferAux(buf, arr, &(config->fCompInfo), /*first*/ 0, /*last*/ 1, n, config->fOffset, 1|2 );
       }
