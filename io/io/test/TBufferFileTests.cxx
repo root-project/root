@@ -5,11 +5,8 @@
 #include "TClass.h"
 #include "TInterpreter.h"
 #include "TKey.h"
-#include "TStreamerElement.h"
-#include "TVirtualStreamerInfo.h"
 #include <vector>
 #include <iostream>
-#include <limits>
 
 // Tests ROOT-8367
 TEST(TBufferFile, ROOT_8367)
@@ -51,21 +48,4 @@ TEST(TBufferFile, ForeignZeroVersionClass)
    EXPECT_NE(f.Get<MyS0>("s0"), nullptr); // Before the fix, even if return was already not nullptr, this line was raising an Error thus test would fail with unexpected diagnostic
    EXPECT_NE(f.Get<MyS1>("s1"), nullptr);
    EXPECT_EQ(f.GetKey("s0")->GetObjlen(), 10);
-}
-
-TEST(TBufferFile, TStreamerElementLargeSize)
-{
-   constexpr Long64_t size = static_cast<Long64_t>(std::numeric_limits<Int_t>::max()) + 1;
-   TStreamerBasicType element("member", "", 0, TVirtualStreamerInfo::kLong64, "Long64_t");
-   element.SetSize(size);
-
-   TBufferFile buffer(TBuffer::kWrite);
-   buffer.WriteObjectAny(&element, TStreamerBasicType::Class());
-   buffer.SetReadMode();
-   buffer.Reset();
-
-   auto *readElement = static_cast<TStreamerBasicType *>(buffer.ReadObjectAny(TStreamerBasicType::Class()));
-   ASSERT_NE(readElement, nullptr);
-   EXPECT_EQ(readElement->GetSize(), size);
-   delete readElement;
 }

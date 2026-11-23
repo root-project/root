@@ -404,7 +404,7 @@ void TStreamerElement::GetSequenceType(TString &sequenceType) const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of this element in bytes.
 
-Long64_t TStreamerElement::GetSize() const
+Int_t TStreamerElement::GetSize() const
 {
    return fSize;
 }
@@ -571,15 +571,8 @@ void TStreamerElement::Streamer(TBuffer &R__b)
       TNamed::Streamer(R__b);
       R__b.ClassMember("fType","Int_t");
       R__b >> fType;
-      if (R__v > 4) {
-         R__b.ClassMember("fSize", "Long64_t");
-         R__b >> fSize;
-      } else {
-         Int_t oldSize;
-         R__b.ClassMember("fSize", "Int_t");
-         R__b >> oldSize;
-         fSize = oldSize;
-      }
+      R__b.ClassMember("fSize","Int_t");
+      R__b >> fSize;
       R__b.ClassMember("fArrayLength","Int_t");
       R__b >> fArrayLength;
       R__b.ClassMember("fArrayDim","Int_t");
@@ -600,7 +593,7 @@ void TStreamerElement::Streamer(TBuffer &R__b)
          // the underlying data type.  In later version it contains
          // the full length of the data member.
          TDataType *type = gROOT->GetType(GetTypeName());
-         if (type && fArrayLength) fSize = static_cast<Long64_t>(fArrayLength) * type->Size();
+         if (type && fArrayLength) fSize = fArrayLength * type->Size();
       }
       if (R__v == 3) {
          R__b >> fXmin;
@@ -731,7 +724,7 @@ TClass *TStreamerBase::GetClassPointer() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of baseclass in bytes.
 
-Long64_t TStreamerBase::GetSize() const
+Int_t TStreamerBase::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
@@ -1029,9 +1022,9 @@ ULongptr_t TStreamerBasicPointer::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of basicpointer in bytes.
 
-Long64_t TStreamerBasicPointer::GetSize() const
+Int_t TStreamerBasicPointer::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(void *);
+   if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
 }
 
@@ -1157,9 +1150,9 @@ ULongptr_t TStreamerLoop::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of counter in bytes.
 
-Long64_t TStreamerLoop::GetSize() const
+Int_t TStreamerLoop::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(void*);
+   if (fArrayLength) return fArrayLength*sizeof(void*);
    return sizeof(void*);
 }
 
@@ -1257,7 +1250,7 @@ ULongptr_t TStreamerBasicType::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of this element in bytes.
 
-Long64_t TStreamerBasicType::GetSize() const
+Int_t TStreamerBasicType::GetSize() const
 {
    return fSize;
 }
@@ -1377,12 +1370,12 @@ const char *TStreamerObject::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of object class in bytes.
 
-Long64_t TStreamerObject::GetSize() const
+Int_t TStreamerObject::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   Long64_t classSize = 8;
+   Int_t classSize = 8;
    if (cl)
       classSize = cl->Size();
    if (fArrayLength)
@@ -1488,12 +1481,12 @@ const char *TStreamerObjectAny::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Long64_t TStreamerObjectAny::GetSize() const
+Int_t TStreamerObjectAny::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   Long64_t classSize = 8;
+   Int_t classSize = 8;
    if (cl)
       classSize = cl->Size();
    if (fArrayLength)
@@ -1604,9 +1597,9 @@ const char *TStreamerObjectPointer::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of objectpointer in bytes.
 
-Long64_t TStreamerObjectPointer::GetSize() const
+Int_t TStreamerObjectPointer::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(void *);
+   if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
 }
 
@@ -1707,9 +1700,9 @@ const char *TStreamerObjectAnyPointer::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of objectpointer in bytes.
 
-Long64_t TStreamerObjectAnyPointer::GetSize() const
+Int_t TStreamerObjectAnyPointer::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(void *);
+   if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
 }
 
@@ -1779,9 +1772,9 @@ const char *TStreamerString::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Long64_t TStreamerString::GetSize() const
+Int_t TStreamerString::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(TString);
+   if (fArrayLength) return fArrayLength*sizeof(TString);
    return sizeof(TString);
 }
 
@@ -2030,7 +2023,7 @@ TClass *TStreamerSTL::GetClassPointer() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of STL container in bytes.
 
-Long64_t TStreamerSTL::GetSize() const
+Int_t TStreamerSTL::GetSize() const
 {
    // Since the STL collection might or might not be emulated and that the
    // sizeof the object depends on this, let's just always retrieve the
@@ -2038,7 +2031,7 @@ Long64_t TStreamerSTL::GetSize() const
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   Long64_t size = 0;
+   UInt_t size = 0;
    if (cl==nullptr) {
       if (!TestBit(kWarned)) {
          Error("GetSize","Could not find the TClass for %s.\n"
@@ -2253,9 +2246,9 @@ const char *TStreamerSTLstring::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Long64_t TStreamerSTLstring::GetSize() const
+Int_t TStreamerSTLstring::GetSize() const
 {
-   if (fArrayLength) return static_cast<Long64_t>(fArrayLength) * sizeof(string);
+   if (fArrayLength) return fArrayLength*sizeof(string);
    return sizeof(string);
 }
 

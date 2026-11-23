@@ -4234,7 +4234,7 @@ void TStreamerInfo::Compile()
          break;
       }
 
-      Long64_t asize = element->GetSize();
+      Int_t asize = element->GetSize();
       if (element->GetArrayLength()) {
          asize /= element->GetArrayLength();
       }
