@@ -94,7 +94,7 @@ TStructViewer::~TStructViewer()
 ////////////////////////////////////////////////////////////////////////////////
 /// Find list with nodes on specified level and add node to this list and increment list of sizes and list of members
 
-void TStructViewer::AddNode(TStructNode* node, ULong_t size)
+void TStructViewer::AddNode(TStructNode* node, ULong64_t size)
 {
    TList* list = (TList*)fLevelArray[node->GetLevel()];
    // if list doesn't exist -> create one
@@ -167,7 +167,7 @@ void TStructViewer::CountMembers(TClass* cl, TStructNode* parent, void* pointer)
             fPointers.Add((ULongptr_t)ptr, (ULongptr_t)ptr);
          }
 
-         ULong_t size = 0;
+         ULong64_t size = 0;
          if (TClass* cl2 = TClass::GetClass(dm->GetTypeName())) {
             size = cl2->Size();
          }
@@ -231,7 +231,7 @@ void TStructViewer::CountMembers(TClass* cl, TStructNode* parent, void* pointer)
             TString name;
             TString typeName;
             // get size of element
-            ULong_t size = 0;
+            ULong64_t size = 0;
             if (clProxy) {
                name = clProxy->GetName();
                typeName = clProxy->GetName();
@@ -311,7 +311,7 @@ void TStructViewer::CountMembers(TClass* cl, TStructNode* parent, void* pointer)
       // loop through all elements in collection
       while((item = it2())) {
          // get size of element
-         ULong_t size = 0;
+         ULong64_t size = 0;
          if (TClass* cl3 = item->IsA()){
             size = cl3->Size();
          }
@@ -412,7 +412,7 @@ void TStructViewer::Prepare()
       Reset();
    }
 
-   ULong_t size = fPointerClass->Size();
+   ULong64_t size = fPointerClass->Size();
 
    TString name = "Main pointer";
    if (fPointerClass->IsTObject()) {

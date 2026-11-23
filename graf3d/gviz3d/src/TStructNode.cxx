@@ -33,7 +33,7 @@ EScalingType TStructNode::fgScalBy = kMembers;
 /// Constructs node with name "name" of class "typeName" and given parent "parent" which represents pointer "pointer".
 /// Size of node is set to "size" and type is set to "type"
 
-TStructNode::TStructNode(TString name, TString typeName, void* pointer, TStructNode* parent, ULong_t size, ENodeType type)
+TStructNode::TStructNode(TString name, TString typeName, void* pointer, TStructNode* parent, ULong64_t size, ENodeType type)
 {
    fName = name;
    fTypeName = typeName;
@@ -208,7 +208,7 @@ ULong_t TStructNode::GetRelativeMembersCount() const
 /// Returns relative size of node. If node is collapsed, then function returns size of node and dauthers,
 /// otherwise returns size of node only.
 
-ULong_t TStructNode::GetRelativeSize() const
+ULong64_t TStructNode::GetRelativeSize() const
 {
    if (fCollapsed) {
       return fTotalSize;
@@ -222,7 +222,7 @@ ULong_t TStructNode::GetRelativeSize() const
 /// If Scaleby is set to kSize and node is collapsed, then it returns total size of node and daughters,
 /// else it returns size of node, otherwise it returns 0.
 
-ULong_t TStructNode::GetRelativeVolume() const
+ULong64_t TStructNode::GetRelativeVolume() const
 {
    if (fgScalBy == kMembers) {
       if (fCollapsed) {
@@ -252,7 +252,7 @@ Float_t TStructNode::GetRelativeVolumeRatio()
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of node
 
-ULong_t TStructNode::GetSize() const
+ULong64_t TStructNode::GetSize() const
 {
    return fSize;
 }
@@ -260,7 +260,7 @@ ULong_t TStructNode::GetSize() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns total size of allocated memory in bytes
 
-ULong_t TStructNode::GetTotalSize() const
+ULong64_t TStructNode::GetTotalSize() const
 {
    return fTotalSize;
 }
@@ -277,7 +277,7 @@ TString TStructNode::GetTypeName() const
 /// Returns size or number of members. If ScaleBy is set to kMembers it returns all number of members.
 /// If Scaleby is set to kSize then it returns total size of node and daughters, otherwise it returns 0.
 
-ULong_t TStructNode::GetVolume() const
+ULong64_t TStructNode::GetVolume() const
 {
    if (fgScalBy == kMembers) {
       return GetAllMembersCount();
@@ -428,7 +428,7 @@ void TStructNode::SetScaleBy(EScalingType type)
 ////////////////////////////////////////////////////////////////////////////////
 /// Sets size of node to "size"
 
-void TStructNode::SetSize(ULong_t size)
+void TStructNode::SetSize(ULong64_t size)
 {
    fSize = size;
 }
@@ -436,7 +436,7 @@ void TStructNode::SetSize(ULong_t size)
 ////////////////////////////////////////////////////////////////////////////////
 /// Sets total size  of allocated memory in bytes to value "size"
 
-void TStructNode::SetTotalSize(ULong_t size)
+void TStructNode::SetTotalSize(ULong64_t size)
 {
    fTotalSize = size;
 }
