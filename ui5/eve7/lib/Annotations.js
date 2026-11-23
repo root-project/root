@@ -393,6 +393,12 @@ sap.ui.define([], function() {
        * by GlViewerRCore.remoteToolTip() with the tooltip that REveSelection
        * streams in the highlight record, which carries no position. */
       updateText(text) {
+         // A tooltip still waiting for its font takes the new text when it
+         // appears.
+         if (this._pending) {
+            this._pending.text = text;
+            return;
+         }
          if (!this._last) return;
          this.showTooltip(text, this._last.x, this._last.y);
       }
