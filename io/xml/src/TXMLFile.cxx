@@ -784,8 +784,7 @@ void TXMLFile::StoreStreamerElement(XMLNodePointer_t infonode, TStreamerElement 
    if (strlen(elem->GetTypeName()) > 0)
       fXML->NewAttr(node, nullptr, "typename", elem->GetTypeName());
 
-   snprintf(sbuf, bufferSize, "%lld", static_cast<long long>(elem->GetSize()));
-   fXML->NewAttr(node, nullptr, "size", sbuf);
+   fXML->NewIntAttr(node, "size", elem->GetSize());
 
    if (elem->GetArrayDim() > 0) {
       fXML->NewIntAttr(node, "numdim", elem->GetArrayDim());
@@ -836,8 +835,7 @@ void TXMLFile::ReadStreamerElement(XMLNodePointer_t node, TStreamerInfo *info)
    elem->SetTitle(fXML->GetAttr(node, "title"));
    elem->SetType(elem_type);
    elem->SetTypeName(fXML->GetAttr(node, "typename"));
-   const char *sizeAttr = fXML->GetAttr(node, "size");
-   elem->SetSize(sizeAttr ? TString(sizeAttr).Atoll() : 0);
+   elem->SetSize(fXML->GetIntAttr(node, "size"));
 
    if (cl == TStreamerBase::Class()) {
       int basever = fXML->GetIntAttr(node, "baseversion");

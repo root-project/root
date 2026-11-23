@@ -202,7 +202,7 @@ public:
    virtual Version_t   GetOldVersion() const = 0;
    virtual Int_t       GetOnFileClassVersion() const = 0;
    virtual Int_t       GetNumber()  const = 0;
-   virtual Long64_t    GetSize()    const = 0;
+   virtual Int_t       GetSize()    const = 0;
    virtual TStreamerElement *GetStreamerElement(const char*datamember, Int_t& offset) const = 0;
            Bool_t      IsBuilt() const { return fIsBuilt; }
            Bool_t      IsCompiled() const { return fIsCompiled; }
