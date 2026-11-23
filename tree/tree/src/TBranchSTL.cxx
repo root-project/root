@@ -52,7 +52,7 @@ TBranchSTL::TBranchSTL(TTree *tree, const char *name,
    fCollProxy    = collProxy;
    if (bufsize > kMaxInt)
       Fatal("TBranchSTL", "Integer overflow in buffer size: 0x%llx for a max of 0x%x.", bufsize, kMaxInt);
-   fBasketSize   = bufsize;
+   fBasketSize   = static_cast<Int_t>(bufsize);
    fSplitLevel   = splitlevel;
    fContName     = collProxy->GetCollectionClass()->GetName();
    fClCheckSum   = 0;
@@ -97,7 +97,7 @@ TBranchSTL::TBranchSTL(TBranch* parent, const char* name,
    fCollProxy    = collProxy;
    if (bufsize > kMaxInt)
       Fatal("TBranchSTL", "Integer overflow in buffer size: 0x%llx for a max of 0x%x.", bufsize, kMaxInt);
-   fBasketSize   = bufsize;
+   fBasketSize   = static_cast<Int_t>(bufsize);
    fSplitLevel   = splitlevel;
    fContName     = collProxy->GetCollectionClass()->GetName();
    fClassName    = info->GetClass()->GetName();
@@ -215,15 +215,17 @@ Int_t TBranchSTL::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
    // Set upt the collection proxy
    //---------------------------------------------------------------------------
    TVirtualCollectionProxy::TPushPop helper( fCollProxy, fObject );
-   UInt_t size = fCollProxy->Size();
+   auto size = fCollProxy->Size();
+   if (size > kMaxInt)
+       Fatal("TBranchSTL", "Integer overflow in collection size: %llu for a max of %d.", size, kMaxInt);
 
    //---------------------------------------------------------------------------
    // Set up the container of indices
    //---------------------------------------------------------------------------
    if( fInd.GetCapacity() < size )
-      fInd.ClearAndResize( size );
+      fInd.ClearAndResize( static_cast<Int_t>(size) );
 
-   fInd.SetNumItems( size );
+   fInd.SetNumItems( static_cast<Int_t>(size) );
 
    //---------------------------------------------------------------------------
    // Loop over the elements and create branches as needed

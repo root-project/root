@@ -173,13 +173,13 @@ public:
 
 
 template <> struct TLeaf::GetValueHelper<Long64_t> {
-   static Long64_t Exec(const TLeaf *leaf, Int_t i = 0) { return leaf->GetValueLong64(i); }
+   static Long64_t Exec(const TLeaf *leaf, Long64_t i = 0) { return leaf->GetValueLong64(i); }
 };
 template <> struct TLeaf::GetValueHelper<ULong64_t> {
-   static ULong64_t Exec(const TLeaf *leaf, Int_t i = 0) { return (ULong64_t)leaf->GetValueLong64(i); }
+   static ULong64_t Exec(const TLeaf *leaf, Long64_t i = 0) { return (ULong64_t)leaf->GetValueLong64(i); }
 };
 template <> struct TLeaf::GetValueHelper<LongDouble_t> {
-   static LongDouble_t Exec(const TLeaf *leaf, Int_t i = 0) { return leaf->GetValueLongDouble(i); }
+   static LongDouble_t Exec(const TLeaf *leaf, Long64_t i = 0) { return leaf->GetValueLongDouble(i); }
 };
 
 
