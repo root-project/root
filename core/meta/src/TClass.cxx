@@ -1031,7 +1031,7 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
    if (prop & kIsEnum)             return;
    if (mname == "G__virtualinfo")  return;
 
-   int  size = sizeof(void*);
+   size_t size = sizeof(void*);
 
    int nmax = 1;
    if (prop & kIsArray) {
@@ -1078,9 +1078,10 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
           strcmp(bwname.Data(),actualClass->GetName())==0) {
          bwname = name;
          size_t l = strcspn(bwname.Data(),"[ ");
-         if (l<bwname.Length() && bwname[l]=='[') {
+         const Ssiz_t length = bwname.Length();
+         if (l < static_cast<size_t>(length) && bwname[static_cast<Ssiz_t>(l)] == '[') {
             char cbuf[13]; snprintf(cbuf,13,"[%02d]",i);
-            ts.Replace(0,999,bwname,l);
+            ts.Replace(0,999,bwname,static_cast<Ssiz_t>(l));
             ts += cbuf;
             bwname = (const char*)ts;
          }
