@@ -27,6 +27,7 @@
 #include "TBranch.h"
 #include "TBufferFile.h"
 
+#include <limits>
 #include <type_traits>
 
 class TBranch;
@@ -56,15 +57,17 @@ class TTreeReaderValueFastBase {
          if (fTreeReader) fTreeReader->RegisterValueReader(this);
       }
 
-      Int_t GetEvents(Long64_t eventNum) {
+      Long64_t GetEvents(Long64_t eventNum) {
           //printf("Getting events starting at %lld.  Current remaining is %d events with base %lld.\n", eventNum, fRemaining, fEventBase);
-          if (fEventBase >= 0 && (fRemaining + fEventBase > eventNum)) {
-             Int_t adjust = (eventNum - fEventBase);
-             if (R__unlikely(Adjust(adjust) < 0)) {
+          if (fEventBase >= 0 && eventNum >= fEventBase &&
+              (static_cast<ULong64_t>(fRemaining) + static_cast<ULong64_t>(fEventBase) >
+               static_cast<ULong64_t>(eventNum))) {
+             ULong64_t adjust = static_cast<ULong64_t>(eventNum - fEventBase);
+             if (R__unlikely(!Adjust(adjust))) {
                 //printf("Failed to adjust offset to mid-buffer.\n");
                 return -1;
              }
-             fRemaining -= adjust;
+             fRemaining -= static_cast<ULong64_t>(adjust);
           } else {
              if (!fBranch) {
                 fReadStatus = ROOT::Internal::TTreeReaderValueBase::kReadError;
@@ -90,12 +93,15 @@ class TTreeReaderValueFastBase {
    protected:
 
       // Adjust the current buffer offset forward N events.
-      virtual Int_t Adjust(Int_t eventCount) {
-         Int_t bufOffset = fBuffer.Length();
-         fBuffer.SetBufferOffset(bufOffset + eventCount*GetSize());
-         return 0;
+      virtual bool Adjust(ULong64_t eventCount) {
+         const auto bufOffset = static_cast<ULong64_t>(fBuffer.Length());
+         if (eventCount > (std::numeric_limits<ULong64_t>::max() - bufOffset) / GetSize())
+            return false;
+         const ULong64_t offset = eventCount * GetSize();
+         fBuffer.SetBufferOffset(bufOffset + offset);
+         return true;
       }
-      virtual UInt_t GetSize() = 0;
+      virtual ULong64_t GetSize() = 0;
 
       void MarkTreeReaderUnavailable() {
          fTreeReader = nullptr;
@@ -118,8 +124,8 @@ class TTreeReaderValueFastBase {
       TBranch *    fBranch{nullptr};     // Actual branch object we are reading.
       TLeaf *      fLeaf{nullptr};       // Actual leaf we are reading.
       TBufferFile  fBuffer;              // Buffer object holding the current events.
-      Int_t        fRemaining{0};        // Number of events remaining in the buffer.
-      Int_t       &fEvtIndex;            // Current event index.
+      Long64_t     fRemaining{0};        // Number of events remaining in the buffer.
+      Long64_t     &fEvtIndex;            // Current event index.
       Long64_t     fLastChainOffset{-1}; // Current chain in the TTree we are pointed at.
       Long64_t     fEventBase{-1};       // Event number of the current buffer position.
 
@@ -147,7 +153,7 @@ class TTreeReaderValueFast final : public ROOT::Experimental::Internal::TTreeRea
       T* Deserialize(char *) {return nullptr;}
 
       const char *GetTypeName() override {return "{INCOMPLETE}";}
-      UInt_t GetSize() override {return sizeof(T);}
+      ULong64_t GetSize() override { return sizeof(T); }
 };
 
 template<>
@@ -167,7 +173,7 @@ class TTreeReaderValueFast<float> final : public ROOT::Experimental::Internal::T
    protected:
       const char *GetTypeName() override {return "float";}
       const char *BranchTypeName() override {return "float";}
-      UInt_t GetSize() override {return sizeof(float);}
+      ULong64_t GetSize() override { return sizeof(float); }
       float * Deserialize(char *input) {frombuf(input, &fTmp); return &fTmp;}
 
       float fTmp;
@@ -192,7 +198,7 @@ class TTreeReaderValueFast<double> final : public ROOT::Experimental::Internal::
    protected:
       const char *GetTypeName() override {return "double";}
       const char *BranchTypeName() override {return "double";}
-      UInt_t GetSize() override {return sizeof(double);}
+      ULong64_t GetSize() override { return sizeof(double); }
       double* Deserialize(char *input) {frombuf(input, &fTmp); return &fTmp;}
 
       double fTmp;
@@ -215,7 +221,7 @@ class TTreeReaderValueFast<Int_t> final : public ROOT::Experimental::Internal::T
    protected:
       const char *GetTypeName() override {return "integer";}
       const char *BranchTypeName() override {return "integer";}
-      UInt_t GetSize() override {return sizeof(Int_t);}
+      ULong64_t GetSize() override { return sizeof(Int_t); }
       Int_t* Deserialize(char *input) {frombuf(input, &fTmp); return &fTmp;}
 
       Int_t fTmp;
@@ -238,7 +244,7 @@ class TTreeReaderValueFast<UInt_t> final : public ROOT::Experimental::Internal::
    protected:
       const char *GetTypeName() override {return "unsigned integer";}
       const char *BranchTypeName() override {return "unsigned integer";}
-      UInt_t GetSize() override {return sizeof(UInt_t);}
+      ULong64_t GetSize() override { return sizeof(UInt_t); }
       UInt_t* Deserialize(char *input) {frombuf(input, &fTmp); return &fTmp;}
 
       UInt_t fTmp;
@@ -259,9 +265,9 @@ class TTreeReaderValueFast<bool> final : public ROOT::Experimental::Internal::TT
       bool& operator*() { return *Get(); }
 
    protected:
-      const char *GetTypeName() override {return "unsigned integer";}
-      const char *BranchTypeName() override {return "unsigned integer";}
-      UInt_t GetSize() override {return sizeof(bool);}
+      const char *GetTypeName() override {return "boolean";}
+      const char *BranchTypeName() override {return "boolean";}
+      ULong64_t GetSize() override { return sizeof(bool); }
       bool* Deserialize(char *input) {frombuf(input, &fTmp); return &fTmp;}
 
       bool fTmp;
