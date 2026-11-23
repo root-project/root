@@ -89,7 +89,7 @@ private:
    Int_t             fClassVersion;      ///<Class version identifier
    Int_t             fOnFileClassVersion;///<!Class version identifier as stored on file.
    Int_t             fNumber;            ///<!Unique identifier
-   Int_t             fSize;              ///<!size of the persistent class
+   Long64_t          fSize;              ///<!size of the persistent class
    size_t            fAlignment;         ///<!alignment of the memory representation of the class
    Int_t             fNdata;             ///<!number of optimized elements
    Int_t             fNfulldata;         ///<!number of elements
@@ -182,8 +182,8 @@ public:
    Int_t               GetOffset(Int_t id) const override {return fComp[id].fOffset;}
    Version_t           GetOldVersion() const override {return fOldVersion;}
    Int_t               GetOnFileClassVersion() const override {return fOnFileClassVersion;}
-   Int_t               GetSize() const override;
-   Int_t               GetSizeElements() const;
+   Long64_t            GetSize() const override;
+   Long64_t            GetSizeElements() const;
    TStreamerElement   *GetStreamerElement(const char*datamember, Int_t& offset) const  override;
    TStreamerElement   *GetStreamerElementReal(Int_t i, Int_t j) const;
    Int_t               GetType(Int_t id)   const {return fComp[id].fType;}
