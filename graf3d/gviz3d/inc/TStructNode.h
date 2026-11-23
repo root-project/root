@@ -37,8 +37,8 @@ private:
    static EScalingType  fgScalBy;
    TString              fName;            // Name of node
    TString              fTypeName;        // Name of type
-   ULong_t              fSize;            // Memory allocated by class without pointers and list elements
-   ULong_t              fTotalSize;       // Total allocated memory
+   ULong64_t            fSize;            // Memory allocated by class without pointers and list elements
+   ULong64_t            fTotalSize;       // Total allocated memory
    TStructNode         *fParent;          // Pointer to parent node, NULL if not exist
    UInt_t               fLevel;           // Level number
    ULong_t              fMembersCount;    // Number of members in class
@@ -56,7 +56,7 @@ private:
    UInt_t               fMaxObjects;      // Number of objects displayed when the node is top node on scene
 
 public:
-   TStructNode(TString name, TString typeName, void* pointer, TStructNode* parent, ULong_t size, ENodeType type);
+   TStructNode(TString name, TString typeName, void* pointer, TStructNode* parent, ULong64_t size, ENodeType type);
    ~TStructNode() override;
 
    Int_t  Compare(const TObject* obj) const override;
@@ -74,13 +74,13 @@ public:
    TStructNode   *GetParent() const;
    void*          GetPointer() const;
    ULong_t        GetRelativeMembersCount() const;
-   ULong_t        GetRelativeSize() const;
-   ULong_t        GetRelativeVolume() const;
+   ULong64_t      GetRelativeSize() const;
+   ULong64_t      GetRelativeVolume() const;
    Float_t        GetRelativeVolumeRatio();
-   ULong_t        GetSize() const;
-   ULong_t        GetTotalSize() const;
+   ULong64_t      GetSize() const;
+   ULong64_t      GetTotalSize() const;
    TString        GetTypeName() const;
-   ULong_t        GetVolume() const;
+   ULong64_t      GetVolume() const;
    Float_t        GetVolumeRatio();
    Float_t        GetWidth() const;
    Float_t        GetX() const;
@@ -98,8 +98,8 @@ public:
    void           SetNodeType(ENodeType type);
    void           SetPointer(void* pointer);
    static void    SetScaleBy(EScalingType type);
-   void           SetSize(ULong_t size);
-   void           SetTotalSize(ULong_t size);
+   void           SetSize(ULong64_t size);
+   void           SetTotalSize(ULong64_t size);
    void           SetVisible(bool visible);
    void           SetWidth(Float_t w);
    void           SetX(Float_t x);
