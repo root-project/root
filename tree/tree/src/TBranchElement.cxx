@@ -1489,15 +1489,19 @@ void TBranchElement::FillLeavesCollection(TBuffer& b)
    }
 
    TVirtualCollectionProxy* proxy = GetCollectionProxy();
-   Int_t n = 0;
+   ULong64_t n = 0;
    // We are in a block so the helper pops as soon as possible.
    TVirtualCollectionProxy::TPushPop helper(proxy, fObject);
    n = proxy->Size();
 
-   if (n > fMaximum) {
-      fMaximum = n;
+   if (n > kMaxInt) {
+      Error("FillLeaves", "Branch %s: collection size %llu exceeds maximum allowed size %d", GetName(), n, kMaxInt);
+      return;
    }
-   b << n;
+   if (static_cast<Int_t>(n) > fMaximum) {
+      fMaximum = static_cast<Int_t>(n);
+   }
+   b << static_cast<Int_t>(n);
 
    if(fSTLtype != ROOT::kSTLvector && proxy->HasPointers() && fSplitLevel > TTree::kSplitCollectionOfPointers ) {
       fPtrIterators->CreateIterators(fObject, proxy);
