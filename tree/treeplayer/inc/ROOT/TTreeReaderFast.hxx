@@ -44,9 +44,10 @@ public:
    // NOTE that an increment may invalidate previous copies of the iterator.
    class Iterator_t {
 
-      Int_t   *fIdx{nullptr}; ///< Current offset inside this cluster.
-      Int_t    fCount{0};     ///< Number of entries inside this cluster.
-      Long64_t fEntry{-1};    ///< Entry number of the tree referenced by this iterator; -1 is invalid.
+      Long64_t *fIdx{nullptr}; ///< Current offset inside this cluster.
+      Long64_t  fCount{0};     ///< Number of entries inside this cluster.
+      Long64_t  fEntry{-1};    ///< Entry number of the tree referenced by this iterator; -1 is invalid.
+
       TTreeReaderFast *fReader{nullptr}; ///< The reader we select the entries on.
 
       /// Whether the iterator points to a valid entry.
@@ -149,14 +150,14 @@ public:
 protected:
 
    // Returns a reference to the current event index in the various value buffers.
-   Int_t &GetIndexRef() {return fEvtIndex;}
+   Long64_t &GetIndexRef() {return fEvtIndex;}
 
    void RegisterValueReader(ROOT::Experimental::Internal::TTreeReaderValueFastBase* reader);
    void DeregisterValueReader(ROOT::Experimental::Internal::TTreeReaderValueFastBase* reader);
 
 private:
 
-   Int_t GetNextRange(Int_t);
+   Long64_t GetNextRange(Long64_t);
    void Initialize();
 
    TTree* fTree{nullptr}; ///< tree that's read
@@ -165,7 +166,7 @@ private:
    TTreeReader::EEntryStatus fEntryStatus{TTreeReader::kEntryNotLoaded}; ///< status of most recent read request
    std::deque<ROOT::Experimental::Internal::TTreeReaderValueFastBase*> fValues; ///< readers that use our director
 
-   Int_t    fEvtIndex{-1};
+   Long64_t fEvtIndex{-1};
    Long64_t fBaseEvent{-1};
    Long64_t fLastEntry{-1};
 
