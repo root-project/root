@@ -30,7 +30,7 @@ private:
 
 protected:
    Int_t            fType;            //element type
-   Int_t            fSize;            //sizeof element
+   Long64_t         fSize;            //sizeof element
    Int_t            fArrayLength;     //cumulative size of all array dims
    Int_t            fArrayDim;        //number of array dimensions
    Int_t            fMaxIndex[5];     //Maximum array index for array dimension "dim"
@@ -90,7 +90,7 @@ public:
    Int_t            GetMaxIndex(Int_t i) const {return fMaxIndex[i];}
    virtual ULongptr_t GetMethod() const {return ULongptr_t(fStreamer);}
    TMemberStreamer *GetStreamer() const;
-   virtual Int_t    GetSize() const;
+   virtual Long64_t GetSize() const;
    Int_t            GetNewType() const {return fNewType;}
    TClass*          GetNewClass() const { return fNewClass; }
    Int_t            GetType() const {return fType;}
@@ -114,14 +114,14 @@ public:
    virtual void     SetOffset(Int_t offset) {fOffset=offset;}
    virtual void     SetTObjectOffset(Int_t tobjoffset) {fTObjectOffset=tobjoffset;}
    virtual void     SetStreamer(TMemberStreamer *streamer);
-   virtual void     SetSize(Int_t dsize) {fSize = dsize;}
+   virtual void     SetSize(Long64_t dsize) {fSize = dsize;}
    virtual void     SetNewType(Int_t dtype) {fNewType = dtype;}
    virtual void     SetNewClass( TClass* cl ) { fNewClass= cl; }
    virtual void     SetType(Int_t dtype) {fType = dtype;}
    virtual void     SetTypeName(const char *name) {fTypeName = name; fClassObject = (TClass*)-1; }
    virtual void     Update(const TClass *oldClass, TClass *newClass);
 
-   ClassDefOverride(TStreamerElement,4)  //Base class for one element (data member) to be Streamed
+   ClassDefOverride(TStreamerElement,5)  //Base class for one element (data member) to be Streamed
 };
 
 //________________________________________________________________________
@@ -156,7 +156,7 @@ public:
    TClass          *GetNewBaseClass() { return fNewBaseClass; }
    ULongptr_t       GetMethod() const override {return 0;}
    std::size_t      GetAlignment() const override;
-   Int_t            GetSize() const override;
+   Long64_t         GetSize() const override;
    TVirtualStreamerInfo *GetBaseStreamerInfo() const { return fStreamerInfo; }
    void             Init(TVirtualStreamerInfo *obj = nullptr) override;
    void             Init(Bool_t isTransient = kFALSE);
@@ -198,7 +198,7 @@ public:
    Int_t          GetCountVersion() const {return fCountVersion;}
    ULongptr_t     GetMethod() const override;
    std::size_t    GetAlignment() const override { return alignof(void *); }
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
    Bool_t         HasCounter() const override { return fCounter != nullptr; }
    Bool_t         IsaPointer() const override { return kTRUE; }
@@ -235,7 +235,7 @@ public:
    const char    *GetInclude() const override;
    ULongptr_t     GetMethod() const override;
    std::size_t    GetAlignment() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
    Bool_t         IsaPointer() const override {return kTRUE; }
    Bool_t         HasCounter() const  override { return fCounter != nullptr; }
@@ -264,7 +264,7 @@ public:
    TClass        *GetClassPointer() const override { return nullptr; }
    Int_t          GetCounter() const { return fCounter; }
    ULongptr_t     GetMethod() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Update(const TClass * /* oldClass */, TClass * /* newClass */) override {}
 
    ClassDefOverride(TStreamerBasicType,2)  //Streamer element for a basic type
@@ -284,7 +284,7 @@ public:
    virtual       ~TStreamerObject();
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
 
    ClassDefOverride(TStreamerObject,2)  //Streamer element of type object
@@ -304,7 +304,7 @@ public:
    virtual       ~TStreamerObjectAny();
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
 
    ClassDefOverride(TStreamerObjectAny,2)  //Streamer element of type object other than TObject
@@ -324,7 +324,7 @@ public:
    virtual       ~TStreamerObjectPointer();
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override { return alignof(void *); }
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
    Bool_t         IsaPointer() const override {return kTRUE;}
    void           SetArrayDim(Int_t dim) override;
@@ -346,7 +346,7 @@ public:
    virtual       ~TStreamerObjectAnyPointer();
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override { return alignof(void *); }
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           Init(TVirtualStreamerInfo *obj = nullptr) override;
    Bool_t         IsaPointer() const override { return kTRUE; }
    void           SetArrayDim(Int_t dim) override;
@@ -368,7 +368,7 @@ public:
    virtual       ~TStreamerString();
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override { return alignof(TString); }
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
 
    ClassDefOverride(TStreamerString,2)  //Streamer element of type TString
 };
@@ -400,7 +400,7 @@ public:
    Int_t          GetCtype()   const {return fCtype;}
    const char    *GetInclude() const override;
    std::size_t    GetAlignment() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
    void           ls(Option_t *option="") const override;
    void           SetSTLtype(Int_t t) {fSTLtype = t;}
    void           SetCtype(Int_t t) {fCtype = t;}
@@ -423,7 +423,7 @@ public:
                       const char *typeName, Bool_t dmPointer);
    virtual       ~TStreamerSTLstring();
    const char    *GetInclude() const override;
-   Int_t          GetSize() const override;
+   Long64_t       GetSize() const override;
 
    ClassDefOverride(TStreamerSTLstring,2)  //Streamer element of type  C++ string
 };
