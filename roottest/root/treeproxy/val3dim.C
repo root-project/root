@@ -1,8 +1,8 @@
 
 Double_t val3dim()
 {
-   int ntrack = trs.GetEntries();
-   fprintf(stdout,"ntracks = %d\n",ntrack);
+   ULong64_t ntrack = trs.GetEntries();
+   fprintf(stdout,"ntracks = %llu\n",ntrack);
    for(int i=0;i<2;++i) {
       fprintf(stdout,"trs[%d].a = %d\n",i,(int)trs.a[i]);
       for(int j=0;j<2;++j) {
@@ -44,4 +44,3 @@ Double_t val3dim()
    TMultiArrayProxy<TArrayType<int> >  c;
 
    */
-

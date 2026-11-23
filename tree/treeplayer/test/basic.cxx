@@ -11,14 +11,20 @@
 #include "TTreeReaderValue.h"
 #include "TTreeReaderArray.h"
 #include "TSystem.h"
+#include "TBranchProxy.h"
 
 #include "gtest/gtest.h"
 #include "ROOT/TestSupport.hxx"
 #include "ROOT/InternalTreeUtils.hxx" // GetFileNamesFromTree
 #include <cstdlib>
 #include <memory>
+#include <type_traits>
+#include <utility>
 
 #include "RErrorIgnoreRAII.hxx"
+
+static_assert(std::is_same_v<decltype(std::declval<ROOT::Detail::TBranchProxy&>().GetOffset()), Longptr_t>,
+              "TBranchProxy::GetOffset must preserve the pointer-sized offset type");
 
 std::unique_ptr<TTree> MakeTree() {
    double x[3]{};
