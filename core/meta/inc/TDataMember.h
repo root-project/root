@@ -80,7 +80,7 @@ public:
    const char    *GetFullTypeName() const;
    const char    *GetTrueTypeName() const;
    const char    *GetArrayIndex() const;
-   Int_t          GetUnitSize() const;
+   Long64_t       GetUnitSize() const;
    TList         *GetOptions();
    TMethodCall   *SetterMethod(TClass *cl);
    TMethodCall   *GetterMethod(TClass *cl = nullptr);
