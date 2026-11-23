@@ -86,7 +86,6 @@ std::atomic<Int_t> TStreamerInfo::fgCount{0};
 
 const Int_t kMaxLen = 1024;
 
-
 static void R__TObjArray_InsertAt(TObjArray *arr, TObject *obj, Int_t at)
 {
    // Slide by one.
@@ -286,7 +285,7 @@ namespace {
       Int_t ndim = 0;
       Int_t totaldim = 0;
       Int_t memType = TVirtualStreamerInfo::kNoType;
-      Int_t datasize = 1;
+      Long64_t datasize = 1;
       auto memClass = TClass::GetClass(localtypename.c_str());
       std::vector<Int_t> dimensions;
       static TClassRef string_classref("string");
@@ -544,7 +543,7 @@ void TStreamerInfo::Build(Bool_t isTransient)
    // Iterate over data members.
    //
 
-   Int_t dsize;
+   Long64_t dsize;
    TDataMember* dm = 0;
    std::string typeNameBuf;
    std::string trueTypeNameBuf;
@@ -781,7 +780,7 @@ void TStreamerInfo::Build(Bool_t isTransient)
       if (!narr) {
          narr = 1;
       }
-      element->SetSize(dsize*narr);
+      element->SetSize(dsize * narr);
       element->SetStreamer(streamer);
       if (!streamer) {
          Int_t k = element->GetType();
@@ -2334,8 +2333,8 @@ void TStreamerInfo::BuildOld()
             if (!narr) {
                narr = 1;
             }
-            int dsize = dm->GetUnitSize();
-            element->SetSize(dsize*narr);
+            Long64_t dsize = dm->GetUnitSize();
+            element->SetSize(dsize * narr);
          } else {
             // We did not find it, let's look for it in the base classes via TRealData
             TRealData* rd = fClass->GetRealData(element->GetName());
@@ -2349,8 +2348,8 @@ void TStreamerInfo::BuildOld()
                if (!narr) {
                   narr = 1;
                }
-               int dsize = dm->GetUnitSize();
-               element->SetSize(dsize*narr);
+               Long64_t dsize = dm->GetUnitSize();
+               element->SetSize(dsize * narr);
             } else if (fClass->IsSyntheticPair()) {
                auto pattern = (TStreamerInfo*)fClass->GetStreamerInfos()->At(fClass->GetClassVersion());
                streamer = 0;
@@ -2703,7 +2702,7 @@ void TStreamerInfo::BuildOld()
          // The class is NOT known to Cling, i.e. is emulated,
          // and we need to use the calculated offset.
 
-         Int_t asize;
+         Long64_t asize;
          if (element->GetType() == TStreamerInfo::kSTL &&
              strcmp(element->GetName(),"This") == 0 &&
              strcmp(element->GetTypeName(),GetName()) == 0 &&
@@ -3697,7 +3696,7 @@ static void R__WriteConstructorBody(FILE *file, TIter &next)
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   %s = 0;\n",element->GetName());
          } else {
-            fprintf(file,"   memset(%s,0,%d);\n",element->GetName(),element->GetSize());
+            fprintf(file,"   memset(%s,0,%lld);\n",element->GetName(),static_cast<long long>(element->GetSize()));
          }
       }
       if (TVirtualStreamerInfo::kOffsetP <= element->GetType() && element->GetType() < TVirtualStreamerInfo::kObject ) {
@@ -3745,7 +3744,7 @@ static void R__WriteMoveBodyPointersArrays(FILE *file, const TString &protoname,
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   modrhs.%s = 0;\n",ename);
          } else {
-            fprintf(file,"   memset(modrhs.%s,0,%d);\n",ename,element->GetSize());
+            fprintf(file,"   memset(modrhs.%s,0,%lld);\n",ename,static_cast<long long>(element->GetSize()));
          }
       } else {
          const char *ename = element->GetName();
@@ -3872,13 +3871,13 @@ static void R__WriteDestructorBody(FILE *file, TIter &next)
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   %s = 0;\n",ename);
             } else {
-               fprintf(file,"   memset(%s,0,%d);\n",ename,element->GetSize());
+               fprintf(file,"   memset(%s,0,%lld);\n",ename,static_cast<long long>(element->GetSize()));
             }
          } else {
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   delete %s;   %s = 0;\n",ename,ename);
             } else {
-               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%d);\n",element->GetArrayLength(),ename,ename,element->GetSize());
+               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%lld);\n",element->GetArrayLength(),ename,ename,static_cast<long long>(element->GetSize()));
             }
          }
       }
@@ -4469,7 +4468,7 @@ Int_t TStreamerInfo::GetOffset(const char *elementName) const
 ////////////////////////////////////////////////////////////////////////////////
 /// Return total size of all persistent elements of the class (with offsets).
 
-Int_t TStreamerInfo::GetSize() const
+Long64_t TStreamerInfo::GetSize() const
 {
    return fSize;
 }
@@ -4478,11 +4477,11 @@ Int_t TStreamerInfo::GetSize() const
 /// Return total size of all persistent elements of the class
 /// use GetSize if you want to get the real size in memory.
 
-Int_t TStreamerInfo::GetSizeElements() const
+Long64_t TStreamerInfo::GetSizeElements() const
 {
    TIter next(fElements);
    TStreamerElement *element;
-   Int_t asize = 0;
+   Long64_t asize = 0;
    while ((element = (TStreamerElement*)next())) {
       asize += element->GetSize();
    }
@@ -5224,7 +5223,7 @@ void* TStreamerInfo::New(void *obj)
          case kTNamed + kOffsetL:
          case kSTL + kOffsetL:
          {
-            Int_t size = cle->Size();
+            Long64_t size = cle->Size();
             char* r = eaddr;
             Int_t len = element->GetArrayLength();
             for (Int_t i = 0; i < len; ++i, r += size) {
@@ -5253,7 +5252,7 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
       return 0;
    }
 
-   Int_t size = fClass->Size();
+   Long64_t size = fClass->Size();
 
    char* p = (char*) ary;
 
@@ -5262,7 +5261,7 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
 
    if (!p) {
 
-      Long_t len = nElements * size + layout.headerSize;
+      Long64_t len = static_cast<Long64_t>(nElements) * size + layout.headerSize;
 
       // Allocate and initialize the memory block.  Request alignment so
       // that the raw block starts on an 'align'-boundary; combined with
@@ -5416,7 +5415,7 @@ void TStreamerInfo::DestructorImpl(void* obj, Bool_t dtorOnly)
          // For a data member which is an array of objects, we
          // destroy the objects, but do not delete them.
          Int_t len = ele->GetArrayLength();
-         Int_t size = cle->Size();
+         Long64_t size = cle->Size();
          char* r = eaddr + (size * (len - 1));
          for (Int_t j = len - 1; j >= 0; --j, r -= size) {
             cle->Destructor(r, kTRUE);
