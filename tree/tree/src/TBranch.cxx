@@ -2756,7 +2756,9 @@ void TBranch::SetBasketSize(Long64_t bufsize)
       Fatal("SetBasketSize", "Integer overflow in basket size: 0x%llx for a max of 0x%x.", bufsize, kMaxInt);
    Int_t minsize = 100 + fName.Length();
    if (bufsize < minsize+fEntryOffsetLen) bufsize = minsize+fEntryOffsetLen;
-   fBasketSize = bufsize;
+   if (bufsize > kMaxInt)
+      Fatal("SetBasketSize", "Integer overflow in basket size: 0x%llx for a max of 0x%x.", bufsize, kMaxInt);
+   fBasketSize = static_cast<Int_t>(bufsize);
    TBasket *basket = (TBasket*)fBaskets[fWriteBasket];
    if (basket) {
       basket->AdjustSize(fBasketSize);
