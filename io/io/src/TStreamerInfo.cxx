@@ -2028,6 +2028,7 @@ void TStreamerInfo::BuildOld()
    fVirtualInfoLoc = 0;
 
    while ((element = (TStreamerElement*) next())) {
+      Bool_t offsetIsMissing = kFALSE;
       if (element->IsA()==TStreamerArtificial::Class()
           || element->TestBit(TStreamerElement::kCache) )
       {
@@ -2211,7 +2212,7 @@ void TStreamerInfo::BuildOld()
 
                if (!bc) {
                   // Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
-                  offset = kMissing;
+                  offsetIsMissing = kTRUE;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2219,7 +2220,7 @@ void TStreamerInfo::BuildOld()
                           && !bc->GetClassPointer()->IsLoaded()
                           && bc->GetClassPointer()->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                   Error("BuildOld","The class \"%s\" is compiled and its base class \"%s\" is a collection and we do not have a dictionary for it, we will not be able to read or write this base class.",GetName(),bc->GetName());
-                  offset = kMissing;
+                  offsetIsMissing = kTRUE;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2267,6 +2268,14 @@ void TStreamerInfo::BuildOld()
 
             //  we know how to read but do we know where to read?
             if (baseOffset < 0) {
+               offsetIsMissing = kTRUE;
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            } else if (baseOffset == kMissing || baseOffset > std::numeric_limits<Int_t>::max()) {
+               Error("BuildOld", "Base class %s for element %s has offset %lld which cannot be represented as a valid streamer offset",
+                     element->GetClassPointer()->GetName(), GetName(), baseOffset);
+               element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
             }
@@ -2366,7 +2375,7 @@ void TStreamerInfo::BuildOld()
                 && !elemDm->IsLoaded()
                 && elemDm->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                Error("BuildOld","The class \"%s\" is compiled and for its data member \"%s\", we do not have a dictionary for the collection \"%s\", we will not be able to read or write this data member.",GetName(),dm->GetName(),elemDm->GetName());
-               offset = kMissing;
+               offsetIsMissing = kTRUE;
                element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
             }
@@ -2379,6 +2388,7 @@ void TStreamerInfo::BuildOld()
             if (!CanSetStreamerElementSize(dsize, narr)) {
                Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
                      dm->GetName(), GetName());
+               offsetIsMissing = kTRUE;
                element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
@@ -2401,6 +2411,7 @@ void TStreamerInfo::BuildOld()
                if (!CanSetStreamerElementSize(dsize, narr)) {
                   Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
                         dm->GetName(), GetName());
+                  offsetIsMissing = kTRUE;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2776,8 +2787,18 @@ void TStreamerInfo::BuildOld()
          // (e.g. forward declared classes, or classes with incomplete types info, etc..)
          const std::size_t align = element->GetAlignment();
          assert(ROOT::Internal::IsValidAlignment(align));
-         offset = (Int_t)AlignUp((std::size_t)offset, align);
-         element->SetOffset(offset);
+         if (!offsetIsMissing) {
+            offset = AlignUp(static_cast<std::size_t>(offset), align);
+         }
+         if (!offsetIsMissing && (offset == kMissing || offset > std::numeric_limits<Int_t>::max())) {
+            Error("BuildOld",
+                  "Data member %s of class %s has offset %lld, which cannot be represented as a valid streamer offset",
+                  element->GetName(), GetName(), offset);
+            element->SetNewType(TVirtualStreamerInfo::kNoType);
+            element->SetOffset(kMissing);
+         } else if (!offsetIsMissing) {
+            element->SetOffset(offset);
+         }
          offset += asize;
          fAlignment = std::max(fAlignment, align);
       }
