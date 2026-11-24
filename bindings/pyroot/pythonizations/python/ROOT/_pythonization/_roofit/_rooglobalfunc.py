@@ -237,9 +237,6 @@ def _bindFunctionOrPdf(name, func, is_rooabspdf, *variables):
     base_class_name = "RooAbsPdf" if is_rooabspdf else "RooAbsReal"
 
     class RooPyBindDerived(ROOT.RooFit.Detail.RooPyBind[base_class_name]):
-
-        _outputBuffer = None
-
         def __init__(self, name, title, *variables):
             super(RooPyBindDerived, self).__init__(name, title, ROOT.RooArgList(*variables))
 
@@ -256,10 +253,10 @@ def _bindFunctionOrPdf(name, func, is_rooabspdf, *variables):
                 return np.frombuffer(sp.data(), dtype=np.float64, count=sp.size())
 
             inputs = [span_to_numpy(ctx.at(v)) for v in self.varlist()]
-            if self._outputBuffer is None:
-                self._outputBuffer = np.zeros(ctx.output().size())
-            self._outputBuffer[:] = func(*inputs)
-            return self._outputBuffer
+            # Fill the output directly. Returning a buffer instead doesn't work if
+            # its size changes between evaluations, e.g. from one value at a time
+            # for plotting to many values for a likelihood.
+            span_to_numpy(ctx.output())[:] = func(*inputs)
 
         def clone(self, newname=False):
             cl = RooPyBindDerived(newname if newname else self.GetName(), self.GetTitle(), self.varlist())
