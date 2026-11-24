@@ -202,9 +202,9 @@ public:
    void               *NewArray(Long_t nElements, void* ary = nullptr) override;
    void                Destructor(void* p, Bool_t dtorOnly = kFALSE) override;
    void                DeleteArray(void* p, Bool_t dtorOnly = kFALSE) override;
-   void                PrintValue(const char *name, char *pointer, Int_t i, Int_t len, Int_t lenmax=1000) const;
+   void                PrintValue(const char *name, char *pointer, Int_t i, Int_t len, ULong64_t lenmax=1000) const;
    void                PrintValueClones(const char *name, TClonesArray *clones, Int_t i, Int_t eoffset, Int_t lenmax=1000) const;
-   void                PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, Int_t lenmax=1000) const;
+   void                PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, ULong64_t lenmax=1000) const;
 
    template <class T>
    Int_t               ReadBuffer(TBuffer &b, const T &arrptr, TCompInfo *const*const compinfo, Int_t first, Int_t last, Long64_t narr=1,Long64_t eoffset=0,Int_t mode=0);
