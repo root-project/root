@@ -163,9 +163,12 @@ anymore: the `RooFit::Evaluator` keeps track of what needs to be recomputed
 itself. To simplify RooFit, the caching in the nodes is removed, and
 `getVal()` now evaluates the node and all nodes it depends on at every call.
 
-Fits are not affected. Code that calls `getVal()` in a loop can get much
-slower though, in particular for pdfs with numeric normalization integrals,
-because `pdf.getVal(normSet)` computes the integral at every call.
+Fits are not affected. Plotting, filling histograms with `createHistogram()`
+and `generateBinned()`, the numeric event generators and the **RooFunctor**
+also evaluate with the `RooFit::Evaluator` now. Your own code that calls
+`getVal()` in a loop can get much slower though, in particular for pdfs with
+numeric normalization integrals, because `pdf.getVal(normSet)` computes the
+integral at every call.
 
 The following interfaces are removed without replacement:
 
@@ -202,6 +205,25 @@ in it anymore. `RooAbsArg::expensiveObjectCache()`,
 by older ROOT versions can still be read; the cache they contain is ignored.
 For this purpose, the class remains as an empty shell in
 `RooFitLegacy/RooExpensiveObjectCache.h`.
+
+### Fixes in the `cpu` evaluation backend
+
+The following models could give wrong likelihoods with the default `cpu` backend:
+
+  * A **RooAddPdf** with a **RooProdPdf** component that doesn't depend on all
+    observables: the component was not divided by the volume of the missing
+    observables.
+  * Integrals of pdfs over their own observables, like a yield created with
+    `pdf.createIntegral(x)`, used in a pdf with other observables: the
+    integrated pdf was also normalized over these observables.
+  * Integrals with a normalization set that contains other variables than the
+    integrated ones, like `pdf.createIntegral(x, NormSet(x, y))`.
+  * A **RooJeffreysPrior**, whose model was normalized over the parameters.
+  * A **RooChiSquarePdf** with less than two degrees of freedom at x = 0.
+
+Python functions bound with `RooFit.bindFunction()` or `RooFit.bindPdf()` can
+now also be evaluated for more values than in their first evaluation, e.g. for
+a likelihood with more events.
 
 ## Graphics and GUI
 
