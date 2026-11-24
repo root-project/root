@@ -1100,7 +1100,13 @@ ULong_t TRootSniffer::GetItemHash(const char *itemname)
 {
    TObject *obj = FindTObjectInHierarchy(itemname);
 
-   return !obj ? 0 : TString::Hash(obj, obj->IsA()->Size());
+   const auto size = obj ? obj->IsA()->Size() : 0;
+   if (size >= std::numeric_limits<Int_t>::max()) {
+      Error("GetItemHash", "Object %s is too big (%lld bytes) to calculate hash", itemname, (long long)size);
+      return 0;
+   }
+
+   return !obj ? 0 : TString::Hash(obj, static_cast<Int_t>(size));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
