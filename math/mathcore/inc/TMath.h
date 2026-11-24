@@ -1399,9 +1399,9 @@ template <typename T> Double_t TMath::Median(Long64_t n, const T *a,  const Doub
 
    if (w) {
       Double_t sumTot2 = 0;
-      for (Int_t j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (w[j] < 0) {
-            ::Error("TMath::Median","w[%d] = %.4e < 0 ?!",j,w[j]);
+            ::Error("TMath::Median","w[%lld] = %.4e < 0 ?!",j,w[j]);
             if (isAllocated)  delete [] ind;
             return 0;
          }
@@ -1413,13 +1413,13 @@ template <typename T> Double_t TMath::Median(Long64_t n, const T *a,  const Doub
       Sort(n, a, ind, kFALSE);
 
       Double_t sum = 0.;
-      Int_t jl;
+      Long64_t jl;
       for (jl = 0; jl < n; jl++) {
          sum += w[ind[jl]];
          if (sum >= sumTot2) break;
       }
 
-      Int_t jh;
+      Long64_t jh;
       sum = 2.*sumTot2;
       for (jh = n-1; jh >= 0; jh--) {
          sum -= w[ind[jh]];
