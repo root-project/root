@@ -165,7 +165,7 @@ void REveRGBAPalette::ClearColorArray()
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Set low/high limits on signal value. Current min/max values are
-/// clamped into the new limits.
+/// clamped into the new limits. The palette is sent to the clients again.
 
 void REveRGBAPalette::SetLimits(Int_t low, Int_t high)
 {
@@ -178,10 +178,12 @@ void REveRGBAPalette::SetLimits(Int_t low, Int_t high)
    if (fMaxVal > fHighLimit) SetMax(fHighLimit);
 
    ClearColorArray();
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Set low/high limits and rescale current min/max values.
+/// Set low/high limits and rescale current min/max values. The palette is sent
+/// to the clients again.
 
 void REveRGBAPalette::SetLimitsScaleMinMax(Int_t low, Int_t high)
 {
@@ -194,34 +196,41 @@ void REveRGBAPalette::SetLimitsScaleMinMax(Int_t low, Int_t high)
    fHighLimit = high;
 
    ClearColorArray();
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Set current min value.
+/// Set current min value. The palette is sent to the clients again, so that
+/// its editor shows the new range.
 
 void REveRGBAPalette::SetMin(Int_t min)
 {
    fMinVal = TMath::Min(min, fMaxVal);
    ClearColorArray();
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Set current max value.
+/// Set current max value. The palette is sent to the clients again, so that
+/// its editor shows the new range.
 
 void REveRGBAPalette::SetMax(Int_t max)
 {
    fMaxVal = TMath::Max(max, fMinVal);
    ClearColorArray();
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Set current min/max values.
+/// Set current min/max values. The palette is sent to the clients again, so
+/// that its editor shows the new range.
 
 void REveRGBAPalette::SetMinMax(Int_t min, Int_t max)
 {
    fMinVal = min;
    fMaxVal = max;
    ClearColorArray();
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
