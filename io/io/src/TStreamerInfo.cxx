@@ -254,6 +254,11 @@ TStreamerInfo::~TStreamerInfo()
 namespace {
    using ROOT::Internal::AlignUp;
 
+   struct ArrayCookie {
+      Long_t size;
+      Long_t nElements;
+   };
+
    /// Layout of the cookie header that NewArray writes before the data and
    /// DeleteArray reads back.  Both functions must use exactly this struct to
    /// stay in sync;
@@ -262,12 +267,12 @@ namespace {
    /// dataBegin (= p + headerSize) is itself aligned to 'align'.
    struct ArrayCookieLayout {
       std::size_t align;       ///< Alignment of the class (and of the whole block).
-      std::size_t cookieSize;  ///< Raw size of the two Long_t cookie fields.
+      std::size_t cookieSize;  ///< Raw size of the array cookie.
       std::size_t headerSize;  ///< Padded header size (cookieSize rounded up to align).
 
       explicit ArrayCookieLayout(const TClass *cl)
-         : align(std::max(cl->GetClassAlignment(), alignof(Long_t))),
-           cookieSize(sizeof(Long_t) * 2),
+         : align(std::max(cl->GetClassAlignment(), alignof(ArrayCookie))),
+           cookieSize(sizeof(ArrayCookie)),
            headerSize(AlignUp(cookieSize, align))
       {
          assert(ROOT::Internal::IsValidAlignment(align));
@@ -5279,14 +5284,14 @@ void* TStreamerInfo::New(void *obj)
 /// An array of emulated objects is created at address ary, if ary is null,
 /// we allocate memory for the array.
 
-void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
+void* TStreamerInfo::NewArray(Long64_t nElements, void *ary)
 {
    if (fClass == 0) {
       Error("NewArray", "TClass pointer is null!");
       return 0;
    }
 
-   Int_t size = fClass->Size();
+   ULong64_t size = fClass->Size();
 
    char* p = (char*) ary;
 
@@ -5295,7 +5300,7 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
 
    if (!p) {
 
-      Long_t len = nElements * size + layout.headerSize;
+      ULong64_t len = nElements * size + layout.headerSize;
 
       // Allocate and initialize the memory block.  Request alignment so
       // that the raw block starts on an 'align'-boundary; combined with
@@ -5304,14 +5309,14 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
       memset(p, 0, len);
    }
 
-   Long_t* r = (Long_t*)(p + layout.headerSize - layout.cookieSize);
-   r[0] = size;
-   r[1] = nElements;
+   auto *cookie = reinterpret_cast<ArrayCookie *>(p + layout.headerSize - layout.cookieSize);
+   cookie->size = size;
+   cookie->nElements = nElements;
    char *dataBegin = p + layout.headerSize;
 
    // Do a placement new for each element.
    char *q = dataBegin;
-   for (Long_t cnt = 0; cnt < nElements; ++cnt) {
+   for (Long64_t cnt = 0; cnt < nElements; ++cnt) {
       New(q);
       q += size;
    } // for nElements
@@ -5449,10 +5454,9 @@ void TStreamerInfo::DestructorImpl(void* obj, Bool_t dtorOnly)
          // For a data member which is an array of objects, we
          // destroy the objects, but do not delete them.
          Int_t len = ele->GetArrayLength();
-         Int_t size = cle->Size();
-         char* r = eaddr + (size * (len - 1));
-         for (Int_t j = len - 1; j >= 0; --j, r -= size) {
-            cle->Destructor(r, kTRUE);
+         ULong64_t size = cle->Size();
+         for (Int_t j = len; j > 0; --j) {
+            cle->Destructor(eaddr + size * (j - 1), kTRUE);
          }
       }
    } // iter over elements
@@ -5509,18 +5513,18 @@ void TStreamerInfo::DeleteArray(void* ary, Bool_t dtorOnly)
 
    //???FIX ME: What about varying length arrays?
 
-   // Recover the cookie layout: the two Long_t values sit in the header
+   // Recover the cookie layout: the array cookie sits in the header
    // block immediately before dataBegin, with the same alignment-based
    // headerSize that NewArray used.
    const ArrayCookieLayout layout(fClass);
 
-   Long_t *r        = (Long_t *)((char *)ary - layout.cookieSize);
-   Long_t  arrayLen = r[1];
-   Long_t  size     = r[0];
+   auto *cookie     = reinterpret_cast<ArrayCookie *>((char *)ary - layout.cookieSize);
+   Long64_t arrayLen = cookie->nElements;
+   ULong64_t size    = cookie->size;
    char   *memBegin = (char *)ary - layout.headerSize;
 
    char* p = ((char*) ary) + ((arrayLen - 1) * size);
-   for (Long_t cnt = 0; cnt < arrayLen; ++cnt, p -= size) {
+   for (Long64_t cnt = 0; cnt < arrayLen; ++cnt, p -= size) {
       // Destroy each element, but do not delete it.
       Destructor(p, kTRUE);
    } // for arrayItemSize
@@ -5595,7 +5599,7 @@ void TStreamerInfo::PrintValueClones(const char *name, TClonesArray *clones, Int
    Int_t offset = eoffset + fCompFull[i]->fOffset;
    TStreamerElement *aElement  = (TStreamerElement*)fCompFull[i]->fElem;
    int aleng = fCompFull[i]->fLength;
-   if (aleng > lenmax) aleng = lenmax;
+   if (static_cast<ULong64_t>(aleng) > static_cast<ULong64_t>(lenmax)) aleng = lenmax;
 
    for (Int_t k=0;k < nc;k++) {
       char *pointer = (char*)clones->UncheckedAt(k);
@@ -5620,7 +5624,8 @@ void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *con
    Int_t offset = eoffset + fCompFull[i]->fOffset;
    TStreamerElement *aElement  = (TStreamerElement*)fCompFull[i]->fElem;
    int aleng = fCompFull[i]->fLength;
-   if (aleng > lenmax) aleng = lenmax;
+   if (static_cast<ULong64_t>(aleng) > static_cast<ULong64_t>(lenmax))
+      aleng = static_cast<int>(lenmax);
 
    for (ULong64_t k = 0; k < nc; k++) {
       char *pointer = (char*)cont->At(k);
