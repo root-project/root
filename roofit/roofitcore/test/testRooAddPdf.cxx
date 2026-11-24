@@ -398,6 +398,37 @@ TEST(RooAddPdf, ImplicitDimensions)
    EXPECT_DOUBLE_EQ(evaluator.run()[0], refVal);
 }
 
+/// Like ImplicitDimensions, but with a RooProdPdf component, which has its own
+/// implementation of compileForNormSet(). Its compiled counterpart also has
+/// to be uniform in the missing observables.
+TEST(RooAddPdf, ImplicitDimensionsProdPdf)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 5, 0, 10};
+   RooRealVar y{"y", "y", 5, 0, 10};
+
+   RooGenericPdf uniformX1{"uniform_x1", "x - x + 1.0", x};
+   RooGenericPdf uniformX2{"uniform_x2", "x - x + 2.0", x};
+   RooProdPdf prodX{"prod_x", "prod_x", {uniformX1, uniformX2}};
+   RooGenericPdf uniformY{"uniform_y", "y - y + 1.0", y};
+
+   RooAddPdf pdf{"pdf", "pdf", {prodX, uniformY}, {RooConst(0.5)}};
+
+   RooArgSet normSet{x, y};
+   pdf.fixAddCoefNormalization(normSet);
+
+   std::unique_ptr<RooAbsReal> pdfCompiled{RooFit::Detail::compileForNormSet(pdf, normSet)};
+   RooFit::Evaluator evaluator{*pdfCompiled};
+
+   const double refVal = 0.01;
+
+   EXPECT_DOUBLE_EQ(pdf.getVal(normSet), refVal);
+   EXPECT_DOUBLE_EQ(evaluator.run()[0], refVal);
+}
+
 /// The selection of components, which is used for plotting, must be respected
 /// in the compiled computation graph, also if no component of a nested
 /// RooAddPdf is selected.
