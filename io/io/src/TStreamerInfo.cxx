@@ -104,17 +104,34 @@ static void R__TObjArray_InsertAt(TObjArray *arr, TObject *obj, Int_t at)
    arr->AddAt( obj, at);
 }
 
-static void R__TObjArray_InsertAt(TObjArray *arr, std::vector<TStreamerArtificial*> &objs, Int_t at)
+static void R__TObjArray_InsertAt(TObjArray *arr, std::vector<TStreamerArtificial *> &objs, Int_t at)
 {
    // Slide by enough.
-   Int_t offset = objs.size();
-   Int_t last = arr->GetLast();
-   arr->AddAtAndExpand(arr->At(last),last+offset);
-   for(Int_t ind = last-1; ind >= at; --ind) {
-      arr->AddAt( arr->At(ind), ind+offset);
+   const size_t count = objs.size();
+   if (count == 0) return;
+
+   const Int_t last = arr->GetLast();
+   const Int_t maxIndex = std::numeric_limits<Int_t>::max() - 1;
+   if (count > static_cast<size_t>(std::numeric_limits<Int_t>::max())) {
+      Error("R__TObjArray_InsertAt", "Cannot insert %zu elements: insertion count exceeds Int_t range", count);
+      for (auto *obj : objs) delete obj;
+      return;
+   }
+
+   const Int_t offset = static_cast<Int_t>(count);
+   if (last > maxIndex - offset || at < 0 || at > maxIndex - (offset - 1)) {
+      Error("R__TObjArray_InsertAt", "Insertion of %d elements at index %d would overflow TObjArray indices",
+            offset, at);
+      for (auto *obj : objs) delete obj;
+      return;
+   }
+
+   arr->AddAtAndExpand(arr->At(last), last + offset);
+   for (Int_t ind = last - 1; ind >= at; --ind) {
+      arr->AddAt(arr->At(ind), ind + offset);
    };
-   for(size_t ins = 0; ins < objs.size(); ++ins) {
-      arr->AddAt(objs[ins], at+ins);
+   for (Int_t ins = 0; ins < offset; ++ins) {
+      arr->AddAt(objs[static_cast<size_t>(ins)], at + ins);
    }
 }
 
