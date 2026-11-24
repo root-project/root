@@ -911,7 +911,9 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          }
       }
 
-      /** Returns true if element match to some entry in selection */
+      /** Whether the selection `globalid` holds just `eve_el` with the
+        * secondary indices `indx`: an index, an array of them, or none. An
+        * index of 0 is an index, not none. */
       MatchSelection(globalid, eve_el, indx) {
          let so = this.GetElement(globalid);
 
@@ -920,16 +922,12 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          {
             let h = a[0];
             if (h.primary == eve_el.fElementId || h.primary == eve_el.fMasterId) {
-               if (indx) {
-                  if (h.sec_idcs && h.sec_idcs[0] == indx) {
-                     return true;
-                  }
-               }
-               if ( ! indx && ! h.sec_idcs.length) {
-                  return true;
-               }
+               let want = Array.isArray(indx) ? indx : (Number.isInteger(indx) ? [ indx ] : []);
+               let have = h.sec_idcs || [];
+               return want.length == have.length && want.every((v, i) => v == have[i]);
             }
          }
+         return false;
       }
 
       UT_EveViewerUpdate(el) {
