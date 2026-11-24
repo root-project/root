@@ -1,4 +1,5 @@
 #include "TClass.h"
+#include "TError.h"
 #include "THashTable.h"
 #include "TInterpreter.h"
 #include "TROOT.h"
@@ -15,7 +16,21 @@
 #include <condition_variable>
 #include <deque>
 #include <mutex>
+#include <string>
 #include <thread>
+
+namespace {
+std::string gMissingOffsetError;
+
+void CaptureMissingOffsetError(int level, Bool_t abort, const char *location, const char *msg)
+{
+   if (level == kError && msg && std::string(msg).find("reserved as kMissing") != std::string::npos) {
+      gMissingOffsetError = msg;
+      return;
+   }
+   DefaultErrorHandler(level, abort, location, msg);
+}
+} // namespace
 
 TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
 {
@@ -78,6 +93,28 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
    ASSERT_GE(emulatedSize, 0);
    ASSERT_GT(emulatedAlignment, 0u);
    checkWithoutInterpreterLock(&emulated, emulatedSize, emulatedAlignment);
+}
+
+TEST(TClass, StreamerInfoReportsMissingOffsetCollision)
+{
+   constexpr auto className = "TStreamerInfoMissingOffsetTest";
+   const auto paddingSize = TStreamerInfo::kMissing - sizeof(int);
+   const auto declaration =
+      "struct TStreamerInfoMissingOffsetTest { int start; char padding[" + std::to_string(paddingSize) + "]; "
+      "unsigned char fTooMany[200000]; int end; };";
+   ASSERT_TRUE(gInterpreter->Declare(declaration.c_str()));
+
+   auto *cl = TClass::GetClass(className);
+   ASSERT_NE(cl, nullptr);
+
+   gMissingOffsetError.clear();
+   auto previousErrorHandler = SetErrorHandler(CaptureMissingOffsetError);
+   auto *info = cl->GetStreamerInfo();
+   SetErrorHandler(previousErrorHandler);
+
+   ASSERT_NE(info, nullptr);
+   EXPECT_NE(gMissingOffsetError.find("fTooMany"), std::string::npos);
+   EXPECT_NE(gMissingOffsetError.find("99999"), std::string::npos);
 }
 
 TEST(TClass, DictCheck)
