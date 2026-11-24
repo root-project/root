@@ -3658,7 +3658,7 @@ UInt_t TBufferFile::ReserveByteCount(const TClass *cl)
    size_t full_cntpos = fBufCur - fBuffer;
    fByteCountStack.push_back({full_cntpos, cl, nullptr});
    *this << (UInt_t)kByteCountMask; // placeholder for byte count
-   return full_cntpos <= kMaxCountPosition ? full_cntpos : kOverflowPosition;
+   return static_cast<UInt_t>(full_cntpos <= kMaxCountPosition ? full_cntpos : kOverflowPosition);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
