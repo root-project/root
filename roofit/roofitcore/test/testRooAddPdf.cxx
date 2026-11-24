@@ -4,6 +4,7 @@
 #include <RooAddPdf.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
+#include <RooCurve.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooExponential.h>
@@ -17,6 +18,7 @@
 #include <RooHelpers.h>
 #include <RooHistPdf.h>
 #include <RooMsgService.h>
+#include <RooPlot.h>
 #include <RooPolynomial.h>
 #include <RooProdPdf.h>
 #include <RooRandom.h>
@@ -470,6 +472,42 @@ TEST(RooAddPdf, CompiledComponentSelection)
    for (RooAbsReal *pdf : {static_cast<RooAbsReal *>(&bkg), static_cast<RooAbsReal *>(&sig),
                            static_cast<RooAbsReal *>(&g1), static_cast<RooAbsReal *>(&g2)}) {
       pdf->selectComp(true);
+   }
+}
+
+/// The curves of all components must add up to the curve of the full model,
+/// also for nested RooAddPdfs.
+TEST(RooAddPdf, PlotComponentsOfNestedAddPdf)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 0, 10};
+   RooGaussian g1{"g1", "g1", x, RooFit::RooConst(3.0), RooFit::RooConst(1.0)};
+   RooGaussian g2{"g2", "g2", x, RooFit::RooConst(6.0), RooFit::RooConst(2.0)};
+   RooUniform bkg{"bkg", "bkg", x};
+   RooRealVar f1{"f1", "f1", 0.3, 0.0, 1.0};
+   RooRealVar f2{"f2", "f2", 0.4, 0.0, 1.0};
+   RooAddPdf sig{"sig", "sig", {g1, g2}, {f1}};
+   RooAddPdf model{"model", "model", {bkg, sig}, {f2}};
+
+   std::unique_ptr<RooPlot> frame{x.frame()};
+   model.plotOn(frame.get(), RooFit::Name("full"));
+   model.plotOn(frame.get(), RooFit::Components(bkg), RooFit::Name("bkg"));
+   model.plotOn(frame.get(), RooFit::Components(g1), RooFit::Name("g1"));
+   model.plotOn(frame.get(), RooFit::Components(g2), RooFit::Name("g2"));
+
+   RooCurve *full = frame->getCurve("full");
+   RooCurve *curveBkg = frame->getCurve("bkg");
+   RooCurve *curveG1 = frame->getCurve("g1");
+   RooCurve *curveG2 = frame->getCurve("g2");
+
+   for (double xVal : {0.5, 2.5, 4.0, 7.5}) {
+      const double fullVal = full->interpolate(xVal);
+      const double sum = curveBkg->interpolate(xVal) + curveG1->interpolate(xVal) + curveG2->interpolate(xVal);
+      EXPECT_NEAR(sum, fullVal, 1e-3 * fullVal) << "x = " << xVal;
+      x.setVal(xVal);
+      RooArgSet normSet{x};
+      EXPECT_NEAR(curveBkg->interpolate(xVal) / fullVal, 0.4 * 0.1 / model.getVal(normSet), 1e-3) << "x = " << xVal;
    }
 }
 

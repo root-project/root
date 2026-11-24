@@ -65,6 +65,7 @@
 #include "RooPlot.h"
 #include "RooProduct.h"
 #include "RooProfileLL.h"
+#include "RooEvaluatorBinding.h"
 #include "RooRealBinding.h"
 #include "RooRealIntegral.h"
 #include "RooRealVar.h"
@@ -1014,6 +1015,10 @@ TH1 *RooAbsReal::fillHistogram(TH1 *hist, const RooArgList &plotVars,
     break;
   }
 
+  // Evaluate the projection with the RooFit::Evaluator if possible, which
+  // doesn't recompute the parts that don't depend on the plot variables.
+  auto projEvaluator = RooFit::Detail::ScalarEvaluator::create(*projected, RooArgSet{});
+
   // Loop over the input histogram's bins and fill each one with our projection's
   // value, calculated at the center.
   RooAbsReal::setEvalErrorLoggingMode(RooAbsReal::CollectErrors) ;
@@ -1050,7 +1055,7 @@ TH1 *RooAbsReal::fillHistogram(TH1 *hist, const RooArgList &plotVars,
     scaleFactorBin *= scaleForDensity && hdim > 1 ? hist->GetYaxis()->GetBinWidth(ybin) : 1.0;
     scaleFactorBin *= scaleForDensity && hdim > 0 ? hist->GetXaxis()->GetBinWidth(xbin) : 1.0;
 
-    double result= scaleFactorBin * projected->getVal();
+    double result = scaleFactorBin * (projEvaluator ? projEvaluator->eval() : projected->getVal());
     if (RooAbsReal::numEvalErrors()>0) {
       coutW(Plotting) << "WARNING: Function evaluation error(s) at coordinates [x]=" << xvar->getVal() ;
       if (hdim==2) ccoutW(Plotting) << " [y]=" << yvar->getVal() ;
@@ -1117,20 +1122,30 @@ RooDataHist* RooAbsReal::fillDataHist(RooDataHist *hist, const RooArgSet* normSe
   RooArgSet cloneSet;
   RooArgSet(*this).snapshot(cloneSet, true);
   RooAbsReal* theClone = static_cast<RooAbsReal*>(cloneSet.find(GetName()));
-  theClone->recursiveRedirectServers(*hist->get()) ;
-  //const_cast<RooAbsReal*>(this)->recursiveRedirectServers(*hist->get()) ;
+  // Attach the clone to copies of the dataset observables. The RooDataHist
+  // sets the values of its own observables without notifying the
+  // RooFit::Evaluator that is used below, so we assign them to the copies.
+  RooArgSet obsCopies;
+  hist->get()->snapshot(obsCopies, false);
+  theClone->recursiveRedirectServers(obsCopies);
 
   // Iterator over all bins of RooDataHist and fill weights
   Int_t onePct = hist->numEntries()/100 ;
   if (onePct==0) {
     onePct++ ;
   }
+  // Evaluate with the RooFit::Evaluator if possible, which doesn't recompute
+  // the parts that don't depend on the observables, like normalization
+  // integrals.
+  auto cloneEvaluator = RooFit::Detail::ScalarEvaluator::create(*theClone, normSet ? *normSet : obsCopies);
+
   for (Int_t i=0 ; i<hist->numEntries() ; i++) {
     if (showProgress && (i%onePct==0)) {
       ccoutP(Eval) << "." << std::flush ;
     }
-    const RooArgSet* obs = hist->get(i) ;
-    double binVal = theClone->getVal(normSet?normSet:obs)*scaleFactor ;
+    obsCopies.assign(*hist->get(i));
+    double binVal =
+       (cloneEvaluator ? cloneEvaluator->eval() : theClone->getVal(normSet ? normSet : &obsCopies)) * scaleFactor;
     if (correctForBinSize) {
       binVal*= hist->binVolume(i) ;
     }
