@@ -893,7 +893,11 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
       nbytes = entryBufferBytes;
    } else {
       ULong64_t lold = buf->Length();
-      basket->Update(lold);
+      if (lold >= std::numeric_limits<Int_t>::max()) {
+         Error("TBranch::FillImpl", "Basket buffer length %llu exceeds maximum %d", lold, std::numeric_limits<Int_t>::max());
+         return -1;
+      }
+      basket->Update(static_cast<Int_t>(lold));
       ++fEntries;
       ++fEntryNumber;
       (this->*fFillLeaves)(*buf);
@@ -902,6 +906,10 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
          ResetBit(TBranch::kDoNotUseBufferMap);
       }
       lnew = buf->Length();
+      if (lnew >= std::numeric_limits<Int_t>::max()) {
+         Error("TBranch::FillImpl", "New buffer length %llu exceeds maximum %d", lnew, std::numeric_limits<Int_t>::max());
+         return -1;
+      }
       nbytes = lnew - lold;
    }
 
@@ -911,7 +919,7 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
       nsize = nevbuf * sizeof(Int_t);
    } else {
       if (!basket->GetNevBufSize()) {
-         basket->SetNevBufSize(nbytes);
+         basket->SetNevBufSize(static_cast<Int_t>(nbytes));
       }
    }
 
@@ -927,12 +935,12 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
 
    if (noFlushAtCluster && !fTree->TestBit(TTree::kCircular) &&
        ((fSkipZip && (lnew >= TBuffer::kMinimalSize)) || (buf->TestBit(TBufferFile::kNotDecompressed)) ||
-        ((lnew + (2 * nsize) + nbytes) >= fBasketSize))) {
+        ((lnew + (2 * nsize) + nbytes) >= static_cast<ULong64_t>(fBasketSize) && fBasketSize > 0))) {
       Int_t nout = WriteBasketImpl(basket, fWriteBasket, imtHelper);
       if (nout < 0) Error("TBranch::Fill", "Failed to write out basket.\n");
-      return (nout >= 0) ? nbytes : -1;
+      return (nout >= 0) ? static_cast<Int_t>(nbytes) : -1;
    }
-   return nbytes;
+   return static_cast<Int_t>(nbytes);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -940,11 +948,20 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
 
 Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
 {
+   if (lnew >= std::numeric_limits<Int_t>::max()) {
+      Error("TBranch::FillEntryBuffer", "New buffer length %llu exceeds maximum %d", lnew, std::numeric_limits<Int_t>::max());
+      return -1;
+   }
    ULong64_t nbytes = 0;
    ULong64_t objectStart = 0;
    ULong64_t last = 0;
    ULong64_t lold = buf->Length();
    const bool isCompressed = fEntryBuffer->TestBit(TBufferFile::kNotDecompressed);
+
+   if (lold >= std::numeric_limits<Int_t>::max()) {
+      Error("TBranch::FillEntryBuffer", "Old buffer length %llu exceeds maximum %d", lold, std::numeric_limits<Int_t>::max());
+      return -1;
+   }
 
    // Handle the special case of fEntryBuffer != 0
    if (fEntryBuffer->IsA() == TMessage::Class()) {
@@ -971,7 +988,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       fEntryBuffer->SetBufferOffset(startpos);
       buf->SetBufferOffset(0);
       buf->SetBit(TBufferFile::kNotDecompressed);
-      basket->Update(lold);
+      basket->Update(static_cast<Int_t>(lold));
    } else {
       // We are required to copy starting at the version number (so not
       // including the class name.
@@ -1005,7 +1022,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       }
       objectStart = fEntryBuffer->Length();
       fEntryBuffer->SetBufferOffset(startpos);
-      basket->Update(lold, objectStart - fEntryBuffer->GetBufferDisplacement());
+      basket->Update(static_cast<Int_t>(lold), static_cast<Int_t>(objectStart - fEntryBuffer->GetBufferDisplacement()));
    }
    fEntries++;
    fEntryNumber++;
@@ -1025,7 +1042,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
    }
 
    const ULong64_t maxBasketSize = std::numeric_limits<Int_t>::max();
-   if (lold > maxBasketSize || len > maxBasketSize ||
+   if (lold >= maxBasketSize || len >= maxBasketSize ||
        (!isCompressed && len > maxBasketSize - lold)) {
       Error("FillEntryBuffer", "Entry buffer size exceeds maximum %d", std::numeric_limits<Int_t>::max());
       return -1;
