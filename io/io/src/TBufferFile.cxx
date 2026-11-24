@@ -3553,7 +3553,7 @@ void TBufferFile::StreamObject(TObject *obj)
 ////////////////////////////////////////////////////////////////////////////////
 /// Check if offset is not too large (< kMaxMapCount) when writing.
 
-void TBufferFile::CheckCount(UInt_t offset)
+void TBufferFile::CheckCount(ULong64_t offset)
 {
    // FIXME:
    // We could continue to issue the error for cases where we don't want to

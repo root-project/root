@@ -55,7 +55,7 @@ protected:
    static R__ALWAYS_INLINE ULong_t Void_Hash(const void *ptr) { return TString::Hash(&ptr, sizeof(void *)); }
 
    // method used in TBufferFile, keep here for full compatibility
-   virtual void CheckCount(UInt_t) {}
+   virtual void CheckCount(ULong64_t) {}
 
    Long64_t GetObjectTag(const void *obj);
 
