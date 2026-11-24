@@ -154,6 +154,18 @@ double RooExtendPdf::expectedEvents(const RooArgSet* nset) const
 /// component pdfs. This is only done in likelihood mode: for a binned chi2, the
 /// per-bin predictions must stay normalized over the full range so that the
 /// chi2 remains additive across sub-ranges. See GitHub issue #22959.
+////////////////////////////////////////////////////////////////////////////////
+/// The values of the extended pdf are the ones of the input pdf.
+
+void RooExtendPdf::doEval(RooFit::EvalContext &ctx) const
+{
+   std::span<double> output = ctx.output();
+   std::span<const double> pdfValues = ctx.at(_pdf);
+   for (std::size_t i = 0; i < output.size(); ++i) {
+      output[i] = pdfValues[pdfValues.size() == 1 ? 0 : i];
+   }
+}
+
 std::unique_ptr<RooAbsArg>
 RooExtendPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileContext &ctx) const
 {

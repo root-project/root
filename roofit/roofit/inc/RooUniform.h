@@ -41,6 +41,7 @@ protected:
   RooListProxy x ;
 
   double evaluate() const override ;
+  void doEval(RooFit::EvalContext &ctx) const override;
 
 
 private:

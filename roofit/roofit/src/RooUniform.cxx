@@ -24,6 +24,8 @@ Flat p.d.f. in N dimensions
 #include "RooRealVar.h"
 #include "RooUniform.h"
 
+#include <algorithm>
+
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -47,6 +49,14 @@ RooUniform::RooUniform(const RooUniform& other, const char* name) :
 double RooUniform::evaluate() const
 {
   return 1 ;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
+void RooUniform::doEval(RooFit::EvalContext &ctx) const
+{
+   std::span<double> output = ctx.output();
+   std::fill(output.begin(), output.end(), 1.0);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

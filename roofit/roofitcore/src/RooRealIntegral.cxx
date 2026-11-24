@@ -848,16 +848,7 @@ double RooRealIntegral::evaluate() const
 
 
   // Multiply answer with integration ranges of factorized variables
-    for (const auto arg : _facList) {
-      // Multiply by fit range for 'real' dependents
-      if (auto argLV = dynamic_cast<RooAbsRealLValue *>(arg)) {
-        retVal *= (argLV->getMax(intRange()) - argLV->getMin(intRange())) ;
-      }
-      // Multiply by number of states for category dependents
-      if (auto argLV = dynamic_cast<RooAbsCategoryLValue *>(arg)) {
-        retVal *= argLV->numTypes() ;
-      }
-    }
+  retVal *= factorizedVolume();
 
 
   if (dologD(Tracing)) {
@@ -872,6 +863,41 @@ double RooRealIntegral::evaluate() const
   }
 
   return retVal ;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Return the volume of the integrated variables that the function doesn't
+/// depend on: the product of their ranges, or of the numbers of states for
+/// categories.
+
+double RooRealIntegral::factorizedVolume() const
+{
+   double volume = 1.0;
+   for (const auto arg : _facList) {
+      if (auto argLV = dynamic_cast<RooAbsRealLValue *>(arg)) {
+         volume *= (argLV->getMax(intRange()) - argLV->getMin(intRange()));
+      }
+      if (auto argLV = dynamic_cast<RooAbsCategoryLValue *>(arg)) {
+         volume *= argLV->numTypes();
+      }
+   }
+   return volume;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
+void RooRealIntegral::doEval(RooFit::EvalContext &ctx) const
+{
+   if (_intOperMode != PassThrough) {
+      RooAbsReal::doEval(ctx);
+      return;
+   }
+   std::span<double> output = ctx.output();
+   std::span<const double> funcValues = ctx.at(_function);
+   const double volume = factorizedVolume();
+   for (std::size_t i = 0; i < output.size(); ++i) {
+      output[i] = funcValues[funcValues.size() == 1 ? 0 : i] * volume;
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
