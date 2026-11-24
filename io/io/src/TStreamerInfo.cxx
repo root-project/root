@@ -255,14 +255,14 @@ namespace {
    using ROOT::Internal::AlignUp;
 
    struct ArrayCookie {
-      Long_t size;
-      Long_t nElements;
+      ULong64_t size;
+      Long64_t nElements;
    };
 
    /// Layout of the cookie header that NewArray writes before the data and
    /// DeleteArray reads back.  Both functions must use exactly this struct to
    /// stay in sync;
-   /// The header holds two Long_t cookie values (size and nElements).
+   /// The header holds the array size and element count.
    /// Round the header size up to the next multiple of 'align' so that
    /// dataBegin (= p + headerSize) is itself aligned to 'align'.
    struct ArrayCookieLayout {
