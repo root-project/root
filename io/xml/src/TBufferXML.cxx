@@ -1807,7 +1807,7 @@ void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberSt
       return;
    }
 
-   int objectSize = cl->Size();
+   auto objectSize = cl->Size();
    char *obj = (char *)start;
    char *end = obj + n * objectSize;
 
@@ -2202,7 +2202,7 @@ void TBufferXML::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMemb
    char *obj = (char *)start;
    if (!n)
       n = 1;
-   int size = cl->Size();
+   auto size = cl->Size();
 
    for (Long64_t j = 0; j < n; j++, obj += size) {
       ((TClass *)cl)->Streamer(obj, *this);
