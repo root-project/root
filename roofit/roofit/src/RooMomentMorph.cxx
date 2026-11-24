@@ -14,6 +14,7 @@
 **/
 
 #include "RooMomentMorph.h"
+#include "MomentMorphHelpers.h"
 #include "RooRealConstant.h"
 #include "RooRealVar.h"
 #include "RooFormulaVar.h"
@@ -208,14 +209,8 @@ RooMomentMorph::CacheElem* RooMomentMorph::getCache(const RooArgSet* nset) const
     for (Int_t i=0; i<nPdf; ++i) {
       for (Int_t j=0; j<nVar; ++j) {
 
-        RooAbsMoment* mom = nVar==1 ?
-     (static_cast<RooAbsPdf*>(_pdfList.at(i)))->sigma(static_cast<RooRealVar&>(*varList.at(j))) :
-     (static_cast<RooAbsPdf*>(_pdfList.at(i)))->sigma(static_cast<RooRealVar&>(*varList.at(j)),varList) ;
-
-   sigmarv[ij(i,j)] = mom ;
-   meanrv[ij(i,j)]  = mom->mean() ;
-
-   ownedComps.add(*sigmarv[ij(i,j)]) ;
+         std::tie(sigmarv[ij(i, j)], meanrv[ij(i, j)]) = RooFit::Detail::momentMorphSigmaAndMean(
+            static_cast<RooAbsPdf &>(_pdfList[i]), static_cast<RooRealVar &>(varList[j]), varList, ownedComps);
       }
     }
 

@@ -30,6 +30,7 @@
 #include <RooRealVar.h>
 
 #include "RooFit/Detail/Algorithms.h"
+#include "MomentMorphHelpers.h"
 
 #include <TMap.h>
 #include <TMath.h>
@@ -501,13 +502,8 @@ RooMomentMorphFuncND::CacheElem *RooMomentMorphFuncND::getCache(const RooArgSet 
       RooArgList obsList(_obsList);
       for (int i = 0; i < nPdf; ++i) {
          for (int j = 0; j < nObs; ++j) {
-            RooAbsMoment *mom = nObs == 1 ? (static_cast<Base_t *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*obsList.at(j)))
-                                          : (static_cast<Base_t *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*obsList.at(j)), obsList);
-
-            sigmarv[sij(i, j)] = mom;
-            meanrv[sij(i, j)] = mom->mean();
-
-            ownedComps.add(*sigmarv[sij(i, j)]);
+            std::tie(sigmarv[sij(i, j)], meanrv[sij(i, j)]) = RooFit::Detail::momentMorphSigmaAndMean(
+               static_cast<Base_t &>(_pdfList[i]), static_cast<RooRealVar &>(obsList[j]), obsList, ownedComps);
          }
       }
 
