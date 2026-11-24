@@ -8,6 +8,7 @@
 #include <RooDataSet.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFit/Evaluator.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
@@ -395,6 +396,50 @@ TEST(RooAddPdf, ImplicitDimensions)
 
    EXPECT_DOUBLE_EQ(pdf.getVal(normSet), refVal);
    EXPECT_DOUBLE_EQ(evaluator.run()[0], refVal);
+}
+
+/// The selection of components, which is used for plotting, must be respected
+/// in the compiled computation graph, also if no component of a nested
+/// RooAddPdf is selected.
+TEST(RooAddPdf, CompiledComponentSelection)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 2.0, 0, 10};
+   RooGaussian g1{"g1", "g1", x, RooFit::RooConst(3.0), RooFit::RooConst(1.0)};
+   RooGaussian g2{"g2", "g2", x, RooFit::RooConst(6.0), RooFit::RooConst(2.0)};
+   RooUniform bkg{"bkg", "bkg", x};
+   RooRealVar f1{"f1", "f1", 0.3, 0.0, 1.0};
+   RooRealVar f2{"f2", "f2", 0.4, 0.0, 1.0};
+   RooAddPdf sig{"sig", "sig", {g1, g2}, {f1}};
+   RooAddPdf model{"model", "model", {bkg, sig}, {f2}};
+
+   RooArgSet normSet{x};
+
+   auto compareCompiled = [&]() {
+      std::unique_ptr<RooAbsReal> compiled{RooFit::Detail::compileForNormSet(model, normSet)};
+      RooFit::Evaluator evaluator{*compiled};
+      const double ref = model.getVal(normSet);
+      EXPECT_NEAR(evaluator.run()[0], ref, 1e-12 * ref);
+   };
+
+   // Only the background, like with plotOn(frame, Components(bkg))
+   sig.selectComp(false);
+   g1.selectComp(false);
+   g2.selectComp(false);
+   EXPECT_NEAR(model.getVal(normSet), 0.4 * 0.1, 1e-12);
+   compareCompiled();
+
+   // Only one component of the nested RooAddPdf
+   bkg.selectComp(false);
+   sig.selectComp(true);
+   g2.selectComp(true);
+   compareCompiled();
+
+   for (RooAbsReal *pdf : {static_cast<RooAbsReal *>(&bkg), static_cast<RooAbsReal *>(&sig),
+                           static_cast<RooAbsReal *>(&g1), static_cast<RooAbsReal *>(&g2)}) {
+      pdf->selectComp(true);
+   }
 }
 
 // Make sure that there are no superfluous integrals when one does a ranged

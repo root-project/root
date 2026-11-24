@@ -585,6 +585,11 @@ void RooAddPdf::doEval(RooFit::EvalContext & ctx) const
       coefs.push_back(_coefCache[pdfNo] / cache->suppNormVal(pdfNo) );
     }
   }
+  // No component is selected, e.g. when plotting other components.
+  if (pdfs.empty()) {
+     std::fill(output.begin(), output.end(), 0.0);
+     return;
+  }
   RooBatchCompute::compute(config, RooBatchCompute::AddPdf, output, pdfs, coefs);
 }
 

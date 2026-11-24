@@ -24,10 +24,7 @@ class RooNormalizedPdf : public RooAbsPdf {
 public:
    RooNormalizedPdf(RooAbsPdf &pdf, RooArgSet const &normSet)
       : _pdf("numerator", "numerator", this, pdf),
-        _normIntegral(
-           "denominator", "denominator", this,
-           std::unique_ptr<RooAbsReal>{pdf.createIntegral(normSet, *pdf.getIntegratorConfig(), pdf.normRange())}, true,
-           false),
+        _normIntegral("denominator", "denominator", this, createNormIntegral(pdf, normSet), true, false),
         _normSet{normSet}
    {
       auto name = std::string(pdf.GetName()) + "_over_" + _normIntegral->GetName();
@@ -102,6 +99,13 @@ protected:
 
 private:
    static bool hasNormSet(const RooArgSet *normSet) { return normSet && !normSet->empty(); }
+   static std::unique_ptr<RooAbsReal> createNormIntegral(RooAbsPdf &pdf, RooArgSet const &normSet)
+   {
+      // Like in RooAbsPdf::getNormObj(), the normalization always includes
+      // all components, even if only some are selected for plotting.
+      GlobalSelectComponentRAII globalSelComp(true);
+      return std::unique_ptr<RooAbsReal>{pdf.createIntegral(normSet, *pdf.getIntegratorConfig(), pdf.normRange())};
+   }
    void logEvalErrorCounts() const;
 
    RooTemplateProxy<RooAbsPdf> _pdf;
