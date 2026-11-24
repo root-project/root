@@ -211,7 +211,7 @@ public:
    virtual void        ls(Option_t * = "") const override = 0;
    virtual TVirtualStreamerInfo *NewInfo(TClass *cl) = 0;
    virtual void       *New(void *obj = nullptr) = 0;
-   virtual void       *NewArray(Long_t nElements, void* ary = nullptr) = 0;
+   virtual void       *NewArray(Long64_t nElements, void* ary = nullptr) = 0;
    virtual void        Destructor(void* p, Bool_t dtorOnly = kFALSE) = 0;
    virtual void        DeleteArray(void* p, Bool_t dtorOnly = kFALSE) = 0;
 

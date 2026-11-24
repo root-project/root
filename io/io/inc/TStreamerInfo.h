@@ -199,7 +199,7 @@ public:
    Bool_t              MatchLegacyCheckSum(UInt_t checksum) const;
    TVirtualStreamerInfo *NewInfo(TClass *cl) override { return new TStreamerInfo(cl); }
    void               *New(void *obj = nullptr) override;
-   void               *NewArray(Long_t nElements, void* ary = nullptr) override;
+   void               *NewArray(Long64_t nElements, void* ary = nullptr) override;
    void                Destructor(void* p, Bool_t dtorOnly = kFALSE) override;
    void                DeleteArray(void* p, Bool_t dtorOnly = kFALSE) override;
    void                PrintValue(const char *name, char *pointer, Int_t i, Int_t len, ULong64_t lenmax=1000) const;
