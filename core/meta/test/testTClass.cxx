@@ -22,7 +22,7 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
    ROOT::EnableThreadSafety();
    ASSERT_TRUE(gInterpreter->Declare("struct TClassAlignmentLockTest { alignas(128) char value; };"));
 
-   auto checkWithoutInterpreterLock = [](TClass *cl, Int_t expectedSize, size_t expectedAlignment) {
+   auto checkWithoutInterpreterLock = [](TClass *cl, Long64_t expectedSize, size_t expectedAlignment) {
       ASSERT_EQ(cl->Size(), expectedSize);
       ASSERT_EQ(cl->GetClassAlignment(), expectedAlignment);
 
@@ -41,7 +41,7 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
       std::mutex completionMutex;
       std::condition_variable completionCondition;
       bool completed = false;
-      Int_t size = 0;
+      Long64_t size = 0;
       size_t alignment = 0;
       std::thread queryThread([&] {
          size = cl->Size();
