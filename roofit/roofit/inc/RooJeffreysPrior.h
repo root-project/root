@@ -26,6 +26,9 @@ public:
   const RooArgList& lowList() const { return _obsSet ; }
   const RooArgList& paramList() const { return _paramSet ; }
 
+  std::unique_ptr<RooAbsArg>
+  compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileContext &ctx) const override;
+
 protected:
 
   RooTemplateProxy<RooAbsPdf> _nominal;    // Proxy to the PDF for this prior.

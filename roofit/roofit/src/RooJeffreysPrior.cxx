@@ -22,6 +22,9 @@ Check the tutorial rs302_JeffreysPriorDemo.C for a demonstration with a simple P
 #include "RooNumIntConfig.h"
 #include "RooRealVar.h"
 #include "RooHelpers.h"
+#include "RooFitImplHelpers.h"
+#include "RooFit/Detail/NormalizationHelpers.h"
+#include "RooFit/Detail/RooNormalizedPdf.h"
 
 
 using namespace RooFit;
@@ -63,6 +66,44 @@ RooJeffreysPrior::RooJeffreysPrior(const RooJeffreysPrior& other, const char* na
   _cacheMgr(this, 1, true, false)
 {
 
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// The nominal pdf is the model of which the Fisher information is computed,
+/// so it must not be compiled for the normalization set of the prior like a
+/// regular server. The compiled prior uses a private copy of the model
+/// instead.
+
+std::unique_ptr<RooAbsArg>
+RooJeffreysPrior::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileContext &ctx) const
+{
+   std::unique_ptr<RooJeffreysPrior> priorClone{static_cast<RooJeffreysPrior *>(Clone())};
+   ctx.markAsCompiled(*priorClone);
+
+   // Compile the servers except for the nominal pdf, which is replaced by a
+   // copy. The copy must not be marked as compiled either, because the
+   // prior fits clones of it, which would then not be compiled correctly.
+   RooArgSet noObservables;
+   std::unique_ptr<RooAbsPdf> nominalClone = RooHelpers::cloneTreeWithSameParameters(*_nominal, &noObservables);
+   priorClone->redirectServers(RooArgSet{*nominalClone});
+   std::vector<RooAbsArg *> servers(priorClone->servers().begin(), priorClone->servers().end());
+   for (RooAbsArg *server : servers) {
+      if (server != nominalClone.get()) {
+         ctx.compileServer(*server, *priorClone, normSet);
+      }
+   }
+   priorClone->addOwnedComponents(std::move(nominalClone));
+
+   if (normSet.empty()) {
+      return priorClone;
+   }
+
+   auto newArg = std::make_unique<RooFit::Detail::RooNormalizedPdf>(*priorClone, normSet);
+   for (RooAbsArg *server : newArg->servers()) {
+      ctx.markAsCompiled(*server);
+   }
+   newArg->addOwnedComponents(std::move(priorClone));
+   return newArg;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
