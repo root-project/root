@@ -281,9 +281,10 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
    std::vector<double> outputsScalar(_dataUniform->numEntries(), -1.);
    *parameters = _parameters;
 
+   const std::size_t stride = normalise ? _scalarNormStride : 1;
    {
       MyTimer singleTimer("Evaluate scalar" + timerSuffix + _name);
-      for (int i = 0; i < _dataUniform->numEntries(); ++i) {
+      for (std::size_t i = 0; i < outputsScalar.size(); i += stride) {
          observables->assign(*_dataUniform->get(i));
          outputsScalar[i] = callScalarFunc(*_pdf, normSet);
       }
@@ -291,13 +292,18 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
          std::cout << singleTimer;
    }
 
+   std::vector<double> computedScalar;
+   for (std::size_t i = 0; i < outputsScalar.size(); i += stride) {
+      computedScalar.push_back(outputsScalar[i]);
+   }
+
    const bool outputsChanged =
-      std::any_of(outputsScalar.begin(), outputsScalar.end(), [](double val) { return val != -1.; });
+      std::any_of(computedScalar.begin(), computedScalar.end(), [](double val) { return val != -1.; });
    ASSERT_TRUE(outputsChanged) << "All return values of scalar run are -1.";
 
-   const double frontSc = outputsScalar.front();
+   const double frontSc = computedScalar.front();
    const bool allEqualSc =
-      std::all_of(outputsScalar.begin(), outputsScalar.end(), [frontSc](double val) { return val == frontSc; });
+      std::all_of(computedScalar.begin(), computedScalar.end(), [frontSc](double val) { return val == frontSc; });
    ASSERT_FALSE(allEqualSc) << "All return values of scalar run equal.\n\t" << outputsScalar[0] << " "
                             << outputsScalar[1] << " " << outputsScalar[2] << " " << outputsScalar[3] << " "
                             << outputsScalar[4] << " " << outputsScalar[5] << " ...";
@@ -318,6 +324,8 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
          currentBatchIndex = 0;
       }
       const double batchVal = (*currentBatch)[currentBatchIndex];
+      if (i % stride != 0)
+         continue;
 
       const double relDiff = batchVal != 0. ? (outputsScalar[i] - batchVal) / batchVal : outputsScalar[i];
 
@@ -346,9 +354,9 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
 
    EXPECT_LT(nOff, 5u);
    EXPECT_EQ(nFarOff, 0u);
-   EXPECT_GT(sumDiffs.Sum() / outputsScalar.size(), -toleranceCompare) << "Batch outputs biased towards negative.";
-   EXPECT_LT(sumDiffs.Sum() / outputsScalar.size(), toleranceCompare) << "Batch outputs biased towards positive.";
-   EXPECT_LT(sqrt(sumVars.Sum() / outputsScalar.size()), toleranceCompare)
+   EXPECT_GT(sumDiffs.Sum() / computedScalar.size(), -toleranceCompare) << "Batch outputs biased towards negative.";
+   EXPECT_LT(sumDiffs.Sum() / computedScalar.size(), toleranceCompare) << "Batch outputs biased towards positive.";
+   EXPECT_LT(sqrt(sumVars.Sum() / computedScalar.size()), toleranceCompare)
       << "High standard deviation for batch results vs scalar.";
 }
 

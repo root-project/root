@@ -79,6 +79,10 @@ protected:
    double _toleranceCompareLogs{2.E-14};
    int _printLevel{-1};
    unsigned int _multiProcess{0};
+   /// Compare only every n-th event with the scalar evaluation of the
+   /// normalized pdf. For pdfs with expensive numeric normalization integrals,
+   /// which getVal() computes again for every event.
+   std::size_t _scalarNormStride{1};
 };
 
 class PDFTestWeightedData : public PDFTest {
