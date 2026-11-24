@@ -3554,6 +3554,11 @@ void TBufferJSON::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMem
    //      return;
    //   }
 
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("WriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
    if (n < 0) {
       // special handling of empty StreamLoop
       AppendOutput("null");
@@ -3565,7 +3570,7 @@ void TBufferJSON::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMem
          n = 1;
       auto size = cl->Size();
 
-      TArrayIndexProducer indexes(Stack()->fElem, n, fArraySepar.Data());
+      TArrayIndexProducer indexes(Stack()->fElem, static_cast<Int_t>(n), fArraySepar.Data());
 
       if (indexes.IsArray()) {
          JsonDisablePostprocessing();
@@ -3610,10 +3615,14 @@ Int_t TBufferJSON::WriteFastArray(void **start, const TClass *cl, Long64_t n, Bo
 
    if (n <= 0)
       return 0;
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("WriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", n);
+      return 0; // In case the user re-routes the error handler to not die when Fatal is called
+   }
 
    Int_t res = 0;
 
-   TArrayIndexProducer indexes(Stack()->fElem, n, fArraySepar.Data());
+   TArrayIndexProducer indexes(Stack()->fElem, static_cast<Int_t>(n), fArraySepar.Data());
 
    if (indexes.IsArray()) {
       JsonDisablePostprocessing();
