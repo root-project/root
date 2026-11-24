@@ -3573,7 +3573,7 @@ void TBufferFile::CheckCount(ULong64_t offset)
 /// object is -1 then it really does not exist and we return 0. If the object
 /// exists just return the offset.
 
-UInt_t TBufferFile::CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass)
+ULong64_t TBufferFile::CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass)
 {
    // in position 0 we always have the reference to the null object
    if (!offset) return offset;
