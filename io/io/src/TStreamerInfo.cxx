@@ -86,6 +86,12 @@ std::atomic<Int_t> TStreamerInfo::fgCount{0};
 
 const Int_t kMaxLen = 1024;
 
+static bool CanSetStreamerElementSize(Long64_t unitSize, Int_t arrayLength)
+{
+   if (arrayLength <= 0) return false;
+   return unitSize >= std::numeric_limits<Int_t>::min() / arrayLength &&
+          unitSize <= std::numeric_limits<Int_t>::max() / arrayLength;
+}
 
 static void R__TObjArray_InsertAt(TObjArray *arr, TObject *obj, Int_t at)
 {
@@ -286,7 +292,7 @@ namespace {
       Int_t ndim = 0;
       Int_t totaldim = 0;
       Int_t memType = TVirtualStreamerInfo::kNoType;
-      Int_t datasize = 1;
+      Long64_t datasize = 1;
       auto memClass = TClass::GetClass(localtypename.c_str());
       std::vector<Int_t> dimensions;
       static TClassRef string_classref("string");
@@ -375,6 +381,13 @@ namespace {
    void UpdateFromRule(const TStreamerInfo *info, const ROOT::TSchemaRule::TSources *s, TStreamerElement *element)
    {
       auto [memClass, memType, datasize, dimensions, totaldim] = GetSourceType(s, element);
+      Int_t arrayLength = totaldim ? totaldim : 1;
+      if (!CanSetStreamerElementSize(datasize, arrayLength)) {
+         Error("UpdateFromRule", "Data member %s of %s is too large for a TStreamerElement",
+               element->GetName(), info->GetName());
+         element->SetNewType(TVirtualStreamerInfo::kNoType);
+         return;
+      }
       if (element->GetType() == TVirtualStreamerInfo::kObject && memClass != element->GetClassPointer()) {
          // If there is a change in the class type, we can't use the TObject::Streamer
          // virtual function: it would streame the data using the in-memory type rather
@@ -391,7 +404,7 @@ namespace {
                "StreamerElement (%d)",
                info->GetName(), element->GetFullName(), totaldim, element->GetArrayLength());
       }
-      element->SetSize(totaldim ? totaldim * datasize : datasize);
+      element->SetSize(static_cast<Int_t>(totaldim ? totaldim * datasize : datasize));
    }
 }
 
@@ -544,7 +557,7 @@ void TStreamerInfo::Build(Bool_t isTransient)
    // Iterate over data members.
    //
 
-   Int_t dsize;
+   Long64_t dsize;
    TDataMember* dm = 0;
    std::string typeNameBuf;
    std::string trueTypeNameBuf;
@@ -781,7 +794,13 @@ void TStreamerInfo::Build(Bool_t isTransient)
       if (!narr) {
          narr = 1;
       }
-      element->SetSize(dsize*narr);
+      if (!CanSetStreamerElementSize(dsize, narr)) {
+         Error("Build", "Data member %s of %s is too large for a TStreamerElement",
+               dmName, GetName());
+         delete element;
+         continue;
+      }
+      element->SetSize(static_cast<Int_t>(dsize * narr));
       element->SetStreamer(streamer);
       if (!streamer) {
          Int_t k = element->GetType();
@@ -2334,8 +2353,15 @@ void TStreamerInfo::BuildOld()
             if (!narr) {
                narr = 1;
             }
-            int dsize = dm->GetUnitSize();
-            element->SetSize(dsize*narr);
+            Long64_t dsize = dm->GetUnitSize();
+            if (!CanSetStreamerElementSize(dsize, narr)) {
+               Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
+                     dm->GetName(), GetName());
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            element->SetSize(static_cast<Int_t>(dsize * narr));
          } else {
             // We did not find it, let's look for it in the base classes via TRealData
             TRealData* rd = fClass->GetRealData(element->GetName());
@@ -2349,8 +2375,15 @@ void TStreamerInfo::BuildOld()
                if (!narr) {
                   narr = 1;
                }
-               int dsize = dm->GetUnitSize();
-               element->SetSize(dsize*narr);
+               Long64_t dsize = dm->GetUnitSize();
+               if (!CanSetStreamerElementSize(dsize, narr)) {
+                  Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
+                        dm->GetName(), GetName());
+                  element->SetOffset(kMissing);
+                  element->SetNewType(TVirtualStreamerInfo::kNoType);
+                  continue;
+               }
+               element->SetSize(static_cast<Int_t>(dsize * narr));
             } else if (fClass->IsSyntheticPair()) {
                auto pattern = (TStreamerInfo*)fClass->GetStreamerInfos()->At(fClass->GetClassVersion());
                streamer = 0;
