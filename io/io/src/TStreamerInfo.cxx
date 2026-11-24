@@ -2758,7 +2758,7 @@ void TStreamerInfo::BuildOld()
          // The class is NOT known to Cling, i.e. is emulated,
          // and we need to use the calculated offset.
 
-         Int_t asize;
+         Long64_t asize;
          if (element->GetType() == TStreamerInfo::kSTL &&
              strcmp(element->GetName(),"This") == 0 &&
              strcmp(element->GetTypeName(),GetName()) == 0 &&
@@ -3448,7 +3448,12 @@ void TStreamerInfo::ComputeSize()
 {
    if (this == fClass->GetCurrentStreamerInfo()) {
       if (fClass->GetState() >= TClass::kInterpreted || fClass->fIsSyntheticPair) {
-         fSize = fClass->GetClassSize();
+         if (fClass->GetClassSize() > std::numeric_limits<Int_t>::max()) {
+            Error("ComputeSize", "Class %s is too big to be streamed (size=%lld).", fClass->GetName(), fClass->GetClassSize());
+            fSize = 0;
+         } else {
+            fSize = static_cast<Int_t>(fClass->GetClassSize());
+         }
          fAlignment = fClass->GetClassAlignment();
          return;
       }
@@ -3464,7 +3469,13 @@ void TStreamerInfo::ComputeSize()
    TStreamerElement *element = (TStreamerElement*)fElements->Last();
    //faster and more precise to use last element offset +size
    //on 64 bit machines, offset may be forced to be a multiple of 8 bytes
-   fSize = element ? element->GetOffset() + element->GetSize() : 0;
+   auto sz = element ? element->GetOffset() + element->GetSize() : 0;
+   if (sz > std::numeric_limits<Int_t>::max()) {
+      Error("ComputeSize", "Computed size %llu exceeds maximum %d", sz, std::numeric_limits<Int_t>::max());
+      fSize = 0;
+   } else {
+      fSize = static_cast<Int_t>(sz);
+   }
    if (fNVirtualInfoLoc > 0 && (fVirtualInfoLoc[0]+sizeof(TStreamerInfo*)) >= (ULong_t)fSize) {
       fSize = fVirtualInfoLoc[0] + sizeof(TStreamerInfo*);
    }
@@ -5279,10 +5290,10 @@ void* TStreamerInfo::New(void *obj)
          case kTNamed + kOffsetL:
          case kSTL + kOffsetL:
          {
-            Int_t size = cle->Size();
+            ULong64_t size = cle->Size();
             char* r = eaddr;
-            Int_t len = element->GetArrayLength();
-            for (Int_t i = 0; i < len; ++i, r += size) {
+            ULong64_t len = element->GetArrayLength();
+            for (ULong64_t i = 0; i < len; ++i, r += size) {
                cle->New(r);
             }
          }
