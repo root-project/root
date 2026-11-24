@@ -4787,8 +4787,8 @@ T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) co
             atype = (TStreamerInfo::EReadWrite)proxy->GetType();
             TVirtualCollectionProxy::TPushPop pop(proxy,ladd);
             ULong64_t nc = proxy->Size();
-            if (j >= nc) return 0;
-            char *element_ptr = (char*)proxy->At(j);
+            if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
+            char *element_ptr = (char*)proxy->At(static_cast<ULong64_t>(j));
             return GetTypedValueAux<T>(atype,element_ptr,0,1);
          }
       }
@@ -4809,9 +4809,9 @@ T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, 
    // element k in a sub-array.
 
    Int_t nc = clones->GetEntriesFast();
-   if (j >= nc) return 0;
+   if (j < 0 || j >= static_cast<Long64_t>(nc)) return 0;
 
-   char *pointer = (char*)clones->UncheckedAt(j);
+   char *pointer = (char*)clones->UncheckedAt(static_cast<Int_t>(j));
    char *ladd    = pointer + eoffset + fCompFull[i]->fOffset;
    return GetTypedValueAux<T>(fCompFull[i]->fType,ladd,k,((TStreamerElement*)fCompFull[i]->fElem)->GetArrayLength());
 }
@@ -4828,7 +4828,7 @@ template <typename T>
 T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
    ULong64_t nc = cont->Size();
-   if (j >= nc) return 0;
+   if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
 
    char *pointer = (char*)cont->At(j);
    char *ladd    = pointer + eoffset + fCompFull[i]->fOffset;
@@ -4848,7 +4848,7 @@ T TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long6
 {
    ULong64_t nc = cont->Size();
 
-   if (j >= nc) return 0;
+   if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
 
    char **ptr = (char**)cont->At(j);
    char *pointer = *ptr;
@@ -5540,7 +5540,7 @@ void TStreamerInfo::DeleteArray(void* ary, Bool_t dtorOnly)
 ///           address of variable is directly pointer.
 ///           len is the number of elements to be printed starting at pointer.
 
-void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t len, Int_t lenmax) const
+void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t len, ULong64_t lenmax) const
 {
    char *ladd;
    Int_t atype,aleng;
@@ -5576,7 +5576,7 @@ void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t l
       aElement  = (TStreamerElement*)fCompFull[i]->fElem;
       count = (Int_t*)(pointer+fCompFull[i]->fMethod);
    }
-   if (aleng > lenmax) aleng = lenmax;
+   if (aleng > 0 && static_cast<ULong64_t>(aleng) > lenmax) aleng = static_cast<Int_t>(lenmax);
 
    PrintValueAux(ladd,atype,aElement,aleng,count);
    printf("\n");
@@ -5610,11 +5610,11 @@ void TStreamerInfo::PrintValueClones(const char *name, TClonesArray *clones, Int
 ////////////////////////////////////////////////////////////////////////////////
 /// Print value of element i in an STL container.
 
-void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, Int_t lenmax) const
+void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, ULong64_t lenmax) const
 {
    if (!cont) {printf(" %-15s = \n",name); return;}
    printf(" %-15s = ",name);
-   Int_t nc = cont->Size();
+   ULong64_t nc = cont->Size();
    if (nc > lenmax) nc = lenmax;
 
    Int_t offset = eoffset + fCompFull[i]->fOffset;
@@ -5622,7 +5622,7 @@ void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *con
    int aleng = fCompFull[i]->fLength;
    if (aleng > lenmax) aleng = lenmax;
 
-   for (Int_t k=0;k < nc;k++) {
+   for (ULong64_t k = 0; k < nc; k++) {
       char *pointer = (char*)cont->At(k);
       char *ladd = pointer+offset;
       Int_t *count = (Int_t*)(pointer+fCompFull[i]->fMethod);
