@@ -4,6 +4,8 @@
 #include <RooConstVar.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
+#include <RooFit/Evaluator.h>
 #include <RooFormulaVar.h>
 #include <RooGenericPdf.h>
 #include <RooHelpers.h>
@@ -530,4 +532,27 @@ TEST(RooRealIntegral, CopyOwnsFactorizedObservables)
    EXPECT_NEAR(ref, 2.0 * 5.0, 1e-8);
    integral.reset();
    EXPECT_DOUBLE_EQ(copy->getVal(), ref);
+}
+
+// An integral without normalization set normalizes the integrand like
+// getVal() does, only over the variables of the normalization set that it
+// depends on. Otherwise, the compiled integral of a pdf over its observables,
+// used for example as the yield of a RooAddPdf, depended on the range of the
+// observables of the RooAddPdf.
+TEST(RooRealIntegral, CompiledIntegralWithoutNormSet)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 0.0, 10.0};
+   RooRealVar y{"y", "y", 0.0, 2.0};
+   RooGenericPdf pdfY{"pdf_y", "1.0 + x[0]", {y}};
+
+   std::unique_ptr<RooAbsReal> integral{pdfY.createIntegral(y)};
+
+   RooArgSet normSet{x};
+   std::unique_ptr<RooAbsReal> compiled{RooFit::Detail::compileForNormSet(*integral, normSet)};
+   RooFit::Evaluator evaluator{*compiled};
+
+   EXPECT_NEAR(integral->getVal(normSet), 4.0, 1e-8);
+   EXPECT_NEAR(evaluator.run()[0], 4.0, 1e-8);
 }
