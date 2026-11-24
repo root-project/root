@@ -317,6 +317,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(RooFitCore
     src/RooEfficiency.cxx
     src/RooEllipse.cxx
     src/RooErrorVar.cxx
+    src/RooEvaluatorBinding.cxx
     src/RooEvaluatorWrapper.cxx
     src/RooExtendPdf.cxx
     src/RooExtendedBinding.cxx

@@ -44,37 +44,40 @@ Access those using:
 #include <RooDataSet.h>
 #include <RooNumGenConfig.h>
 #include <RooRandom.h>
-#include <RooRealBinding.h>
 #include <RooRealVar.h>
 
 #include "RooNumGenFactory.h"
 
 namespace {
 
-// Lightweight interface adaptor that binds a RooAbsPdf to TFOAM.
+// Lightweight interface adaptor that binds the function of a RooFoamGenerator to TFOAM.
 class RooTFoamBinding : public TFoamIntegrand {
 public:
-   RooTFoamBinding(const RooAbsReal &pdf, const RooArgSet &observables)
-      : _binding(std::make_unique<RooRealBinding>(pdf, observables, &_nset, false, nullptr))
+   RooTFoamBinding(RooFoamGenerator &generator, const RooArgSet &observables) : _generator{generator}
    {
       _nset.add(observables);
+      for (auto *var : static_range_cast<RooRealVar *>(observables)) {
+         _vars.push_back(var);
+         _xmin.push_back(var->getMin());
+         _range.push_back(var->getMax() - var->getMin());
+      }
    }
 
    double Density(Int_t ndim, double *xvec) override
    {
-      double x[10];
       for (int i = 0; i < ndim; i++) {
-         x[i] = xvec[i] * (_binding->getMaxLimit(i) - _binding->getMinLimit(i)) + _binding->getMinLimit(i);
+         _vars[i]->setVal(xvec[i] * _range[i] + _xmin[i]);
       }
-      double ret = (*_binding)(x);
+      double ret = _generator.evalFunc(&_nset);
       return ret < 0 ? 0 : ret;
    }
 
-   RooRealBinding &binding() { return *_binding; }
-
 private:
+   RooFoamGenerator &_generator;
    RooArgSet _nset;
-   std::unique_ptr<RooRealBinding> _binding;
+   std::vector<RooRealVar *> _vars;
+   std::vector<double> _xmin;
+   std::vector<double> _range;
 };
 
 } // namespace
@@ -104,7 +107,7 @@ void RooFoamGenerator::registerSampler(RooNumGenFactory& fact)
 RooFoamGenerator::RooFoamGenerator(const RooAbsReal &func, const RooArgSet &genVars, const RooNumGenConfig& config, bool verbose, const RooAbsReal* maxFuncVal) :
   RooAbsNumGenerator(func,genVars,verbose,maxFuncVal)
 {
-  _binding = std::make_unique<RooTFoamBinding>(*_funcClone,_realVars) ;
+  _binding = std::make_unique<RooTFoamBinding>(*this, _realVars);
 
   _tfoam = std::make_unique<TFoam>("TFOAM") ;
   _tfoam->SetkDim(_realVars.size()) ;

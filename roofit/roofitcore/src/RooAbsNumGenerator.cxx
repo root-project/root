@@ -33,6 +33,7 @@ implementations like RooAcceptReject and RooFoam
 #include "RooErrorHandler.h"
 
 #include "RooMsgService.h"
+#include "RooEvaluatorBinding.h"
 #include "RooRealBinding.h"
 
 #include <cassert>
@@ -148,6 +149,26 @@ void RooAbsNumGenerator::attachParameters(const RooArgSet& vars)
   RooArgSet newParams(vars) ;
   newParams.remove(*_cache->get(),true,true) ;
   _funcClone->recursiveRedirectServers(newParams) ;
+  // The evaluator works on a compiled copy of the function clone, which has to
+  // be created again for the new parameters.
+  _funcEvaluator.reset();
+  _funcEvaluatorInitialized = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+/// Evaluate the function clone, normalized over `nset`, at the current values
+/// of the generated variables. The function is evaluated with the
+/// RooFit::Evaluator if possible, which only recomputes what depends on the
+/// generated variables, and not for example the normalization integrals.
+
+double RooAbsNumGenerator::evalFunc(const RooArgSet *nset)
+{
+   if (!_funcEvaluatorInitialized) {
+      _funcEvaluator = RooFit::Detail::ScalarEvaluator::create(*_funcClone, nset ? *nset : RooArgSet{});
+      _funcEvaluatorInitialized = true;
+   }
+   return _funcEvaluator ? _funcEvaluator->eval() : _funcClone->getVal(nset);
 }
 
 /// \endcond

@@ -16,6 +16,7 @@
 #include <RooArgList.h>
 #include <RooAbsReal.h>
 #include <RooArgSet.h>
+#include <RooRealVar.h>
 
 RooFit::Detail::CompileContext::CompileContext(RooArgSet const &topLevelNormSet) : _topLevelNormSet{topLevelNormSet} {}
 
@@ -74,8 +75,12 @@ RooAbsArg *RooFit::Detail::CompileContext::compileImpl(RooAbsArg &arg, RooAbsArg
          _replacements.try_emplace(&arg, existingServerClone);
       return existingServerClone;
    }
-   if (arg.isFundamental() && !_topLevelNormSet.find(arg)) {
-      return nullptr;
+   if (arg.isFundamental()) {
+      const bool doClone =
+         _shareVariables ? !dynamic_cast<RooRealVar const *>(&arg) : static_cast<bool>(_topLevelNormSet.find(arg));
+      if (!doClone) {
+         return nullptr;
+      }
    }
    if (isMarkedAsCompiled(arg)) {
       return nullptr;
