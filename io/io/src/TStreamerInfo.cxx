@@ -4480,6 +4480,7 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
    char dmbracket[256];
    snprintf(dmbracket,255,"%s[",dm->GetName());
    Int_t offset = kMissing;
+   Bool_t found = kFALSE;
    if (!fClass->IsLoaded()) {
       // If the 'class' is not loaded, we do not have a TClass bootstrap and thus
       // the 'RealData' might not have enough information because of the lack
@@ -4487,6 +4488,7 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (! (dm->Property() & kIsStatic) ) {
          // Give an offset only to non-static members.
          offset = dm->GetOffset();
+         found = kTRUE;
       }
    }
    TRealData *rdm;
@@ -4500,20 +4502,28 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (strcmp(rdmc,dm->GetName()) == 0) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
       if (strcmp(rdm->GetName(),dm->GetName()) == 0) {
          if (rdm->IsObject()) {
             offset = rdm->GetThisOffset();
             streamer = rdm->GetStreamer();
+            found = kTRUE;
             break;
          }
       }
       if (strstr(rdm->GetName(),dmbracket)) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
+   }
+   if (found && offset == kMissing) {
+      Error("GetDataMemberOffset",
+            "Data member %s of class %s has offset %d, which is reserved as kMissing and cannot be streamed",
+            dm->GetName(), fClass->GetName(), offset);
    }
    return offset;
 }
