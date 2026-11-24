@@ -3763,7 +3763,7 @@ static void R__WriteConstructorBody(FILE *file, TIter &next)
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   %s = 0;\n",element->GetName());
          } else {
-            fprintf(file,"   memset(%s,0,%d);\n",element->GetName(),element->GetSize());
+            fprintf(file,"   memset(%s,0,%lld);\n",element->GetName(),element->GetSize());
          }
       }
       if (TVirtualStreamerInfo::kOffsetP <= element->GetType() && element->GetType() < TVirtualStreamerInfo::kObject ) {
@@ -3811,7 +3811,7 @@ static void R__WriteMoveBodyPointersArrays(FILE *file, const TString &protoname,
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   modrhs.%s = 0;\n",ename);
          } else {
-            fprintf(file,"   memset(modrhs.%s,0,%d);\n",ename,element->GetSize());
+            fprintf(file,"   memset(modrhs.%s,0,%lld);\n",ename,element->GetSize());
          }
       } else {
          const char *ename = element->GetName();
@@ -3938,13 +3938,13 @@ static void R__WriteDestructorBody(FILE *file, TIter &next)
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   %s = 0;\n",ename);
             } else {
-               fprintf(file,"   memset(%s,0,%d);\n",ename,element->GetSize());
+               fprintf(file,"   memset(%s,0,%lld);\n",ename,element->GetSize());
             }
          } else {
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   delete %s;   %s = 0;\n",ename,ename);
             } else {
-               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%d);\n",element->GetArrayLength(),ename,ename,element->GetSize());
+               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%lld);\n",element->GetArrayLength(),ename,ename,element->GetSize());
             }
          }
       }
