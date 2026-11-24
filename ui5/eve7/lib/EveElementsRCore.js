@@ -17,9 +17,12 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
      * unless the set has a single colour. Either holds the visible digits
      * only, so a picked instance or box is the index of a visible digit.
      *
-     * Picking: a kBT_Vertices set with secondary selection picks a box and
-     * sends NewShapePicked(), which maps the visible-digit index to the
-     * digit; every other set is picked as the default control does it. */
+     * Picking: a set with secondary selection picks a box and sends
+     * NewShapePicked() with the index of the visible digit. The server maps
+     * it to the digit, which is the secondary index of the selection. The
+     * server sends the selected boxes back as visible-digit indices,
+     * extra.shape_idcs, see REveDigitSet::FillExtraSelectionData(). A set
+     * without secondary selection is picked as the default control does it. */
    class BoxSetMaker extends ElementMaker {
 
       build(rd) {
@@ -135,17 +138,28 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
       // Control
 
-      /** A kBT_Vertices set with secondary selection picks single boxes. */
+      /** A set with secondary selection picks single boxes. */
       picksBoxes() {
-         return this.el.instanced !== true && !!this.el.fSecondarySelect;
+         return !!this.el.fSecondarySelect;
       }
 
-      /** The selected boxes, extra.shape_idcs, as a mesh of their triangles. */
+      /** The selected boxes, extra.shape_idcs: the instances of an instanced
+        * set, a mesh of their triangles for a kBT_Vertices set. sec_idcs are
+        * digit indices, which differ from these when digits are hidden. */
       DrawForSelection(sec_idcs, res, extra) {
          if (!this.picksBoxes())
             return super.DrawForSelection(sec_idcs, res, extra);
 
-         const shape_idcs = extra.shape_idcs;
+         const shape_idcs = (extra && extra.shape_idcs) || [];
+         if (this.el.instanced === true) {
+            // An empty list would outline every instance.
+            if (shape_idcs.length > 0) {
+               res.instance_object = this.obj3d;
+               res.instance_sec_idcs = shape_idcs;
+            }
+            return;
+         }
+
          const o = this.obj3d;
          const body = new RC.Geometry();
          body._vertices = o.geometry._vertices;
@@ -169,13 +183,16 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          res.geom.push(mesh);
       }
 
+      /** The visible-digit index: the instance of an instanced set, the box
+        * of a picked vertex of a kBT_Vertices set. */
       extractIndex(instance) {
-         if (!this.picksBoxes())
+         if (!this.picksBoxes() || this.el.instanced === true)
             return super.extractIndex(instance);
          return Math.floor(instance / 8);
       }
 
       elementSelectedSendMIR(idx, selectionId, event) {
+         if (!Number.isInteger(idx)) return false;
          const multi = event?.ctrlKey ? true : false;
          const fcall = "NewShapePicked(" + idx + ", " + selectionId + ", " + multi + ")";
          this.scene.mgr.SendMIR(fcall, this.el.fElementId, "ROOT::Experimental::REveDigitSet");
@@ -188,10 +205,25 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
          return this.elementSelectedSendMIR(idx, this.scene.mgr.global_selection_id, event);
       }
 
+      /** The highlight is sent only when it changes. The server toggles a box
+        * that is picked again, so a second hover on the highlighted box would
+        * clear its highlight and its tooltip. The highlight record holds the
+        * digit in sec_idcs and the visible-digit index in extra.shape_idcs,
+        * and idx is a visible-digit index. */
       elementHighlighted(idx, event) {
          if (!this.picksBoxes())
             return super.elementHighlighted(idx, event);
-         return this.elementSelectedSendMIR(idx, this.scene.mgr.global_highlight_id, event);
+         if (!Number.isInteger(idx)) return false;
+         const mgr = this.scene.mgr;
+         const hs = mgr.GetElement(mgr.global_highlight_id);
+         const a = hs ? hs.prev_sel_list : null;
+         const shown = (a && a.length === 1 && a[0].primary === this.el.fElementId && a[0].extra)
+                     ? a[0].extra.shape_idcs : null;
+         if (shown && shown.length === 1 && shown[0] === idx)
+            return true;
+         if (mgr.CheckSendThreshold())
+            return true;
+         return this.elementSelectedSendMIR(idx, mgr.global_highlight_id, event);
       }
 
    } // class BoxSetMaker
