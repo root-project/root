@@ -18,10 +18,11 @@ class TGenCollectionStreamer;
 class TClassStreamer;
 
 class TConvertClonesArrayToProxy : public TMemberStreamer {
-   Bool_t  fIsPointer;
-   Bool_t  fIsPrealloc;
-   UInt_t  fOffset;
-   TClass *fCollectionClass;
+   Bool_t    fIsPointer;
+   Bool_t    fIsPrealloc;
+   ULong64_t fOffset;
+   TClass   *fCollectionClass;
+
 public:
    TConvertClonesArrayToProxy(TVirtualCollectionProxy *proxy, Bool_t isPointer, Bool_t isPrealloc);
    ~TConvertClonesArrayToProxy() override;
@@ -29,10 +30,10 @@ public:
 };
 
 class TConvertMapToProxy : public TMemberStreamer {
-   Bool_t  fIsPointer;
-   Bool_t  fIsPrealloc;
-   UInt_t  fSizeOf;
-   TClass *fCollectionClass;
+   Bool_t    fIsPointer;
+   Bool_t    fIsPrealloc;
+   ULong64_t fSizeOf;
+   TClass   *fCollectionClass;
 
 public:
    TConvertMapToProxy(TClassStreamer *streamer, Bool_t isPointer, Bool_t isPrealloc);

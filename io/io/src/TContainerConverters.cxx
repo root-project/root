@@ -32,6 +32,7 @@
 #include "TGenCollectionStreamer.h"
 #include "TClassStreamer.h"
 #include <cstdlib>
+#include <limits>
 
 namespace {
    const Int_t  kMapOffset = 2;
@@ -95,7 +96,7 @@ void TConvertClonesArrayToProxy::operator()(TBuffer &b, void *pmember, Int_t siz
    for(Int_t k=0; k<size; ++k, addr += fOffset ) {
 
       ULong64_t tag    = 0; // either tag or byte count, set when 'needAlloc' is true
-      UInt_t    cntpos = 0; // position where to store byte count, set when 'needAlloc' is true
+      ULong64_t cntpos = 0; // position where to store byte count, set when 'needAlloc' is true
 
       if (needAlloc) {
          // Read the class name.
@@ -106,7 +107,9 @@ void TConvertClonesArrayToProxy::operator()(TBuffer &b, void *pmember, Int_t siz
          // before reading object save start position
          ULong64_t startpos = b.Length();
 
-         cntpos = startpos; // <= kMaxCountPosition ? startpos : kOverflowPosition;
+         // See also TBufferFile::ReserveByteCount for the reasoning behind this.
+         const auto overflowPosition = std::numeric_limits<UInt_t>::max();
+         cntpos = startpos < overflowPosition ? startpos : overflowPosition;
 
          // attempt to load next object as TClass clCast
          TClass *clRef = b.ReadClass(TClonesArray::Class(), &tag);
