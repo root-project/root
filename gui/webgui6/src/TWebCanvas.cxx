@@ -63,6 +63,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <vector>
@@ -621,11 +622,19 @@ UInt_t TWebCanvas::CalculateColorsHash()
    UInt_t hash = 0;
 
    TObjArray *colors = (TObjArray *)gROOT->GetListOfColors();
+   const Long64_t tcolorSize = TColor::Class()->Size();
+   [[maybe_unused]] static bool gTooLarge = [tcolorSize]() {
+      if (tcolorSize > std::numeric_limits<Int_t>::max()) {
+         ::Fatal("TWebCanvas::CalculateColorsHash", "TColor class size is too large (%lld bytes) for TString::Hash", tcolorSize);
+         return true;
+      }
+      return false;
+   }();
 
    if (colors) {
       for (Int_t n = 0; n <= colors->GetLast(); ++n)
          if (colors->At(n))
-            hash += TString::Hash(colors->At(n), TColor::Class()->Size());
+            hash += TString::Hash(colors->At(n), static_cast<Int_t>(tcolorSize));
    }
 
    TArrayI pal = TColor::GetPalette();
@@ -706,7 +715,16 @@ void TWebCanvas::CreatePadSnapshot(TPadWebSnapshot &paddata, TPad *pad, Long64_t
    if (resfunc && (GetStyleDelivery() > 0)) {
 
       if (fStyleVersion != fCanvVersion) {
-         auto hash = TString::Hash(gStyle, TStyle::Class()->Size());
+         const Long64_t tstyleSize = TStyle::Class()->Size();
+         [[maybe_unused]] static bool gTooLarge = [tstyleSize]() {
+            if (tstyleSize > std::numeric_limits<Int_t>::max()) {
+               ::Fatal("TWebCanvas::CreatePadSnapshot",
+                       "TStyle class size is too large (%lld bytes) for TString::Hash", tstyleSize);
+               return true;
+            }
+            return false;
+         }();
+         auto hash = TString::Hash(gStyle, static_cast<Int_t>(tstyleSize));
          if ((hash != fStyleHash) || (fStyleVersion == 0)) {
             fStyleHash = hash;
             fStyleVersion = fCanvVersion;
