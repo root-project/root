@@ -34,6 +34,7 @@
 #include "strlcpy.h"
 
 #include <cstdio>
+#include <limits>
 #include <string>
 
 using std::string;
@@ -134,13 +135,25 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
       comma = strstr(left,",");
       if (!comma || comma >right) return;
    }
+   const auto getTStringLength = [](const char *begin, const char *end, Ssiz_t &length) {
+      const auto distance = end - begin;
+      if (distance < 0 || distance > std::numeric_limits<Ssiz_t>::max()) {
+         ::Error("GetRange", "Range specification is too long for TString");
+         return false;
+      }
+      length = static_cast<Ssiz_t>(distance);
+      return true;
+   };
+
    //search if nbits is specified
    const char *comma2 = nullptr;
    if (comma) comma2 = strstr(comma+1,",");
    if (comma2 > right) comma2 = nullptr;
    Int_t nbits = 32;
    if (comma2) {
-      TString sbits(comma2+1,right-comma2-1);
+      Ssiz_t bitsLength;
+      if (!getTStringLength(comma2 + 1, right, bitsLength)) return;
+      TString sbits(comma2 + 1, bitsLength);
       sscanf(sbits.Data(),"%d",&nbits);
       if (nbits < 2 || nbits > 32) {
          ::Error("GetRange","Illegal specification for the number of bits; %d. reset to 32.",nbits);
@@ -148,8 +161,15 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
       }
       right = comma2;
    }
-   TString range(left+1,right-left-1);
-   TString sxmin(left+1,comma-left-1);
+   Ssiz_t rangeLength;
+   Ssiz_t xminLength;
+   Ssiz_t xmaxLength;
+   if (!getTStringLength(left + 1, right, rangeLength) ||
+       !getTStringLength(left + 1, comma, xminLength) ||
+       !getTStringLength(comma + 1, right, xmaxLength))
+      return;
+   TString range(left + 1, rangeLength);
+   TString sxmin(left + 1, xminLength);
    sxmin.ToLower();
    sxmin.ReplaceAll(" ","");
    if (sxmin.Contains("pi")) {
@@ -163,7 +183,7 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
    } else {
       sscanf(sxmin.Data(),"%lg",&xmin);
    }
-   TString sxmax(comma+1,right-comma-1);
+   TString sxmax(comma + 1, xmaxLength);
    sxmax.ToLower();
    sxmax.ReplaceAll(" ","");
    if (sxmax.Contains("pi")) {
