@@ -40,6 +40,7 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 #include <RooNumIntFactory.h>
 #include <RooRealBinding.h>
 #include <RooSuperCategory.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 
 #include <algorithm>
 #include <iostream>
@@ -1075,7 +1076,37 @@ RooRealIntegral::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::Com
       _function->getObservables(&normSet, funcNormSet);
       return RooAbsReal::compileForNormSet(funcNormSet, ctx);
    }
-   return RooAbsReal::compileForNormSet(*_funcNormSet, ctx);
+   if (_funcNormSet->empty() || _intOperMode == PassThrough) {
+      return RooAbsReal::compileForNormSet(*_funcNormSet, ctx);
+   }
+
+   // This is the integral of a function normalized over _funcNormSet. When
+   // evaluated, it would compute the normalization of the function internally,
+   // varying also variables that are not integrated. That doesn't work in the
+   // RooFit::Evaluator, which hands the integral the values of its servers that
+   // it computed itself. Therefore, we compile the function for its
+   // normalization set, which makes the normalization integral a separate node,
+   // and integrate the compiled function without normalization set.
+   std::unique_ptr<RooRealIntegral> owner{static_cast<RooRealIntegral *>(Clone())};
+   ctx.markAsCompiled(*owner);
+   ctx.compileServers(*owner, *owner->_funcNormSet);
+   RooAbsReal const &compiledFunc = *owner->_function;
+
+   // Integrate over the variables of the compiled function
+   RooArgSet compiledNodes;
+   compiledFunc.treeNodeServerList(&compiledNodes);
+   RooArgSet intVarSet;
+   for (RooAbsArg *arg : intVars()) {
+      RooAbsArg *compiledArg = compiledNodes.find(arg->GetName());
+      intVarSet.add(compiledArg ? *compiledArg : *arg);
+   }
+
+   auto newArg =
+      std::make_unique<RooRealIntegral>(GetName(), GetTitle(), compiledFunc, intVarSet, nullptr, _iconfig, intRange());
+   newArg->setAllowComponentSelection(getAllowComponentSelection());
+   ctx.markSubtreeAsCompiled(*newArg);
+   newArg->addOwnedComponents(std::move(owner));
+   return newArg;
 }
 
 /// Sort numeric integration variables in summation and integration lists.

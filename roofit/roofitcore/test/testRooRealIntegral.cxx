@@ -23,6 +23,7 @@
 
 #include "gtest_wrapper.h"
 
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -532,6 +533,33 @@ TEST(RooRealIntegral, CopyOwnsFactorizedObservables)
    EXPECT_NEAR(ref, 2.0 * 5.0, 1e-8);
    integral.reset();
    EXPECT_DOUBLE_EQ(copy->getVal(), ref);
+}
+
+// The integral of a function that is normalized over more variables than are
+// integrated, like the projection integrals for plotting, must also give the
+// right result when evaluated with the RooFit::Evaluator. The Evaluator
+// passes the integral the values of its servers, like here the formula fx,
+// which must not be used for the normalization over x.
+TEST(RooRealIntegral, CompiledIntegralOfNormalizedFunction)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 0.0, 1.0};
+   RooRealVar y{"y", "y", 0.0, 1.0};
+   RooFormulaVar fx{"fx", "std::exp(-x[0])", {x}};
+   RooGenericPdf pdf{"pdf", "x[0] * (1.0 + x[1] * x[1])", {fx, y}};
+
+   RooArgSet normSet{x, y};
+   std::unique_ptr<RooAbsReal> projection{pdf.createIntegral(y, normSet)};
+   std::unique_ptr<RooAbsReal> compiled{RooFit::Detail::compileForNormSet(*projection, RooArgSet{})};
+   RooFit::Evaluator evaluator{*compiled};
+
+   for (double xVal : {0.1, 0.5, 0.9}) {
+      x.setVal(xVal);
+      const double ref = std::exp(-xVal) / (1.0 - std::exp(-1.0));
+      EXPECT_NEAR(projection->getVal(), ref, 1e-6 * ref);
+      EXPECT_NEAR(evaluator.run()[0], ref, 1e-6 * ref);
+   }
 }
 
 // An integral without normalization set normalizes the integrand like
