@@ -125,7 +125,7 @@ public:
 
    virtual Int_t      GetVersionOwner() const  = 0;
    virtual Int_t      GetMapCount() const  = 0;
-   virtual void       GetMappedObject(UInt_t tag, void* &ptr, TClass* &ClassPtr) const = 0;
+   virtual void       GetMappedObject(Long64_t tag, void* &ptr, TClass* &ClassPtr) const = 0;
    virtual void       MapObject(const TObject *obj, ULong64_t offset = 1) = 0;
    virtual void       MapObject(const void *obj, const TClass *cl, ULong64_t offset = 1) = 0;
    virtual void       Reset() = 0;
