@@ -806,9 +806,13 @@ sap.ui.define([
                                            gcm.editorElement.fElementId,
                                            gcm.editorElement._typename);
 
-         const min  = (opts.min  !== undefined) ? opts.min  : 0;
-         const max  = (opts.max  !== undefined) ? opts.max  : 1;
          const step = (opts.step !== undefined) ? opts.step : 0.05;
+         // The bounds are cut to the seven significant digits of a float, as
+         // the slider shows them under its ends: a float bound written to JSON
+         // as 5.900000095367432 would otherwise appear with all its digits.
+         const tidy = (v) => Number(Number(v).toPrecision(7));
+         const min  = tidy((opts.min  !== undefined) ? opts.min  : 0);
+         const max  = tidy((opts.max  !== undefined) ? opts.max  : 1);
 
          // Decimals shown, derived from the step: 0.2 gives one, 0.001 three.
          const dec = Math.max(0, -Math.floor(Math.log10(step)));
