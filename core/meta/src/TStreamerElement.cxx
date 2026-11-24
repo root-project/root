@@ -349,7 +349,7 @@ Int_t TStreamerElement::GetExecID() const
    //check if an Exec is specified in the comment field
    char *action = (char*)strstr(GetTitle(),"EXEC:");
    if (!action) return 0;
-   Int_t nch = strlen(action)+1;
+   auto nch = strlen(action) + 1;
    char *caction = new char[nch];
    strlcpy(caction,action+5,nch);
    char *blank = (char*)strchr(caction,' ');
