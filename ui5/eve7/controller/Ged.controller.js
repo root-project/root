@@ -618,6 +618,7 @@ sap.ui.define([
    
       buildREveRGBAPaletteSetter: function (el) {
          let  gedFrame =  this.getView().byId("GED");
+         let gcm = this;
 
          // fix color
          this.makeBoolSetter(el.fixRng, "FixColorRange");
@@ -683,41 +684,11 @@ sap.ui.define([
          }
          this.makeColorSetter(el.oColor, "OverColor", "SetOverColorRGBA");
 
-         // range
-         let label = new mText({ text: "Range" });
-         label.addStyleClass("sapUiTinyMargin");
-         gedFrame.addContent(label);
-
-         let gcm = this;
-         let s = new sap.m.RangeSlider({
-            min:el.lowLimit,
-            max:el.highLimit,
-            enableTickmarks: true,
-            width: "80%",
-            scale: new sap.m.ResponsiveScale({tickmarksBetweenLabels: 5}),
-            range: [el.min, el.max],
-            liveChange: function (oControlEvent) { // change range
-               // AMT tmp workaround / event queue not enabled
-               if (gcm.mgr.busyProcessingChanges)
-                   return;
-               
-               let minv = this.getValue();
-               let maxv = this.getValue2();
-               let mir = "SetMinMax(" + minv + "," + maxv + ")";
-               gcm.mgr.SendMIR(mir, gcm.editorElement.fElementId, gcm.editorElement._typename );
-            },
-            change: function (oControlEvent) { // change only min or max side
-               // AMT tmp workaround / event queue not enabled
-               if (gcm.mgr.busyProcessingChanges)
-               return;
-               let minv = this.getValue();
-               let maxv = this.getValue2();
-               let mir = "SetMinMax(" + minv + "," + maxv + ")";
-               gcm.mgr.SendMIR(mir, gcm.editorElement.fElementId, gcm.editorElement._typename );
-            }
-         });
-
-         gedFrame.addContent(s);
+         // The range of the palette, between its limits. SetMinMax() sends the
+         // palette again, which rebuilds this editor; the slider holds off that
+         // rebuild until a drag ends.
+         this.makeRangeSliderSetter(el.min, el.max, "Range", "SetMinMax",
+                                    { min: el.lowLimit, max: el.highLimit, step: 1 });
       },
 
       /** A checkbox, sent as funcName(true) or funcName(false). opts.tip goes on
