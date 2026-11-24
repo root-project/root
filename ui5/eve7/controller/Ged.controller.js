@@ -629,9 +629,9 @@ sap.ui.define([
             });
             comboBox.setModel(sheets);
             let ci = comboBox.getItems();
-            comboBox.setSelectedItem(el.oAction, true);
+            comboBox.setSelectedItem(el.uAction, true);
 
-            let tagg = sheetNames.myList[el.oAction].Name;
+            let tagg = sheetNames.myList[el.uAction].Name;
             comboBox.setPlaceholder(tagg);
             gedFrame.addContent(comboBox);
          }
