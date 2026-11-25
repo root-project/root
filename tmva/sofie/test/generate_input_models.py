@@ -4049,6 +4049,24 @@ def make_MinMultidirectionalBroadcast():
     return _model(graph, opset=17, ir_version=8)
 
 
+def make_Mish():
+    """Ops: Mish"""
+    nodes = [
+        helper.make_node("Mish", ["input"], ["output"]),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        "Mish",
+        inputs=[
+            _vi("input", FLOAT, [2, 3]),
+        ],
+        outputs=[
+            _vi("output", FLOAT, [2, 3]),
+        ],
+    )
+    return _model(graph, opset=18, ir_version=8, producer_name="onnx-example")
+
+
 def make_Mod_ConstantFolding():
     """Ops: Constant, Mod"""
     nodes = [
@@ -6632,6 +6650,7 @@ MODELS = {
     "MeanMultidirectionalBroadcast": make_MeanMultidirectionalBroadcast,
     "MinInt64": make_MinInt64,
     "MinMultidirectionalBroadcast": make_MinMultidirectionalBroadcast,
+    "Mish": make_Mish,
     "Mod_ConstantFolding": make_Mod_ConstantFolding,
     "Mul": make_Mul,
     "Neg": make_Neg,
@@ -7760,6 +7779,7 @@ TEST_INPUTS = {
         ),
         f32([-0.4146898090839386, -0.46591925621032715, 0.5617253184318542, 0.056169308722019196], (1, 4)),
     ],
+    "Mish": [f32([-5.0, -0.2, 0.0, 1.0, 50.0, 100.0], (2, 3))],
     "Mul": [
         f32([1.0, 2.0], (2,)),
         f32([0.0, 1.0], (2,)),
