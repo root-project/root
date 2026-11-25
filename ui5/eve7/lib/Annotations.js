@@ -385,6 +385,23 @@ sap.ui.define([], function() {
          const oy = 1.0 - (sy + (lower_half ? -gap : gap)) / H;
          t.setOffset([ox, oy]);
 
+         // A box wider or taller than the room on its side of the cursor is
+         // moved back onto the canvas, a few pixels from the edge. A box larger
+         // than the canvas keeps its top-left corner in view. The margin also
+         // covers the frame, which lies outside the rectangle reported.
+         const r = t.getScreenRect(W / H);
+         if (r) {
+            const mx = 4 * px / W, my = 4 * px / H;
+            const l = Math.min(r.x0, r.x1), rt = Math.max(r.x0, r.x1);
+            const b = Math.min(r.y0, r.y1), tp = Math.max(r.y0, r.y1);
+            let dx = 0, dy = 0;
+            if (rt + mx > 1) dx = 1 - mx - rt;
+            if (l + dx < mx) dx = mx - l;
+            if (b + dy < my) dy = my - b;
+            if (tp + dy + my > 1) dy = 1 - my - tp;
+            if (dx !== 0 || dy !== 0) t.setOffset([ox + dx, oy + dy]);
+         }
+
          t.visible = true;
          this.viewer.request_render();
       }
