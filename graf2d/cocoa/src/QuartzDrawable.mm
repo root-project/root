@@ -308,6 +308,22 @@ NSObject<X11Drawable> *QuartzDrawable::GetPixmapDrawable(const char *calledFrom)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Return view object which can be used for direct draw xor operations
+/// Required only for support of old API, remove in ROOT7
+
+QuartzView *QuartzDrawable::GetDirectView(const char *calledFrom) const
+{
+   QuartzView *view = nullptr;
+   if (!fDrawable.fIsPixmap) {
+      view = (QuartzView *)fCocoa.fPimpl->GetWindow(fDrawable.fID).fContentView;
+      if (!view)
+         ::Warning(calledFrom, "Invalid view/window for XOR-mode");
+   }
+   return view;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Draw box
 
 void QuartzDrawable::DrawBox(Int_t x1, Int_t y1, Int_t x2, Int_t y2, TVirtualX::EBoxMode mode)
@@ -317,15 +333,8 @@ void QuartzDrawable::DrawBox(Int_t x1, Int_t y1, Int_t x2, Int_t y2, TVirtualX::
 
    //Check some conditions first.
    if ([fDrawable isDirectDraw]) {
-      if (!fDrawable.fIsPixmap) {
-         QuartzView * const view = (QuartzView *)fCocoa.fPimpl->GetWindow(fDrawable.fID).fContentView;
-         if (!view) {
-            ::Warning("DrawBoxW", "Invalid view/window for XOR-mode");
-            return;
-         }
-
+      if (auto view = GetDirectView("DrawBox"))
          [view.fQuartzWindow addXorBox: view : x1 : y1 : x2 : y2];
-      }
       return;
    }
 
@@ -443,18 +452,9 @@ void QuartzDrawable::DrawLine(Int_t x1, Int_t y1, Int_t x2, Int_t y2)
    if (!fDrawable)
       return;
 
-
    if ([fDrawable isDirectDraw]) {
-      if (!fDrawable.fIsPixmap) {
-         QuartzView * const view = (QuartzView *)fCocoa.fPimpl->GetWindow(fDrawable.fID).fContentView;
-         if (!view) {
-             ::Warning("DrawLine", "Invalid view/window for XOR-mode");
-             return;
-         }
-
+      if (auto view = GetDirectView("DrawLine"))
          [view.fQuartzWindow addXorLine: view : x1 : y1 : x2 : y2];
-      }
-
       return;
    }
 
@@ -493,16 +493,8 @@ void QuartzDrawable::DrawPolyLine(std::span<TPoint> xy)
 
    //Some checks first.
    if ([fDrawable isDirectDraw]) {
-      if (!fDrawable.fIsPixmap) {
-         QuartzView * const view = (QuartzView *)fCocoa.fPimpl->GetWindow(fDrawable.fID).fContentView;
-         if (!view) {
-             ::Warning("DrawPolyLine", "Invalid view/window for XOR-mode");
-             return;
-         }
-
+      if (auto view = GetDirectView("DrawPolyLine"))
          [view.fQuartzWindow addXorPolyLine: view : xy.size() : xy.data() : fAttLine ];
-      }
-
       return;
    }
 
@@ -558,18 +550,11 @@ void QuartzDrawable::DrawPolyMarker(std::span<TPoint> xy)
       return;
 
    if ([fDrawable isDirectDraw]) {
-      if (!fDrawable.fIsPixmap) {
-         QuartzView * const view = (QuartzView *)fCocoa.fPimpl->GetWindow(fDrawable.fID).fContentView;
-         if (!view) {
-             ::Warning("DrawPolyMarkerW", "Invalid view/window for XOR-mode");
-             return;
-         }
-
+      if (auto view = GetDirectView("DrawPolyMarker"))
          [view.fQuartzWindow addXorMarker: view : xy.size() : xy.data() : fAttMarker ];
-      }
-
       return;
    }
+
    auto drawable = GetPixmapDrawable("DrawPolyMarker");
    if (!drawable)
       return;
