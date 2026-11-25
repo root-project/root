@@ -245,16 +245,16 @@ def make_AddBroadcast7():
     return _model(graph, opset=17, ir_version=8)
 
 
-def _argmax_model(name, out_shape, **attrs):
-    """ArgMax on a [2, 3] float tensor with the given attributes."""
+def _argminmax_model(op_type, name, in_shape, out_shape, **attrs):
+    """ArgMax or ArgMin on a float tensor with the given attributes."""
     nodes = [
-        helper.make_node("ArgMax", ["input"], ["output"], **attrs),
+        helper.make_node(op_type, ["input"], ["output"], **attrs),
     ]
     graph = helper.make_graph(
         nodes,
         name,
         inputs=[
-            _vi("input", FLOAT, [2, 3]),
+            _vi("input", FLOAT, in_shape),
         ],
         outputs=[
             _vi("output", INT64, out_shape),
@@ -265,17 +265,41 @@ def _argmax_model(name, out_shape, **attrs):
 
 def make_ArgMax():
     """Ops: ArgMax (default attributes: axis=0, keepdims=1)"""
-    return _argmax_model("argmax_test", [1, 3])
+    return _argminmax_model("ArgMax", "argmax_test", [2, 3], [1, 3])
 
 
 def make_ArgMax_Axis1_NoKeepdims():
     """Ops: ArgMax"""
-    return _argmax_model("argmax_axis1_test", [2], axis=1, keepdims=0)
+    return _argminmax_model("ArgMax", "argmax_axis1_test", [2, 3], [2], axis=1, keepdims=0)
 
 
 def make_ArgMax_NegAxis_SelectLast():
     """Ops: ArgMax"""
-    return _argmax_model("argmax_select_last_test", [2, 1], axis=-1, keepdims=1, select_last_index=1)
+    return _argminmax_model(
+        "ArgMax", "argmax_select_last_test", [2, 3], [2, 1], axis=-1, keepdims=1, select_last_index=1
+    )
+
+
+def make_ArgMin():
+    """Ops: ArgMin (default attributes: axis=0, keepdims=1)"""
+    return _argminmax_model("ArgMin", "argmin_test", [2, 3], [1, 3])
+
+
+def make_ArgMin_Axis1_NoKeepdims():
+    """Ops: ArgMin"""
+    return _argminmax_model("ArgMin", "argmin_axis1_test", [2, 3], [2], axis=1, keepdims=0)
+
+
+def make_ArgMin_Rank3_Axis1():
+    """Ops: ArgMin"""
+    return _argminmax_model("ArgMin", "argmin_rank3_axis1_test", [2, 3, 2], [2, 2], axis=1, keepdims=0)
+
+
+def make_ArgMin_NegAxis_SelectLast():
+    """Ops: ArgMin"""
+    return _argminmax_model(
+        "ArgMin", "argmin_select_last_test", [2, 3], [2, 1], axis=-1, keepdims=1, select_last_index=1
+    )
 
 
 def _prelu_model(name, x_shape, slope_shape, slope_vals):
@@ -6497,6 +6521,10 @@ MODELS = {
     "ArgMax": make_ArgMax,
     "ArgMax_Axis1_NoKeepdims": make_ArgMax_Axis1_NoKeepdims,
     "ArgMax_NegAxis_SelectLast": make_ArgMax_NegAxis_SelectLast,
+    "ArgMin": make_ArgMin,
+    "ArgMin_Axis1_NoKeepdims": make_ArgMin_Axis1_NoKeepdims,
+    "ArgMin_Rank3_Axis1": make_ArgMin_Rank3_Axis1,
+    "ArgMin_NegAxis_SelectLast": make_ArgMin_NegAxis_SelectLast,
     "Asinh": make_Asinh,
     "Atanh": make_Atanh,
     "AveragePool1d_CeilMode": make_AveragePool1d_CeilMode,
@@ -7219,6 +7247,10 @@ TEST_INPUTS = {
             (1, 1, 3, 4),
         ),
     ],
+    "ArgMin": [f32([1.0, 9.0, 3.0, 1.0, 2.0, 3.0], (2, 3))],
+    "ArgMin_Axis1_NoKeepdims": [f32([1.0, 9.0, 3.0, 7.0, 2.0, 8.0], (2, 3))],
+    "ArgMin_Rank3_Axis1": [f32([5.0, 2.0, 1.0, 8.0, 3.0, 2.0, 9.0, 4.0, 7.0, 6.0, 2.0, 1.0], (2, 3, 2))],
+    "ArgMin_NegAxis_SelectLast": [f32([1.0, 1.0, 5.0, 7.0, 2.0, 2.0], (2, 3))],
     "AveragePool1d_CeilMode": [f32(np.arange(1, 7), (1, 1, 6))],
     "AveragePool1d_CeilMode_Overhang": [f32(np.arange(1, 7), (1, 1, 6))],
     "AveragePool2d_CeilMode": [f32(np.arange(1, 26), (1, 1, 5, 5))],

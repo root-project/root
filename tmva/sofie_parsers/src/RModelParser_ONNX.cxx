@@ -85,7 +85,7 @@ extern ParserFuncSignature ParseScatterElements;
 extern ParserFuncSignature ParseScatterND;
 extern ParserFuncSignature ParseNonZero;
 extern ParserFuncSignature ParseClip;
-extern ParserFuncSignature ParseArgMax;
+extern ParserFuncSignature ParseArgMinMax;
 extern ParserFuncSignature ParsePRelu;
 // Declaration of fused operators
 extern ParserFuseFuncSignature ParseFuseConvAdd;
@@ -361,7 +361,8 @@ RModelParser_ONNX::RModelParser_ONNX() noexcept : fOperatorsMapImpl(std::make_un
    RegisterOperator("ScatterND", ParseScatterND);
    RegisterOperator("NonZero", ParseNonZero);
    RegisterOperator("Clip", ParseClip);
-   RegisterOperator("ArgMax", ParseArgMax);
+   RegisterOperator("ArgMax", ParseArgMinMax);
+   RegisterOperator("ArgMin", ParseArgMinMax);
    RegisterOperator("PRelu", ParsePRelu);
 }
 

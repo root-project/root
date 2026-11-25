@@ -646,6 +646,45 @@ TEST(ONNX, ArgMax_NegAxis_SelectLast)
    expectEqual(output, correct_output);
 }
 
+TEST(ONNX, ArgMin)
+{
+   // default attributes: axis=0, keepdims=1, select_last_index=0 (includes ties picking first index)
+   SofieReference ref = readReference("ArgMin");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<int64_t>, "ArgMin", ref.f32("input0"));
+
+   expectEqual(output, ref.i64("output0"));
+}
+
+TEST(ONNX, ArgMin_Axis1_NoKeepdims)
+{
+   SofieReference ref = readReference("ArgMin_Axis1_NoKeepdims");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<int64_t>, "ArgMin_Axis1_NoKeepdims", ref.f32("input0"));
+
+   expectEqual(output, ref.i64("output0"));
+}
+
+TEST(ONNX, ArgMin_Rank3_Axis1)
+{
+   // rank-3 reduction over the middle axis (both outer and inner sizes > 1)
+   SofieReference ref = readReference("ArgMin_Rank3_Axis1");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<int64_t>, "ArgMin_Rank3_Axis1", ref.f32("input0"));
+
+   expectEqual(output, ref.i64("output0"));
+}
+
+TEST(ONNX, ArgMin_NegAxis_SelectLast)
+{
+   // axis=-1 with ties: select_last_index=1 picks the last minimum
+   SofieReference ref = readReference("ArgMin_NegAxis_SelectLast");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<int64_t>, "ArgMin_NegAxis_SelectLast", ref.f32("input0"));
+
+   expectEqual(output, ref.i64("output0"));
+}
+
 TEST(ONNX, PRelu)
 {
    SofieReference ref = readReference("PRelu");

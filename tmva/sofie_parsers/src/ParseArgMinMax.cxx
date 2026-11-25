@@ -1,15 +1,25 @@
 #include "TMVA/RModelParser_ONNX.hxx"
-#include "TMVA/ROperator_ArgMax.hxx"
+#include "TMVA/ROperator_ArgMinMax.hxx"
 #include "onnx.hxx"
 
 namespace TMVA {
 namespace Experimental {
 namespace SOFIE {
 
-ParserFuncSignature ParseArgMax = [](RModelParser_ONNX &parser, const onnx::NodeProto &nodeproto) {
+ParserFuncSignature ParseArgMinMax = [](RModelParser_ONNX &parser, const onnx::NodeProto &nodeproto) {
+   EArgMinMaxMode mode;
+   if (nodeproto.op_type() == "ArgMax") {
+      mode = EArgMinMaxMode::kArgMax;
+   } else if (nodeproto.op_type() == "ArgMin") {
+      mode = EArgMinMaxMode::kArgMin;
+   } else {
+      throw std::runtime_error("TMVA::SOFIE ONNX Parser - unexpected operator type " + nodeproto.op_type() +
+                               " in ParseArgMinMax");
+   }
+
    auto input_name = nodeproto.input(0);
    if (!parser.IsRegisteredTensorType(input_name)) {
-      throw std::runtime_error("TMVA::SOFIE ONNX Parser ArgMax op has input tensor " + input_name +
+      throw std::runtime_error("TMVA::SOFIE ONNX Parser " + nodeproto.op_type() + " op has input tensor " + input_name +
                                " but its type is not yet registered");
    }
 
@@ -29,7 +39,7 @@ ParserFuncSignature ParseArgMax = [](RModelParser_ONNX &parser, const onnx::Node
 
    std::string output_name = nodeproto.output(0);
    std::unique_ptr<ROperator> op(
-      new ROperator_ArgMax(attr_axis, attr_keepdims, attr_select_last_index, input_name, output_name));
+      new ROperator_ArgMinMax(mode, attr_axis, attr_keepdims, attr_select_last_index, input_name, output_name));
 
    // the output contains indices, so it is always INT64
    if (!parser.IsRegisteredTensorType(output_name)) {

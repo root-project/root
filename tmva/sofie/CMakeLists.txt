@@ -20,7 +20,7 @@ set(TMVASOFIE_HEADERS
 # target.
 set(TMVASOFIE_EXTRA_HEADERS
   TMVA/ROperator.hxx
-  TMVA/ROperator_ArgMax.hxx
+  TMVA/ROperator_ArgMinMax.hxx
   TMVA/ROperator_BasicBinary.hxx
   TMVA/ROperator_BasicNary.hxx
   TMVA/ROperator_BasicUnary.hxx
