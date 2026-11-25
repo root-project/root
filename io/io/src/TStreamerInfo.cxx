@@ -2167,7 +2167,7 @@ void TStreamerInfo::BuildOld()
             }
 
             if (baseOffset < 0) {
-               element->SetOffset(kMissing);
+               element->SetOffset(baseOffset);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
             }
