@@ -21,6 +21,15 @@ class TGCocoa;
 /// Description of a Quratz window or pixmap.
 
 class QuartzDrawable : public TVirtualX::XDrawable {
+friend class TGCocoa;
+protected:
+   NSObject<X11Drawable> *GetPixmapDrawable(const char *calledFrom) const;
+
+   template<typename StringViewType>
+   void DrawTextHelper(Int_t x, Int_t y, Float_t angle, Float_t mgn, StringViewType text, TVirtualX::ETextMode mode);
+
+   void ClearDrawable();
+
 public:
    TGCocoa  &fCocoa;                  ///< reference to TGCocoa instance
    NSObject<X11Drawable> *fDrawable = nullptr; ///< pointer on existing drawable class
@@ -40,7 +49,7 @@ public:
    void      SetAttMarker(const TAttMarker &) final;
    void      SetAttText(const TAttText &) final;
    void      SetDrawMode(TVirtualX::EDrawMode) final;
-   TVirtualX::EDrawMode GetDrawMode() final { return fDrawMode; }
+   TVirtualX::EDrawMode GetDrawMode() final;
    void      ClearWindow() final;
    void      CloseWindow() final;
    void      UpdateWindow(Int_t) final;
