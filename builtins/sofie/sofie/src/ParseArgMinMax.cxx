@@ -1,9 +1,7 @@
-#include "TMVA/RModelParser_ONNX.hxx"
-#include "TMVA/ROperator_ArgMinMax.hxx"
+#include "SOFIE/RModelParser_ONNX.hxx"
+#include "SOFIE/ROperator_ArgMinMax.hxx"
 #include "onnx.hxx"
 
-namespace TMVA {
-namespace Experimental {
 namespace SOFIE {
 
 ParserFuncSignature ParseArgMinMax = [](RModelParser_ONNX &parser, const onnx::NodeProto &nodeproto) {
@@ -13,13 +11,13 @@ ParserFuncSignature ParseArgMinMax = [](RModelParser_ONNX &parser, const onnx::N
    } else if (nodeproto.op_type() == "ArgMin") {
       mode = EArgMinMaxMode::kArgMin;
    } else {
-      throw std::runtime_error("TMVA::SOFIE ONNX Parser - unexpected operator type " + nodeproto.op_type() +
+      throw std::runtime_error("SOFIE ONNX Parser - unexpected operator type " + nodeproto.op_type() +
                                " in ParseArgMinMax");
    }
 
    auto input_name = nodeproto.input(0);
    if (!parser.IsRegisteredTensorType(input_name)) {
-      throw std::runtime_error("TMVA::SOFIE ONNX Parser " + nodeproto.op_type() + " op has input tensor " + input_name +
+      throw std::runtime_error("SOFIE ONNX Parser " + nodeproto.op_type() + " op has input tensor " + input_name +
                                " but its type is not yet registered");
    }
 
@@ -50,5 +48,3 @@ ParserFuncSignature ParseArgMinMax = [](RModelParser_ONNX &parser, const onnx::N
 };
 
 } // namespace SOFIE
-} // namespace Experimental
-} // namespace TMVA
