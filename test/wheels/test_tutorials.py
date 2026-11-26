@@ -1,5 +1,6 @@
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -29,7 +30,19 @@ SKIP_TUTORIALS = {
     "df015_LazyDataSource.C",  # requires reading remote data via HTTP
     "hist039_TH2Poly_usa.py",  # requires reading remote data via HTTP
     "hist039_TH2Poly_usa.C",  # requires reading remote data via HTTP
+    "hist057_TExec_th1.C",  # helper macro, not meant to run standalone
+    "hist058_TExec_th2.C",  # helper macro, not meant to run standalone
 }
+
+# Errors that ROOT ("Error in <TFile::Open>...") or cling ("ERROR in cling::CIFactory...")
+# or the compiler ("input_line_1:1:10: fatal error:...") print to stderr
+STDERR_ERROR_PATTERN = re.compile(r"^(Error|SysError|Fatal|Break|ERROR) in |\berror: ")
+
+
+def fail_on_stderr_errors(stderr):
+    errors = [line for line in stderr.splitlines() if STDERR_ERROR_PATTERN.search(line)]
+    assert not errors, "\n".join(errors)
+
 
 # ----------------------
 # Python tutorials tests
@@ -70,6 +83,7 @@ def test_tutorial(tutorial):
             text=True,
         )
         print("Test stderr:", result.stderr)
+        fail_on_stderr_errors(result.stderr)
 
     except subprocess.TimeoutExpired:
         pytest.skip(f"Tutorial {tutorial} timed out")
@@ -115,6 +129,7 @@ def test_cpp_tutorial(tutorial):
             text=True,
         )
         print("Test stderr:", result.stderr)
+        fail_on_stderr_errors(result.stderr)
 
     except subprocess.TimeoutExpired:
         pytest.skip(f"Tutorial {tutorial} timed out")
