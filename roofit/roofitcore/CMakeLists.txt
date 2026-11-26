@@ -156,7 +156,6 @@ set(ROOFITCORE_HEADERS
   RooLinearCombination.h
   RooLinearVar.h
   RooLinkedList.h
-  RooLinkedListElem.h
   RooLinkedListIter.h
   RooListProxy.h
   RooMCStudy.h
@@ -356,7 +355,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(RooFitCore
     src/RooLinearCombination.cxx
     src/RooLinearVar.cxx
     src/RooLinkedList.cxx
-    src/RooLinkedListElem.cxx
     src/RooMCIntegrator.cxx
     src/RooMCStudy.cxx
     src/RooMappedCategory.cxx
