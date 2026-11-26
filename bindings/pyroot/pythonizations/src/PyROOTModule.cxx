@@ -184,23 +184,38 @@ static int rootmodule_clear(PyObject *m)
    return 0;
 }
 
+/// Execution of extension module libROOTPythonizations
+
+static int rootmodule_exec(PyObject *module)
+{
+   using namespace PyROOT;
+
+   // setup PyROOT
+   gRootModule = module;
+
+   // keep gRootModule, but do not increase its reference count even as it is borrowed,
+   // or a self-referencing cycle would be created
+
+   return 0;
+}
+
+// Multi-phase initialization, so that the module can declare that it doesn't
+// need the GIL and importing it doesn't re-enable it on free-threaded Python.
+// There is no Py_mod_create slot: Python then creates a plain module object
+// from moduledef (including its module_state), and Exec fills it in.
+static PyModuleDef_Slot gPyROOTSlots[] = {{Py_mod_exec, (void *)rootmodule_exec},
+#ifdef Py_GIL_DISABLED
+                                          {Py_mod_gil, Py_MOD_GIL_NOT_USED},
+#endif
+                                          {0, NULL}};
+
 static struct PyModuleDef moduledef = {PyModuleDef_HEAD_INIT,       "libROOTPythonizations", NULL,
-                                       sizeof(struct module_state), gPyROOTMethods,          NULL,
+                                       sizeof(struct module_state), gPyROOTMethods,          gPyROOTSlots,
                                        rootmodule_traverse,         rootmodule_clear,        NULL};
 
 /// Initialization of extension module libROOTPythonizations
 
 extern "C" PyObject *PyInit_libROOTPythonizations()
 {
-   using namespace PyROOT;
-
-   // setup PyROOT
-   gRootModule = PyModule_Create(&moduledef);
-   if (!gRootModule)
-      return nullptr;
-
-   // keep gRootModule, but do not increase its reference count even as it is borrowed,
-   // or a self-referencing cycle would be created
-
-   return gRootModule;
+   return PyModuleDef_Init(&moduledef);
 }
