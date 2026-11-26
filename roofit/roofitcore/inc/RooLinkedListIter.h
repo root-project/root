@@ -60,18 +60,16 @@ class RooFIterForLinkedList final : public GenericRooFIter
 {
   public:
   RooFIterForLinkedList() {}
-  RooFIterForLinkedList(const RooLinkedList* list) : fPtr (list->_first) {}
+  RooFIterForLinkedList(const RooLinkedList* list) : fList(list) {}
 
   /// Return next element in collection
   RooAbsArg *next() override {
-    if (!fPtr) return nullptr ;
-    TObject* arg = fPtr->_arg ;
-    fPtr = fPtr->_next;
-    return (RooAbsArg*) arg ;
+    return fList && fIndex < fList->GetSize() ? (RooAbsArg *)fList->At(fIndex++) : nullptr;
   }
 
  private:
-    const RooLinkedListElem * fPtr{nullptr};  ///<! Next link element
+    const RooLinkedList *fList = nullptr; ///<! Collection iterated over
+    Int_t fIndex = 0;                     ///<! Index of the next element
 };
 
 
@@ -238,15 +236,18 @@ class RooLinkedListIter final : public TIterator {
 
 ////////////////////////////////////////////////////////////////////////////////////////////
 /// Implementation of the actual iterator on RooLinkedLists.
-///
+/// It holds an index, so elements can be appended while iterating. Next()
+/// continues with the element that followed the one it returned last, also if
+/// elements were removed in the meantime. In range-based for loops, removing
+/// the current or an earlier element skips the next one.
 class RooLinkedListIterImpl final : public TIterator {
 public:
 
-  RooLinkedListIterImpl(const RooLinkedList* list, const RooLinkedListElem* ptr, bool forward) :
-    _list(list), _ptr(ptr), _forward(forward) {}
+  RooLinkedListIterImpl(const RooLinkedList* list, Int_t index, bool forward) :
+    _list(list), _index(index), _forward(forward) {}
 
   RooLinkedListIterImpl(const RooLinkedList* list, bool forward) :
-    RooLinkedListIterImpl(list, forward ? list->_first : list->_last, forward) {}
+    RooLinkedListIterImpl(list, forward ? 0 : list->GetSize() - 1, forward) {}
 
   TIterator& operator=(const TIterator& other) override {
 
@@ -256,7 +257,8 @@ public:
     const RooLinkedListIterImpl* iter = dynamic_cast<const RooLinkedListIterImpl*>(&other) ;
     if (iter) {
       _list = iter->_list ;
-      _ptr = iter->_ptr ;
+      _index = iter->_index ;
+      _next = iter->_next ;
       _forward = iter->_forward ;
     }
     return *this ;
@@ -274,34 +276,40 @@ public:
 
   TObject *NextNV() {
     // Return next element in collection
-    if (!_ptr) return nullptr ;
-    TObject* arg = _ptr->_arg ;
-    _ptr = _forward ? _ptr->_next : _ptr->_prev ;
-    return arg ;
+    if (_next && _list->At(_index) != _next) {
+      // The list was changed, find the element again
+      const Int_t index = _list->IndexOf(_next);
+      if (index >= 0) _index = index;
+    }
+    TObject *arg = **this;
+    ++*this;
+    _next = **this;
+    return arg;
   }
 
   void Reset() override {
     // Return iterator to first element in collection
-    _ptr = _forward ? _list->_first : _list->_last ;
+    _index = _forward ? 0 : _list->GetSize() - 1;
+    _next = nullptr;
   }
 
   bool operator!=(const TIterator &aIter) const override {
     const RooLinkedListIterImpl *iter(dynamic_cast<const RooLinkedListIterImpl*>(&aIter));
-    if (iter) return (_ptr != iter->_ptr);
+    if (iter) return *this != *iter;
     return false; // for base class we don't implement a comparison
   }
 
   bool operator!=(const RooLinkedListIterImpl &aIter) const {
-    return _ptr != aIter._ptr;
+    return atEnd() || aIter.atEnd() ? atEnd() != aIter.atEnd() : _index != aIter._index;
   }
 
   TObject *operator*() const override {
     // Return element iterator points to
-    return _ptr ? _ptr->_arg : nullptr;
+    return _list->At(_index);
   }
 
   RooLinkedListIterImpl &operator++() {
-     if(_ptr) _ptr = _forward ? _ptr->_next : _ptr->_prev ;
+     if (!atEnd()) _index += _forward ? 1 : -1;
      return *this;
   }
 
@@ -312,8 +320,11 @@ public:
   }
 
 protected:
+  bool atEnd() const { return _index < 0 || _index >= _list->GetSize(); }
+
   const RooLinkedList* _list ;     ///<! Collection iterated over
-  const RooLinkedListElem* _ptr ;  ///<! Next link element
+  Int_t _index ;                   ///<! Index of the current element
+  TObject *_next = nullptr;        ///<! Element that NextNV() returns next
   bool _forward ;                  ///<!  Iterator direction
 };
 

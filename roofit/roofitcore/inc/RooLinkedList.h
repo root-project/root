@@ -17,12 +17,12 @@
 #define ROO_LINKED_LIST
 
 #include "TObject.h"
-#include "RooLinkedListElem.h"
 #include "TString.h"
 
-#include <vector>
 #include <memory>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 class RooLinkedListIter ;
 class RooLinkedListIterImpl ;
@@ -30,22 +30,10 @@ class RooFIter;
 class TIterator ;
 class RooAbsArg ;
 
-/// \cond ROOFIT_INTERNAL
-
-template<class T>
-class RooSTLRefCountList;
-
-namespace RooLinkedListImplDetails {
-    class Chunk;
-    class Pool;
-}
-
-/// \endcond
-
 class RooLinkedList : public TObject {
 public:
   // Constructor
-  RooLinkedList(Int_t htsize=0) ;
+  RooLinkedList(Int_t htsize=0) : _hashThresh(htsize) {}
 
   // Copy constructor
   RooLinkedList(const RooLinkedList& other) ;
@@ -67,11 +55,11 @@ public:
   // Destructor
   ~RooLinkedList() override ;
 
-  Int_t GetSize() const { return _size ; }
-  std::size_t size() const { return _size ; }
-  bool empty() const { return _size == 0 ; }
+  Int_t GetSize() const { return _list.size() ; }
+  std::size_t size() const { return _list.size() ; }
+  bool empty() const { return _list.empty() ; }
 
-  virtual void Add(TObject* arg) { Add(arg,1) ; }
+  virtual void Add(TObject* arg) ;
   virtual bool Remove(TObject* arg) ;
   TObject* At(int index) const ;
   bool Replace(const TObject* oldArg, const TObject* newArg) ;
@@ -92,7 +80,7 @@ public:
   Int_t IndexOf(const char* name) const ;
   Int_t IndexOf(const TObject* arg) const ;
   TObject* First() const {
-    return _first ? _first->_arg : nullptr ;
+    return _list.empty() ? nullptr : _list.front() ;
   }
 
   // For checking if the list contains an element with a given name from Python.
@@ -115,44 +103,17 @@ public:
 
 protected:
 
-  RooLinkedListElem* createElement(TObject* obj, RooLinkedListElem* elem=nullptr) ;
-  void deleteElement(RooLinkedListElem*) ;
-
-  /// \cond ROOFIT_INTERNAL
-  template<class T> friend class RooSTLRefCountList;
-  /// \endcond
-  friend class RooLinkedListIterImpl ;
-  friend class RooFIterForLinkedList ;
-
-  virtual void Add(TObject* arg, Int_t refCount) ;
-
-  RooLinkedListElem* findLink(const TObject* arg) const ;
-
-  Int_t _hashThresh ;          ///<  Size threshold for hashing
-  Int_t _size ;                ///<  Current size of list
-  RooLinkedListElem*  _first ; ///<! Link to first element of list
-  RooLinkedListElem*  _last ;  ///<! Link to last element of list
+  Int_t _hashThresh = 0;        ///<  Size threshold for hashing
+  Int_t _size = 0;              ///<  Unused. Keeps the class checksum of the custom-streamed version 3.
+  std::vector<TObject *> _list; ///<! The stored objects
 
   using HashTableByName = std::unordered_map<std::string,TObject const*>;
-  using HashTableByLink = std::unordered_map<TObject const*,TObject const*>;
   std::unique_ptr<HashTableByName> _htableName; ///<! Hash table by name
-  std::unique_ptr<HashTableByLink> _htableLink; ///<! Hash table by link pointer
 
   TString             _name ;
-  bool              _useNptr ; ///<!
+  bool              _useNptr = true; ///<!
 
-private:
-  template <bool ascending>
-  static RooLinkedListElem* mergesort_impl(RooLinkedListElem* l1,
-     const unsigned sz, RooLinkedListElem** tail = nullptr);
-  /// memory pool for quick allocation of RooLinkedListElems
-  typedef RooLinkedListImplDetails::Pool Pool;
-  /// shared memory pool for allocation of RooLinkedListElems
-  static Pool* _pool; ///<!
-
-  std::vector<RooLinkedListElem *> _at; ///<! index list for quick index through ::At
-
-  ClassDefOverride(RooLinkedList,3) // Doubly linked list for storage of RooAbsArg objects
+  ClassDefOverride(RooLinkedList,3) // List of TObjects with optional hash table for lookup by name
 };
 
 #endif

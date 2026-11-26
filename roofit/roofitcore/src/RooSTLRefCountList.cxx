@@ -31,8 +31,9 @@ RooSTLRefCountList<RooAbsArg> RooSTLRefCountList<RooAbsArg>::convert(const RooLi
   RooSTLRefCountList<RooAbsArg> newList;
   newList.reserve(old.GetSize());
 
+  // The reference counts were never written to files, so they are all one.
   for(TObject * elm : old) {
-    newList.Add(static_cast<RooAbsArg*>(elm), old.findLink(elm)->refCount());
+    newList.Add(static_cast<RooAbsArg*>(elm), 1);
   }
 
   return newList;

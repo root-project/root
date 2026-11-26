@@ -78,9 +78,8 @@ RooProdGenContext::RooProdGenContext(const RooProdPdf &model, const RooArgSet &v
   bool go=true ;
   while(go) {
 
-    auto termIter = factorized.terms.begin();
-    auto impIter = factorized.imps.begin();
-    auto normIter = factorized.norms.begin();
+    // Removing a term shifts the next one to the current index
+    int iTerm = 0;
 
     bool anyPrevAction=anyAction ;
     anyAction=false ;
@@ -89,11 +88,11 @@ RooProdGenContext::RooProdGenContext(const RooProdPdf &model, const RooArgSet &v
       break ;
     }
 
-    while(termIter != factorized.terms.end()) {
+    while(iTerm < factorized.terms.GetSize()) {
 
-      auto * term = static_cast<RooArgSet*>(*termIter);
-      auto * impDeps = static_cast<RooArgSet*>(*impIter);
-      auto * termDeps = static_cast<RooArgSet*>(*normIter);
+      auto * term = static_cast<RooArgSet*>(factorized.terms.At(iTerm));
+      auto * impDeps = factorized.termImpDeps(iTerm);
+      auto * termDeps = factorized.termNormDeps(iTerm);
       if (impDeps==nullptr || termDeps==nullptr) {
    break ;
       }
@@ -115,9 +114,7 @@ RooProdGenContext::RooProdGenContext(const RooProdPdf &model, const RooArgSet &v
      break ;
    }
    cxcoutD(Generation) << "RooProdGenContext::ctor() skipping this term for now because it needs imported dependents that are not generated yet" << std::endl ;
-   ++termIter;
-   ++impIter;
-   ++normIter;
+   ++iTerm;
    continue ;
       }
 
@@ -126,11 +123,6 @@ RooProdGenContext::RooProdGenContext(const RooProdPdf &model, const RooArgSet &v
       if (termDeps->empty()) {
    cxcoutD(Generation) << "RooProdGenContext::ctor() term has no observables requested to be generated, removing it" << std::endl ;
 
-   // Increment the iterators first, because Removing the corresponding element
-   // would invalidate them otherwise.
-   ++termIter;
-   ++normIter;
-   ++impIter;
    factorized.terms.Remove(term);
    factorized.norms.Remove(termDeps);
    factorized.imps.Remove(impDeps);
@@ -199,11 +191,6 @@ RooProdGenContext::RooProdGenContext(const RooProdPdf &model, const RooArgSet &v
    }
       }
 
-      // Increment the iterators first, because Removing the corresponding
-      // element would invalidate them otherwise.
-      ++termIter;
-      ++normIter;
-      ++impIter;
       factorized.terms.Remove(term);
       factorized.norms.Remove(termDeps);
       factorized.imps.Remove(impDeps);
