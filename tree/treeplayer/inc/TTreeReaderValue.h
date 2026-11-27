@@ -136,7 +136,8 @@ protected:
    TString fBranchName;                        ///< Name of the branch to read data from.
    TString fLeafName;
    TTreeReader *fTreeReader;               ///< Tree reader we belong to
-   TDictionary *fDict;                     ///< Type that the branch should contain
+   TDictionary *fDict;                     ///< The user requests to read branch values as this type
+   TDictionary *fActualDict;               ///< On-disk type of the branch
    Detail::TBranchProxy *fProxy = nullptr; ///< Proxy for this branch, owned by TTreeReader
    TLeaf *fLeaf = nullptr;
    std::vector<Long64_t> fStaticClassOffsets;
@@ -154,6 +155,9 @@ protected:
    // ClassDefOverride(TTreeReaderValueBase, 0);//Base class for accessors to data via TTreeReader
 
    friend class ::TTreeReader;
+
+   /// Get sizeof(T) where T is the type being read by this TTreeReaderValue
+   virtual std::size_t GetValueSizeImpl() const;
 };
 
 /**
@@ -193,6 +197,8 @@ public:
       void *address = GetAddress(); // Needed to figure out if it's a pointer
       return fProxy->IsaPointer() ? *(void **)address : (void *)address;
    }
+
+   std::size_t GetValueSize() const { return GetValueSizeImpl(); }
 
 protected:
    const char *GetDerivedTypeName() const final { return fElementTypeName.c_str(); }
