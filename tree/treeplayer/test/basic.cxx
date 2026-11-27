@@ -11,6 +11,7 @@
 #include "TTreeReaderValue.h"
 #include "TTreeReaderArray.h"
 #include "TSystem.h"
+#include "TStatistic.h"
 
 #include "gtest/gtest.h"
 #include "ROOT/TestSupport.hxx"
@@ -628,3 +629,94 @@ TEST(TTreePerfStats, WarnWithIMT)
    gSystem->Unlink(fName);
 }
 #endif
+
+TEST(TTreeReaderBasic, GetContentSize)
+{
+   auto tree = MakeTree();
+
+   TTreeReader tr(tree.get());
+   ROOT::Internal::TTreeReaderUntypedArray x{tr, "one.x", "double"};
+   ROOT::Internal::TTreeReaderUntypedArray y{tr, "two.y", "int"};
+   ROOT::Internal::TTreeReaderUntypedValue ny{tr, "two.ny", "unsigned int"};
+   ROOT::Internal::TTreeReaderUntypedValue nstr{tr, "str", "std::string"};
+
+   tr.Next();
+
+   EXPECT_EQ(x.GetContentSize(), sizeof(double));
+   EXPECT_EQ(y.GetContentSize(), sizeof(int));
+   EXPECT_EQ(ny.GetContentSize(), sizeof(unsigned int));
+   EXPECT_EQ(nstr.GetContentSize(), sizeof(std::string));
+}
+
+TEST(TTreeReaderBasic, TypeErasedReadWithDifferentInMemoryType)
+{
+   struct DatasetRAII {
+      const char *fTreeName{"tree"};
+      const char *fFileName{"TypeErasedReadWithDifferentInMemoryType.root"};
+      DatasetRAII()
+      {
+         auto f = std::make_unique<TFile>(fFileName, "recreate");
+         auto t = std::make_unique<TTree>(fTreeName, fTreeName);
+
+         TStatistic obj;
+
+         t->Branch("stats", &obj);
+
+         // Fill two entries
+         obj.Fill(100);
+         t->Fill();
+
+         obj.Fill(200);
+         t->Fill();
+
+         f->Write();
+      }
+      ~DatasetRAII() { std::remove(fFileName); }
+   } dataset;
+
+   auto f = std::make_unique<TFile>(dataset.fFileName);
+   auto *t = f->Get<TTree>(dataset.fTreeName);
+
+   TTreeReader tr{t};
+   // The branch "stats" has in-memory type TStatistic, but we request a TTreeReaderValue that reads it with another
+   // (related) type (TObject).
+   ROOT::Internal::TTreeReaderUntypedValue stats{tr, "stats", "TObject"};
+
+   // Initialize the TTreeReader, the proxy of the branch, gathering required dictionary information along the way
+   // This is just a shortcut for the test, and does not represent a more realistic use case. For example, in RDataFrame
+   // the RLoopManager schedules centrally the iteration over entries, and in the case of bulk processing it would
+   // already set the TTreeReader to move to the first entry in the bulk. In practice, this would intialize the branch
+   // proxies so that the rest of the calls in this test (e.g. GetContentSize, SetAddress, GetDeleter) would make sense.
+   tr.Next();
+
+   // Create a memory region where the values contained in branch "stats" will be read
+   const auto contentSize = stats.GetContentSize();
+   // In this test we size the staging area with the number of entries in the TTree. In more realistic use cases, e.g.
+   // in RDataFrame with bulk processing we would use the size of the bulk.
+   std::vector<std::byte> stagingArea(t->GetEntries() * contentSize);
+   std::vector<void *> branchAddresses(t->GetEntries());
+   std::vector<void *> branchAddressesOfAddresses(t->GetEntries());
+   // This formulation is *crucial*: we must ensure proper cleanup of the objects read, at the same time we have to
+   // give stable addresses by reference, so unique_ptr.get() wouldn't help
+   const auto deleter = stats.GetDeleter();
+   std::vector<std::unique_ptr<void, std::function<void(void *)>>> objRAIIs(t->GetEntries());
+
+   for (auto idx : {0, 1}) {
+      branchAddresses[idx] = stagingArea.data() + idx * contentSize;
+      branchAddressesOfAddresses[idx] = &branchAddresses[idx];
+      objRAIIs[idx] = std::unique_ptr<void, std::function<void(void *)>>(branchAddresses[idx], deleter);
+      // Avoid re-reading the same entry
+      if (tr.GetCurrentEntry() != idx)
+         tr.SetEntry(idx);
+      stats.SetAddress(branchAddresses[idx], branchAddressesOfAddresses[idx]);
+      stats.Get();
+   }
+
+   // Read back the values as a TStatistic: if we didn't reserve enough space in the staging area we would have
+   // half-read objects
+   for (auto val : {100., 200.}) {
+      unsigned idx = static_cast<unsigned>(val) / 100 - 1;
+      auto *retrievedObj = reinterpret_cast<TStatistic *>(stagingArea.data() + idx * contentSize);
+      EXPECT_DOUBLE_EQ(retrievedObj->GetMax(), val);
+   }
+}

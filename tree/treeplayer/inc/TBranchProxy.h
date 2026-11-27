@@ -62,6 +62,7 @@ namespace Internal {
    };
 
    class TTreeReaderValueBase;
+   class TTreeReaderUntypedValue;
 } // namespace Internal
 
 // prevent access violation when executing the df017_vecOpsHEP.C tutorial with ROOT built in release mode
@@ -187,6 +188,7 @@ namespace Detail {
 
 private:
       friend class ROOT::Internal::TTreeReaderValueBase;
+      friend class ROOT::Internal::TTreeReaderUntypedValue; // used in TTreeReaderUntypedValue::SetAddress
 
       enum class EReadType {
          kDefault,

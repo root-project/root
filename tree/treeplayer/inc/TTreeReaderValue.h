@@ -136,7 +136,24 @@ protected:
    TString fBranchName;                        ///< Name of the branch to read data from.
    TString fLeafName;
    TTreeReader *fTreeReader;               ///< Tree reader we belong to
-   TDictionary *fDict;                     ///< Type that the branch should contain
+
+   /// A TDictionary created based on what the user requests as the type of the content that this TTreeReaderValueBase
+   /// will read.
+   ///
+   /// For example, TTreeReaderValue<T> will create this TDictionary via TDictionary::GetDictionary(typeid(T)).
+   TDictionary *fUserRequestedDict;
+
+   /// A TDictionary corresponding to the on-file type information of the branch this TTreeReaderValueBase will read
+   /// from.
+   ///
+   /// This is retrieved in CreateProxy, after the leaf or branch has been found. This data member is used when the user
+   /// requests a certain type, but the on-file type differs and the TTreeReaderValueBase would allow reading it as the
+   /// user-requested type (captured in fUserRequestedDict). For example, this can happen when the on-file type is a
+   /// derived class and the user requests to read values as the base class. Then, if the user wants to read values
+   /// into an external memory location without type knowledge (e.g. an array of bytes), they will need this data member
+   /// to compute the correct size of the memory buffer. See also GetContentSizeImpl for usage.
+   TDictionary *fOnFileDict;
+
    Detail::TBranchProxy *fProxy = nullptr; ///< Proxy for this branch, owned by TTreeReader
    TLeaf *fLeaf = nullptr;
    std::vector<Long64_t> fStaticClassOffsets;
@@ -154,6 +171,13 @@ protected:
    // ClassDefOverride(TTreeReaderValueBase, 0);//Base class for accessors to data via TTreeReader
 
    friend class ::TTreeReader;
+
+   /// Retrieve size of the in-memory type of the leaf/branch proxied by this TTreeReaderValueBase. Return zero on
+   /// failure.
+   ///
+   /// For all intents and purposes, TTreeReaderValueBase will not allow for the on-file type and the in-memory type to
+   /// differ, but the intent of this function is to return the in-memory type size.
+   virtual std::size_t GetContentSizeImpl() const;
 };
 
 /**
@@ -193,6 +217,11 @@ public:
       void *address = GetAddress(); // Needed to figure out if it's a pointer
       return fProxy->IsaPointer() ? *(void **)address : (void *)address;
    }
+
+   std::size_t GetContentSize() const { return GetContentSizeImpl(); }
+
+   std::function<void(void *)> GetDeleter();
+   void SetAddress(void *addr, void *addrOfAddr);
 
 protected:
    const char *GetDerivedTypeName() const final { return fElementTypeName.c_str(); }

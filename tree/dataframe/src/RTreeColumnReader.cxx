@@ -76,9 +76,9 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadStdVector(Long64_t
 
    // There is no zero-copy constructor for std::vector, so we need to copy the data in any case.
    if (readerArraySize > 0) {
-      // Caching the value type size since GetValueSize might be expensive.
+      // Caching the value type size since GetContentSize might be expensive.
       if (fValueSize == 0)
-         fValueSize = readerArray.GetValueSize();
+         fValueSize = readerArray.GetContentSize();
       assert(fValueSize > 0 && "Could not retrieve size of collection value type.");
       // Array is not contiguous, make a full copy of it.
       fStdVector.clear();
@@ -120,9 +120,9 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadRVec(Long64_t entr
       }
    } else {
       if (readerArraySize > 0) {
-         // Caching the value type size since GetValueSize might be expensive.
+         // Caching the value type size since GetContentSize might be expensive.
          if (fValueSize == 0)
-            fValueSize = readerArray.GetValueSize();
+            fValueSize = readerArray.GetContentSize();
          assert(fValueSize > 0 && "Could not retrieve size of collection value type.");
          // Array is not contiguous, make a full copy of it.
          fRVec.clear();

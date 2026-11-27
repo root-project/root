@@ -568,12 +568,12 @@ void ROOT::Internal::TTreeReaderArrayBase::CreateProxy()
       fSetupStatus = kSetupTreeDestructed;
       return;
    }
-   if (!fDict) {
+   if (!fUserRequestedDict) {
       TBranch *br = fTreeReader->GetTree()->GetBranch(fBranchName);
       const char *brDataType = "{UNDETERMINED}";
       if (br) {
          TDictionary *dictUnused = nullptr;
-         brDataType = GetBranchDataType(br, dictUnused, fDict);
+         brDataType = GetBranchDataType(br, dictUnused, fUserRequestedDict);
       }
       Error("TTreeReaderArrayBase::CreateProxy()",
             "The template argument type T of %s accessing branch %s (which contains data of type %s) is not known to "
@@ -599,14 +599,14 @@ void ROOT::Internal::TTreeReaderArrayBase::CreateProxy()
    if (!GetBranchAndLeaf(branch, myLeaf, branchActualType, suppressErrorsForThisBranch))
       return;
 
-   if (!fDict) {
+   if (!fUserRequestedDict) {
       Error("TTreeReaderArrayBase::CreateProxy()", "No dictionary for branch %s.", fBranchName.Data());
       return;
    }
 
    TNamedBranchProxy *namedProxy = fTreeReader->FindProxy(fBranchName);
    if (namedProxy) {
-      if (namedProxy->GetContentDict() == fDict) {
+      if (namedProxy->GetContentDict() == fUserRequestedDict) {
          fSetupStatus = kSetupMatch;
          fProxy = namedProxy->GetProxy();
          SetImpl(branch, myLeaf);
@@ -615,13 +615,13 @@ void ROOT::Internal::TTreeReaderArrayBase::CreateProxy()
 
       // Update named proxy's dictionary
       if (!namedProxy->GetContentDict()) {
-         namedProxy->SetContentDict(fDict);
+         namedProxy->SetContentDict(fUserRequestedDict);
          fProxy = namedProxy->GetProxy();
          if (fProxy)
             fSetupStatus = kSetupMatch;
       } else {
          Error("TTreeReaderArrayBase::CreateProxy()", "Type ambiguity (want %s, have %s) for branch %s.",
-               fDict->GetName(), namedProxy->GetContentDict()->GetName(), fBranchName.Data());
+               fUserRequestedDict->GetName(), namedProxy->GetContentDict()->GetName(), fBranchName.Data());
       }
    } else {
       TString membername;
@@ -788,16 +788,16 @@ void ROOT::Internal::TTreeReaderArrayBase::CreateProxy()
                     (l == kFloat16_t && r == kFloat_t) || (l == kFloat_t && r == kFloat16_t));
       };
 
-      if (!matchingDataType(fDict, branchActualType, arrInfo)) {
+      if (!matchingDataType(fUserRequestedDict, branchActualType, arrInfo)) {
          Error("TTreeReaderArrayBase::CreateContentProxy()",
                "The branch %s contains data of type %s. It cannot be accessed by a TTreeReaderArray<%s>",
-               fBranchName.Data(), branchActualType->GetName(), fDict->GetName());
+               fBranchName.Data(), branchActualType->GetName(), fUserRequestedDict->GetName());
          if (fSetupStatus == kSetupInternalError || fSetupStatus >= 0)
             fSetupStatus = kSetupMismatch;
 
          // Update named proxy's dictionary
          if (!namedProxy->GetContentDict()) {
-            namedProxy->SetContentDict(fDict);
+            namedProxy->SetContentDict(fUserRequestedDict);
          }
 
          // fProxy = 0;
@@ -867,10 +867,10 @@ bool ROOT::Internal::TTreeReaderArrayBase::GetBranchAndLeaf(TBranch *&branch, TL
       return false;
    }
 
-   if (tempDict->IsA() == TDataType::Class() && fDict->IsA() == TDataType::Class() &&
-       ((TDataType *)tempDict)->GetType() == ((TDataType *)fDict)->GetType()) {
+   if (tempDict->IsA() == TDataType::Class() && fUserRequestedDict->IsA() == TDataType::Class() &&
+       ((TDataType *)tempDict)->GetType() == ((TDataType *)fUserRequestedDict)->GetType()) {
       // fLeafOffset = myLeaf->GetOffset() / 4;
-      branchActualType = fDict;
+      branchActualType = fUserRequestedDict;
       fLeaf = myLeaf;
       fBranchName = branchName;
       fLeafName = leafName(1, leafName.Length());
@@ -878,7 +878,7 @@ bool ROOT::Internal::TTreeReaderArrayBase::GetBranchAndLeaf(TBranch *&branch, TL
       fSetupStatus = kSetupMatchLeaf;
    } else {
       Error("TTreeReaderArrayBase::GetBranchAndLeaf()", "Leaf of type %s cannot be read by TTreeReaderValue<%s>.",
-            myLeaf->GetTypeName(), fDict->GetName());
+            myLeaf->GetTypeName(), fUserRequestedDict->GetName());
       fProxy = nullptr;
       fSetupStatus = kSetupMismatch;
       return false;
@@ -952,16 +952,16 @@ void ROOT::Internal::TTreeReaderArrayBase::SetImpl(TBranch *branch, TLeaf *myLea
                fImpl = std::make_unique<TBasicTypeArrayReader>();
             } else if (branchElement->GetType() == TBranchElement::kClonesMemberNode) {
                fImpl = std::make_unique<TBasicTypeClonesReader>(element->GetOffset());
-            } else if (fDict->IsA() == TEnum::Class()) {
+            } else if (fUserRequestedDict->IsA() == TEnum::Class()) {
                fImpl = std::make_unique<TArrayFixedSizeReader>(element->GetArrayLength());
                ((TObjectArrayReader *)fImpl.get())->SetBasicTypeSize(sizeof(Int_t));
             } else {
                fImpl = std::make_unique<TArrayFixedSizeReader>(element->GetArrayLength());
-               ((TObjectArrayReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fDict)->Size());
+               ((TObjectArrayReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fUserRequestedDict)->Size());
             }
          } else if (element->IsA() == TStreamerBasicPointer::Class()) {
             fImpl = std::make_unique<TArrayParameterSizeReader>(fTreeReader, branchElement->GetBranchCount());
-            ((TArrayParameterSizeReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fDict)->Size());
+            ((TArrayParameterSizeReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fUserRequestedDict)->Size());
          } else if (element->IsA() == TStreamerBase::Class()) {
             fImpl = std::make_unique<TClonesReader>();
          } else {
@@ -990,7 +990,7 @@ void ROOT::Internal::TTreeReaderArrayBase::SetImpl(TBranch *branch, TLeaf *myLea
       } else {
          fImpl = std::make_unique<TArrayParameterSizeReader>(fTreeReader, sizeLeaf->GetName());
       }
-      ((TObjectArrayReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fDict)->Size());
+      ((TObjectArrayReader *)fImpl.get())->SetBasicTypeSize(((TDataType *)fUserRequestedDict)->Size());
    } else if (branch->IsA() == TBranchClones::Class()) {
       Error("TTreeReaderArrayBase::SetImpl", "Support for branches of type TBranchClones not implemented");
       fSetupStatus = kSetupInternalError;
@@ -1185,7 +1185,7 @@ const char *ROOT::Internal::TTreeReaderArrayBase::GetBranchContentDataType(TBran
             contentTypeName = "TClonesArray";
             Warning("TTreeReaderArrayBase::GetBranchContentDataType()",
                     "Not able to check type correctness, ignoring check");
-            dict = fDict;
+            dict = fUserRequestedDict;
             fSetupStatus = kSetupNoCheck;
          } else if (!dict && (branch->GetSplitLevel() == 0 || brElement->GetClass()->GetCollectionProxy())) {
             // Try getting the contained class
@@ -1243,7 +1243,7 @@ const char *ROOT::Internal::TTreeReaderArrayBase::GetBranchContentDataType(TBran
       if (branch->IsA() == TBranchSTL::Class()) {
          Warning("TTreeReaderArrayBase::GetBranchContentDataType()",
                  "Not able to check type correctness, ignoring check");
-         dict = fDict;
+         dict = fUserRequestedDict;
          fSetupStatus = kSetupNoCheck;
          return nullptr;
       }
