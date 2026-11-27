@@ -61,7 +61,8 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
      fReadStatus(kReadNothingYet),
      fBranchName(branchname),
      fTreeReader(reader),
-     fDict(dict),
+     fUserRequestedDict(dict),
+     fOnFileDict(nullptr),
      fOpaqueRead(opaqueRead)
 {
    auto * cl = dynamic_cast<TClass *>(dict);
@@ -83,7 +84,8 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(const TTreeReaderValu
      fBranchName(rhs.fBranchName),
      fLeafName(rhs.fLeafName),
      fTreeReader(rhs.fTreeReader),
-     fDict(rhs.fDict),
+     fUserRequestedDict(rhs.fUserRequestedDict),
+     fOnFileDict(rhs.fOnFileDict),
      fProxy(rhs.fProxy),
      fLeaf(rhs.fLeaf),
      fStaticClassOffsets(rhs.fStaticClassOffsets)
@@ -107,7 +109,8 @@ ROOT::Internal::TTreeReaderValueBase &ROOT::Internal::TTreeReaderValueBase::oper
          fTreeReader = rhs.fTreeReader;
          RegisterWithTreeReader();
       }
-      fDict = rhs.fDict;
+      fUserRequestedDict = rhs.fUserRequestedDict;
+      fOnFileDict = rhs.fOnFileDict;
       fProxy = rhs.fProxy;
       fLeaf = rhs.fLeaf;
       fSetupStatus = rhs.fSetupStatus;
@@ -404,7 +407,7 @@ TBranch *ROOT::Internal::TTreeReaderValueBase::SearchBranchWithCompositeName(TLe
             fStaticClassOffsets = offsets;
             fHaveStaticClassOffsets = true;
 
-            if (fDict != finalDataType && fDict != elementClass) {
+            if (fUserRequestedDict != finalDataType && fUserRequestedDict != elementClass) {
                errMsg = "Wrong data type ";
                errMsg += finalDataType ? finalDataType->GetName() : elementClass ? elementClass->GetName() : "UNKNOWN";
                fSetupStatus = kSetupMismatch;
@@ -433,9 +436,10 @@ TBranch *ROOT::Internal::TTreeReaderValueBase::SearchBranchWithCompositeName(TLe
          return nullptr;
       } else {
          TDataType *tempDict = gROOT->GetType(myLeaf->GetTypeName());
-         if (tempDict && fDict->IsA() == TDataType::Class() && tempDict->GetType() == ((TDataType *)fDict)->GetType()) {
+         if (tempDict && fUserRequestedDict->IsA() == TDataType::Class() &&
+             tempDict->GetType() == ((TDataType *)fUserRequestedDict)->GetType()) {
             // fLeafOffset = myLeaf->GetOffset() / 4;
-            branchActualType = fDict;
+            branchActualType = fUserRequestedDict;
             fLeaf = myLeaf;
             fBranchName = branchName;
             fLeafName = leafName(1, leafName.Length());
@@ -445,7 +449,7 @@ TBranch *ROOT::Internal::TTreeReaderValueBase::SearchBranchWithCompositeName(TLe
             errMsg = "Leaf of type ";
             errMsg += myLeaf->GetTypeName();
             errMsg += " cannot be read by TTreeReaderValue<";
-            errMsg += fDict->GetName();
+            errMsg += fUserRequestedDict->GetName();
             errMsg += ">.";
             fSetupStatus = kSetupMismatch;
             return nullptr;
@@ -479,12 +483,12 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
    if (branchFromFullName == nullptr) // use the slower but more thorough FindBranch as fallback
       branchFromFullName = fTreeReader->GetTree()->FindBranch(fBranchName);
 
-   if (!fDict) {
+   if (!fUserRequestedDict) {
       if (!fOpaqueRead) {
          const char *brDataType = "{UNDETERMINED}";
          if (branchFromFullName) {
             TDictionary *brDictUnused = nullptr;
-            brDataType = GetBranchDataType(branchFromFullName, brDictUnused, fDict);
+            brDataType = GetBranchDataType(branchFromFullName, brDictUnused, fUserRequestedDict);
          }
          Error(errPrefix,
                "The template argument type T of %s accessing branch %s (which contains data of type %s) is not known "
@@ -496,7 +500,7 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
          // We do not care about the branch data type in this case, so we can
          // generate the dictionary from the branch directly
          if (branchFromFullName) {
-            GetBranchDataType(branchFromFullName, fDict, nullptr);
+            GetBranchDataType(branchFromFullName, fUserRequestedDict, nullptr);
          }
       }
    }
@@ -505,7 +509,7 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
    // TBranchProxy representing it to us so we can access its data.
 
    TNamedBranchProxy *namedProxy = fTreeReader->FindProxy(fBranchName);
-   if (namedProxy && namedProxy->GetDict() == fDict) {
+   if (namedProxy && namedProxy->GetDict() == fUserRequestedDict) {
       fProxy = namedProxy->GetProxy();
       // But go on: we need to set fLeaf etc!
    }
@@ -591,7 +595,7 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
    if (!myLeaf && !fHaveStaticClassOffsets) {
       // The following two lines cannot be swapped. The GetBranchDataType can
       // change the value of branchActualType
-      const char *branchActualTypeName = GetBranchDataType(branch, branchActualType, fDict);
+      const char *branchActualTypeName = GetBranchDataType(branch, branchActualType, fUserRequestedDict);
       if (!branchActualType) {
          Error(errPrefix, "The branch %s contains data of type %s, which does not have a dictionary.",
                fBranchName.Data(), branchActualTypeName ? branchActualTypeName : "{UNDETERMINED TYPE}");
@@ -601,16 +605,16 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
 
       // Check if the dictionaries are TClass instances and if there is inheritance
       // because in this case, we can read the values.
-      auto dictAsClass = dynamic_cast<TClass *>(fDict);
+      auto dictAsClass = dynamic_cast<TClass *>(fUserRequestedDict);
       auto branchActualTypeAsClass = dynamic_cast<TClass *>(branchActualType);
       auto inheritance = dictAsClass && branchActualTypeAsClass && branchActualTypeAsClass->InheritsFrom(dictAsClass);
       bool typeinfoMatch = dictAsClass && dictAsClass->GetTypeInfo() &&
                            dictAsClass->GetTypeInfo() == branchActualTypeAsClass->GetTypeInfo();
 
-      if (!inheritance && !typeinfoMatch && fDict != branchActualType) {
-         TDataType *dictdt = dynamic_cast<TDataType *>(fDict);
+      if (!inheritance && !typeinfoMatch && fUserRequestedDict != branchActualType) {
+         TDataType *dictdt = dynamic_cast<TDataType *>(fUserRequestedDict);
          TDataType *actualdt = dynamic_cast<TDataType *>(branchActualType);
-         TEnum *dictenum = dynamic_cast<TEnum *>(fDict);
+         TEnum *dictenum = dynamic_cast<TEnum *>(fUserRequestedDict);
          TEnum *actualenum = dynamic_cast<TEnum *>(branchActualType);
          bool complainAboutMismatch = true;
          if (dictdt && actualdt) {
@@ -633,11 +637,20 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
          }
          if (complainAboutMismatch) {
             Error(errPrefix, "The branch %s contains data of type %s. It cannot be accessed by a TTreeReaderValue<%s>",
-                  fBranchName.Data(), branchActualType->GetName(), fDict->GetName());
+                  fBranchName.Data(), branchActualType->GetName(), fUserRequestedDict->GetName());
             return;
          }
       }
    }
+
+   // At this point, via SearchBranchWithCompositeName or GetBranchDataType, we may have found a type for the leaf or
+   // branch which is different than the type stored in fUserRequestedDict. This may happen e.g. when the user
+   // explicitly requests a reader with a different type than the on-file one hoping to read it as such.
+   // TTreeReaderValueBase allows some type matching, e.g. a user-requested base class and an on-file derived class, or
+   // Float16_t read as Float_t or Double32_t read as Double_t. Other type combinations are not allowed, e.g. for all
+   // other fundamental types fUserRequestedDict must correspond to the on-file type information, otherwise the setup
+   // of the TTreeReaderValueBase would fail before arriving here.
+   fOnFileDict = branchActualType;
 
    if (!namedProxy) {
       // Search for the branchname, determine what it contains, and wire the
@@ -688,7 +701,7 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
 
    // Update named proxy's dictionary
    if (!namedProxy->GetDict())
-      namedProxy->SetDict(fDict);
+      namedProxy->SetDict(fUserRequestedDict);
 
    fProxy = namedProxy->GetProxy();
    if (fProxy) {
@@ -848,6 +861,142 @@ void ROOT::Internal::TTreeReaderValueBase::ErrorAboutMissingProxyIfNeeded()
             "Value reader for branch %s not properly initialized, did you call "
             "TTreeReader::Set(Next)Entry() or TTreeReader::Next()?",
             fBranchName.Data());
+}
+
+std::size_t ROOT::Internal::TTreeReaderValueBase::GetContentSizeImpl() const
+{
+   // Attempt querying size information from available dictionary
+   // This first attempt is for the case of missing values: the proxy may not be
+   // set yet because we are looking at a missing entry, but we have enough
+   // dictionary information to attempt preparing a target destination area
+   // with the size of the type being read for later use
+   if (fUserRequestedDict && !fProxy) {
+      if (auto dataType = dynamic_cast<TDataType *>(fUserRequestedDict))
+         return dataType->Size();
+      if (auto cl = dynamic_cast<TClass *>(fUserRequestedDict))
+         return cl->Size();
+   }
+
+   if (fUserRequestedDict && fProxy) {
+      // If we are querying the value size and the proxy has already been setup,
+      // prioritize on-file type information over user-requested type information
+      if (fOnFileDict && fUserRequestedDict && fOnFileDict != fUserRequestedDict) {
+         if (auto dataType = dynamic_cast<TDataType *>(fOnFileDict))
+            return dataType->Size();
+         if (auto cl = dynamic_cast<TClass *>(fOnFileDict))
+            return cl->Size();
+      }
+      // Otherwise, try with the user-requested type information
+      if (auto dataType = dynamic_cast<TDataType *>(fUserRequestedDict))
+         return dataType->Size();
+      if (auto cl = dynamic_cast<TClass *>(fUserRequestedDict))
+         return cl->Size();
+   }
+
+   // If the above failed, try with TBranchProxy
+   if (!fProxy) {
+      Error("TTreeReaderValueBase::GetContentSize()", "Proxy not set for branch %s. Cannot determine value size.",
+            fBranchName.Data());
+      return 0;
+   }
+   if (!fProxy->Read()) {
+      Error("TTreeReaderValueBase::GetContentSize()",
+            "Failed to read from proxy for branch %s. Cannot determine value size.", fBranchName.Data());
+      return 0;
+   }
+   return fProxy->GetValueSize();
+}
+
+// Returns a function that calls the destructor corresponding to the TClass of the in-memory type if it's a class, or
+// a no-op otherwise.
+std::function<void(void *)> ROOT::Internal::TTreeReaderUntypedValue::GetDeleter()
+{
+   // Requesting a deleter only makes sense after the proxy has been setup and we can know the type of the value
+   // that's going to be read
+   if (!fProxy) {
+      // Most probably this is a case of a missing branch that has not been found yet, we can just return early
+      return nullptr;
+   }
+
+   // We need at least the information of the dictionary based on what the user requested
+   assert(fUserRequestedDict);
+
+   TDictionary *selectedDict =
+      (fOnFileDict && fUserRequestedDict && fOnFileDict != fUserRequestedDict) ? fOnFileDict : fUserRequestedDict;
+   if (auto dictAsClass = dynamic_cast<TClass *>(selectedDict))
+      return [dictAsClass](void *p) { dictAsClass->Destructor(p, /*dtorOnly=*/true); };
+
+   return [](void *) {};
+}
+
+// Sets the branch address of this TTreeReaderUntypedValue using \p addr and/or \p addrOfAddr depending on the type, a
+// successive call to Get will read the value into the new address. Both \p addr \p addrOfAddr must be kept stable by
+// the caller.
+void ROOT::Internal::TTreeReaderUntypedValue::SetAddress(void *addr, void *addrOfAddr)
+{
+   // assume we are connected to a TTreeReader and in turn it is connected to a TTree and we have information about
+   // the data type of the branch
+   assert(fTreeReader);
+   assert(fTreeReader->GetTree());
+   assert(fUserRequestedDict);
+
+   if (!fProxy) {
+      // Most probably this is a case of a missing branch that has not been found yet, we can just return early
+      return;
+   }
+
+   TClass *cl{nullptr};
+   EDataType dt{EDataType::kOther_t};
+   TDictionary *selectedDict =
+      (fOnFileDict && fUserRequestedDict && fOnFileDict != fUserRequestedDict) ? fOnFileDict : fUserRequestedDict;
+
+   if (fHaveLeaf && fLeaf) {
+      // Case of a leaf data member
+      fLeaf->SetAddress(addr);
+
+      fProxy->fRead = -1;
+      fProxy->fWhere = addr;
+   } else if (auto dictAsClass = dynamic_cast<TClass *>(selectedDict)) {
+      // Case of non-POD top-level branch
+      cl = dictAsClass;
+
+      // For most classes, we can construct a value of the type at the memory location given by the caller. TClonesArray
+      // instead needs a different approach, see below.
+      if (strcmp(cl->GetName(), "TClonesArray") != 0) {
+         cl->New(addr);
+      }
+
+      TBranch *brPtr{nullptr};
+      TBranch **brPtrPtr{&brPtr};
+      ROOT::Internal::TreeUtils::SetBranchAddress(*(fTreeReader->GetTree()), fBranchName, addrOfAddr, brPtrPtr, cl, dt,
+                                                  /*isPtr*/ true, /*suppressErrorsForThisBranch*/ true);
+      assert(brPtr);
+      // Prevent the branch from automatically cleaning up the memory associated with the value that will be read, leave
+      // this responsibility to the caller
+      brPtr->SetAutoDelete(false);
+
+      // TClonesArray elements must be created by calling operator new at the address with the value type of the
+      // TClonesArray elements
+      if (strcmp(cl->GetName(), "TClonesArray") == 0) {
+         auto *be = dynamic_cast<TBranchElement *>(brPtr);
+         if (be)
+            new (addr) TClonesArray(be->GetClonesName());
+      }
+
+      fProxy->fRead = -1;
+      fProxy->fWhere = addr;
+   } else if (auto dictAsDataType = dynamic_cast<TDataType *>(selectedDict)) {
+      // Case of POD top-level branch
+      dt = static_cast<EDataType>(dictAsDataType->GetType()); // returns Int_t but the data member is an EDataType
+      ROOT::Internal::TreeUtils::SetBranchAddress(*(fTreeReader->GetTree()), fBranchName, addr,
+                                                  /*branchPtr*/ nullptr, cl, dt, /*isPtr*/ false,
+                                                  /*suppressErrorsForThisBranch*/ true);
+
+      fProxy->fRead = -1;
+      fProxy->fWhere = addr;
+   } else {
+      Error("TTreeReaderValueBase::SetAddress", "Unrecognized TTreeReaderValue branch (or leaf) setup.");
+   }
 }
 
 namespace cling {
