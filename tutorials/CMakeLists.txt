@@ -455,10 +455,6 @@ if(MSVC)
   list(APPEND extra_veto legacy/hist040_TH2Poly_europe.C) # needs to download from the web
 endif()
 
-if(MSVC AND NOT llvm13_broken_tests)
-  list(APPEND extra_veto math/exampleFunction.py)
-endif()
-
 set(all_veto hsimple.C
              legacy/g3d/geometry.C
              ${extra_veto}
