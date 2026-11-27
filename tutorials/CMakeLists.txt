@@ -456,24 +456,7 @@ if(MSVC)
 endif()
 
 if(MSVC AND NOT llvm13_broken_tests)
-  list(APPEND extra_veto
-       math/exampleFunction.py
-       analysis/dataframe/df002_dataModel.C
-       analysis/dataframe/df016_vecOps.C
-       analysis/dataframe/df017_vecOpsHEP.C
-       analysis/dataframe/df002_dataModel.py
-       analysis/dataframe/df016_vecOps.py
-       analysis/dataframe/df017_vecOpsHEP.py
-       analysis/dataframe/df032_RDFFromNumpy.py
-       analysis/dataframe/df035_RDFFromPandas.py
-       analysis/unfold/testUnfold7c.C)
-  if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-    list(APPEND extra_veto
-         analysis/dataframe/df007_snapshot.C
-         visualisation/graphics/earth.C
-         visualisation/graphs/gr015_smooth.C
-         io/ntuple/ntpl001_staff.C)
-  endif()
+  list(APPEND extra_veto math/exampleFunction.py)
 endif()
 
 set(all_veto hsimple.C
