@@ -577,7 +577,8 @@ public:
       RAnyDescriptorGuard(const RAnyDescriptorGuard &) = delete;
       RAnyDescriptorGuard &operator=(const RAnyDescriptorGuard &) = delete;
       RAnyDescriptorGuard(RAnyDescriptorGuard &&) = default;
-      RAnyDescriptorGuard &operator=(RAnyDescriptorGuard &&) = default;
+      // The descriptor guards are subject to removal, thus silence the clang-tidy warning for the next line for now
+      RAnyDescriptorGuard &operator=(RAnyDescriptorGuard &&) = default; // NOLINT(bugprone-exception-escape)
       ~RAnyDescriptorGuard() = default;
 
       const ROOT::RNTupleDescriptor &GetConstRef() const
