@@ -134,6 +134,7 @@ public:
 /// Base class for fields that are subject to I/O customization rules. Used by the class field and the SoA field.
 class RRuleField : public RFieldBase {
 protected:
+   using ReadCallback_t = std::function<void(void *)>;
    // Information to read into the staging area a field that is used as an input to an I/O customization rule
    struct RStagingItem {
       /// The field used to read the on-disk data. The fields type may be different from the on-disk type as long
@@ -156,6 +157,9 @@ protected:
    /// info.
    TClass *fStagingClass = nullptr;
    std::unordered_map<std::string, RStagingItem> fStagingItems; ///< Lookup staging items by member name
+
+   /// List of functions to be called after reading a value
+   std::vector<ReadCallback_t> fReadCallbacks;
 
    RRuleField(std::string_view name, std::string_view type, TClass *classp, ROOT::ENTupleStructure structure);
 
