@@ -496,14 +496,10 @@ protected:
    /// to a single column and is not artifical.
    void Read(ROOT::NTupleSize_t globalIndex, void *to)
    {
-      if (fIsSimple)
-         return (void)fPrincipalColumn->ForReading()->Read(globalIndex, to);
-
-      if (!fIsArtificial) {
-         if (fTraits & kTraitMappable)
-            fPrincipalColumn->ForReading()->Read(globalIndex, to);
-         else
-            ReadGlobalImpl(globalIndex, to);
+      if (fIsSimple) {
+         fPrincipalColumn->ForReading()->Read(globalIndex, to);
+      } else if (!fIsArtificial) {
+         ReadGlobalImpl(globalIndex, to);
       }
    }
 
@@ -512,14 +508,10 @@ protected:
    /// to a single column and is not artificial.
    void Read(RNTupleLocalIndex localIndex, void *to)
    {
-      if (fIsSimple)
-         return (void)fPrincipalColumn->ForReading()->Read(localIndex, to);
-
-      if (!fIsArtificial) {
-         if (fTraits & kTraitMappable)
-            fPrincipalColumn->ForReading()->Read(localIndex, to);
-         else
-            ReadInClusterImpl(localIndex, to);
+      if (fIsSimple) {
+         fPrincipalColumn->ForReading()->Read(localIndex, to);
+      } else if (!fIsArtificial) {
+         ReadInClusterImpl(localIndex, to);
       }
    }
 
