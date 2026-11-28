@@ -1,12 +1,10 @@
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(unorderedMap
                                     unorderedMap.h
-                                    SELECTION unorderedMap_selection.xml
-                                    FIXTURES_SETUP root-io-cpp11Containers-unorderedMapDict-fixture)
+                                    SELECTION unorderedMap_selection.xml)
 
 ROOTTEST_ADD_TEST(unorderedMap
                   MACRO  execUnorderedMap.C
                   OUTREF execUnorderedMap.ref
-                  FIXTURES_REQUIRED root-io-cpp11Containers-unorderedMapDict-fixture
                   FIXTURES_SETUP root-io-cpp11Containers-unorderedMap-fixture
                   LABELS longtest)
 
@@ -15,39 +13,32 @@ ROOTTEST_ADD_TEST(unorderedMap
 ROOTTEST_GENERATE_EXECUTABLE(
     unorderedMapUnitTests
     unorderedMapUnitTests.cxx
-    LIBRARIES Core RIO Tree TreePlayer Hist GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport
-    FIXTURES_REQUIRED root-io-cpp11Containers-unorderedMapDict-fixture
-    FIXTURES_SETUP root-io-cpp11Containers-unorderedMapUnitTests-fixture)
+    LIBRARIES Core RIO Tree TreePlayer Hist GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport)
 if(MSVC)
     set_source_files_properties(unorderedMapUnitTests.cxx COMPILE_FLAGS /bigobj)
 endif()
 
 ROOTTEST_ADD_TEST(unorderedMapUnitTests
-    EXEC ${CMAKE_CURRENT_BINARY_DIR}/unorderedMapUnitTests
-    FIXTURES_REQUIRED root-io-cpp11Containers-unorderedMapUnitTests-fixture)
+    EXEC ${CMAKE_CURRENT_BINARY_DIR}/unorderedMapUnitTests)
 
 if(NOT 32BIT AND NOT MSVC)
    ROOTTEST_GENERATE_REFLEX_DICTIONARY(forwardList
                                        forwardList.h
-                                       SELECTION forwardList_selection.xml
-                                       FIXTURES_SETUP root-io-cpp11Containers-forwardListDict-fixture)
+                                       SELECTION forwardList_selection.xml)
 
    ROOTTEST_ADD_TEST(forwardList
                      MACRO  execForwardList.C
                      OUTREF execForwardList.ref
-                     FIXTURES_REQUIRED root-io-cpp11Containers-forwardListDict-fixture
                      FIXTURES_SETUP root-io-cpp11Containers-forwardList-fixture)
 
    ROOTTEST_GENERATE_REFLEX_DICTIONARY(unorderedSet
                                        unorderedSet.h
-                                       SELECTION unorderedSet_selection.xml
-                                       FIXTURES_SETUP root-io-cpp11Containers-unorderedSetDict-fixture)
+                                       SELECTION unorderedSet_selection.xml)
 
    ROOTTEST_ADD_TEST(unorderedSet
                      MACRO  execUnorderedSet.C
                      OUTREF execUnorderedSet.ref
-                     FIXTURES_REQUIRED root-io-cpp11Containers-unorderedSetDict-fixture
-                                       root-io-cpp11Containers-forwardList-fixture
+                     FIXTURES_REQUIRED root-io-cpp11Containers-forwardList-fixture
                      FIXTURES_SETUP root-io-cpp11Containers-unorderedSet-fixture)
 
    ROOTTEST_ADD_TEST(Names

@@ -11,8 +11,7 @@ ROOTTEST_COMPILE_MACRO(abc.h
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(abc_rflx abc.h
                                     SELECTION selection.xml
                                     LIBNAME libabc_rflx
-                                    NO_ROOTMAP
-                                    FIXTURES_SETUP root-tree-branches-libabc_rflx-fixture)
+                                    NO_ROOTMAP)
 
 set(_opts_cint -e "(void)gROOT->ProcessLine(\".L abc.h+\")")
 set(_opts_rflx -e "(void)gSystem->Load(\"libabc_rflx\")")
@@ -28,7 +27,6 @@ ROOTTEST_ADD_TEST(abc-reflex-write
                   MACRO abcwrite.C
                   MACROARG "\"reflex\""
                   ROOTEXE_OPTS ${_opts_rflx}
-                  FIXTURES_REQUIRED root-tree-branches-libabc_rflx-fixture
                   FIXTURES_SETUP root-tree-branches-abc-reflex-write-fixture)
 
 ROOTTEST_ADD_TEST(abc-cint-cint-read
@@ -44,8 +42,7 @@ ROOTTEST_ADD_TEST(abc-cint-reflex-read
                   MACROARG "\"cint\",\"reflex\""
                   ROOTEXE_OPTS ${_opts_rflx}
                   OUTREF abc.ref
-                  FIXTURES_REQUIRED root-tree-branches-abc-cint-write-fixture
-                                    root-tree-branches-libabc_rflx-fixture)
+                  FIXTURES_REQUIRED root-tree-branches-abc-cint-write-fixture)
 
 ROOTTEST_ADD_TEST(abc-reflex-cint-read
                   MACRO abcread.C
@@ -60,8 +57,7 @@ ROOTTEST_ADD_TEST(abc-reflex-reflex-read
                   MACROARG "\"reflex\",\"reflex\""
                   ROOTEXE_OPTS ${_opts_rflx}
                   OUTREF abc.ref
-                  FIXTURES_REQUIRED root-tree-branches-abc-reflex-write-fixture
-                                    root-tree-branches-libabc_rflx-fixture)
+                  FIXTURES_REQUIRED root-tree-branches-abc-reflex-write-fixture)
 
 ROOTTEST_ADD_TEST(MakeClass
                   MACRO  assertMakeClass.C

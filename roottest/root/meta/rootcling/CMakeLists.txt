@@ -9,12 +9,10 @@ ROOTTEST_ADD_TEST(noClassSelected
 # issue #13543
 ROOTTEST_GENERATE_DICTIONARY(xmlusedByRootclingDict
                              Classy.h
-                             LINKDEF xmlusedByRootcling_sel.xml
-                             FIXTURES_SETUP root-meta-roocling-xmlusedByRootclingDict-fixture)
+                             LINKDEF xmlusedByRootcling_sel.xml)
 
 ROOTTEST_ADD_TEST(xmlusedByRootcling
-                  MACRO xmlusedByRootclingDict.C
-                  FIXTURES_REQUIRED root-meta-roocling-xmlusedByRootclingDict-fixture)
+                  MACRO xmlusedByRootclingDict.C)
 
 # ROOT-9335
 ROOTTEST_ADD_TEST(classDelCtor
@@ -22,13 +20,11 @@ ROOTTEST_ADD_TEST(classDelCtor
 
 # ROOT-7765
 ROOTTEST_GENERATE_DICTIONARY(includeInLinkdefDict
-                             LINKDEF classInLinkdef.h
-                             FIXTURES_SETUP root-meta-roocling-includeInLinkdefDict-fixture)
+                             LINKDEF classInLinkdef.h)
 
 ROOTTEST_ADD_TEST(includeInLinkdef
                   MACRO includeInLinkdef.C
-                  COPY_TO_BUILDDIR headerForLdef.h
-                  FIXTURES_REQUIRED root-meta-roocling-includeInLinkdefDict-fixture)
+                  COPY_TO_BUILDDIR headerForLdef.h)
 
 # ROOT-8492
 ROOTTEST_ADD_TEST(selectUnion
@@ -43,12 +39,10 @@ ROOTTEST_ADD_TEST(ROOT10798
 # Issue #18833
 ROOTTEST_GENERATE_DICTIONARY(streamerInfoStdFunctionDict
                              streamerInfoStdFunction.h
-                             LINKDEF streamerInfoStdFunction.xml
-                             FIXTURES_SETUP root-meta-roocling-streamerInfoStdFunctionDict-fixture)
+                             LINKDEF streamerInfoStdFunction.xml)
 
 ROOTTEST_ADD_TEST(streamerInfoStdFunction
-                  MACRO streamerInfoStdFunction.C
-                  FIXTURES_REQUIRED root-meta-roocling-streamerInfoStdFunctionDict-fixture)
+                  MACRO streamerInfoStdFunction.C)
 
 # Issue #18982
 ROOTTEST_ADD_TEST(selectTemplateInvalidArg

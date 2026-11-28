@@ -8,19 +8,15 @@
 # ROOT-9660
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(checkEnumFwdDeclxDict
                                     x.h
-                                    SELECTION selection_x.xml
-                                    FIXTURES_SETUP root-meta-enumPayloadManipulation-x-fixture)
+                                    SELECTION selection_x.xml)
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(checkEnumFwdDeclyDict
                                     y.h
-                                    SELECTION selection_y.xml
-                                    FIXTURES_SETUP root-meta-enumPayloadManipulation-y-fixture)
+                                    SELECTION selection_y.xml)
 
 if(pyroot)
   ROOTTEST_ADD_TEST(checkEnumFwdDecl
                     MACRO checkEnumFwdDecl.py
                     OUTREF empty.ref
-                    ERRREF empty.ref
-                    FIXTURES_REQUIRED root-meta-enumPayloadManipulation-x-fixture
-                                      root-meta-enumPayloadManipulation-y-fixture)
+                    ERRREF empty.ref)
 endif()
 

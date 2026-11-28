@@ -2,8 +2,7 @@
 #
 #ROOTTEST_ADD_TEST(execdummy
 #                  MACRO execdummy.C
-#                  OUTREF execdummy.ref
-#                  DEPENDS ${GENERATE_REFLEX_TEST})
+#                  OUTREF execdummy.ref)
 
 ROOTTEST_ADD_TEST(5594
                   COMMAND ${ROOT_genreflex_CMD} ${CMAKE_CURRENT_SOURCE_DIR}/AliAODPid.h

@@ -3,12 +3,10 @@ ROOTTEST_ADD_TESTDIRS()
 # ROOT-9872
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(ROOT_9872
                                     classes_ROOT_9872.h
-                                    SELECTION classes_def_ROOT_9872.xml
-                                    FIXTURES_SETUP root-meta-genreflex-ROOT_9872-fixture)
+                                    SELECTION classes_def_ROOT_9872.xml)
 
 ROOTTEST_ADD_TEST(ROOT_9872
-                  MACRO run_ROOT_9872.C
-                  FIXTURES_REQUIRED root-meta-genreflex-ROOT_9872-fixture)
+                  MACRO run_ROOT_9872.C)
 
 # ROOT-8509
 ROOTTEST_ADD_TEST(noIncludePaths
@@ -20,12 +18,10 @@ ROOTTEST_ADD_TEST(noIncludePaths
 # ROOT-8380
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(canSplit
                                     canSplit.h
-                                    SELECTION canSplit_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-canSplit-fixture)
+                                    SELECTION canSplit_selection.xml)
 
 ROOTTEST_ADD_TEST(canSplit
-                  MACRO canSplit.C
-                  FIXTURES_REQUIRED root-meta-genreflex-canSplit-fixture)
+                  MACRO canSplit.C)
 
 
 # ROOT-8381
@@ -138,37 +134,31 @@ ROOTTEST_ADD_TEST(pragmaOnce3
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(mangledName
                                     mangledTest_lhapdf-5.9.1.h
-                                    SELECTION mangledTest_lhapdf-5.9.1_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-mangledName-fixture)
+                                    SELECTION mangledTest_lhapdf-5.9.1_selection.xml)
 
 ROOTTEST_ADD_TEST(mangledName
                   MACRO  execmangledTest.C
-                  OUTREF execmangledTest.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-mangledName-fixture)
+                  OUTREF execmangledTest.ref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(MyClass_v1
                                     MyClass_v1.h
                                     SELECTION MyClass_v1_selection.xml
-                                    NO_ROOTMAP
-                                    FIXTURES_SETUP root-meta-genreflex-MyClass_v1-fixture)
+                                    NO_ROOTMAP)
 
 ROOTTEST_ADD_TEST(escapedQuotesRootmapGen
                   MACRO execwriteFirstRootmap.C
                   OUTREF execwriteFirstRootmap.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-MyClass_v1-fixture
                   FIXTURES_SETUP root-meta-genreflex-escapedQuotesRootmapGen-fixture)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(MyClass_v2
                                     MyClass_v2.h
                                     SELECTION MyClass_v2_selection.xml
-                                    NO_ROOTMAP
-                                    FIXTURES_SETUP root-meta-genreflex-MyClass_v2-fixture)
+                                    NO_ROOTMAP)
 
 ROOTTEST_ADD_TEST(escapedQuotesWriteTree
                   MACRO execwriteTree.C
                   OUTREF execwriteTree.ref
                   FIXTURES_REQUIRED root-meta-genreflex-escapedQuotesRootmapGen-fixture
-                                    root-meta-genreflex-MyClass_v2-fixture
                   FIXTURES_SETUP root-meta-genreflex-escapedQuotesWriteTree-fixture)
 
 ROOTTEST_ADD_TEST(escapedQuotesreadTree
@@ -191,53 +181,43 @@ ROOTTEST_ADD_TEST(virtualInheritance
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(typedefSelection
                                     typedefSelection.h
-                                    SELECTION typedefSelection_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-typedefSelection-fixture)
+                                    SELECTION typedefSelection_selection.xml)
 
 ROOTTEST_ADD_TEST(typedefSelection
                   MACRO execTypedefSelection.C
-                  OUTREF execTypedefSelection.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-typedefSelection-fixture)
+                  OUTREF execTypedefSelection.ref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(stlPatternSelection
                                     stlPatternSelection.h
-                                    SELECTION stlPatternSelection_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-stlPatternSelection-fixture)
+                                    SELECTION stlPatternSelection_selection.xml)
 
 ROOTTEST_ADD_TEST(stlPatternSelection
                   MACRO execstlPatternSelection.C
-                  OUTREF execstlPatternSelection.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-stlPatternSelection-fixture)
+                  OUTREF execstlPatternSelection.ref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(complicatedAllocator
                                     complicatedAllocator.h
-                                    SELECTION complicatedAllocator_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-complicatedAllocator-fixture)
+                                    SELECTION complicatedAllocator_selection.xml)
 
 ROOTTEST_ADD_TEST(CheckComplicatedAllocator
                   MACRO execCheckComplicatedAllocator.C
-                  OUTREF execCheckComplicatedAllocator.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-complicatedAllocator-fixture)
+                  OUTREF execCheckComplicatedAllocator.ref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(ns
                                     ns.h
-                                    SELECTION ns_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-ns-fixture)
+                                    SELECTION ns_selection.xml)
 
 ROOTTEST_ADD_TEST(ns
                   MACRO execns.C
-                  OUTREF execns.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-ns-fixture)
+                  OUTREF execns.ref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(attributesCheck
                                     attributesCheck.h
-                                    SELECTION attributesCheck_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-attributesCheck-fixture)
+                                    SELECTION attributesCheck_selection.xml)
 
 ROOTTEST_ADD_TEST(attributesCheck
                   MACRO execAttributesCheck.C
-                  OUTREF execAttributesCheck.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-attributesCheck-fixture)
+                  OUTREF execAttributesCheck.ref)
 
 # ROOT-3746
 ROOTTEST_ADD_TEST(unusedReadRule

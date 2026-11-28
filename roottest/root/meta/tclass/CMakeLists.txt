@@ -79,13 +79,11 @@ ROOTTEST_ADD_TEST(execReadTmplt
                                     root-meta-tclass-execTmpltD-fixture
                                     root-meta-tclass-execTmpltD32-fixture)
 
-ROOTTEST_GENERATE_REFLEX_DICTIONARY(SimpleVector simpleVector.h SELECTION simpleVector_selection.xml
-                                    FIXTURES_SETUP root-meta-tclass-SimpleVector-fixture)
+ROOTTEST_GENERATE_REFLEX_DICTIONARY(SimpleVector simpleVector.h SELECTION simpleVector_selection.xml)
 
 ROOTTEST_ADD_TEST(execSimpleVector
                   MACRO execSimpleVector.C
-                  OUTREF execSimpleVector.ref
-                  FIXTURES_REQUIRED root-meta-tclass-SimpleVector-fixture)
+                  OUTREF execSimpleVector.ref)
 
 ROOTTEST_COMPILE_MACRO(libDuplicate.cxx
                        FIXTURES_SETUP root-meta-tclass-libDuplicate-fixture)
@@ -103,31 +101,26 @@ ROOTTEST_ADD_TEST(execReadSimplePair
 ROOTTEST_GENERATE_DICTIONARY(libdatamemberload
                              datamemberload.h
                              LINKDEF datamemberloadLinkDef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-meta-tclass-libdatamemberload-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(datamemberload
                   MACRO datamemberload.C
-                  COPY_TO_BUILDDIR datamemberload.h
-                  FIXTURES_REQUIRED root-meta-tclass-libdatamemberload-fixture)
+                  COPY_TO_BUILDDIR datamemberload.h)
 
 ROOTTEST_GENERATE_DICTIONARY(libInitOrderDups
                              InitOrderDups.h
                              LINKDEF InitOrderDupsLinkDef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-meta-tclass-libInitOrderDups-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_GENERATE_DICTIONARY(libInitOrder
                              InitOrder.h
                              LINKDEF InitOrderLinkDef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-meta-tclass-libInitOrder-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(execInitOrder
                   MACRO execInitOrder.cxx+
                   COPY_TO_BUILDDIR InitOrder.h
-                  OUTREF execInitOrder.ref
-                  FIXTURES_REQUIRED root-meta-tclass-libInitOrderDups-fixture root-meta-tclass-libInitOrder-fixture)
+                  OUTREF execInitOrder.ref)
 
 if(NOT coverage)
   ROOTTEST_ADD_TEST(tclassStl

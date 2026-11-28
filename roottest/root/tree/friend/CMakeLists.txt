@@ -16,7 +16,6 @@ ROOTTEST_ADD_TEST(unevenFriend
 ROOTTEST_ADD_TEST(file
                   COMMAND ${CMAKE_BINARY_DIR}/roottest/root/io/event/TestIoEvent 10 1 9 1
                   COPY_TO_BUILDDIR MC_uds_reco-1.root MC_uds_reco-2.root
-                  FIXTURES_REQUIRED root-io-event-TestIoEvent-fixture
                   FIXTURES_SETUP root-tree-friend-file-fixture)
 
 ROOTTEST_ADD_TEST(file2

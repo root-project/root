@@ -2750,7 +2750,6 @@ endfunction(ROOTTEST_COMPILE_MACRO)
 #                                    [LINKDEF linkdef]
 #                                    [DEPENDS deps]
 #                                    [OPTIONS opts]
-#                                    [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...]
 #                                    [files ...]      )
 #
 # This macro generates a dictionary <dictname> from the provided <files> and
@@ -2758,8 +2757,7 @@ endfunction(ROOTTEST_COMPILE_MACRO)
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_DICTIONARY dictname)
-  # The FIXTURES_* arguments are ignored: nothing is built at test time anymore.
-  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP;NO_CXXMODULE" "FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" "LINKDEF;SOURCES;DEPENDS;OPTIONS;COMPILE_OPTIONS" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP;NO_CXXMODULE" "" "LINKDEF;SOURCES;DEPENDS;OPTIONS;COMPILE_OPTIONS" ${ARGN})
 
   set(CMAKE_ROOTTEST_DICT ON)
 
@@ -2825,7 +2823,6 @@ endmacro(ROOTTEST_GENERATE_DICTIONARY)
 #                                              [SELECTION sel...]
 #                                              [headerfiles...]
 #                                              [LIBNAME lib...]
-#                                              [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...]
 #                                              [LIBRARIES lib1 lib2 ...]
 #                                              [OPTIONS opt1 opt2 ...])
 #
@@ -2834,8 +2831,7 @@ endmacro(ROOTTEST_GENERATE_DICTIONARY)
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_REFLEX_DICTIONARY dictionary)
-  # The FIXTURES_* arguments are ignored: nothing is built at test time anymore.
-  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP" "SELECTION;LIBNAME;FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" "LIBRARIES;OPTIONS;COMPILE_OPTIONS" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP" "SELECTION;LIBNAME" "LIBRARIES;OPTIONS;COMPILE_OPTIONS" ${ARGN})
 
   set(CMAKE_ROOTTEST_DICT ON)
 
@@ -2898,16 +2894,12 @@ endmacro(ROOTTEST_GENERATE_REFLEX_DICTIONARY)
 # macro ROOTTEST_GENERATE_EXECUTABLE(<executable>
 #                                    [LIBRARIES lib1 lib2 ...]
 #                                    [COMPILE_FLAGS flag1 flag2 ...]
-#                                    [DEPENDS ...]
-#                                    [RESOURCE_LOCK lock]
-#                                    [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...])
+#                                    [DEPENDS ...])
 # This macro builds an executable as part of the regular build.
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_EXECUTABLE executable)
-  # The FIXTURES_* and RESOURCE_LOCK arguments are ignored: nothing is built at
-  # test time anymore.
-  CMAKE_PARSE_ARGUMENTS(ARG "" "RESOURCE_LOCK" "LIBRARIES;COMPILE_FLAGS;DEPENDS;FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "" "" "LIBRARIES;COMPILE_FLAGS;DEPENDS" ${ARGN})
 
   add_executable(${executable} ${ARG_UNPARSED_ARGUMENTS})
   add_dependencies(${executable} ${ROOT_FULLY_BUILT})

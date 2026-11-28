@@ -8,16 +8,14 @@ ROOTTEST_ADD_TEST(checkRuntimeIncludePaths
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(expressiveErrorMessages
                                     expressiveErrorMessages.h
-                                    SELECTION expressiveErrorMessages_selection.xml
-                                    FIXTURES_SETUP root-meta-expressiveErrorMessages-fixture)
+                                    SELECTION expressiveErrorMessages_selection.xml)
 
 ROOTTEST_ADD_TEST(expressiveErrorMessages
                   ENABLE_IF pch
                   MACRO  expressiveErrorMessages.C
                   OUTREF expressiveErrorMessages.ref
                   PASSRC 1
-                  OUTCNV expressiveErrorMessages_filter.sh
-                  FIXTURES_REQUIRED root-meta-expressiveErrorMessages-fixture)
+                  OUTCNV expressiveErrorMessages_filter.sh)
 
 ROOTTEST_ADD_TEST(clingTErrorDiagnostics
                   MACRO clingTErrorDiagnostics.C

@@ -26,7 +26,6 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY( transientNoctor transientNoctor.h
 
 ROOTTEST_ADD_TEST(execTransientNoctor
                   MACRO execTransientNoctor.C
-                  OUTREF execTransientNoctor.ref
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  OUTREF execTransientNoctor.ref)
 
 ROOTTEST_ADD_TESTDIRS()

@@ -2,18 +2,15 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/inc)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(Edm
                                     inc/Wrapper.h
-                                    SELECTION inc/edm_selection.xml
-                                    FIXTURES_SETUP root-meta-cmsUnload-Edm-fixture)
+                                    SELECTION inc/edm_selection.xml)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(Strip
                                     inc/SiStripCluster_classes.h
-                                    SELECTION inc/strip_selection.xml
-                                    FIXTURES_SETUP root-meta-cmsUnload-Strip-fixture)
+                                    SELECTION inc/strip_selection.xml)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(Cluster
                                     inc/ClusterTotals.h
-                                    SELECTION inc/cluster_selection.xml
-                                    FIXTURES_SETUP root-meta-cmsUnload-Cluster-fixture)
+                                    SELECTION inc/cluster_selection.xml)
 
 ROOTTEST_ADD_TEST(copyfiles
                   COMMAND ${CMAKE_COMMAND} -E echo "copy step2.cxx"
@@ -32,10 +29,7 @@ macro(CMS_UNLOAD_TEST name use_rmap)
                     MACROARG "\"${CMAKE_CURRENT_SOURCE_DIR}/scripts/${name}.script\",${use_rmap}"
                     ROOTEXE_OPTS -e "gInterpreter->AddIncludePath(\"-I${CMAKE_CURRENT_SOURCE_DIR}\")"
                     OUTREF ${testname}.ref
-                    FIXTURES_REQUIRED root-meta-cmsUnload-Edm-fixture
-                                      root-meta-cmsUnload-Strip-fixture
-                                      root-meta-cmsUnload-Cluster-fixture
-                                      root-meta-cmsUnload-copyfiles-fixture)
+                    FIXTURES_REQUIRED root-meta-cmsUnload-copyfiles-fixture)
 endmacro(CMS_UNLOAD_TEST)
 
 CMS_UNLOAD_TEST(case1 false)

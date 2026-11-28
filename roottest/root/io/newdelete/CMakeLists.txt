@@ -3,10 +3,8 @@ ROOTTEST_GENERATE_DICTIONARY(libRoottestIoNewdelete
                              LINKDEF LinkDef.h
                              SOURCES Classes.cxx
                              NO_ROOTMAP
-                             NO_CXXMODULE
-                             FIXTURES_SETUP root-io-newdelete-dict-fixture)
+                             NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(run
                   MACRO runClasses.C
-                  OUTREF good.output
-                  FIXTURES_REQUIRED root-io-newdelete-dict-fixture)
+                  OUTREF good.output)

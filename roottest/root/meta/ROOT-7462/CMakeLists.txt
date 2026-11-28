@@ -2,21 +2,17 @@ ROOTTEST_GENERATE_DICTIONARY(instlib
                              instHeader.h
                              instGood.cxx
                              LINKDEF linkdef.h
-                             NO_CXXMODULE
-                             FIXTURES_SETUP root-meta-7462-instlib-fixtures)
+                             NO_CXXMODULE)
 
 ROOTTEST_GENERATE_DICTIONARY(inst2lib
                              instHeader.h
                              instGood.cxx
                              LINKDEF secondLinkdef.h
-                             NO_CXXMODULE NO_ROOTMAP
-                             FIXTURES_SETUP root-meta-7462-inst2lib-fixtures)
+                             NO_CXXMODULE NO_ROOTMAP)
 
 ROOTTEST_ADD_TEST(WriteFile
                   MACRO execWriteFile.C
                   OUTREF execWriteFile.ref
-                  FIXTURES_REQUIRED root-meta-7462-instlib-fixtures
-                                    root-meta-7462-inst2lib-fixtures
                   FIXTURES_SETUP root-meta-7462-WriteFile-fixtures)
 
 ROOTTEST_ADD_TEST(Test

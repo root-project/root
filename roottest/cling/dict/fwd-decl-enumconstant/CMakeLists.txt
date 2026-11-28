@@ -6,5 +6,4 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(fwdDeclEnumconstantDict
 
 ROOTTEST_ADD_TEST(fwdDeclEnumconstant
                   MACRO execfwdDeclEnumconstant.C
-                  DEPENDS fwdDeclEnumconstantDict-libgen-build
                   LABELS roottest regression cling)

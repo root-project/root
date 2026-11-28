@@ -17,7 +17,6 @@ ROOTTEST_ADD_TEST(ScanFail
 
 ROOTTEST_ADD_TEST(writefile
                   COMMAND ${CMAKE_BINARY_DIR}/roottest/root/io/event/TestIoEvent 10 1 0 1 600
-                  FIXTURES_REQUIRED root-io-event-TestIoEvent-fixture
                   FIXTURES_SETUP root-treeformula-sync-writefile-fixture)
 
 ROOTTEST_ADD_TEST(readfile-0

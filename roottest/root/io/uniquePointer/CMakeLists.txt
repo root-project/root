@@ -45,8 +45,7 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(classes3 classes3.h  SELECTION sel3.xml)
 
 ROOTTEST_ADD_TEST(checkDictionaries
                   MACRO checkDictionaries.C
-                  ${WILLFAIL_ON_WIN32}
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  ${WILLFAIL_ON_WIN32})
 
 ROOTTEST_ADD_TEST(aclicDataMemberSelection
                   MACRO aclic01.C+
@@ -56,8 +55,7 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(classes2 classes2.h  SELECTION sel2.xml)
 
 ROOTTEST_ADD_TEST(streamerInfoError
                   MACRO streamerInfoError.C
-                  OUTREF streamerInfoError.eref
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  OUTREF streamerInfoError.eref)
 
 ROOTTEST_ADD_TEST(customDeleteError
                   COMMAND ${ROOT_genreflex_CMD} ${CMAKE_CURRENT_SOURCE_DIR}/classesError1.h
@@ -76,7 +74,6 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(classes classes.h  SELECTION sel.xml)
 ROOTTEST_ADD_TEST(simpleWriteRead
                   MACRO rw.C
                   OUTREF simpleWriteRead.ref
-                  DEPENDS ${GENERATE_REFLEX_TEST}
                   FIXTURES_SETUP root-io-uniquePointer-simpleWriteRead-fixture)
 
 ROOTTEST_ADD_TEST(simpleRead
@@ -88,7 +85,6 @@ ROOTTEST_ADD_TEST(simpleRead
 ROOTTEST_ADD_TEST(simpleWriteReadConst
                   MACRO  rwconst.C
                   OUTREF simpleWriteReadconst.ref
-                  DEPENDS ${GENERATE_REFLEX_TEST}
                   FIXTURES_SETUP root-io-uniquePointer-simpleWriteReadConst-fixture)
 
 ROOTTEST_ADD_TEST(simpleReadConst

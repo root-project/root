@@ -1,13 +1,11 @@
 ROOTTEST_GENERATE_DICTIONARY(customConstructor
                              customConstructor.C
                              LINKDEF linkdef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-io-alloc-customConstructor-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(customConstructorLib
                   MACRO runcustomConstructor.C
-                  OUTREF customConstructor.ref-notemplateCtor
-                  FIXTURES_REQUIRED root-io-alloc-customConstructor-fixture)
+                  OUTREF customConstructor.ref-notemplateCtor)
 
 ROOTTEST_COMPILE_MACRO(customLoader.C
                        FIXTURES_SETUP root-io-alloc-customLoader-fixture)

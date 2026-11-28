@@ -15,5 +15,4 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(dict definitions.h
 
 ROOTTEST_ADD_TEST(load
                   MACRO load.C
-                  OUTREF load.ref
-                  FIXTURES_REQUIRED ${GENERATE_REFLEX_TEST}-fixture)
+                  OUTREF load.ref)

@@ -84,17 +84,14 @@ foreach(_mask IN LISTS _masks)
   # Unlike file(WRITE), this keeps the timestamp if the content is unchanged,
   # so that rerunning CMake does not regenerate the dictionaries.
   file(CONFIGURE OUTPUT "${_selection_file}" CONTENT "${_selection}" @ONLY)
-  set(_fixture "root-meta-missingDictionaries-${_mask}-fixture")
 
   ROOTTEST_GENERATE_REFLEX_DICTIONARY(missingDictionaries${_mask}
                                       header.h
                                       SELECTION "${_selection_file}"
-                                      NO_ROOTMAP
-                                      FIXTURES_SETUP ${_fixture})
+                                      NO_ROOTMAP)
 
   ROOTTEST_ADD_TEST(missingDictionaries${_mask}
                     MACRO checkMissingDictionaries.C
                     MACROARG
-                      "${_mask},\"$<TARGET_FILE:${targetname_libgen}>\""
-                    FIXTURES_REQUIRED ${_fixture})
+                      "${_mask},\"$<TARGET_FILE:${targetname_libgen}>\"")
 endforeach()

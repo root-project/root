@@ -20,7 +20,6 @@ ROOTTEST_GENERATE_DICTIONARY(
     NO_CXXMODULE
     ${CMAKE_CURRENT_SOURCE_DIR}/AtlasLikeDataVector.hxx
     LINKDEF ${CMAKE_CURRENT_SOURCE_DIR}/selection.xml
-    FIXTURES_SETUP atlas_datavector_dict_setup
 )
 
 # Generate an executable to write an RNTuple with a field of type
@@ -31,9 +30,7 @@ ROOTTEST_GENERATE_DICTIONARY(
 ROOTTEST_GENERATE_EXECUTABLE(
     write
     write.cxx
-    LIBRARIES Core RIO ROOTNTuple
-    FIXTURES_REQUIRED atlas_datavector_dict_setup
-    FIXTURES_SETUP atlas_datavector_write_setup)
+    LIBRARIES Core RIO ROOTNTuple)
 
 # Generate an executable to read back the RNTuple with a field of type
 # AtlasLikeDataVector<CustomStruct>. Note that we don't link explicitly
@@ -43,13 +40,10 @@ ROOTTEST_GENERATE_EXECUTABLE(
 ROOTTEST_GENERATE_EXECUTABLE(
     read
     read.cxx
-    LIBRARIES Core RIO ROOTNTuple GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main
-    FIXTURES_REQUIRED atlas_datavector_dict_setup
-    FIXTURES_SETUP atlas_datavector_read_setup)
+    LIBRARIES Core RIO ROOTNTuple GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main)
 
 ROOTTEST_ADD_TEST(write
     EXEC ${CMAKE_CURRENT_BINARY_DIR}/write
-    FIXTURES_REQUIRED atlas_datavector_write_setup
     FIXTURES_SETUP atlas_datavector_write_done)
 
 # In the reading test we rely on the templated call that uses the shortened
@@ -57,7 +51,7 @@ ROOTTEST_ADD_TEST(write
 ROOTTEST_ADD_TEST(read
     EXEC ${CMAKE_CURRENT_BINARY_DIR}/read
     COPY_TO_BUILDDIR ${CMAKE_CURRENT_SOURCE_DIR}/AtlasLikeDataVector.hxx
-    FIXTURES_REQUIRED "atlas_datavector_read_setup;atlas_datavector_write_done")
+    FIXTURES_REQUIRED atlas_datavector_write_done)
 
 # Regression test for the Python-only side of the issue. The lazy template
 # instantiation done by the Python bindings was leading to a faulty behaviour:
@@ -75,6 +69,5 @@ if(pyroot)
         template_instantiation
         template_instantiation.py
         GENERIC
-        PYTHON_DEPS pytest
-        FIXTURES_REQUIRED atlas_datavector_dict_setup)
+        PYTHON_DEPS pytest)
 endif()

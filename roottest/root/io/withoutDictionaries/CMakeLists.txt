@@ -5,8 +5,7 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(VectorDMWriteWithoutDictionary
 
 ROOTTEST_ADD_TEST(VectorDMWriteWithoutDictionary
                   OUTREF execVectorDMWriteWithoutDictionary.ref
-                  MACRO execVectorDMWriteWithoutDictionary.C
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  MACRO execVectorDMWriteWithoutDictionary.C)
 
 ROOTTEST_ADD_TEST(CheckMissingDictionaries
                   MACRO checkMissingDictionaries.C
@@ -19,8 +18,7 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(IOWithoutDictionaries
 ROOTTEST_ADD_TEST(IOWithoutDictionaries
                   MACRO execIOWithoutDictionaries.C
                   OUTREF execIOWithoutDictionaries.oref
-                  ERRREF execIOWithoutDictionaries.eref
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  ERRREF execIOWithoutDictionaries.eref)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(RowWiseNoProxyWarning
                                     RowWiseNoProxyWarning.h
@@ -28,5 +26,4 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(RowWiseNoProxyWarning
 
 ROOTTEST_ADD_TEST(RowWiseNoProxyWarning
                   MACRO execRowWiseNoProxyWarning.C
-                  OUTREF execRowWiseNoProxyWarning.ref
-                  DEPENDS ${GENERATE_REFLEX_TEST})
+                  OUTREF execRowWiseNoProxyWarning.ref)

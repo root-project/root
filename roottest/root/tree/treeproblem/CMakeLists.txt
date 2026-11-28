@@ -1,12 +1,10 @@
 ROOTTEST_GENERATE_DICTIONARY(libFoo
                              Foo.h
                              SOURCES Foo.cxx
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-tree-treeproblem-Foo)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(writer
                   MACRO writer.C
-                  FIXTURES_REQUIRED root-tree-treeproblem-Foo
                   FIXTURES_SETUP root-tree-treeproblem-writer)
 
 ROOTTEST_ADD_TEST(reader

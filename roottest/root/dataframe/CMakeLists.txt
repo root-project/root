@@ -226,16 +226,13 @@ ROOTTEST_GENERATE_DICTIONARY(
   ClassWithSequenceContainersDict
   ${CMAKE_CURRENT_SOURCE_DIR}/ClassWithSequenceContainers.hxx
   LINKDEF ${CMAKE_CURRENT_SOURCE_DIR}/ClassWithSequenceContainersLinkDef.hxx
-  FIXTURES_SETUP ClassWithSequenceContainersDict_setup
 )
 ROOTTEST_GENERATE_EXECUTABLE(
     dataframe_sequence_containers
     dataframe_sequence_containers.cxx ClassWithSequenceContainersDict.cxx
     LIBRARIES ${DFLIBRARIES} GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport
     DEPENDS ClassWithSequenceContainersDict
-    FIXTURES_SETUP dataframe_sequence_containers_setup
 )
 ROOTTEST_ADD_TEST(dataframe_sequence_containers
     EXEC ${CMAKE_CURRENT_BINARY_DIR}/dataframe_sequence_containers
-    FIXTURES_REQUIRED dataframe_sequence_containers_setup
 )

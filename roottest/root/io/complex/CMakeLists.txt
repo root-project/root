@@ -1,12 +1,10 @@
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(classWithComplex
                                     classWithComplex.h
-                                    SELECTION classWithComplex_selection.xml
-                                    FIXTURES_SETUP root-io-complex-dict-fixture)
+                                    SELECTION classWithComplex_selection.xml)
 
 ROOTTEST_ADD_TEST(writeClassWithComplex
                   MACRO  execwriteClassWithComplex.C
                   OUTREF execwriteClassWithComplex.ref
-                  FIXTURES_REQUIRED root-io-complex-dict-fixture
                   FIXTURES_SETUP root-io-complex-writeClassWithComplex-fixture)
 
 ROOTTEST_ADD_TEST(readClassWithComplex

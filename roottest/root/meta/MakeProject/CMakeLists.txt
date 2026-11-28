@@ -1,8 +1,7 @@
 ROOTTEST_GENERATE_DICTIONARY(stl_makeproject_test
                              stl_makeproject_test.h
                              LINKDEF stl_makeproject_test_linkdef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-meta-MakeProject-stl_makeproject_test-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 # If we build roottest in-tree, add a dependecy on Hist because the header
 # includes TH1D.
 if(TARGET Hist)
@@ -48,7 +47,6 @@ if(runtime_cxxmodules)
                   PRECMD ./enable_modulemap.sh ${CMAKE_CURRENT_BINARY_DIR}
                   MACRO create_makeproject_examples.C
                   OUTREF create_makeproject_examples.ref
-                  FIXTURES_REQUIRED root-meta-MakeProject-stl_makeproject_test-fixture
                   FIXTURES_SETUP root-meta-MakeProject-examples-fixture)
 
     ROOTTEST_ADD_TEST(stltest
@@ -97,7 +95,6 @@ else()
                   COPY_TO_BUILDDIR stl_makeproject_test.h
                   MACRO create_makeproject_examples.C
                   OUTREF create_makeproject_examples.ref
-                  FIXTURES_REQUIRED root-meta-MakeProject-stl_makeproject_test-fixture
                   FIXTURES_SETUP root-meta-MakeProject-examples-fixture)
 
     ROOTTEST_ADD_TEST(stltest

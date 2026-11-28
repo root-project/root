@@ -12,7 +12,6 @@ ROOTTEST_ADD_TEST(WriteFile
                   ROOTEXE_OPTS -e "(void)gSystem->Load(\"libbase\")"
                   OUTREF execWriteFile${ref_suffix}
                   TIMEOUT 600
-                  FIXTURES_REQUIRED root-io-transient-base-build
                   FIXTURES_SETUP root-io-transient-base-WriteFile-fixture)
 
 set(root_includepaths
