@@ -93,9 +93,6 @@ if(MSVC AND NOT win_broken_tests)
   list(APPEND dataframe_veto analysis/dataframe/df037_TTreeEventMatching.py)
   # The RooFit SBI tutorials fail on Windows for unknown reasons
   list(APPEND roofit_veto roofit/roofit/rf617_simulation_based_inference_multidimensional.py)
-  # Fails on Windows x86 with IncrementalExecutor::executeFunction:
-  # symbol '__std_find_trivial_4@12' unresolved while linking [cling interface function]!
-  list(APPEND roofit_veto roofit/roofit/rf619_discrete_profiling.C)
   # The tmva100_DataPreparation.py fails on Windows with the following error:
   # CMake Error at C:/ROOT-CI/build/RootTestDriver.cmake:232 (message):
   #   error code: -529697949
@@ -197,13 +194,6 @@ if(NOT roofit)
   set(roofit_veto roofit/roofit/*.C roofit/roofit/*.py
                   roofit/roostats/*.C roofit/roostats/*.py
                   roofit/histfactory/*.C roofit/histfactory/*.py)
-else()
-  if(MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 4 AND NOT llvm13_broken_tests)
-    # The following tutorials are failing with this error:
-    # IncrementalExecutor::executeFunction: symbol '__std_find_trivial_4@12' unresolved while linking [cling interface function]!
-    # on Windows 32 bit and Visual Studio v17.8
-    list(APPEND roofit_veto roofit/roofit/rf614_binned_fit_problems.C)
-  endif()
 endif()
 
 if(NOT unuran)
