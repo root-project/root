@@ -679,7 +679,11 @@ public:
    /// What alignof(T) for this type returns
    virtual size_t GetAlignment() const = 0;
    std::uint32_t GetTraits() const { return fTraits; }
-   bool HasReadCallbacks() const { return !fReadCallbacks.empty(); }
+   virtual bool R__DEPRECATED(6, 46, "This queries internal state that should not be required in user code")
+      HasReadCallbacks() const
+   {
+      return false;
+   }
 
    const std::string &GetFieldName() const { return *fFieldName; }
    /// Returns the field name and parent field names separated by dots (`grandparent.parent.child`)

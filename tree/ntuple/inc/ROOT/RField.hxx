@@ -180,6 +180,8 @@ protected:
    /// Fields may not have an on-disk representation (e.g., when inserted by schema evolution), in which case the passed
    /// field descriptor is nullptr.
    std::vector<const TSchemaRule *> FindRules(const ROOT::RFieldDescriptor *fieldDesc) const;
+
+   bool HasReadCallbacks() const final { return !fReadCallbacks.empty(); }
 };
 
 /// The field for a class with dictionary
