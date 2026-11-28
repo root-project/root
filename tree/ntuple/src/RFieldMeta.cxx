@@ -359,14 +359,14 @@ std::vector<const ROOT::TSchemaRule *> ROOT::RRuleField::FindRules(const ROOT::R
    return rules;
 }
 
-void ROOT::RRuleField::AddReadCallbacksFromIORule(const TSchemaRule *rule, std::size_t subObjectOffset)
+void ROOT::RRuleField::AddFuncsFromIORule(const TSchemaRule *rule, std::size_t subObjectOffset)
 {
    auto func = rule->GetReadFunctionPointer();
    if (func == nullptr) {
       // Can happen for rename rules
       return;
    }
-   fReadCallbacks.emplace_back(
+   fRuleFuncs.emplace_back(
       [func, subObjectOffset, stagingClass = fStagingClass, stagingArea = fStagingArea.get()](void *target) {
          TVirtualObject onfileObj{nullptr};
          onfileObj.fClass = stagingClass;
@@ -376,9 +376,9 @@ void ROOT::RRuleField::AddReadCallbacksFromIORule(const TSchemaRule *rule, std::
       });
 }
 
-void ROOT::RRuleField::InvokeReadCallbacks(void *target)
+void ROOT::RRuleField::InvokeRuleFuncs(void *target)
 {
-   for (const auto &func : fReadCallbacks)
+   for (const auto &func : fRuleFuncs)
       func(target);
 }
 
@@ -503,7 +503,7 @@ void ROOT::RClassField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
    for (unsigned i = 0; i < fSubfields.size(); i++) {
       CallReadOn(*fSubfields[i], globalIndex, static_cast<unsigned char *>(to) + fSubfieldsInfo[i].fOffset);
    }
-   InvokeReadCallbacks(to);
+   InvokeRuleFuncs(to);
 }
 
 void ROOT::RClassField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to)
@@ -514,7 +514,7 @@ void ROOT::RClassField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to
    for (unsigned i = 0; i < fSubfields.size(); i++) {
       CallReadOn(*fSubfields[i], localIndex, static_cast<unsigned char *>(to) + fSubfieldsInfo[i].fOffset);
    }
-   InvokeReadCallbacks(to);
+   InvokeRuleFuncs(to);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RClassField::BeforeConnectPageSource(ROOT::Internal::RPageSource &pageSource)
@@ -607,7 +607,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::RClassField::BeforeConnectPageSource(ROO
    }
 
    for (const auto rule : rules) {
-      AddReadCallbacksFromIORule(rule);
+      AddFuncsFromIORule(rule);
    }
 
    // Iterate over all sub fields in memory and mark those as missing that are not in the descriptor.
@@ -1044,7 +1044,7 @@ void ROOT::RSoAField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
       }
    }
 
-   InvokeReadCallbacks(to);
+   InvokeRuleFuncs(to);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RSoAField::BeforeConnectPageSource(ROOT::Internal::RPageSource & /*pageSource*/)
@@ -1073,7 +1073,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::RSoAField::BeforeConnectPageSource(ROOT:
    }
 
    for (const auto &r : fRules) {
-      AddReadCallbacksFromIORule(r.fRule, r.fOffset);
+      AddFuncsFromIORule(r.fRule, r.fOffset);
    }
 
    return nullptr;
