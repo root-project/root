@@ -954,12 +954,6 @@ ROOT::RFieldBase::EnsureCompatibleColumnTypes(const ROOT::RNTupleDescriptor &des
                             "(representation index: " + std::to_string(representationIndex) + ")"));
 }
 
-void ROOT::RFieldBase::AddReadCallback(const ReadCallback_t &func)
-{
-   fReadCallbacks.push_back(func);
-   fIsSimple = false;
-}
-
 void ROOT::RFieldBase::AutoAdjustColumnTypes(const ROOT::RNTupleWriteOptions &options)
 {
    // Sampled upfront: the block below sets representatives, which would clear the "default" state.
