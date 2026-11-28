@@ -233,7 +233,7 @@ if(NOT MSVC OR win_broken_tests)
                     MACRO  exectsenums.C
                     OUTREF exectsenums.ref
                     FIXTURES_REQUIRED root-multicore-tsenums-fixture
-                    FIXTURE_SETUP root-multicore-tsenumstest-fixture)
+                    FIXTURES_SETUP root-multicore-tsenumstest-fixture)
 endif()
 
 ROOTTEST_ADD_TEST(semaphore
