@@ -560,9 +560,7 @@ protected:
 
    /// Set a user-defined function to be called after reading a value, giving a chance to inspect and/or modify the
    /// value object.
-   /// Returns an index that can be used to remove the callback.
-   size_t AddReadCallback(const ReadCallback_t &func);
-   void RemoveReadCallback(size_t idx);
+   void AddReadCallback(const ReadCallback_t &func);
 
    // Perform housekeeping tasks for global to cluster-local index translation
    virtual void CommitClusterImpl() {}

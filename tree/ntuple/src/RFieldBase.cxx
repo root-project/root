@@ -954,17 +954,10 @@ ROOT::RFieldBase::EnsureCompatibleColumnTypes(const ROOT::RNTupleDescriptor &des
                             "(representation index: " + std::to_string(representationIndex) + ")"));
 }
 
-size_t ROOT::RFieldBase::AddReadCallback(const ReadCallback_t &func)
+void ROOT::RFieldBase::AddReadCallback(const ReadCallback_t &func)
 {
    fReadCallbacks.push_back(func);
    fIsSimple = false;
-   return fReadCallbacks.size() - 1;
-}
-
-void ROOT::RFieldBase::RemoveReadCallback(size_t idx)
-{
-   fReadCallbacks.erase(fReadCallbacks.begin() + idx);
-   fIsSimple = (fTraits & kTraitMappable) && !fIsArtificial && fReadCallbacks.empty();
 }
 
 void ROOT::RFieldBase::AutoAdjustColumnTypes(const ROOT::RNTupleWriteOptions &options)
