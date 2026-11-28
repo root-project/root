@@ -134,7 +134,9 @@ public:
 /// Base class for fields that are subject to I/O customization rules. Used by the class field and the SoA field.
 class RRuleField : public RFieldBase {
 protected:
-   using ReadCallback_t = std::function<void(void *)>;
+   // The read rule function receives a pointer to the in-memory object
+   using RuleFunc_t = std::function<void(void *)>;
+
    // Information to read into the staging area a field that is used as an input to an I/O customization rule
    struct RStagingItem {
       /// The field used to read the on-disk data. The fields type may be different from the on-disk type as long
@@ -159,7 +161,7 @@ protected:
    std::unordered_map<std::string, RStagingItem> fStagingItems; ///< Lookup staging items by member name
 
    /// List of functions to be called after reading a value
-   std::vector<ReadCallback_t> fReadCallbacks;
+   std::vector<RuleFunc_t> fRuleFuncs;
 
    RRuleField(std::string_view name, std::string_view type, TClass *classp, ROOT::ENTupleStructure structure);
 
@@ -173,19 +175,19 @@ protected:
    /// that corresponds to the on-disk field.
    void PrepareStagingArea(const std::vector<const TSchemaRule *> &rules, const ROOT::RNTupleDescriptor &desc,
                            const ROOT::RFieldDescriptor &classFieldId);
-   /// Register post-read callback corresponding to a ROOT I/O customization rules.
+   /// Register post-read functions corresponding to a ROOT I/O customization rules.
    /// The sub object offset allows to apply the rule to a nested object within the passed target.
    /// This is used to execute rules on base classes and nested classes in a SoA field.
-   void AddReadCallbacksFromIORule(const TSchemaRule *rule, std::size_t subObjectOffset = 0);
+   void AddFuncsFromIORule(const TSchemaRule *rule, std::size_t subObjectOffset = 0);
    /// Apply the I/O rules to the provided in-memory object
-   void InvokeReadCallbacks(void *target);
+   void InvokeRuleFuncs(void *target);
    /// Given the on-disk information from the page source, find all the I/O customization rules that apply
    /// to the class field at hand, to which the fieldDesc descriptor, if provided, must correspond.
    /// Fields may not have an on-disk representation (e.g., when inserted by schema evolution), in which case the passed
    /// field descriptor is nullptr.
    std::vector<const TSchemaRule *> FindRules(const ROOT::RFieldDescriptor *fieldDesc) const;
 
-   bool HasReadCallbacks() const final { return !fReadCallbacks.empty(); }
+   bool HasReadCallbacks() const final { return !fRuleFuncs.empty(); }
 };
 
 /// The field for a class with dictionary
