@@ -52,7 +52,6 @@ namespace Internal {
 
 class RPageSink;
 class RPageSource;
-struct RFieldCallbackInjector;
 struct RFieldRepresentationModifier;
 struct RNTupleAttrEntry;
 
@@ -109,8 +108,7 @@ This is and can only be partially enforced through C++.
 class RFieldBase {
    friend class RFieldZero;                                    // to reset fParent pointer in ReleaseSubfields()
    friend class ROOT::Detail::RRawPtrWriteEntry;               // to call Append()
-   friend class ROOT::RNTupleAttrSetReader;      // for field->Read() in LoadEntry()
-   friend struct ROOT::Internal::RFieldCallbackInjector;       // used for unit tests
+   friend class ROOT::RNTupleAttrSetReader;                    // for field->Read() in LoadEntry()
    friend struct ROOT::Internal::RFieldRepresentationModifier; // used for unit tests
    friend void Internal::CallFlushColumnsOnField(RFieldBase &);
    friend void Internal::CallCommitClusterOnField(RFieldBase &);
@@ -557,10 +555,6 @@ protected:
 
    /// Fields may need direct access to the principal column of their subfields, e.g. in RRVecField::ReadBulk()
    static ROOT::Internal::RColumn *GetPrincipalColumnOf(const RFieldBase &other) { return other.fPrincipalColumn; }
-
-   /// Set a user-defined function to be called after reading a value, giving a chance to inspect and/or modify the
-   /// value object.
-   void AddReadCallback(const ReadCallback_t &func);
 
    // Perform housekeeping tasks for global to cluster-local index translation
    virtual void CommitClusterImpl() {}

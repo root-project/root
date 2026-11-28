@@ -683,64 +683,6 @@ TEST(RNTuple, RawPtrWriteEntry)
    EXPECT_EQ(2.0, *reader->GetModel().GetDefaultEntry().GetPtr<float>("pt"));
 }
 
-namespace ROOT::Internal {
-struct RFieldCallbackInjector {
-   template <typename FieldT>
-   static void Inject(FieldT &field, ROOT::RFieldBase::ReadCallback_t func)
-   {
-      field.AddReadCallback(func);
-   }
-};
-} // namespace ROOT::Internal
-namespace {
-unsigned gNCallReadCallback = 0;
-}
-
-TEST(RNTuple, ReadCallback)
-{
-   using RFieldCallbackInjector = ROOT::Internal::RFieldCallbackInjector;
-
-   FileRaii fileGuard("test_ntuple_readcb.ntuple");
-   {
-      auto model = RNTupleModel::Create();
-      auto fieldI32 = model->MakeField<std::int32_t>("i32");
-      auto fieldKlass = model->MakeField<CustomStruct>("klass");
-      auto ntuple = RNTupleWriter::Recreate(std::move(model), "f", fileGuard.GetPath());
-      fieldKlass->a = 42.0;
-      fieldKlass->s = "abc";
-      ntuple->Fill();
-      *fieldI32 = 1;
-      fieldKlass->a = 24.0;
-      ntuple->Fill();
-   }
-
-   auto model = RNTupleModel::Create();
-   auto fieldI32 = std::make_unique<RField<std::int32_t>>("i32");
-   auto fieldKlass = std::make_unique<RField<CustomStruct>>("klass");
-   RFieldCallbackInjector::Inject(*fieldI32, [](void *target) {
-      static std::int32_t expected = 0;
-      EXPECT_EQ(*static_cast<std::int32_t *>(target), expected++);
-      gNCallReadCallback++;
-   });
-   RFieldCallbackInjector::Inject(*fieldI32, [](void *) { gNCallReadCallback++; });
-   RFieldCallbackInjector::Inject(*fieldKlass, [](void *target) {
-      auto typedValue = static_cast<CustomStruct *>(target);
-      typedValue->a = 1337.0; // should change the value on the default entry
-      gNCallReadCallback++;
-   });
-   model->AddField(std::move(fieldI32));
-   model->AddField(std::move(fieldKlass));
-
-   auto ntuple = RNTupleReader::Open(std::move(model), "f", fileGuard.GetPath());
-   auto rdKlass = ntuple->GetModel().GetDefaultEntry().GetPtr<CustomStruct>("klass");
-   EXPECT_EQ(2U, ntuple->GetNEntries());
-   ntuple->LoadEntry(0);
-   EXPECT_EQ(1337.0, rdKlass->a);
-   ntuple->LoadEntry(1);
-   EXPECT_EQ(1337.0, rdKlass->a);
-   EXPECT_EQ(6U, gNCallReadCallback);
-}
-
 TEST(RNTuple, FillBytesWritten)
 {
    FileRaii fileGuard("test_ntuple_fillbytes.ntuple");
