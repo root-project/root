@@ -180,7 +180,7 @@ public:
    {
       EnsureMatchingModel(token);
       EnsureMatchingType<T>(token);
-      fValues[token.fIndex].Bind(objPtr);
+      fValues[token.fIndex].Bind(std::move(objPtr));
    }
 
    /// Bind the value for the field, referenced by its name, to `objPtr`.
@@ -193,7 +193,7 @@ public:
    template <typename T>
    void BindValue(std::string_view fieldName, std::shared_ptr<T> objPtr)
    {
-      BindValue<T>(GetToken(fieldName), objPtr);
+      BindValue<T>(GetToken(fieldName), std::move(objPtr));
    }
 
    /// Bind the value for the field, referenced by `token`, to `rawPtr`.
