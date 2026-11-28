@@ -10,7 +10,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_ntplevolv
   write_ntplevolv.cxx ntplevolv_v2_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_ntplevolv_v2_dictionary
+  DEPENDS ntplevolv_v2_dict
   FIXTURES_SETUP write_ntplevolv_excutable)
 
 ROOTTEST_ADD_TEST(write_ntplevolv
@@ -30,7 +30,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   read_ntplevolv
   read_ntplevolv.cxx ntplevolv_v3_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_ntplevolv_v3_dictionary
+  DEPENDS ntplevolv_v3_dict
   FIXTURES_SETUP read_ntplevolv_excutable)
 
 ROOTTEST_ADD_TEST(read_ntplevolv

@@ -60,7 +60,7 @@ ROOTTEST_GENERATE_DICTIONARY(StreamerLoopMemberwiseDict
 ROOTTEST_GENERATE_EXECUTABLE(StreamerLoopMemberwise
                     runStreamerLoopMemberwise.cxx StreamerLoopMemberwiseDict.cxx
                     LIBRARIES Core RIO Tree GTest::gtest GTest::gtest_main ROOT::TestSupport
-                    FIXTURES_REQUIRED root-io-vararyobj-StreamerLoopMemberwiseDict-fixture
+                    DEPENDS StreamerLoopMemberwiseDict
                     FIXTURES_SETUP root-io-vararyobj-StreamerLoopMemberwise-fixture)
 
 ROOTTEST_ADD_TEST(StreamerLoopMemberwise

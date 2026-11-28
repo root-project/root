@@ -20,3 +20,4 @@ ROOTTEST_GENERATE_DICTIONARY(libTwoInOne
                   SOURCES Dict32.cxx
                   NO_ROOTMAP NO_CXXMODULE
                   FIXTURES_REQUIRED root-io-double32-Dict32-fixture)
+add_dependencies(libTwoInOnelibgen Dict32)

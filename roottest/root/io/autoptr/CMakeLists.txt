@@ -10,7 +10,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_autoptr
   write_autoptr.cxx test_auto_ptr_v2_dict.cxx
   LIBRARIES Core RIO Tree
-  FIXTURES_REQUIRED root-io-autoptr-dictv2-fixture
+  DEPENDS test_auto_ptr_v2_dict
   FIXTURES_SETUP root-io-autoptr-write_autoptr_executable-fixture)
 
 ROOTTEST_ADD_TEST(write_autoptr
@@ -30,7 +30,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   evolve_autoptr
   evolve_autoptr.cxx test_auto_ptr_v3_dict.cxx
   LIBRARIES Core RIO Tree
-  FIXTURES_REQUIRED root-io-autoptr-dictv3-fixture
+  DEPENDS test_auto_ptr_v3_dict
   FIXTURES_SETUP root-io-autoptr-evolve_autoptr_executable-fixture)
 
 ROOTTEST_ADD_TEST(evolve_autoptr

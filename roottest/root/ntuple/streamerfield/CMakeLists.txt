@@ -10,7 +10,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_event
   write_event.cxx event_v2_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_event_v2_dictionary
+  DEPENDS event_v2_dict
   FIXTURES_SETUP streamerfield_write_event_excutable)
 
 ROOTTEST_ADD_TEST(write_event
@@ -30,7 +30,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   read_event
   read_event.cxx event_v3_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_event_v3_dictionary
+  DEPENDS event_v3_dict
   FIXTURES_SETUP streamerfield_read_event_executable)
 
 ROOTTEST_ADD_TEST(read_event

@@ -8,4 +8,5 @@ if(broken_tests)
     TFileInfo.h
     LINKDEF oldLinkDef.h
     FIXTURES_REQUIRED io-constmembers-normal)
+  add_dependencies(old normal)
 endif()

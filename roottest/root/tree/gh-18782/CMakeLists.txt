@@ -14,7 +14,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
     runtest.cxx
     ${MYPARTICLE_DICTNAME}.cxx
     LIBRARIES Core RIO Tree GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main
-    FIXTURES_REQUIRED myparticle_dict_setup
+    DEPENDS ${MYPARTICLE_DICTNAME}
     FIXTURES_SETUP myparticle_runtest_setup)
 
 ROOTTEST_ADD_TEST(runtest

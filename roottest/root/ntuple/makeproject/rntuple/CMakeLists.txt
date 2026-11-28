@@ -13,7 +13,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_rntuple
   write_rntuple.cxx rntuple_event_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_event_dictionary_rntuple
+  DEPENDS rntuple_event_dict
   FIXTURES_SETUP write_rntuple_executable)
 
 ROOTTEST_ADD_TEST(write_rntuple

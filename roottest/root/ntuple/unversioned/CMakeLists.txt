@@ -10,7 +10,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_ntplhit
   write_ntplhit.cxx ntplhit_old_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_ntplhit_old_dictionary
+  DEPENDS ntplhit_old_dict
   FIXTURES_SETUP write_ntplhit_excutable)
 
 ROOTTEST_ADD_TEST(write_ntplhit
@@ -30,7 +30,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   read_ntplhit
   read_ntplhit.cxx ntplhit_new_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_ntplhit_new_dictionary
+  DEPENDS ntplhit_new_dict
   FIXTURES_SETUP read_ntplhit_excutable)
 
 ROOTTEST_ADD_TEST(read_ntplhit

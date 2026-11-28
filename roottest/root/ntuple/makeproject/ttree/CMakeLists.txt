@@ -14,7 +14,7 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_ttree
   write_ttree.cxx ttree_event_dict.cxx
   LIBRARIES Core RIO Tree
-  FIXTURES_REQUIRED generated_event_dictionary_ttree
+  DEPENDS ttree_event_dict
   FIXTURES_SETUP write_ttree_executable)
 
 ROOTTEST_ADD_TEST(write_ttree
