@@ -376,6 +376,12 @@ void ROOT::RRuleField::AddReadCallbacksFromIORule(const TSchemaRule *rule, std::
       });
 }
 
+void ROOT::RRuleField::InvokeReadCallbacks(void *target)
+{
+   for (const auto &func : fReadCallbacks)
+      func(target);
+}
+
 //------------------------------------------------------------------------------
 
 ROOT::RClassField::RClassField(std::string_view fieldName, const RClassField &source)
@@ -497,6 +503,7 @@ void ROOT::RClassField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
    for (unsigned i = 0; i < fSubfields.size(); i++) {
       CallReadOn(*fSubfields[i], globalIndex, static_cast<unsigned char *>(to) + fSubfieldsInfo[i].fOffset);
    }
+   InvokeReadCallbacks(to);
 }
 
 void ROOT::RClassField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to)
@@ -507,6 +514,7 @@ void ROOT::RClassField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to
    for (unsigned i = 0; i < fSubfields.size(); i++) {
       CallReadOn(*fSubfields[i], localIndex, static_cast<unsigned char *>(to) + fSubfieldsInfo[i].fOffset);
    }
+   InvokeReadCallbacks(to);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RClassField::BeforeConnectPageSource(ROOT::Internal::RPageSource &pageSource)
@@ -1035,6 +1043,8 @@ void ROOT::RSoAField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
          }
       }
    }
+
+   InvokeReadCallbacks(to);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RSoAField::BeforeConnectPageSource(ROOT::Internal::RPageSource & /*pageSource*/)

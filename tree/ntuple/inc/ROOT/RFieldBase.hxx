@@ -286,12 +286,6 @@ private:
    /// Used by the SharedStringPoolRaii
    static std::shared_ptr<Internal::RStringPool> SetSharedStringPool(const std::shared_ptr<Internal::RStringPool> &);
 
-   void InvokeReadCallbacks(void *target)
-   {
-      for (const auto &func : fReadCallbacks)
-         func(target);
-   }
-
    /// Translate an entry index to a column element index of the principal column. This function
    /// takes into account the role and number of repetitions on each level of the field hierarchy as follows:
    /// - Top level fields: element index == entry index
@@ -515,8 +509,6 @@ protected:
          else
             ReadGlobalImpl(globalIndex, to);
       }
-      if (R__unlikely(!fReadCallbacks.empty()))
-         InvokeReadCallbacks(to);
    }
 
    /// Populate a single value with data from the field. The memory location pointed to by to needs to be of the
@@ -533,8 +525,6 @@ protected:
          else
             ReadInClusterImpl(localIndex, to);
       }
-      if (R__unlikely(!fReadCallbacks.empty()))
-         InvokeReadCallbacks(to);
    }
 
    /// General implementation of bulk read. Loop over the required range and read values that are required
