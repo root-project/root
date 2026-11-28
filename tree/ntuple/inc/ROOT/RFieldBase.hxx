@@ -123,8 +123,6 @@ class RFieldBase {
    Internal::CallSetSharedStringPoolOnField(const std::shared_ptr<Internal::RStringPool> &);
    friend std::shared_ptr<Internal::RStringPool> ROOT::Internal::GetStringPoolOfField(const ROOT::RFieldBase &);
 
-   using ReadCallback_t = std::function<void(void *)>;
-
 protected:
    /// A functor to release the memory acquired by CreateValue() (memory and constructor).
    /// This implementation works for types with a trivial destructor. More complex fields implement a derived deleter.
@@ -270,7 +268,7 @@ private:
    /// For fixed sized arrays, the array length
    std::size_t fNRepetitions;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
-   /// and it is not an artificial field and has no post-read callback
+   /// and it is not an artificial field
    bool fIsSimple;
    /// A field that is not backed on disk but computed, e.g. a default-constructed missing field or
    /// a field whose data is created by I/O customization rules. Subfields of artificial fields are
@@ -358,8 +356,6 @@ protected:
    std::vector<std::unique_ptr<ROOT::Internal::RColumn>> fAvailableColumns;
    /// Properties of the type that allow for optimizations of collections of that type
    std::uint32_t fTraits = 0;
-   /// List of functions to be called after reading a value
-   std::vector<ReadCallback_t> fReadCallbacks;
    /// C++ type version cached from the descriptor after a call to ConnectPageSource()
    std::uint32_t fOnDiskTypeVersion = kInvalidTypeVersion;
    /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
@@ -497,7 +493,7 @@ protected:
 
    /// Populate a single value with data from the field. The memory location pointed to by to needs to be of the
    /// fitting type. The fast path is conditioned by the field qualifying as simple, i.e. maps as-is
-   /// to a single column and has no read callback.
+   /// to a single column and is not artifical.
    void Read(ROOT::NTupleSize_t globalIndex, void *to)
    {
       if (fIsSimple)
@@ -513,7 +509,7 @@ protected:
 
    /// Populate a single value with data from the field. The memory location pointed to by to needs to be of the
    /// fitting type. The fast path is conditioned by the field qualifying as simple, i.e. maps as-is
-   /// to a single column and has no read callback.
+   /// to a single column and is not artificial.
    void Read(RNTupleLocalIndex localIndex, void *to)
    {
       if (fIsSimple)
@@ -623,8 +619,7 @@ public:
    };
 
    /// The constructor creates the underlying column objects and connects them to either a sink or a source.
-   /// If `isSimple` is `true`, the trait `kTraitMappable` is automatically set on construction. However, the
-   /// field might be demoted to non-simple if a post-read callback is set.
+   /// If `isSimple` is `true`, the trait `kTraitMappable` is automatically set on construction.
    RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure, bool isSimple,
               std::size_t nRepetitions = 0);
    RFieldBase(const RFieldBase &) = delete;
