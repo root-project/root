@@ -248,7 +248,7 @@ std::string MakeSafetensorsPayload(const std::string &header, const std::string 
 {
    std::string out;
    for (int i = 0; i < 8; ++i)
-      out.push_back(char((header.size() >> (8 * i)) & 0xff));
+      out.push_back(char((std::uint64_t(header.size()) >> (8 * i)) & 0xff));
    out += header;
    out += payload;
    return out;
@@ -435,7 +435,7 @@ TEST(SOFIESafetensors, ThirdPartyFileLayout)
    std::ofstream out("safetensors_mul_thirdparty.safetensors", std::ios::binary);
    // 8-byte little-endian header length
    for (int i = 0; i < 8; ++i)
-      out.put(char((headerStr.size() >> (8 * i)) & 0xff));
+      out.put(char((std::uint64_t(headerStr.size()) >> (8 * i)) & 0xff));
    out << headerStr;
    for (float value : kWeights) {
       std::uint32_t bits;
@@ -456,7 +456,7 @@ TEST(SOFIESafetensors, MalformedJsonThrows)
    std::string headerStr = R"({"tensor_W": {"dtype": "F32", "data_offsets": [0, 24},)"; // note the broken bracket
    std::ofstream out("safetensors_mul_malformed.safetensors", std::ios::binary);
    for (int i = 0; i < 8; ++i)
-      out.put(char((headerStr.size() >> (8 * i)) & 0xff));
+      out.put(char((std::uint64_t(headerStr.size()) >> (8 * i)) & 0xff));
    out << headerStr;
    out.close();
 
