@@ -8,7 +8,8 @@ ExternalProject_Add(
         https://github.com/UI5/openui5/releases/download/${OPENUI5_VERSION}/openui5-runtime-${OPENUI5_VERSION}.zip
     URL_HASH SHA256=${OPENUI5_HASH}
     CONFIGURE_COMMAND ""
-    BUILD_COMMAND ""
+    # Keep only the parts of the runtime that ROOT uses
+    BUILD_COMMAND ${CMAKE_COMMAND} -DOPENUI5_DIR=<SOURCE_DIR> -P ${CMAKE_CURRENT_SOURCE_DIR}/TrimOpenUI5.cmake
     INSTALL_COMMAND ""
     SOURCE_DIR ${CMAKE_BINARY_DIR}/ui5/distribution
     TIMEOUT 600
