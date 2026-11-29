@@ -104,6 +104,16 @@ inline namespace windows {
   ///
   bool IsDLL(const std::string& Path);
 
+  ///\brief Replaces a symbol found in msvcrt.dll, the legacy C runtime that
+  /// system libraries load, if another library has it, too.
+  ///
+  /// \param [in] Name - Name of the symbol
+  /// \param [in] Addr - Its address, as found in the libraries of the process
+  ///
+  /// \returns the address to use
+  ///
+  const void* SkipLegacyCRuntime(const char* Name, const void* Addr);
+
   /// \brief Read registry string.
   /// This also supports a means to look for high-versioned keys by use
   /// of a $VERSION placeholder in the key path.
