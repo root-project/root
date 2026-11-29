@@ -104,7 +104,7 @@ inline std::size_t LeadingZeroes(T x)
    if constexpr (maxBits == 32) {
       return static_cast<std::size_t>(__builtin_clz(x));
    } else {
-      return static_cast<std::size_t>(__builtin_clzl(x));
+      return static_cast<std::size_t>(__builtin_clzll(x));
    }
 #endif // _MSC_VER
 }
@@ -156,7 +156,7 @@ inline std::size_t TrailingZeroes(T x)
    if constexpr (maxBits == 32) {
       return static_cast<std::size_t>(__builtin_ctz(x));
    } else {
-      return static_cast<std::size_t>(__builtin_ctzl(x));
+      return static_cast<std::size_t>(__builtin_ctzll(x));
    }
 #endif // _MSC_VER
    }
