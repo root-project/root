@@ -160,7 +160,8 @@ void ROOT::RNTupleParallelWriter::CommitDataset()
    }
 
    // Now commit all clusters as a cluster group and then the dataset.
-   fSink->CommitClusterGroup();
+   if (fSink->GetNEntries() > 0)
+      fSink->CommitClusterGroup();
    fSink->CommitDataset();
    fModel->Expire();
 }
