@@ -70,6 +70,8 @@ public:
    /// With no further action, any diagnostic will lead to a test failure.
    CheckDiagsRAII() : fOldInstance(sActiveInstance), fOldErrorHandler(::GetErrorHandler())
    {
+      optionalDiag(kWarning, "RIoUring", "io_uring is not available because:", false);
+      optionalDiag(kWarning, "RRawFileUnix", "io_uring setup failed, falling back to blocking I/O in ReadV");
       sActiveInstance = this;
       ::SetErrorHandler(CheckDiagsRAII::callback);
       gInterpreter->ReportDiagnosticsToErrorHandler(/*enable=*/true);
