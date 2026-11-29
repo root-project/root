@@ -12,9 +12,16 @@ using ROOT::Minuit2::MnPrint;
 
 void MnPrint::Impl(MnPrint::Verbosity level, const std::string &s)
 {
-   const char *label[4] = {"[Error]", "[Warn]", "[Info]", "[Debug]"};
-   const int ilevel = static_cast<int>(level);
-   MN_OS << label[ilevel] << " " << s << std::endl;
+   const char *label = nullptr;
+   switch (level) {
+   case MnPrint::eError: label = "[Error]"; break;
+   case MnPrint::eWarn: label = "[Warn]"; break;
+   case MnPrint::eInfo: label = "[Info]"; break;
+   case MnPrint::eDebug: label = "[Debug]"; break;
+   case MnPrint::eTrace: label = "[Trace]"; break;
+   }
+   if (label)
+      MN_OS << label << " " << s << std::endl;
 }
 
 #else // use ROOT error reporting system
