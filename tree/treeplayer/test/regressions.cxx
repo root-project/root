@@ -838,8 +838,10 @@ TEST(TTreeScan, ULong64Precision)
       // exact 64-bit value and the exact result of arithmetic with large constants.
       EXPECT_EQ(scanToString("colsize=21 col=lld:lld:lld"), expectedScanOut);
       EXPECT_EQ(scanToString("col=21lld:21lld:21lld"), expectedScanOut);
-      EXPECT_EQ(scanToString("colsize=21 col=ld:ld:ld"), expectedScanOut);
-      EXPECT_EQ(scanToString("col=21ld:21ld:21ld"), expectedScanOut);
+      if (sizeof(long) >= 8) {
+         EXPECT_EQ(scanToString("colsize=21 col=ld:ld:ld"), expectedScanOut);
+         EXPECT_EQ(scanToString("col=21ld:21ld:21ld"), expectedScanOut);
+      }
    } else {
       // long double is just a 64-bit double here, so the value is genuinely
       // unrepresentable: PrintValue must emit the known-limitation error (once per
