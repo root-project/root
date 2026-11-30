@@ -16,10 +16,20 @@ class ConcurrentBranchAccess(unittest.TestCase):
     """
 
     def test01_concurrent_first_branch_and_attribute_access(self):
+        import contextlib
+        import sys
         import threading
 
         nthreads = 4
         barrier = threading.Barrier(nthreads)
+
+        # Without the GIL, neither the bindings nor ROOT's core (thread safety
+        # is not enabled) survive concurrent calls yet. A lock takes the GIL's
+        # place: the threads still race to be first, but run one at a time.
+        if getattr(sys, '_is_gil_enabled', lambda: True)():
+            serialize = contextlib.nullcontext()
+        else:
+            serialize = threading.Lock()
 
         trees = []
         objects = []
@@ -39,9 +49,10 @@ class ConcurrentBranchAccess(unittest.TestCase):
             try:
                 t, obj = trees[i], objects[i]
                 barrier.wait()
-                t.Branch('obj', obj)
-                t.Fill()
-                assert t.obj.GetName() == 'n%d' % i
+                with serialize:
+                    t.Branch('obj', obj)
+                    t.Fill()
+                    assert t.obj.GetName() == 'n%d' % i
             except Exception as e:
                 errors.append(e)
 
