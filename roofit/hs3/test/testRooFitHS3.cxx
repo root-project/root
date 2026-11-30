@@ -2700,8 +2700,11 @@ TEST(RooFitHS3, CrystalBallTypes)
    for (RooRealVar *alpha : {&alphaL, &alphaNeg}) {
       RooCrystalBall cbSingle{"cbSingle", "", x, mean, sigma, *alpha, nL, /*doubleSided=*/false};
       const Doc doc = exported(cbSingle);
+      std::string alpha_arg = "\"alpha\" : \"";
+      alpha_arg.append(alpha->GetName());
+      alpha_arg.append("\"");
       EXPECT_TRUE(matches(doc, "distributions/cbSingle",
-                          R"({"type": "crystalball_dist", "alpha": ")" + std::string(alpha->GetName()) + "\"}"));
+                          R"({"type": "crystalball_dist", )" + alpha_arg + std::string("}")));
       EXPECT_THAT(doc.json(), Not(HasSubstr("alpha_L")));
 
       EXPECT_NE(dynamic_cast<RooCBShape *>(Imported{doc}.pdf("cbSingle")), nullptr);
