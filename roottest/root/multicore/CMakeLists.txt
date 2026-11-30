@@ -11,109 +11,82 @@ endif()
 if(imt)
 
   # ROOT-8850
-  ROOTTEST_GENERATE_EXECUTABLE(loadImt
-                               loadImt.cpp
-                               LIBRARIES Core RIO
-                               FIXTURES_SETUP root-multicore-loadImt-fixture)
+  ROOT_EXECUTABLE(loadImt loadImt.cpp LIBRARIES Core RIO)
 
-  ROOTTEST_ADD_TEST(loadImt
-                    EXEC ${CMAKE_CURRENT_BINARY_DIR}/loadImt
-                    FIXTURES_REQUIRED root-multicore-loadImt-fixture)
+  ROOTTEST_ADD_TEST(loadImt EXEC ${CMAKE_CURRENT_BINARY_DIR}/loadImt)
 
 endif()
 
-ROOTTEST_GENERATE_EXECUTABLE(testSetAddress
-                             testSetAddress.cpp
-                             LIBRARIES Core MathCore RIO Tree TreePlayer GenVector Physics
-                             FIXTURES_SETUP root-multicore-testSetAddress-fixture)
+ROOT_EXECUTABLE(testSetAddress
+                testSetAddress.cpp
+                LIBRARIES Core MathCore RIO Tree TreePlayer GenVector Physics)
 
 if(MSVC)
   ROOTTEST_ADD_TEST(testSetAddressLoop
                     EXEC ${CMAKE_CURRENT_SOURCE_DIR}/testSetAddressLoop.bat
-                    COPY_TO_BUILDDIR just1entry.root
-                    FIXTURES_REQUIRED root-multicore-testSetAddress-fixture)
+                    COPY_TO_BUILDDIR just1entry.root)
 else()
   ROOTTEST_ADD_TEST(testSetAddressLoop
                     EXEC ${CMAKE_CURRENT_SOURCE_DIR}/testSetAddressLoop.sh
-                    COPY_TO_BUILDDIR just1entry.root
-                    FIXTURES_REQUIRED root-multicore-testSetAddress-fixture)
+                    COPY_TO_BUILDDIR just1entry.root)
 endif()
 
 ROOTTEST_ADD_TEST(checkTThreadedObjectCopies
                   MACRO checkTThreadedObjectCopies.C)
 
-ROOTTEST_GENERATE_EXECUTABLE(tSequentialExecutor
-                             tSequentialExecutor.cpp
-                             LIBRARIES Core MathCore Hist
-                             FIXTURES_SETUP root-multicore-tSequentialExecutor-fixture)
+ROOT_EXECUTABLE(tSequentialExecutor tSequentialExecutor.cpp LIBRARIES Core MathCore Hist)
 
 ROOTTEST_ADD_TEST(SequentialExecutor
-                  EXEC ${CMAKE_CURRENT_BINARY_DIR}/tSequentialExecutor
-                  FIXTURES_REQUIRED root-multicore-tSequentialExecutor-fixture)
+                  EXEC ${CMAKE_CURRENT_BINARY_DIR}/tSequentialExecutor)
 
 if(NOT MSVC AND NOT dev)
   if(xrootd)
-    ROOTTEST_GENERATE_EXECUTABLE(processExecutorH1Test
-                                tProcessExecutorH1Test.cpp
-                                COMPILE_FLAGS "-I${ROOT_TUTORIALS_DIR}/legacy/multicore"
-                                LIBRARIES ROOT::MultiProc ROOT::Core ROOT::Net ROOT::TreePlayer ROOT::Tree ROOT::RIO ROOT::Hist ROOT::Gpad ROOT::Graf
-                                FIXTURES_SETUP root-multicore-processExecutorH1Test-fixture)
+    ROOT_EXECUTABLE(processExecutorH1Test
+                    tProcessExecutorH1Test.cpp
+                    ADDITIONAL_COMPILE_FLAGS "-I${ROOT_TUTORIALS_DIR}/legacy/multicore"
+                    LIBRARIES ROOT::MultiProc ROOT::Core ROOT::Net ROOT::TreePlayer ROOT::Tree ROOT::RIO ROOT::Hist ROOT::Gpad ROOT::Graf)
 
     ROOTTEST_ADD_TEST(processExecutorH1Test
                       EXEC ${CMAKE_CURRENT_BINARY_DIR}/processExecutorH1Test
-                      OUTREF tProcessExecutorH1Test.ref
-                      FIXTURES_REQUIRED root-multicore-processExecutorH1Test-fixture)
+                      OUTREF tProcessExecutorH1Test.ref)
   endif()
-  ROOTTEST_GENERATE_EXECUTABLE(processExecutorTreeTest
-                               tProcessExecutorTreeTest.cpp
-                               LIBRARIES MultiProc Core Net TreePlayer Tree RIO Hist
-                               FIXTURES_SETUP root-multicore-processExecutorTreeTest-fixture)
+  ROOT_EXECUTABLE(processExecutorTreeTest
+                  tProcessExecutorTreeTest.cpp
+                  LIBRARIES MultiProc Core Net TreePlayer Tree RIO Hist)
 
   ROOTTEST_ADD_TEST(processExecutorTreeTest
                     EXEC ${CMAKE_CURRENT_BINARY_DIR}/processExecutorTreeTest
-                    OUTREF tProcessExecutorTreeTest.ref
-                    FIXTURES_REQUIRED root-multicore-processExecutorTreeTest-fixture)
+                    OUTREF tProcessExecutorTreeTest.ref)
 
-  ROOTTEST_GENERATE_EXECUTABLE(processExecutorProcessTest
-                               tProcessExecutorProcessTest.cpp
-                               LIBRARIES MultiProc Core Net TreePlayer Tree RIO Hist
-                               FIXTURES_SETUP root-multicore-processExecutorProcessTest-fixture)
+  ROOT_EXECUTABLE(processExecutorProcessTest
+                  tProcessExecutorProcessTest.cpp
+                  LIBRARIES MultiProc Core Net TreePlayer Tree RIO Hist)
 
   ROOTTEST_ADD_TEST(processExecutorProcess
                     EXEC ${CMAKE_CURRENT_BINARY_DIR}/processExecutorProcessTest
-                    OUTREF tProcessExecutorProcessTest.ref
-                    FIXTURES_REQUIRED root-multicore-processExecutorProcessTest-fixture)
+                    OUTREF tProcessExecutorProcessTest.ref)
 
-  ROOTTEST_GENERATE_EXECUTABLE(processExecutor
-                               tProcessExecutor.cpp
-                               LIBRARIES MultiProc Core Net TreePlayer RIO Hist MathCore
-                               FIXTURES_SETUP root-multicore-processExecutor-fixture)
+  ROOT_EXECUTABLE(processExecutor
+                  tProcessExecutor.cpp
+                  LIBRARIES MultiProc Core Net TreePlayer RIO Hist MathCore)
 
-  ROOTTEST_ADD_TEST(processExecutor
-                    EXEC ${CMAKE_CURRENT_BINARY_DIR}/processExecutor
-                    FIXTURES_REQUIRED root-multicore-processExecutor-fixture)
+  ROOTTEST_ADD_TEST(processExecutor EXEC ${CMAKE_CURRENT_BINARY_DIR}/processExecutor)
 endif()
 
 if(imt)
-  ROOTTEST_GENERATE_EXECUTABLE(threadExecutor
-                               tThreadExecutor.cpp
-                               LIBRARIES Core Imt Hist MathCore TBB::tbb
-                               FIXTURES_SETUP root-multicore-threadExecutor-fixture)
+  ROOT_EXECUTABLE(threadExecutor
+                  tThreadExecutor.cpp
+                  LIBRARIES Core Imt Hist MathCore TBB::tbb)
 
-  ROOTTEST_ADD_TEST(threadExecutor
-                    EXEC ${CMAKE_CURRENT_BINARY_DIR}/threadExecutor
-                    FIXTURES_REQUIRED root-multicore-threadExecutor-fixture)
+  ROOTTEST_ADD_TEST(threadExecutor EXEC ${CMAKE_CURRENT_BINARY_DIR}/threadExecutor)
 endif()
 
 if(NOT MSVC)
-   ROOTTEST_GENERATE_EXECUTABLE(tExecutorMP
-                                tExecutorMP.cxx
-                                LIBRARIES Core MultiProc Imt Net TreePlayer RIO Hist MathCore
-                                FIXTURES_SETUP root-multicore-tExecutorMP-fixture)
+   ROOT_EXECUTABLE(tExecutorMP
+                   tExecutorMP.cxx
+                   LIBRARIES Core MultiProc Imt Net TreePlayer RIO Hist MathCore)
 
-   ROOTTEST_ADD_TEST(tExecutorMP
-                     EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMP
-                     FIXTURES_REQUIRED root-multicore-tExecutorMP-fixture)
+   ROOTTEST_ADD_TEST(tExecutorMP EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMP)
 
    set(MULTIPROCLIB MultiProc)
 else()
@@ -121,24 +94,17 @@ else()
    set(MULTIPROCLIB "")
 endif()
 
-ROOTTEST_GENERATE_EXECUTABLE(tExecutorMT
-                             tExecutorMT.cxx
-                             LIBRARIES Core ${MULTIPROCLIB} Imt Net TreePlayer RIO Hist MathCore
-                             FIXTURES_SETUP root-multicore-tExecutorMT-fixture)
+ROOT_EXECUTABLE(tExecutorMT
+                tExecutorMT.cxx
+                LIBRARIES Core ${MULTIPROCLIB} Imt Net TreePlayer RIO Hist MathCore)
 
-ROOTTEST_ADD_TEST(tExecutorMT
-                  EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMT
-                  FIXTURES_REQUIRED root-multicore-tExecutorMT-fixture)
+ROOTTEST_ADD_TEST(tExecutorMT EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMT)
 
-ROOTTEST_GENERATE_EXECUTABLE(current_dir
-                             current_dir.cpp
-                             LIBRARIES Core RIO Thread
-                             FIXTURES_SETUP root-multicore-current_dir-fixture)
+ROOT_EXECUTABLE(current_dir current_dir.cpp LIBRARIES Core RIO Thread)
 
 ROOTTEST_ADD_TEST(current_dir
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/current_dir
-                  OUTREF current_dir.ref
-                  FIXTURES_REQUIRED root-multicore-current_dir-fixture)
+                  OUTREF current_dir.ref)
 
 ROOTTEST_ADD_TEST(exectstformula
                   MACRO exectstformula.C
@@ -157,10 +123,7 @@ ROOTTEST_ADD_TEST(execautoloadts
                  MACRO  execautoloadts.C
                  OUTREF execautoloadts.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(tclass_methods_test
-                             tclass_methods_test.cpp
-                             LIBRARIES Core Thread
-                             FIXTURES_SETUP root-multicore-tclass_methods_test-fixture)
+ROOT_EXECUTABLE(tclass_methods_test tclass_methods_test.cpp LIBRARIES Core Thread)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(tclass_methods
                                     tclass_methods.h
@@ -169,39 +132,27 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY(tclass_methods
 
 ROOTTEST_ADD_TEST(tclass_methods
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tclass_methods_test
-                  FIXTURES_REQUIRED root-multicore-tclass_methods_test-fixture root-multicore-tclass_methods-fixture
+                  FIXTURES_REQUIRED root-multicore-tclass_methods-fixture
                   FIXTURES_SETUP root-multicore-tclass_methodstest-fixture)
 
-ROOTTEST_GENERATE_EXECUTABLE(ttree_write
-                             ttree_write.cpp
-                             LIBRARIES Core Hist RIO Thread Tree
-                             FIXTURES_SETUP root-multicore-ttree_write-fixture)
+ROOT_EXECUTABLE(ttree_write ttree_write.cpp LIBRARIES Core Hist RIO Thread Tree)
 
 ROOTTEST_ADD_TEST(ttree_write
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/ttree_write
-                  FIXTURES_REQUIRED root-multicore-ttree_write-fixture
                   LABELS longtest)
 
-ROOTTEST_GENERATE_EXECUTABLE(ttree_read
-                             ttree_read.cpp
-                             LIBRARIES Core Hist RIO Thread Tree
-                             FIXTURES_SETUP root-multicore-ttree_read-fixture)
+ROOT_EXECUTABLE(ttree_read ttree_read.cpp LIBRARIES Core Hist RIO Thread Tree)
 
 ROOTTEST_ADD_TEST(ttree_read
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/ttree_read
-                  COPY_TO_BUILDDIR ttree_read.root
-                  FIXTURES_REQUIRED root-multicore-ttree_read-fixture)
+                  COPY_TO_BUILDDIR ttree_read.root)
 
-ROOTTEST_GENERATE_EXECUTABLE(th1f_fill
-                             th1f_fill.cpp
-                             LIBRARIES Core Hist RIO Thread Tree
-                             FIXTURES_SETUP root-multicore-th1f_fill-fixture)
+ROOT_EXECUTABLE(th1f_fill th1f_fill.cpp LIBRARIES Core Hist RIO Thread Tree)
 
 ROOTTEST_ADD_TEST(th1f_fill
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/th1f_fill
                   COPY_TO_BUILDDIR file1.root file2.root file3.root
-                  OUTREF execth1f_fill.ref
-                  FIXTURES_REQUIRED root-multicore-th1f_fill-fixture)
+                  OUTREF execth1f_fill.ref)
 
 # ROOTTEST_GENERATE_EXECUTABLE(tformula
 #                              tformula.cpp
@@ -212,15 +163,11 @@ ROOTTEST_ADD_TEST(th1f_fill
 #                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tformula
 #                   FIXTURES_REQUIRED root-multicore-tformula-fixture)
 
-ROOTTEST_GENERATE_EXECUTABLE(tprofile
-                             tprofile.cpp
-                             LIBRARIES Core Hist Thread
-                             FIXTURES_SETUP root-multicore-tprofile-fixture)
+ROOT_EXECUTABLE(tprofile tprofile.cpp LIBRARIES Core Hist Thread)
 
 ROOTTEST_ADD_TEST(tprofile
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tprofile
-                  OUTREF exectprofile.ref
-                  FIXTURES_REQUIRED root-multicore-tprofile-fixture)
+                  OUTREF exectprofile.ref)
 
 # Re-Enabled Disable test: see ROOT-7158
 if(NOT MSVC OR win_broken_tests)
@@ -246,30 +193,22 @@ if(OPENGL_gl_LIBRARY AND ROOTTEST_OS_ID MATCHES Scientific|CentOS|Ubuntu|Fedora)
 endif()
 
 if(NOT MSVC OR win_broken_tests)
-  ROOTTEST_GENERATE_EXECUTABLE(fork
-                               fork.cpp
-                               LIBRARIES Core
-                               FIXTURES_SETUP root-multicore-fork-fixture)
+  ROOT_EXECUTABLE(fork fork.cpp LIBRARIES Core)
 
   ROOTTEST_ADD_TEST(fork
                     EXEC ${CMAKE_CURRENT_BINARY_DIR}/fork
                     FAILREGEX "Error in" "cannot load any more object with static TLS"
-                    FIXTURES_REQUIRED root-multicore-fork-fixture
-                                      root-multicore-tsenumstest-fixture
+                    FIXTURES_REQUIRED root-multicore-tsenumstest-fixture
                                       root-multicore-tclass_methodstest-fixture)
 endif()
 
 if(imt)
-   ROOTTEST_GENERATE_EXECUTABLE(ttree_read_imt
-                                ttree_read_imt.cpp
-                                LIBRARIES Core Imt Thread Tree RIO
-                                FIXTURES_SETUP root-multicore-ttree_read_imt-fixture)
+   ROOT_EXECUTABLE(ttree_read_imt ttree_read_imt.cpp LIBRARIES Core Imt Thread Tree RIO)
 
    ROOTTEST_ADD_TEST(ttree_read_imt
                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt.sh
                      FAILREGEX "ERROR"
-                     OUTREF ttree_read_imt.ref
-                     FIXTURES_REQUIRED root-multicore-ttree_read_imt-fixture)
+                     OUTREF ttree_read_imt.ref)
 
 ### Keep this test for debugging purposes: even if ttree_read_imt makes it redundant, it can be useful to
 ### debug issues that are hard to reproduce locally but can eventually be observed on the test machines.
@@ -284,35 +223,28 @@ if(imt)
 #                     OUTREF ttree_read_imt_allpar.ref
 #                     FIXTURES_REQUIRED root-multicore-ttree_read_imt_allpar-fixture)
 
-   ROOTTEST_GENERATE_EXECUTABLE(ttree_write_imt
-                                ttree_write_imt.cpp
-                                LIBRARIES Core Imt Thread Tree Hist RIO
-                                FIXTURES_SETUP root-multicore-ttree_write_imt-fixture)
+   ROOT_EXECUTABLE(ttree_write_imt
+                   ttree_write_imt.cpp
+                   LIBRARIES Core Imt Thread Tree Hist RIO)
 
-   ROOTTEST_ADD_TEST(ttree_write_imt
-                     EXEC ${CMAKE_CURRENT_BINARY_DIR}/ttree_write_imt
-                     FIXTURES_REQUIRED root-multicore-ttree_write_imt-fixture)
+   ROOTTEST_ADD_TEST(ttree_write_imt EXEC ${CMAKE_CURRENT_BINARY_DIR}/ttree_write_imt)
 
-   ROOTTEST_GENERATE_EXECUTABLE(tp_process_imt
-                                tp_process_imt.cpp
-                                LIBRARIES Core Imt Thread Tree TreePlayer Physics
-                                FIXTURES_SETUP root-multicore-tp_process_imt-fixture)
+   ROOT_EXECUTABLE(tp_process_imt
+                   tp_process_imt.cpp
+                   LIBRARIES Core Imt Thread Tree TreePlayer Physics)
 
    ROOTTEST_ADD_TEST(tp_process_imt
                      COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/tp_process_imt.sh
                      COPY_TO_BUILDDIR tp_process_imt.root
                      FAILREGEX "ERROR"
-                     OUTREF tp_process_imt.ref
-                     FIXTURES_REQUIRED root-multicore-tp_process_imt-fixture)
+                     OUTREF tp_process_imt.ref)
 
-   ROOTTEST_GENERATE_EXECUTABLE(tp_process_imt_race_regression
-                                tp_process_imt_race_regression.cpp
-                                LIBRARIES Core Imt Thread Tree TreePlayer
-                                FIXTURES_SETUP root-multicore-tp_process_imt_race_regression-fixture)
+   ROOT_EXECUTABLE(tp_process_imt_race_regression
+                   tp_process_imt_race_regression.cpp
+                   LIBRARIES Core Imt Thread Tree TreePlayer)
 
    ROOTTEST_ADD_TEST(tp_process_imt_race_regression
                      EXEC ${CMAKE_CURRENT_BINARY_DIR}/tp_process_imt_race_regression
                      COPY_TO_BUILDDIR treeprocmt_race_regression_input1.root treeprocmt_race_regression_input2.root
-                                      treeprocmt_race_regression_input3.root treeprocmt_race_regression_input4.root
-                     FIXTURES_REQUIRED root-multicore-tp_process_imt_race_regression-fixture)
+                                      treeprocmt_race_regression_input3.root treeprocmt_race_regression_input4.root)
 endif()

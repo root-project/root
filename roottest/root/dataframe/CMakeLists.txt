@@ -37,26 +37,19 @@ ROOTTEST_ADD_TEST(writeFcc
                   FIXTURES_SETUP root-dataframe-writeFcc-fixture)
 
 # We build and run an executable that reads the file created above without dictionaries
-ROOTTEST_GENERATE_EXECUTABLE(test_readFcc
-                             readFcc.C
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-readFcc-fixture)
+ROOT_EXECUTABLE(test_readFcc readFcc.C LIBRARIES ${DFLIBRARIES})
 
 ROOTTEST_ADD_TEST(test_readFcc
                   EXEC ./test_readFcc
                   COPY_TO_BUILDDIR fccSkim.root
-                  FIXTURES_REQUIRED root-dataframe-writeFcc-fixture
-                                    root-dataframe-readFcc-fixture)
+                  FIXTURES_REQUIRED root-dataframe-writeFcc-fixture)
 
 # ROOT-9116
-ROOTTEST_GENERATE_EXECUTABLE(test_gdirectoryRestore
-                             test_gdirectoryRestore.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-gdirectoryRestore-fixture)
+ROOT_EXECUTABLE(test_gdirectoryRestore
+                test_gdirectoryRestore.cxx
+                LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_gdirectoryRestore
-                  EXEC ./test_gdirectoryRestore
-                  FIXTURES_REQUIRED root-dataframe-gdirectoryRestore-fixture)
+ROOTTEST_ADD_TEST(test_gdirectoryRestore EXEC ./test_gdirectoryRestore)
 
 ROOTTEST_ADD_TEST(templateRecursionLimit
                   MACRO test_templateRecursionLimit.C)
@@ -69,45 +62,29 @@ if(NOT (APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES arm64) OR M1_BROKEN_TESTS)
 endif()
 
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-ROOTTEST_GENERATE_EXECUTABLE(test_hugeRDF test_hugeRDF.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-hugeRDF-fixture)
+ROOT_EXECUTABLE(test_hugeRDF test_hugeRDF.cxx LIBRARIES ${DFLIBRARIES})
 if(NOT MSVC)
   set_source_files_properties(test_hugeRDF.cxx COMPILE_FLAGS "-O2") # too slow otherwise
 endif()
 
-ROOTTEST_ADD_TEST(test_hugeRDF
-                  EXEC ./test_hugeRDF
-                  LABELS longtest
-                  FIXTURES_REQUIRED root-dataframe-hugeRDF-fixture)
+ROOTTEST_ADD_TEST(test_hugeRDF EXEC ./test_hugeRDF LABELS longtest)
 endif()
 
-ROOTTEST_GENERATE_EXECUTABLE(test_snapshot_manytasks
-                             test_snapshot_manytasks.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-snapshot_manytasks-fixture)
+ROOT_EXECUTABLE(test_snapshot_manytasks
+                test_snapshot_manytasks.cxx
+                LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_snapshot_manytasks
-                  EXEC ./test_snapshot_manytasks
-                  FIXTURES_REQUIRED root-dataframe-snapshot_manytasks-fixture)
+ROOTTEST_ADD_TEST(test_snapshot_manytasks EXEC ./test_snapshot_manytasks)
 
-ROOTTEST_GENERATE_EXECUTABLE(test_columnoverride
-                             test_columnoverride.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-columnoverride-fixture)
+ROOT_EXECUTABLE(test_columnoverride test_columnoverride.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_columnoverride
-                  EXEC ./test_columnoverride
-                  FIXTURES_REQUIRED root-dataframe-columnoverride-fixture)
+ROOTTEST_ADD_TEST(test_columnoverride EXEC ./test_columnoverride)
 
-ROOTTEST_GENERATE_EXECUTABLE(regression_emptysource
-                             regression_emptysource.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-regression_emptysource-fixture)
+ROOT_EXECUTABLE(regression_emptysource
+                regression_emptysource.cxx
+                LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(regression_emptysource
-                  EXEC ./regression_emptysource
-                  FIXTURES_REQUIRED root-dataframe-regression_emptysource-fixture)
+ROOTTEST_ADD_TEST(regression_emptysource EXEC ./regression_emptysource)
 
 ROOTTEST_ADD_TEST(test_snapshotNFiles
                   MACRO test_snapshotNFiles.C)
@@ -115,29 +92,17 @@ ROOTTEST_ADD_TEST(test_snapshotNFiles
 ROOTTEST_ADD_TEST(test_listFilesCtor
                   MACRO test_listFilesCtor.C)
 
-ROOTTEST_GENERATE_EXECUTABLE(emptysource
-                             test_emptysource.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-emptysource-fixture)
+ROOT_EXECUTABLE(emptysource test_emptysource.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(emptysource
-                  EXEC ./emptysource
-                  OUTREF test_emptysource.ref
-                  FIXTURES_REQUIRED root-dataframe-emptysource-fixture)
+ROOTTEST_ADD_TEST(emptysource EXEC ./emptysource OUTREF test_emptysource.ref)
 
 ROOTTEST_ADD_TEST(regression_snapshot
                   MACRO regression_snapshot.C+
                   OUTREF regression_snapshot.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(test_inference
-                             test_inference.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-test_inference-fixture)
+ROOT_EXECUTABLE(test_inference test_inference.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_inference
-                  EXEC ./test_inference
-                  OUTREF test_inference.ref
-                  FIXTURES_REQUIRED root-dataframe-test_inference-fixture)
+ROOTTEST_ADD_TEST(test_inference EXEC ./test_inference OUTREF test_inference.ref)
 
 ROOTTEST_ADD_TEST(test_snapshot_dir
                   MACRO test_snapshot_dir.C+
@@ -171,148 +136,82 @@ ROOTTEST_ADD_TEST(test_reduce
                   MACRO test_reduce.C+
                   OUTREF test_reduce.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(test_callables
-                             test_callables.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-test_callables-fixture)
+ROOT_EXECUTABLE(test_callables test_callables.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_callables
-                  EXEC ./test_callables
-                  OUTREF test_callables.ref
-                  FIXTURES_REQUIRED root-dataframe-test_callables-fixture)
+ROOTTEST_ADD_TEST(test_callables EXEC ./test_callables OUTREF test_callables.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(testIMT
-                             testIMT.cxx
-                             LIBRARIES ${DFLIBRARIES} GenVector
-                             FIXTURES_SETUP root-dataframe-testIMT-fixture)
+ROOT_EXECUTABLE(testIMT testIMT.cxx LIBRARIES ${DFLIBRARIES} GenVector)
 
-ROOTTEST_ADD_TEST(testIMT
-                  EXEC ./testIMT
-                  OUTREF testIMT.ref
-                  FIXTURES_REQUIRED root-dataframe-testIMT-fixture)
+ROOTTEST_ADD_TEST(testIMT EXEC ./testIMT OUTREF testIMT.ref)
 
 if(MSVC AND MSVC_VERSION LESS 1924 AND NOT win_broken_tests)
   # FIXME: with Visual Studio v16.3, test_readerarray fails in debug mode, so compile it in release mode
   # this is fixed with more recent versions of Visual Studio
   set(_test_flags ${CMAKE_CXX_FLAGS_RELEASE})
 endif()
-ROOTTEST_GENERATE_EXECUTABLE(test_readerarray
-                             test_readerarray.cxx
-                             COMPILE_FLAGS ${_test_flags}
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-test_readerarray-fixture)
+ROOT_EXECUTABLE(test_readerarray
+                test_readerarray.cxx
+                ADDITIONAL_COMPILE_FLAGS ${_test_flags}
+                LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(test_readerarray
-                  EXEC ./test_readerarray
-                  OUTREF test_readerarray.ref
-                  FIXTURES_REQUIRED root-dataframe-test_readerarray-fixture)
+ROOTTEST_ADD_TEST(test_readerarray EXEC ./test_readerarray OUTREF test_readerarray.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(typeguessing
-                             test_typeguessing.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-typeguessing-fixture)
+ROOT_EXECUTABLE(typeguessing test_typeguessing.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(typeguessing
-                  EXEC ./typeguessing
-                  OUTREF test_typeguessing.ref
-                  FIXTURES_REQUIRED root-dataframe-typeguessing-fixture)
+ROOTTEST_ADD_TEST(typeguessing EXEC ./typeguessing OUTREF test_typeguessing.ref)
 
 ROOT_ADD_GTEST(misc test_misc.cxx LIBRARIES ROOT::ROOTDataFrame ROOT::GenVector)
 
 ROOTTEST_ADD_TEST(ctors MACRO test_ctors.C+)
 
-ROOTTEST_GENERATE_EXECUTABLE(branchoverwrite
-                             test_branchoverwrite.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-branchoverwrite-fixture)
+ROOT_EXECUTABLE(branchoverwrite test_branchoverwrite.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(branchoverwrite
-                  EXEC ./branchoverwrite
-                  OUTREF test_branchoverwrite.ref
-                  FIXTURES_REQUIRED root-dataframe-branchoverwrite-fixture)
+ROOTTEST_ADD_TEST(branchoverwrite EXEC ./branchoverwrite OUTREF test_branchoverwrite.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(regression_multipletriggerrun
-                             regression_multipletriggerrun.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-regression_multipletriggerrun-fixture)
+ROOT_EXECUTABLE(regression_multipletriggerrun
+                regression_multipletriggerrun.cxx
+                LIBRARIES ${DFLIBRARIES})
 
 ROOTTEST_ADD_TEST(regression_multipletriggerrun
                   EXEC ./regression_multipletriggerrun
-                  OUTREF regression_multipletriggerrun.ref
-                  FIXTURES_REQUIRED root-dataframe-regression_multipletriggerrun-fixture)
+                  OUTREF regression_multipletriggerrun.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(regression_zeroentries
-                             regression_zeroentries.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-regression_zeroentries-fixture)
+ROOT_EXECUTABLE(regression_zeroentries
+                regression_zeroentries.cxx
+                LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(regression_zeroentries
-                  EXEC ./regression_zeroentries
-                  FIXTURES_REQUIRED root-dataframe-regression_zeroentries-fixture)
+ROOTTEST_ADD_TEST(regression_zeroentries EXEC ./regression_zeroentries)
 
-ROOTTEST_GENERATE_EXECUTABLE(foreach
-                             test_foreach.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-foreach-fixture)
-ROOTTEST_ADD_TEST(foreach
-                  EXEC ./foreach
-                  OUTREF test_foreach.ref
-                  FIXTURES_REQUIRED root-dataframe-foreach-fixture)
+ROOT_EXECUTABLE(foreach test_foreach.cxx LIBRARIES ${DFLIBRARIES})
+ROOTTEST_ADD_TEST(foreach EXEC ./foreach OUTREF test_foreach.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(reports
-                             test_reports.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-reports-fixture)
+ROOT_EXECUTABLE(reports test_reports.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(reports
-                  EXEC ./reports
-                  OUTREF test_reports.ref
-                  FIXTURES_REQUIRED root-dataframe-reports-fixture)
+ROOTTEST_ADD_TEST(reports EXEC ./reports OUTREF test_reports.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(par
-                             test_par.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-par-fixture)
+ROOT_EXECUTABLE(par test_par.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(par
-                  EXEC ./par
-                  OUTREF test_par.ref
-                  FIXTURES_REQUIRED root-dataframe-par-fixture)
+ROOTTEST_ADD_TEST(par EXEC ./par OUTREF test_par.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(read_leaves
-                             test_read_leaves.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-read_leaves-fixture)
+ROOT_EXECUTABLE(read_leaves test_read_leaves.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(read_leaves
-                  EXEC ./read_leaves
-                  COPY_TO_BUILDDIR test_read_leaves.h
-                  FIXTURES_REQUIRED root-dataframe-read_leaves-fixture)
+ROOTTEST_ADD_TEST(read_leaves EXEC ./read_leaves COPY_TO_BUILDDIR test_read_leaves.h)
 
-ROOTTEST_GENERATE_EXECUTABLE(read_leaves_nodict
-                             test_read_leaves_nodict.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-read_leaves_nodict-fixture)
+ROOT_EXECUTABLE(read_leaves_nodict test_read_leaves_nodict.cxx LIBRARIES ${DFLIBRARIES})
 
-ROOTTEST_ADD_TEST(read_leaves_nodict
-                  EXEC ./read_leaves_nodict
-                  FIXTURES_REQUIRED root-dataframe-read_leaves_nodict-fixture)
+ROOTTEST_ADD_TEST(read_leaves_nodict EXEC ./read_leaves_nodict)
 
 ROOTTEST_ADD_TEST(test_readTotemNtuple
                   MACRO test_readTotemNtuple.C
                   COPY_TO_BUILDDIR Slimmed_TotemNTuple_9883.040.ntuple.root
                   OUTREF test_readTotemNtuple.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(test_progressiveCSV
-                             test_progressiveCSV.cxx
-                             LIBRARIES ${DFLIBRARIES}
-                             FIXTURES_SETUP root-dataframe-test_progressiveCSV-fixture)
+ROOT_EXECUTABLE(test_progressiveCSV test_progressiveCSV.cxx LIBRARIES ${DFLIBRARIES})
 
 ROOTTEST_ADD_TEST(test_progressiveCSV
                   COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test_progressiveCSV.sh
                   COPY_TO_BUILDDIR test_progressiveCSV.csv
-                  OUTREF test_progressiveCSV.ref
-                  FIXTURES_REQUIRED root-dataframe-test_progressiveCSV-fixture)
+                  OUTREF test_progressiveCSV.ref)
 
 # need the '+' to autogenerate required dictionaries with ACLiC
 ROOTTEST_ADD_TEST(test_nested_rvec_snapshot
@@ -332,7 +231,7 @@ ROOTTEST_GENERATE_DICTIONARY(
 ROOTTEST_GENERATE_EXECUTABLE(
     dataframe_sequence_containers
     dataframe_sequence_containers.cxx ClassWithSequenceContainersDict.cxx
-    LIBRARIES Core RIO Tree ROOTDataFrame GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport
+    LIBRARIES ${DFLIBRARIES} GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport
     FIXTURES_REQUIRED ClassWithSequenceContainersDict_setup
     FIXTURES_SETUP dataframe_sequence_containers_setup
 )
