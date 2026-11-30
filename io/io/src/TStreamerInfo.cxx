@@ -1950,14 +1950,19 @@ void TStreamerInfo::BuildOld()
    Long64_t offset = 0;
    TMemberStreamer* streamer = 0;
 
-   auto setCheckedOffset = [this](TStreamerElement *target, Long64_t value) {
+   // An element without a valid in-memory location must never be read into.
+   auto setMissing = [](TStreamerElement *target) {
+      target->SetOffset(kMissing);
+      target->SetNewType(TVirtualStreamerInfo::kNoType);
+   };
+
+   auto setCheckedOffset = [this, &setMissing](TStreamerElement *target, Long64_t value) {
       if (value < 0 || value == kMissing || value > std::numeric_limits<Int_t>::max()) {
          Error("BuildOld", "Element %s of class %s has offset %lld, which %s",
                target->GetName(), GetName(), value,
                value == kMissing ? "is reserved as kMissing and cannot be streamed"
                                  : "cannot be represented as a valid streamer offset");
-         target->SetOffset(kMissing);
-         target->SetNewType(TVirtualStreamerInfo::kNoType);
+         setMissing(target);
          return false;
       }
       target->SetOffset(static_cast<Int_t>(value));
@@ -2044,6 +2049,7 @@ void TStreamerInfo::BuildOld()
 
                if( !rule ) {
                   Error("BuildOld", "Could not find base class: %s for %s and could not find any matching rename rule\n", base->GetName(), GetName());
+                  setMissing(element);
                   continue;
                }
 
@@ -2054,6 +2060,8 @@ void TStreamerInfo::BuildOld()
                const TObjArray* targets = rule->GetTarget();
                if( !targets ) {
                   Error("BuildOld", "Could not find base class: %s for %s, renaming rule was found but is malformed\n", base->GetName(), GetName());
+                  setMissing(element);
+                  continue;
                }
                TString newBaseClass = ((TObjString*)targets->At(0))->GetString();
                baseclass = TClass::GetClass( newBaseClass );
@@ -2130,7 +2138,8 @@ void TStreamerInfo::BuildOld()
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
             }
-            setCheckedOffset(element, baseOffset);
+            if (!setCheckedOffset(element, baseOffset))
+               continue;
 
             if (infobase && shouldHaveInfoLoc && baseclass->GetState() == TClass::kEmulated ) {
                if ( (fNVirtualInfoLoc + infobase->fNVirtualInfoLoc) > virtualInfoLocAlloc ) {
@@ -2222,6 +2231,7 @@ void TStreamerInfo::BuildOld()
                   }
                   if (!newElement) {
                      Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
+                     setMissing(element);
                      continue;
                   }
                   baseOffset = newElement->GetOffset();
@@ -2236,7 +2246,7 @@ void TStreamerInfo::BuildOld()
             if (baseOffset == -1) {
                TClass* cb = element->GetClassPointer();
                if (!cb) {
-                  element->SetNewType(TVirtualStreamerInfo::kNoType);
+                  setMissing(element);
                   continue;
                }
                asize = cb->Size();
@@ -2844,7 +2854,7 @@ void TStreamerInfo::BuildOld()
                // other data member, so let's do so (by not disabling it) even
                // if the value will be over-written by a rule.
             } else {
-               element->SetOffset(kMissing);
+               setMissing(element);
             }
          }
       } else if (rules && rules.HasRuleWithTarget( element->GetName(), kTRUE ) ) {
@@ -2856,7 +2866,7 @@ void TStreamerInfo::BuildOld()
             // other data member, so let's do so (by not disabling it) even
             // if the value will be over-written by a rule.
          } else {
-            element->SetOffset(kMissing);
+            setMissing(element);
          }
       }
 
