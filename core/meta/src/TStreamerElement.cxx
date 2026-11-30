@@ -496,7 +496,7 @@ Bool_t TStreamerElement::IsTransient() const
    if (fType == TVirtualStreamerInfo::kCacheNew) return kTRUE;
    if (fType == TVirtualStreamerInfo::kCacheDelete) return kTRUE;
    if (fType == TVirtualStreamerInfo::kCache) return kTRUE;
-   if (fType == TVirtualStreamerInfo::kMissing) return kTRUE;
+   if (fType == TVirtualStreamerInfo::kRawData) return kTRUE;
    if (TVirtualStreamerInfo::kSkip <= fType && fType < TVirtualStreamerInfo::kConv) return kTRUE;
 
    return kFALSE;
