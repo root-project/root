@@ -51,13 +51,13 @@ Note that untyped records cannot have base classes.
 ### Type transformations
 
 ROOT transparently reads into in-memory types that are different from but compatible to the on-disk type.
-In the following tables, `T'` denotes a type that is compatible to `T`.
+In the following tables, ``T'`` denotes a type that is compatible to `T`.
 This includes user-defined types that are related via a renaming rule.
 
 #### Plain fields
 
 | In-memory type              | Compatible on-disk types    | Comment                 |
-| --------------------------- | --------------------------- | ------------------------|
+| --------------------------- | --------------------------- | ----------------------- |
 | `bool`                      | `char`                      |                         |
 |                             | `std::[u]int[8,16,32,64]_t` |                         |
 |                             | enum                        |                         |
@@ -78,7 +78,7 @@ This includes user-defined types that are related via a renaming rule.
 |-----------------------------|-----------------------------|-------------------------|
 | double                      | float                       |                         |
 |-----------------------------|-----------------------------|-------------------------|
-| `std::atomic<T>`            | `T'`                        |                         |
+| `std::atomic<T>`            | ``T'``                      |                         |
 
 [^1]: The floating point class check ensures that the on-disk value and the in-memory value are of the same nature
 (NaN, +/-inf, zero, underflow, or normal value).
@@ -91,47 +91,47 @@ and thus evolve naturally into one another.
 However, only those transformations that are guarantueed to work at runtime will be performed.
 For instance, a set can always be read as a vector but a vector does not necessarily fulfil the set property.
 
-| In-memory type                   | Compatible on-disk types             | Comment                               |
-| -------------------------------- | ------------------------------------ | ------------------------------------- |
-| `std::vector<T>`                 | `ROOT::RVec<T'>`                     |                                       |
-|                                  | `std::array<T', N>`                  |                                       |
-|                                  | `std::[unordered_][multi]set<T'>`    |                                       |
-|                                  | `std::[unordered_][multi]map<K',V'>` | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | `std::optional<T'>`                  |                                       |
-|                                  | `std::unique_ptr<T'>`                |                                       |
-|                                  | User-defined collection of `T'`      |                                       |
-|                                  | Untyped collection of `T'`           |                                       |
-|----------------------------------|--------------------------------------|---------------------------------------|
-| `ROOT::RVec<T>`                  | `std::vector<T'>`                    | with size check                       |
-|                                  | `std::array<T', N>`                  | with size check                       |
-|                                  | `std::[unordered_][multi]set<T'>`    | with size check                       |
-|                                  | `std::[unordered_][multi]map<K',V'>` | only `T` = `std::[pair,tuple]<K,V>`,  |
-|                                  |                                      | with size check                       |
-|                                  | `std::optional<T'>`                  |                                       |
-|                                  | `std::unique_ptr<T'>`                |                                       |
-|                                  | User-defined collection of `T'`      | with size check                       |
-|                                  | Untyped collectionof `T'`            | with size check                       |
-|----------------------------------|--------------------------------------|---------------------------------------|
-| `std::[unordered_]set<T>`        | `std::[unordered_]set<T'>`           |                                       |
-|                                  | `std::[unordered_]map<K',V'>`        | only `T` = `std::[pair,tuple]<K,V>`   |
-|----------------------------------|--------------------------------------|---------------------------------------|
-| `std::[unordered_]multiset<T>`   | `ROOT::RVec<T'>`                     |                                       |
-|                                  | `std::vector<T'>`                    |                                       |
-|                                  | `std::array<T', N>`                  |                                       |
-|                                  | `std::[unordered_][multi]set<T'>`    |                                       |
-|                                  | `std::[unordered_][multi]map<K',V'>` | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | User-defined collection of `T'`      |                                       |
-|                                  | Untyped collection of `T'`           |                                       |
-|----------------------------------|--------------------------------------|---------------------------------------|
-| `std::[unordered_]map<K,V>`      | `std::[unordered_]map<K',V'>`        |                                       |
-|----------------------------------|--------------------------------------|---------------------------------------|
-| `std::[unordered_]multimap<K,V>` | `ROOT::RVec<T>`                      | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | `std::vector<T>`                     | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | `std::array<T, N>`                   | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | `std::[unordered_][multi]set<T>`     | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | `std::[unordered_][multi]map<K',V'>` |                                       |
-|                                  | User-defined collection of `T`       | only `T` = `std::[pair,tuple]<K,V>`   |
-|                                  | Untyped collection of `T`            | only `T` = `std::[pair,tuple]<K,V>`   |
+| In-memory type                   | Compatible on-disk types               | Comment                              |
+| -------------------------------- | -------------------------------------- | ------------------------------------ |
+| `std::vector<T>`                 | ``ROOT::RVec<T'>``                     |                                      |
+|                                  | ``std::array<T', N>``                  |                                      |
+|                                  | ``std::[unordered_][multi]set<T'>``    |                                      |
+|                                  | ``std::[unordered_][multi]map<K',V'>`` | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | ``std::optional<T'>``                  |                                      |
+|                                  | ``std::unique_ptr<T'>``                |                                      |
+|                                  | User-defined collection of ``T'``      |                                      |
+|                                  | Untyped collection of ``T'``           |                                      |
+|----------------------------------|----------------------------------------|--------------------------------------|
+| `ROOT::RVec<T>`                  | ``std::vector<T'>``                    | with size check                      |
+|                                  | ``std::array<T', N>``                  | with size check                      |
+|                                  | ``std::[unordered_][multi]set<T'>``    | with size check                      |
+|                                  | ``std::[unordered_][multi]map<K',V'>`` | only `T` = `std::[pair,tuple]<K,V>`, |
+|                                  |                                        | with size check                      |
+|                                  | ``std::optional<T'>``                  |                                      |
+|                                  | ``std::unique_ptr<T'>``                |                                      |
+|                                  | User-defined collection of ``T'``      | with size check                      |
+|                                  | Untyped collectionof ``T'``            | with size check                      |
+|----------------------------------|----------------------------------------|--------------------------------------|
+| `std::[unordered_]set<T>`        | ``std::[unordered_]set<T'>``           |                                      |
+|                                  | ``std::[unordered_]map<K',V'>``        | only `T` = `std::[pair,tuple]<K,V>`  |
+|----------------------------------|----------------------------------------|--------------------------------------|
+| `std::[unordered_]multiset<T>`   | ``ROOT::RVec<T'>``                     |                                      |
+|                                  | ``std::vector<T'>``                    |                                      |
+|                                  | ``std::array<T', N>``                  |                                      |
+|                                  | ``std::[unordered_][multi]set<T'>``    |                                      |
+|                                  | ``std::[unordered_][multi]map<K',V'>`` | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | User-defined collection of ``T'``      |                                      |
+|                                  | Untyped collection of ``T'``           |                                      |
+|----------------------------------|----------------------------------------|--------------------------------------|
+| `std::[unordered_]map<K,V>`      | ``std::[unordered_]map<K',V'>``        |                                      |
+|----------------------------------|----------------------------------------|--------------------------------------|
+| `std::[unordered_]multimap<K,V>` | `ROOT::RVec<T>`                        | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | `std::vector<T>`                       | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | `std::array<T, N>`                     | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | `std::[unordered_][multi]set<T>`       | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | ``std::[unordered_][multi]map<K',V'>`` |                                      |
+|                                  | User-defined collection of `T`         | only `T` = `std::[pair,tuple]<K,V>`  |
+|                                  | Untyped collection of `T`              | only `T` = `std::[pair,tuple]<K,V>`  |
 
 #### Fixed-size collections
 
@@ -144,27 +144,27 @@ C style arrays and `std::array<...>` of the same type and length can be used int
 
 | In-memory type       | Compatible on-disk types |
 | -------------------- | ------------------------ |
-| `std::optional<T>`   | `std::unique_ptr<T'>`    |
-|                      | `T'`                     |
+| `std::optional<T>`   | ``std::unique_ptr<T'>``  |
+|                      | ``T'``                   |
 |----------------------|--------------------------|
-| `std::unique_ptr<T>` | `std::optional<T'>`      |
-|                      | `T'`                     |
+| `std::unique_ptr<T>` | ``std::optional<T'>``    |
+|                      | ``T'``                   |
 
 #### Records
 
-| In-memory type              | Compatible on-disk types               |
-| --------------------------- | -------------------------------------- |
-| `std::pair<T,U>`            | `std::tuple<T',U'>`                    |
-|-----------------------------|----------------------------------------|
-| `std::tuple<T,U>`           | `std::pair<T',U'>`                     |
-|-----------------------------|----------------------------------------|
-| Untyped record              | User-defined class of compatible shape |
+| In-memory type    | Compatible on-disk types               |
+| ----------------- | -------------------------------------- |
+| `std::pair<T,U>`  | ``std::tuple<T',U'>``                  |
+|-------------------|----------------------------------------|
+| `std::tuple<T,U>` | ``std::pair<T',U'>``                   |
+|-------------------|----------------------------------------|
+| Untyped record    | User-defined class of compatible shape |
 
 Note that for emulated classes, the in-memory untyped record is constructed from on-disk information.
 
 #### Additional rules
 
-All on-disk types `std::atomic<T'>` can be read into a `T` in-memory model.
+All on-disk types ``std::atomic<T'>`` can be read into a `T` in-memory model.
 
 If a class property changes from using an RNTuple streamer field to a using regular RNTuple class field,
 existing files with on-disk streamer fields will continue to read as streamer fields.
@@ -235,7 +235,7 @@ as if it was normally read, e.g. in an `RNTupleView`.
 
 In contrast to RNTuple, TTree and TFile apply also the following automatic schema evolution rules
   - Conversion between floating point and integer types
-  - Conversion from `unique_ptr<T>` --> `T'`
+  - Conversion from `unique_ptr<T>` --> ``T'``
   - Complete conversion matrix of all collection types
   - Insertion and removal of intermediate classes
   - Move of a member between base class and derived class
