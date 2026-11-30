@@ -2148,6 +2148,9 @@ void TClass::BuildEmulatedRealData(const char *name, Longptr_t offset, TClass *c
       if (element->IsBase() || etype == TVirtualStreamerInfo::kBase) {
          //base class are skipped in this loop, they will be added at the end.
          continue;
+      } else if (eoffset == TVirtualStreamerInfo::kMissing) {
+         // The member has no storage in the emulated object.
+         continue;
       } else if (etype == TVirtualStreamerInfo::kTObject ||
                  etype == TVirtualStreamerInfo::kTNamed ||
                  etype == TVirtualStreamerInfo::kObject ||
@@ -2180,6 +2183,8 @@ void TClass::BuildEmulatedRealData(const char *name, Longptr_t offset, TClass *c
       if (element->IsBase() || etype == TVirtualStreamerInfo::kBase) {
          //base class
          Longptr_t eoffset = element->GetOffset();
+         if (eoffset == TVirtualStreamerInfo::kMissing)
+            continue;
          TClass *cle    = element->GetClassPointer();
          if (cle) cle->BuildEmulatedRealData(name,offset+eoffset,cl, isTransient);
       }

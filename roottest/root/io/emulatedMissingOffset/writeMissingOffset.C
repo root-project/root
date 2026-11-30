@@ -5,6 +5,7 @@
 #include "TStreamerInfo.h"
 
 #include <string>
+#include <utility>
 
 int writeMissingOffset()
 {
@@ -20,24 +21,32 @@ int writeMissingOffset()
       return 1;
    }
 
-   auto *cl = TClass::GetClass("BuildOldMissingOffsetLarge");
-   if (!cl)
+   // Same collision, but on the last element.
+   const auto lastDeclaration = "struct BuildOldMissingOffsetLast { int start; char padding[" +
+                                std::to_string(padding) + "]; unsigned char fTooMany[16]; };";
+   if (!gInterpreter->Declare(lastDeclaration.c_str())) {
+      Error("writeMissingOffset", "cannot declare test class");
       return 1;
-   auto *obj = cl->New();
-   if (!obj)
-      return 1;
+   }
 
    TFile file("buildOldMissingOffset.root", "RECREATE");
-   if (file.IsZombie()) {
+   if (file.IsZombie())
+      return 1;
+   for (auto [className, keyName] : {std::pair{"BuildOldMissingOffsetLarge", "large"},
+                                     std::pair{"BuildOldMissingOffsetLast", "last"}}) {
+      auto *cl = TClass::GetClass(className);
+      if (!cl)
+         return 1;
+      auto *obj = cl->New();
+      if (!obj)
+         return 1;
+      const auto written = file.WriteObjectAny(obj, cl, keyName);
       cl->Destructor(obj);
-      return 1;
+      if (written <= 0) {
+         Error("writeMissingOffset", "failed to write %s", className);
+         return 1;
+      }
    }
-   const auto written = file.WriteObjectAny(obj, cl, "large");
    file.Close();
-   cl->Destructor(obj);
-   if (written <= 0) {
-      Error("writeMissingOffset", "failed to write test object");
-      return 1;
-   }
    return 0;
 }

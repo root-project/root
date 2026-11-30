@@ -3521,9 +3521,16 @@ void TStreamerInfo::ComputeSize()
    // However this is per se a non issue as this size will not be used for
    // anything.
 
-   TStreamerElement *element = (TStreamerElement*)fElements->Last();
-   //faster and more precise to use last element offset +size
-   //on 64 bit machines, offset may be forced to be a multiple of 8 bytes
+   // Use the last element that has storage in the object: faster and more
+   // precise to use its offset + size (on 64 bit machines, offset may be
+   // forced to be a multiple of 8 bytes).
+   TStreamerElement *element = nullptr;
+   for (Int_t i = fElements->GetLast(); i >= 0; --i) {
+      element = (TStreamerElement *)fElements->UncheckedAt(i);
+      if (element && element->GetOffset() != kMissing)
+         break;
+      element = nullptr;
+   }
    auto sz = element ? element->GetOffset() + element->GetSize() : 0;
    if (sz > std::numeric_limits<Int_t>::max()) {
       Error("ComputeSize", "Computed size %llu exceeds maximum %d", sz, std::numeric_limits<Int_t>::max());
