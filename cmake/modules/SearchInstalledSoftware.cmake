@@ -488,6 +488,17 @@ message(STATUS "Looking for Python")
 # On macOS, prefer user-provided Pythons.
 set(Python3_FIND_FRAMEWORK LAST)
 
+# FindPython only accepts interpreters whose ABI matches Python3_FIND_ABI, a
+# list of four flags: pydebug, pymalloc, unicode and gil_disabled. On POSIX the
+# default is ANY;ANY;ANY;OFF, so a free-threaded interpreter is skipped even
+# when it comes first in PATH or is the active virtual environment. Allow
+# gil_disabled too (the flag exists since CMake 3.30). The regular interpreter
+# is still tried first within the same location.
+# See https://cmake.org/cmake/help/latest/module/FindPython.html#hints
+if(NOT DEFINED Python3_FIND_ABI AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.30)
+  set(Python3_FIND_ABI "ANY" "ANY" "ANY" "ANY")
+endif()
+
 # Even if we don't build PyROOT, one still need python executable to run some scripts
 list(APPEND python_components Interpreter)
 if(pyroot AND NOT tpython)
