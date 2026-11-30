@@ -54,8 +54,18 @@ Bool_t TSystemFile::IsDirectory(const char *dir) const
    Long64_t size;
    Long_t id, flags, modtime;
 
+   TString path;
+   if (dir) {
+      path = dir;
+   } else if (!fTitle.IsNull() && !gSystem->IsAbsoluteFileName(fName.Data())) {
+      path = fName;
+      gSystem->PrependPathName(fTitle, path);
+   } else {
+      path = fName;
+   }
+
    flags = id = size = modtime = 0;
-   gSystem->GetPathInfo(!dir ? fName.Data() : dir, &id, &size, &flags, &modtime);
+   gSystem->GetPathInfo(path.Data(), &id, &size, &flags, &modtime);
    Int_t isdir = (Int_t)flags & 2;
 
    return isdir ? kTRUE : kFALSE;

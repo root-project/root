@@ -1,7 +1,9 @@
 #include "gtest/gtest.h"
 
-#include "TSystem.h"
 #include "TString.h"
+#include "TSystem.h"
+#include "TSystemDirectory.h"
+#include "TSystemFile.h"
 
 #include <string>
 #include <cstdio>
@@ -55,4 +57,56 @@ TEST(TSystem, TempFileSuffix)
    EXPECT_STREQ(content.c_str(), str.c_str());
 
    gSystem->Unlink(fname);
+}
+
+TEST(TSystemDirectory, FilePathConsistency)
+{
+   /*
+  This is the tree we work on:
+   D TempDirectory (it has a system dependent name)
+      D testDir
+        D subdir
+        F file.txt
+   */
+   TString tmpBase = gSystem->TempDirectory();
+   const auto testDirNameC = "testDir";
+   TString testDir = testDirNameC;
+   gSystem->PrependPathName(tmpBase, testDir);
+   const auto subDirNameC = "subdir";
+   TString subDir = subDirNameC;
+   gSystem->PrependPathName(testDir, subDir);
+   const auto fileNameC = "file.txt";
+   TString subFile = fileNameC;
+   gSystem->PrependPathName(testDir, subFile);
+
+   struct DirRAII {
+      TString fDirName;
+      DirRAII(const char *dirname) : fDirName(dirname) { gSystem->mkdir(fDirName, kTRUE); }
+      ~DirRAII() { gSystem->Unlink(fDirName); }
+   };
+   DirRAII dirRAII(testDir);
+   gSystem->mkdir(subDir, kTRUE);
+   {
+      std::ofstream out(subFile);
+      out << "test\n";
+   }
+
+   // Ensure working directory is NOT testDir so TSystemFile must use fTitle
+   ASSERT_NE(gSystem->WorkingDirectory(), testDir);
+
+   TSystemDirectory dir(testDirNameC, testDir);
+   std::unique_ptr<TList> entries(dir.GetListOfFiles());
+   ASSERT_NE(entries, nullptr);
+
+   auto dotDot = dynamic_cast<TSystemDirectory *>(entries->FindObject(".."));
+   ASSERT_NE(dotDot, nullptr);
+   EXPECT_STREQ(dotDot->GetTitle(), gSystem->GetDirName(testDir));
+
+   auto regFile = dynamic_cast<TSystemFile *>(entries->FindObject(fileNameC));
+   ASSERT_NE(regFile, nullptr);
+   EXPECT_FALSE(regFile->IsDirectory());
+
+   auto subEntry = dynamic_cast<TSystemDirectory *>(entries->FindObject(subDirNameC));
+   ASSERT_NE(subEntry, nullptr);
+   EXPECT_TRUE(subEntry->IsDirectory());
 }

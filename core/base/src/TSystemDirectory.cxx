@@ -66,7 +66,7 @@ TList *TSystemDirectory::GetListOfFiles() const
          TString sdirpath;
          if (file[0] == '.' && file[1] == '\0')
             sdirpath = GetTitle();
-         else if (file[0] == '.' && file[1] == '.' && file[2] == '.')
+         else if (file[0] == '.' && file[1] == '.' && file[2] == '\0')
             sdirpath = gSystem->GetDirName(GetTitle());
          else {
             sdirpath = GetTitle();
