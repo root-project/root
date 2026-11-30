@@ -49,4 +49,4 @@ ROOT_ADD_CXX_FLAG(_EGPythia8_FLAGS -Wno-overloaded-virtual)
 separate_arguments(_EGPythia8_FLAGS)
 
 target_compile_options(EGPythia8 PRIVATE ${_EGPythia8_FLAGS})
-target_link_libraries(EGPythia8 PUBLIC ${PYTHIA8_LIBRARIES})
+target_link_libraries(EGPythia8 PRIVATE ${PYTHIA8_LIBRARIES})
