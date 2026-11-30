@@ -16,3 +16,14 @@ ExternalProject_Add(
 )
 
 install(DIRECTORY ${CMAKE_BINARY_DIR}/ui5/distribution/ DESTINATION ${CMAKE_INSTALL_OPENUI5DIR}/distribution/ COMPONENT libraries ${DIR_PERMISSIONS})
+
+# Check that the openui5 modules and libraries used by ROOT's web GUIs and
+# JSROOT are present in the trimmed runtime
+if(testing)
+  ROOT_ADD_TEST(test-openui5-references
+    COMMAND ${CMAKE_COMMAND}
+            -DOPENUI5_DIR=${CMAKE_BINARY_DIR}/ui5/distribution
+            -DUI5_DIR=${CMAKE_SOURCE_DIR}/ui5
+            -DJSROOT_DIR=${CMAKE_BINARY_DIR}/js/modules
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckOpenUI5.cmake)
+endif()
