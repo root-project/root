@@ -8,24 +8,8 @@
  * For the list of contributors see $ROOTSYS/README/CREDITS.             *
  *************************************************************************/
 
-/* gtkmm example Copyright (C) 2002 gtkmm development team
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, see <https://www.gnu.org/licenses/>.
- */
-
-#ifndef ROOT_Gtk4CanvasWindow_H
-#define ROOT_Gtk4CanvasWindow_H
+#ifndef ROOT_Gtk4CanvasContent
+#define ROOT_Gtk4CanvasContent
 
 #include <gtkmm.h>
 
@@ -35,12 +19,16 @@
 
 class TCanvas;
 
-class Gtk4CanvasWindow : public Gtk::Window {
+class Gtk4CanvasContent : public Gtk::Box {
 public:
-   Gtk4CanvasWindow(TCanvas *canv = nullptr, unsigned width = 400, unsigned height = 200);
-   virtual ~Gtk4CanvasWindow();
+   Gtk4CanvasContent(TCanvas *canv = nullptr);
+   virtual ~Gtk4CanvasContent();
+
+   void SetParentWindow(Gtk::Window *window) { fParentWindow = window; }
 
    Gtk4DrawArea *GetDrawArea() { return &m_DrawArea; }
+
+   void ApplyCanvasStatusBits();
 
 private:
    const std::vector<std::string> &GetSupportedFileFormats() const;
@@ -70,9 +58,6 @@ private:
 
    void clickToolButton(int id);
 
-   // Child widgets:
-   Gtk::Box m_Box;
-
    Glib::RefPtr<Gio::SimpleActionGroup> m_action_group;
    std::string fCanvasFileName;
    Glib::RefPtr<Gio::Menu> fSaveMenu;
@@ -80,10 +65,14 @@ private:
    Glib::RefPtr<Gtk::FileDialog> m_file_dialog;
    Glib::RefPtr<Gtk::FileDialog> m_save_dialog;
 
+   // Child widgets:
+
    Gtk::Box m_ToolBar;
    Gtk4DrawArea m_DrawArea;
    Gtk::Statusbar m_StatusBar;
    unsigned int fContextId = 0;
+
+   Gtk::Window *fParentWindow = nullptr;
 };
 
-#endif //GTKMM_Gtk4CanvasWindow_H
+#endif

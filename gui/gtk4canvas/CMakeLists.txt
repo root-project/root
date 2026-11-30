@@ -20,7 +20,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTGtk4Canvas
     TGtk4GedEditor.h
   SOURCES
     Gtk4DrawArea.cxx
-    Gtk4CanvasWindow.cxx
+    Gtk4CanvasContent.cxx
+    Gtk4Window.cxx
     Gtk4MethodDialog.cxx
     TGtk4ContextMenu.cxx
     TGtk4Canvas.cxx

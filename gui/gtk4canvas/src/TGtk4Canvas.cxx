@@ -11,12 +11,14 @@
 #include "TGtk4Canvas.h"
 
 #include "TGtk4PadPainter.h"
+#include "TGtk4GuiFactory.h"
 
 #include "TSystem.h"
 #include "TStyle.h"
 #include "TCanvas.h"
 #include "TROOT.h"
 #include "TClass.h"
+#include "TError.h"
 
 #include <cstdio>
 #include <cstring>
@@ -25,7 +27,7 @@
 
 #include <gtkmm.h>
 
-#include "Gtk4CanvasWindow.h"
+#include "Gtk4Window.h"
 
 using namespace ROOT::Experimental;
 
@@ -77,8 +79,8 @@ void TGtk4Canvas::Close()
 
 void TGtk4Canvas::Show()
 {
-   if (fCanvasWindow)
-      fCanvasWindow->present();
+   if (fWindow)
+      fWindow->present();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -119,8 +121,8 @@ Bool_t TGtk4Canvas::HasToolTips() const
 void TGtk4Canvas::SetWindowPosition(Int_t, Int_t)
 {
    // not directly possible in gtk4
-   //if (fCanvasWindow)
-   //   fCanvasWindow->move(x, y);
+   //if (fWindow)
+   //   fWindow->move(x, y);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -128,8 +130,8 @@ void TGtk4Canvas::SetWindowPosition(Int_t, Int_t)
 
 void TGtk4Canvas::SetWindowSize(UInt_t w, UInt_t h)
 {
-   if (fCanvasWindow)
-      fCanvasWindow->set_default_size(w, h);
+   if (fWindow)
+      fWindow->set_default_size(w, h);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -137,8 +139,8 @@ void TGtk4Canvas::SetWindowSize(UInt_t w, UInt_t h)
 
 void TGtk4Canvas::SetWindowTitle(const char *newTitle)
 {
-   if (fCanvasWindow)
-      fCanvasWindow->set_title(newTitle);
+   if (fWindow)
+      fWindow->set_title(newTitle);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -190,14 +192,13 @@ void TGtk4Canvas::SetCursor(ECursor cursor)
 }
 
 
-
 //////////////////////////////////////////////////////////////////////////////////////////
 /// Iconify browser window
 
 void TGtk4Canvas::Iconify()
 {
-   if (fCanvasWindow)
-      fCanvasWindow->minimize();
+   if (fWindow)
+      fWindow->minimize();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -205,8 +206,8 @@ void TGtk4Canvas::Iconify()
 
 void TGtk4Canvas::RaiseWindow()
 {
-   if (fCanvasWindow)
-      fCanvasWindow->present();
+   if (fWindow)
+      fWindow->present();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -235,27 +236,23 @@ void TGtk4Canvas::GetCanvasGeometry(Int_t wid, UInt_t &w, UInt_t &h)
       w = 780;
       h = 580;
    }
-   // printf("CanvasGeometry %u %u\n", w, h);
 }
-
 
 //////////////////////////////////////////////////////////////////////////////////////////
 /// Returns window geometry including borders and menus
 
 UInt_t TGtk4Canvas::GetWindowGeometry(Int_t &x, Int_t &y, UInt_t &w, UInt_t &h)
 {
-   if (fCanvasWindow) {
+   if (fWindow) {
       // gtk4 does not deliver position
       x = y = 0;
-      w = fCanvasWindow->get_width();
-      h = fCanvasWindow->get_height();
+      w = fWindow->get_width();
+      h = fWindow->get_height();
    } else {
       x = y = 0;
       w = 800;
       h = 600;
    }
-
-   // printf("WindowGeometry %u %u\n", w, h);
 
    return 0;
 }
@@ -272,8 +269,7 @@ Bool_t TGtk4Canvas::PerformUpdate(Bool_t async)
    fDrawArea->queue_draw();
 
    if (!async) {
-      auto display = fDrawArea->get_display();
-      if (display) {
+      if (auto display = fDrawArea->get_display()) {
          // Flushes all render requests and locks the local thread
          // until the windowing manager acknowledges processing complete.
          display->sync();
@@ -296,6 +292,8 @@ void TGtk4Canvas::ForceUpdate()
 Glib::RefPtr<Glib::MainContext> gt4k_context;
 Glib::RefPtr<Gtk::Application> gt4k_app;
 
+namespace {
+
 class TGtk4Timer : public TTimer {
 public:
    TGtk4Timer(Long_t milliSec, Bool_t mode) :
@@ -311,6 +309,8 @@ public:
 
 };
 
+}
+
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
 /// Static method to create TGtk4Canvas instance
@@ -318,8 +318,9 @@ public:
 
 TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t y, UInt_t width, UInt_t height)
 {
-   static TGtk4Timer *timer = nullptr;
-   if (!timer) {
+   static TGtk4Timer *gtk4_timer = nullptr;
+
+   if (!gtk4_timer) {
 
       Glib::init();
 
@@ -327,13 +328,15 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
 
       gt4k_context = Glib::MainContext::get_default();
 
-      timer = new TGtk4Timer(5, kTRUE);
-      timer->TurnOn();
+      gtk4_timer = new TGtk4Timer(5, kTRUE);
+      gtk4_timer->TurnOn();
    }
 
-   auto widget = new Gtk4CanvasWindow(c, width, height);
+   auto widget = new Gtk4Window(c, width, height);
 
-   auto draw_area = widget->GetDrawArea();
+   auto content = widget->GetContent();
+
+   auto draw_area = content->GetDrawArea();
 
    draw_area->queue_draw();
 
@@ -349,7 +352,8 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
 
    auto imp = new TGtk4Canvas(c, name, x, y, width, height);
 
-   imp->fCanvasWindow = widget;
+   imp->fWindow = widget;
+   imp->fContent = content;
    imp->fDrawArea = draw_area;
 
    // now can set canvas
@@ -374,4 +378,61 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
    // c->fCh = height;
 
    return imp;
+}
+
+
+TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Box *place, const char *name)
+{
+   if (!place) {
+      ::Error("TGtk4Canvas::EmbedGtk4Canvas", "placeholder for canvas widget now specified");
+      return nullptr;
+   }
+
+   // here we embed ROOT canvas in running Gtk4 application and therefore
+   // need to provide way to run ROOT events
+   static sigc::connection conn = Glib::signal_timeout().connect([]() -> bool {
+      if (!gSystem)
+         return false; // Return false to stop the timer
+      gSystem->ProcessEvents();
+      return true;
+   }, 10);
+
+   // force usage of qt6 gui factory
+   if (!dynamic_cast<TGtk4GuiFactory *>(gGuiFactory)) {
+      delete gGuiFactory;
+      gGuiFactory = new TGtk4GuiFactory();
+   }
+
+   TCanvas *c = new TCanvas(false);
+   c->SetName(name);
+   c->SetTitle("embed gtk4 canvas");
+   c->SetBatch(kFALSE);
+   // all extra elements are disabled by default
+   c->SetBit(TCanvas::kMenuBar, kFALSE);
+   c->SetBit(TCanvas::kShowToolBar, kFALSE);
+   c->SetBit(TCanvas::kShowEventStatus, kFALSE);
+
+   auto content = new Gtk4CanvasContent(c);
+   auto draw_area = content->GetDrawArea();
+
+   place->append(*content);
+
+
+   auto imp = new TGtk4Canvas(c, name, 0, 0, place->get_width(), place->get_height());
+
+   imp->fWindow = nullptr; // not yet specified
+   imp->fContent = content;
+   imp->fDrawArea = draw_area;
+
+   // now can set canvas
+   draw_area->SetCanvas(c);
+   draw_area->queue_draw(); // request to update painting
+
+   content->ApplyCanvasStatusBits();
+
+   c->SetCanvasImp(imp);
+
+   return c;
+
+
 }
