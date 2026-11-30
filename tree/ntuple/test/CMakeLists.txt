@@ -64,7 +64,7 @@ ROOT_ADD_GTEST(ntuple_processor_chain ntuple_processor_chain.cxx LIBRARIES ROOTN
 ROOT_ADD_GTEST(ntuple_processor_join ntuple_processor_join.cxx LIBRARIES ROOTNTuple)
 ROOT_ADD_GTEST(ntuple_project ntuple_project.cxx LIBRARIES ROOTNTuple)
 ROOT_ADD_GTEST(ntuple_modelext ntuple_modelext.cxx LIBRARIES ROOTNTuple MathCore CustomStruct)
-ROOT_ADD_GTEST(ntuple_serialize ntuple_serialize.cxx LIBRARIES ROOTNTuple)
+ROOT_ADD_GTEST(ntuple_serialize ntuple_serialize.cxx ntuple_test.cxx LIBRARIES ROOTNTuple xxHash::xxHash)
 ROOT_ADD_GTEST(ntuple_soa ntuple_soa.cxx LIBRARIES ROOTNTuple)
 ROOT_GENERATE_DICTIONARY(SoAFieldDict ${CMAKE_CURRENT_SOURCE_DIR}/SoAField.hxx
                          MODULE ntuple_soa LINKDEF SoAFieldLinkDef.h OPTIONS -inlineInputHeader

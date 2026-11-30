@@ -2059,6 +2059,7 @@ ROOT::RResult<void> ROOT::Internal::RNTupleSerializer::DeserializeFooter(const v
       } else {
          return R__FORWARD_ERROR(res);
       }
+      std::uint32_t nSkippedGroups = 0; // empty cluster groups are skipped
       for (std::uint32_t groupId = 0; groupId < nClusterGroups; ++groupId) {
          RClusterGroup clusterGroup;
          if (auto res = DeserializeClusterGroup(bytes, fnFrameSizeLeft(), clusterGroup)) {
@@ -2067,9 +2068,17 @@ ROOT::RResult<void> ROOT::Internal::RNTupleSerializer::DeserializeFooter(const v
             return R__FORWARD_ERROR(res);
          }
 
+         if (clusterGroup.fEntrySpan == 0) {
+            // Note that we should not use the number of clusters to check for empty cluster groups to ensure that the
+            // entry number accounting stays correct.
+            R__LOG_WARNING(ROOT::Internal::NTupleLog()) << "Skipping empty cluster group";
+            nSkippedGroups++;
+            continue;
+         }
+
          descBuilder.AddToOnDiskFooterSize(clusterGroup.fPageListEnvelopeLink.fLocator.GetNBytesOnStorage());
          RClusterGroupDescriptorBuilder clusterGroupBuilder;
-         clusterGroupBuilder.ClusterGroupId(groupId)
+         clusterGroupBuilder.ClusterGroupId(groupId - nSkippedGroups)
             .PageListLocator(clusterGroup.fPageListEnvelopeLink.fLocator)
             .PageListLength(clusterGroup.fPageListEnvelopeLink.fLength)
             .MinEntry(clusterGroup.fMinEntry)
