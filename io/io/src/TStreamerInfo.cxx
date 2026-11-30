@@ -3461,9 +3461,16 @@ void TStreamerInfo::ComputeSize()
    // However this is per se a non issue as this size will not be used for
    // anything.
 
-   TStreamerElement *element = (TStreamerElement*)fElements->Last();
-   //faster and more precise to use last element offset +size
-   //on 64 bit machines, offset may be forced to be a multiple of 8 bytes
+   // Use the last element that has storage in the object: faster and more
+   // precise to use its offset + size (on 64 bit machines, offset may be
+   // forced to be a multiple of 8 bytes).
+   TStreamerElement *element = nullptr;
+   for (Int_t i = fElements->GetLast(); i >= 0; --i) {
+      element = (TStreamerElement *)fElements->UncheckedAt(i);
+      if (element && element->GetOffset() != kMissing)
+         break;
+      element = nullptr;
+   }
    fSize = element ? element->GetOffset() + element->GetSize() : 0;
    if (fNVirtualInfoLoc > 0 && (fVirtualInfoLoc[0]+sizeof(TStreamerInfo*)) >= (ULong_t)fSize) {
       fSize = fVirtualInfoLoc[0] + sizeof(TStreamerInfo*);
