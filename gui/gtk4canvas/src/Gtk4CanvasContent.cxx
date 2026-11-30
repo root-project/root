@@ -8,23 +8,8 @@
  * For the list of contributors see $ROOTSYS/README/CREDITS.             *
  *************************************************************************/
 
-/* gtkmm example Copyright (C) 2002 gtkmm development team
- *
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation; either version 2 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License along
- * with this program; if not, see <https://www.gnu.org/licenses/>.
- */
 
-#include "Gtk4CanvasWindow.h"
+#include "Gtk4CanvasContent.h"
 
 #include <gtkmm.h>
 
@@ -87,44 +72,37 @@ static ToolBarData_t toolBarData[] = {
 
 
 
-/** \class Gtk4CanvasWindow
+/** \class Gtk4CanvasContent
     \ingroup gtk4canvas
 */
 
 
-Gtk4CanvasWindow::Gtk4CanvasWindow(TCanvas *canv, unsigned width, unsigned height)
-: m_Box(Gtk::Orientation::VERTICAL),
+Gtk4CanvasContent::Gtk4CanvasContent(TCanvas *canv)
+: Gtk::Box(Gtk::Orientation::VERTICAL),
   m_ToolBar(Gtk::Orientation::HORIZONTAL, 4)
 {
-  set_title("canvas widget");
-  set_default_size(width, height);
-
-  set_child(m_Box); //We can put a MenuBar at the top of the box and other stuff below it.
-
-  // all actions used with canvas
-
 
   fillMenuBar(canv);
 
   fillToolBar();
 
   m_ToolBar.set_visible(canv->TestBit(TCanvas::kShowToolBar));
-  m_Box.append(m_ToolBar);
+  append(m_ToolBar);
 
   m_DrawArea.set_has_tooltip(canv->TestBit(TCanvas::kShowToolTips));
   m_DrawArea.set_hexpand(true);
   m_DrawArea.set_vexpand(true);
-  m_Box.append(m_DrawArea);
+  append(m_DrawArea);
 
-  m_DrawArea.status_changed().connect(sigc::mem_fun(*this, &Gtk4CanvasWindow::on_status_changed));
+  m_DrawArea.status_changed().connect(sigc::mem_fun(*this, &Gtk4CanvasContent::on_status_changed));
 
   fContextId = m_StatusBar.get_context_id("main_status");
   m_StatusBar.push("Ready to draw", fContextId);
   m_StatusBar.set_visible(canv->TestBit(TCanvas::kShowEventStatus));
-  m_Box.append(m_StatusBar);
+  append(m_StatusBar);
 }
 
-Gtk4CanvasWindow::~Gtk4CanvasWindow()
+Gtk4CanvasContent::~Gtk4CanvasContent()
 {
 }
 
@@ -132,7 +110,7 @@ Gtk4CanvasWindow::~Gtk4CanvasWindow()
 /// Fill or update canvas save menu
 /// Only performed when canvas name is changed
 
-void Gtk4CanvasWindow::fillSaveMenu(TCanvas *canv)
+void Gtk4CanvasContent::fillSaveMenu(TCanvas *canv)
 {
    std::string name = canv ? canv->GetName() : "";
    if (name.empty())
@@ -156,7 +134,7 @@ void Gtk4CanvasWindow::fillSaveMenu(TCanvas *canv)
    }
 }
 
-void Gtk4CanvasWindow::fillMenuBar(TCanvas *canv)
+void Gtk4CanvasContent::fillMenuBar(TCanvas *canv)
 {
   m_action_group = Gio::SimpleActionGroup::create();
 
@@ -175,7 +153,10 @@ void Gtk4CanvasWindow::fillMenuBar(TCanvas *canv)
       m_action_group->add_action("save_" + ext, [this, ext, opt]() { on_saveCanvas(ext, opt); });
   }
 
-  m_action_group->add_action("close", [this]() { close(); });
+  m_action_group->add_action("close", [this]() {
+     if (fParentWindow)
+        fParentWindow->close();
+  });
   m_action_group->add_action("quit", []() {
      gROOT->SetInterrupt(kTRUE);
 
@@ -192,17 +173,16 @@ void Gtk4CanvasWindow::fillMenuBar(TCanvas *canv)
   bool isShowMenuBar = canv->TestBit(TCanvas::kMenuBar);
 
   auto toggle_toolbar = Gio::SimpleAction::create_bool("show-toolbar", isShowToolbar);
-  toggle_toolbar->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasWindow::on_show_toolbar_changed));
+  toggle_toolbar->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasContent::on_show_toolbar_changed));
   m_action_group->add_action(toggle_toolbar);
 
   auto toggle_statusbar = Gio::SimpleAction::create_bool("show-eventstatus", isShowEventStatus);
-  toggle_statusbar->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasWindow::on_show_eventstatus_changed));
+  toggle_statusbar->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasContent::on_show_eventstatus_changed));
   m_action_group->add_action(toggle_statusbar);
 
   auto toggle_tooltip = Gio::SimpleAction::create_bool("show-tooltip", isShowToolTips);
-  toggle_tooltip->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasWindow::on_show_tooltip_changed));
+  toggle_tooltip->signal_change_state().connect(sigc::mem_fun(*this, &Gtk4CanvasContent::on_show_tooltip_changed));
   m_action_group->add_action(toggle_tooltip);
-
 
   // Bind actions to an identifier prefix name string ("win.new", "win.copy", etc.)
   insert_action_group("canvas", m_action_group);
@@ -235,7 +215,6 @@ void Gtk4CanvasWindow::fillMenuBar(TCanvas *canv)
 
   // Attach File structure onto root Menu Model Bar
   menu_model->append_submenu("File", file_menu);
-
 
   // --- SECTION "Edit"
   auto edit_menu = Gio::Menu::create();
@@ -273,7 +252,7 @@ void Gtk4CanvasWindow::fillMenuBar(TCanvas *canv)
      fillSaveMenu(m_DrawArea.GetCanvas());
   });
 
-  m_Box.append(*menu_bar);
+  append(*menu_bar);
 }
 
 
@@ -307,7 +286,7 @@ Gtk::Image* create_resized_xpm_image(const char *filename)
 }
 
 
-void Gtk4CanvasWindow::fillToolBar()
+void Gtk4CanvasContent::fillToolBar()
 {
 
    auto css_provider = Gtk::CssProvider::create();
@@ -349,7 +328,7 @@ void Gtk4CanvasWindow::fillToolBar()
    }
 }
 
-void Gtk4CanvasWindow::clickToolButton(int id)
+void Gtk4CanvasContent::clickToolButton(int id)
 {
    auto canv = m_DrawArea.GetCanvas();
    switch (id) {
@@ -402,13 +381,13 @@ void Gtk4CanvasWindow::clickToolButton(int id)
    }
 }
 
-void Gtk4CanvasWindow::on_status_changed(const char *msg)
+void Gtk4CanvasContent::on_status_changed(const char *msg)
 {
    m_StatusBar.remove_all_messages(fContextId);
    m_StatusBar.push(msg, fContextId);
 }
 
-void Gtk4CanvasWindow::on_show_toolbar_changed(const Glib::VariantBase& value)
+void Gtk4CanvasContent::on_show_toolbar_changed(const Glib::VariantBase& value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
@@ -422,7 +401,7 @@ void Gtk4CanvasWindow::on_show_toolbar_changed(const Glib::VariantBase& value)
    }
 }
 
-void Gtk4CanvasWindow::on_show_eventstatus_changed(const Glib::VariantBase &value)
+void Gtk4CanvasContent::on_show_eventstatus_changed(const Glib::VariantBase &value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
@@ -436,7 +415,7 @@ void Gtk4CanvasWindow::on_show_eventstatus_changed(const Glib::VariantBase &valu
    }
 }
 
-void Gtk4CanvasWindow::on_show_tooltip_changed(const Glib::VariantBase &value)
+void Gtk4CanvasContent::on_show_tooltip_changed(const Glib::VariantBase &value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
@@ -451,7 +430,7 @@ void Gtk4CanvasWindow::on_show_tooltip_changed(const Glib::VariantBase &value)
 
 }
 
-void Gtk4CanvasWindow::on_openRootFile()
+void Gtk4CanvasContent::on_openRootFile()
 {
    if (!m_file_dialog) {
       m_file_dialog = Gtk::FileDialog::create();
@@ -481,13 +460,14 @@ void Gtk4CanvasWindow::on_openRootFile()
       m_file_dialog->set_default_filter(filter_root_files);
    }
 
-   m_file_dialog->open(*this, sigc::mem_fun(*this, &Gtk4CanvasWindow::on_file_selected));
+   if (fParentWindow)
+      m_file_dialog->open(*fParentWindow, sigc::mem_fun(*this, &Gtk4CanvasContent::on_file_selected));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Signal handler when open file dialog select file
 
-void Gtk4CanvasWindow::on_file_selected(const Glib::RefPtr<Gio::AsyncResult> &result)
+void Gtk4CanvasContent::on_file_selected(const Glib::RefPtr<Gio::AsyncResult> &result)
 {
    try {
       // Retrieve the selected file reference
@@ -505,7 +485,7 @@ void Gtk4CanvasWindow::on_file_selected(const Glib::RefPtr<Gio::AsyncResult> &re
 /// Return vector with supported file formats with description and print option
 /// To be moved in base class
 
-const std::vector<std::string> &Gtk4CanvasWindow::GetSupportedFileFormats() const
+const std::vector<std::string> &Gtk4CanvasContent::GetSupportedFileFormats() const
 {
    static std::vector<std::string> lst = {
       "Post Script", "ps", "ps",
@@ -533,7 +513,7 @@ const std::vector<std::string> &Gtk4CanvasWindow::GetSupportedFileFormats() cons
 ////////////////////////////////////////////////////////////////////////////////
 /// Save canvas with specified format
 
-void Gtk4CanvasWindow::on_saveCanvas(const std::string &fmt, const std::string &opt)
+void Gtk4CanvasContent::on_saveCanvas(const std::string &fmt, const std::string &opt)
 {
    auto canv = m_DrawArea.GetCanvas();
    if (!canv)
@@ -546,7 +526,7 @@ void Gtk4CanvasWindow::on_saveCanvas(const std::string &fmt, const std::string &
 ////////////////////////////////////////////////////////////////////////////////
 /// Start Save as dialog
 
-void Gtk4CanvasWindow::on_saveCanvasAs()
+void Gtk4CanvasContent::on_saveCanvasAs()
 {
    if (!m_save_dialog) {
       m_save_dialog = Gtk::FileDialog::create();
@@ -583,13 +563,14 @@ void Gtk4CanvasWindow::on_saveCanvasAs()
       m_save_dialog->set_initial_name(name + ".png");
    }
 
-   m_save_dialog->save(*this, sigc::mem_fun(*this, &Gtk4CanvasWindow::on_save_selected));
+   if (fParentWindow)
+      m_save_dialog->save(*fParentWindow, sigc::mem_fun(*this, &Gtk4CanvasContent::on_save_selected));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Signal handler when save as dialog select file
 
-void Gtk4CanvasWindow::on_save_selected(const Glib::RefPtr<Gio::AsyncResult> &result)
+void Gtk4CanvasContent::on_save_selected(const Glib::RefPtr<Gio::AsyncResult> &result)
 {
    auto canv = m_DrawArea.GetCanvas();
    if (!canv)
@@ -613,17 +594,19 @@ void Gtk4CanvasWindow::on_save_selected(const Glib::RefPtr<Gio::AsyncResult> &re
       }
 
       if (print_opt.empty())
-         ::Error("Gtk4CanvasWindow::on_save_selected", "Cannot detect file format from selected extension %s", extension.c_str());
-      else {
-         printf("Store canvas %s as %s opt %s\n", canv->ClassName(), raw_path.c_str(), print_opt.c_str());
+         ::Error("Gtk4CanvasContent::on_save_selected", "Cannot detect file format from selected extension %s", extension.c_str());
+      else
          canv->Print(raw_path.c_str(), print_opt.c_str());
-      }
 
    } catch (const Gtk::DialogError &err) {
    }
 }
 
 
-void Gtk4CanvasWindow::on_printCanvas()
+void Gtk4CanvasContent::on_printCanvas()
+{
+}
+
+void Gtk4CanvasContent::ApplyCanvasStatusBits()
 {
 }

@@ -13,8 +13,15 @@
 
 #include "TCanvasImp.h"
 
-class Gtk4CanvasWindow;
+
 class Gtk4DrawArea;
+class Gtk4CanvasContent;
+class Gtk4Window;
+
+
+namespace Gtk {
+   class Box;
+}
 
 namespace ROOT {
 namespace Experimental {
@@ -24,7 +31,8 @@ class TGtk4Canvas : public TCanvasImp {
 
 protected:
 
-   Gtk4CanvasWindow *fCanvasWindow = nullptr;
+   Gtk4Window *fWindow = nullptr;
+   Gtk4CanvasContent *fContent = nullptr;
    Gtk4DrawArea *fDrawArea = nullptr;
 
    Bool_t fFixedSize = kFALSE;      ///<! true when fixed-size canvas is configured
@@ -76,6 +84,8 @@ public:
    Bool_t HasToolTips() const override;
 
    static TCanvasImp *NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t y, UInt_t width, UInt_t height);
+
+   static TCanvas *EmbedGtk4Canvas(Gtk::Box *place, const char *name);
 
    ClassDefOverride(TGtk4Canvas, 0) // Gtk4 implementation for TCanvasImp
 };
