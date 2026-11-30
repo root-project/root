@@ -33,6 +33,7 @@ builtin_xrootd=OFF
 builtin_xxhash=OFF
 builtin_zlib=OFF
 builtin_zstd=OFF
+bundle_system_headers=OFF
 cefweb=OFF
 check_connection=OFF
 clad=ON

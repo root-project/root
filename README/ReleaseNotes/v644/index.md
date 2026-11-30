@@ -43,6 +43,10 @@ After ROOT 6.44, the minimum may rise to 3.31 if an upgrade to LLVM 24 or later 
 
 RenderCore, the WebGL engine of the REve client, is fetched at build time as the tarball of its release, from [SPI](https://spi.web.cern.ch)'s [website](https://lcgpackages.web.cern.ch/) first and from its GitHub release second, instead of being bundled in `builtins/rendercore/`. A build without a network takes the tarball from `ROOT_DOWNLOAD_DIR`, as for every builtin. The build option `builtin_rendercore`, ON by default, controls the download. REve has no web location of RenderCore to fall back to, so the option can be OFF only when REve is not built, that is with `root7` or `webgui` OFF; otherwise the configuration stops with an error.
 
+### Bundling the system headers for the interpreter
+
+The new build option `bundle_system_headers`, `OFF` by default, copies the C and C++ standard library headers of the compiler that ROOT is built with to `etc/cling/sysheaders`, and makes the interpreter use them instead of the ones installed on the system. ROOT's C++ modules embed the headers they are built from, but the interpreter parses any other standard header, like `<latch>`, `<print>` or `<sys/socket.h>`, from disk on top of them. If the compiler or the C library headers installed at run time are not the ones of the build, which is common for binary distributions of ROOT and after system updates, this fails with errors like `no matching function for call to '__atomic_wait_address'` or `redefinition of 'iovec'`, or the interpreter silently gets the layout of standard types wrong. With the option, the interpreter is consistent with its modules whatever compiler and C library headers are installed, and it also works without a compiler. The bundle takes 16 to 18 MB, under 2 MB compressed. On Linux, the whole C++ standard library and the C library headers that it and common C, POSIX and Linux headers include are bundled; on macOS only libc++ is, and the C headers keep coming from the SDK. ACLiC is not affected: it keeps using the system compiler with its own headers.
+
 ## Python Interface
 
 ## I/O

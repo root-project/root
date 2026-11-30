@@ -118,6 +118,7 @@ ROOT_BUILD_OPTION(builtin_xrootd OFF "Build XRootD from an automatically downloa
 ROOT_BUILD_OPTION(builtin_xxhash OFF "Build xxHash from an automatically downloaded source tarball (requires network)")
 ROOT_BUILD_OPTION(builtin_zlib OFF "Build zlib from an automatically downloaded source tarball (requires network)")
 ROOT_BUILD_OPTION(builtin_zstd OFF "Build zstd from an automatically downloaded source tarball (requires network)")
+ROOT_BUILD_OPTION(bundle_system_headers OFF "Bundle the C and C++ standard library headers that the interpreter's modules are built from, and make the interpreter use them instead of the system ones (on macOS libc++ only)")
 ROOT_BUILD_OPTION(ccache OFF "Enable ccache usage for speeding up builds")
 ROOT_BUILD_OPTION(cefweb OFF "Enable support for CEF (Chromium Embedded Framework) web-based display")
 ROOT_BUILD_OPTION(check_connection ON "Fail the configuration step if there is no internet connection, but it's required for the build")

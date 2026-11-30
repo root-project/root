@@ -51,6 +51,7 @@
 #include "llvm/Target/TargetOptions.h"
 #include "llvm/TargetParser/Host.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -199,6 +200,36 @@ namespace {
 
 #endif
 
+#if defined(CLING_BUNDLED_CXX_INCL) || defined(CLING_BUNDLED_C_INCL)
+  ///\brief Resolves the ':'-separated directories \p RelPaths of standard
+  /// library headers that were bundled with the interpreter at build time,
+  /// relative to \p llvmdir. Returns false, leaving \p Dirs empty, if any of
+  /// them does not exist.
+  static bool GetBundledSystemDirs(llvm::StringRef RelPaths,
+                                   const char* llvmdir,
+                                   llvm::SmallVectorImpl<std::string>& Dirs,
+                                   bool Verbose) {
+    if (!llvmdir)
+      return false;
+    llvm::SmallVector<llvm::StringRef, 4> Rels;
+    RelPaths.split(Rels, ':', -1, /*KeepEmpty=*/false);
+    for (llvm::StringRef Rel : Rels) {
+      llvm::SmallString<512> Dir(llvmdir);
+      llvm::sys::path::append(Dir, Rel);
+      llvm::sys::path::remove_dots(Dir, /*remove_dot_dot=*/true);
+      if (!llvm::sys::fs::is_directory(Dir)) {
+        if (Verbose)
+          cling::log() << "Bundled system headers not found in '" << Dir
+                       << "', using the ones of the system\n";
+        Dirs.clear();
+        return false;
+      }
+      Dirs.push_back(Dir.str().str());
+    }
+    return !Dirs.empty();
+  }
+#endif
+
   static std::string getResourceDir(const char* llvmdir) {
     if (!llvmdir) {
       // FIXME: The first arg really does need to be argv[0] on FreeBSD.
@@ -305,6 +336,26 @@ namespace {
 
         SmallString<2048> buffer;
 
+  #ifdef CLING_BUNDLED_CXX_INCL
+        // The C++ standard library headers that the modules and the PCH were
+        // built from were copied next to the interpreter at build time. They
+        // are the only ones consistent with what was serialized there, so
+        // prefer them over whatever compiler is installed.
+        {
+          llvm::SmallVector<std::string, 4> Dirs;
+          if (GetBundledSystemDirs(CLING_BUNDLED_CXX_INCL, llvmdir, Dirs,
+                                   Verbose)) {
+            if (Verbose)
+              cling::log() << "Using the bundled C++ headers:\n";
+            for (std::string& Dir : Dirs) {
+              if (Verbose)
+                cling::log() << "  " << Dir << "\n";
+              sArguments.addArgument("-cxx-isystem", std::move(Dir));
+            }
+          }
+        }
+  #endif
+
   #ifdef _LIBCPP_VERSION
         // Try to use a version of clang that is located next to cling
         // in case cling was built with a new/custom libc++
@@ -313,7 +364,7 @@ namespace {
         llvm::sys::path::append(buffer, "clang");
         clang.assign(&buffer[0], buffer.size());
 
-        if (llvm::sys::fs::is_regular_file(clang)) {
+        if (sArguments.empty() && llvm::sys::fs::is_regular_file(clang)) {
           if (!opts.StdLib) {
   #if defined(_LIBCPP_VERSION)
             clang.append(" -stdlib=libc++");
@@ -434,6 +485,38 @@ namespace {
       args.push_back(arg.second.c_str());
     }
   }
+
+#ifdef CLING_BUNDLED_C_INCL
+  ///\brief Puts the C library headers that were bundled with the interpreter
+  /// in front of the C library directories of the toolchain (and after
+  /// clang's resource directory, as for any C library). The latter stay in
+  /// the search path for the headers that were not bundled, as on many systems
+  /// they also hold the headers of other libraries.
+  static void AddBundledCSystemDirs(clang::HeaderSearchOptions& HSOpts,
+                                    const char* llvmdir, bool Verbose) {
+    if (!HSOpts.UseStandardSystemIncludes)
+      return;
+    llvm::SmallVector<std::string, 4> Dirs;
+    if (!GetBundledSystemDirs(CLING_BUNDLED_C_INCL, llvmdir, Dirs, Verbose))
+      return;
+    auto& Entries = HSOpts.UserEntries;
+    auto Pos = std::find_if(Entries.begin(), Entries.end(),
+                            [](const HeaderSearchOptions::Entry& E) {
+                              return E.Group == frontend::ExternCSystem;
+                            });
+    if (Verbose)
+      cling::log() << "Using the bundled C headers:\n";
+    for (const std::string& Dir : Dirs) {
+      if (Verbose)
+        cling::log() << "  " << Dir << "\n";
+      Pos = Entries.insert(Pos, HeaderSearchOptions::Entry(
+                                    Dir, frontend::ExternCSystem,
+                                    /*IsFramework=*/false,
+                                    /*IgnoreSysRoot=*/true));
+      ++Pos;
+    }
+  }
+#endif
 
   static void SetClingCustomLangOpts(LangOptions& Opts,
                                      const CompilerOptions& CompilerOpts) {
@@ -1542,6 +1625,11 @@ namespace {
     // we should switch to a different DiagEngine for parsing the flags).
     // But in general we'll happily go on.
     Diags->Reset();
+
+#ifdef CLING_BUNDLED_C_INCL
+    AddBundledCSystemDirs(InvocationPtr->getHeaderSearchOpts(), LLVMDir,
+                          COpts.Verbose);
+#endif
 
     // Create and setup a compiler instance.
     std::unique_ptr<CompilerInstance> CI(new CompilerInstance(std::move(InvocationPtr)));
