@@ -1602,6 +1602,15 @@ function(ROOT_EXECUTABLE executable)
   endif()
   set_property(GLOBAL APPEND PROPERTY ROOT_EXPORTED_TARGETS ${executable})
   set_target_properties(${executable} PROPERTIES OUTPUT_NAME ${executable_name})
+  # roottest runs its executables from the binary directory of the CMakeLists.txt that declares
+  # them. The generator expression stops multi-config generators like Visual Studio from appending
+  # a per-config subdirectory.
+  set(roottest_source_dir "${CMAKE_SOURCE_DIR}/roottest")
+  cmake_path(IS_PREFIX roottest_source_dir "${CMAKE_CURRENT_SOURCE_DIR}" NORMALIZE is_in_roottest)
+  if(is_in_roottest)
+    set_target_properties(${executable} PROPERTIES
+                          RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}>")
+  endif()
   if (ARG_ADDITIONAL_COMPILE_FLAGS)
     set_target_properties(${executable} PROPERTIES COMPILE_FLAGS ${ARG_ADDITIONAL_COMPILE_FLAGS})
   endif()
