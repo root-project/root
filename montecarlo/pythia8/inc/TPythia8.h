@@ -66,10 +66,10 @@
 */
 
 #include "TGenerator.h"
-#include "Pythia8/Pythia.h"
 
-
+namespace Pythia8 {
 class Pythia;
+}
 class TClonesArray;
 class TObjArray;
 
