@@ -64,5 +64,32 @@ int readMissingOffset()
             collision->GetNewType(), end->GetOffset(), tail->GetOffset());
       return 1;
    }
+
+   // The member without storage must not be described as real data.
+   cl->BuildRealData();
+   if (cl->GetRealData("fTooMany[200000]") || !cl->GetRealData("end")) {
+      Error("readMissingOffset", "unexpected real data for BuildOldMissingOffsetLarge");
+      return 1;
+   }
+
+   // When the last element is the missing one, the size must come from the previous element.
+   gCollisionError.clear();
+   previousHandler = SetErrorHandler(CaptureCollisionError);
+   auto *lastCl = TClass::GetClass("BuildOldMissingOffsetLast", false, true);
+   auto *lastInfo = lastCl ? lastCl->GetStreamerInfo() : nullptr;
+   SetErrorHandler(previousHandler);
+   if (!lastCl || lastCl->GetState() != TClass::kEmulated || !lastInfo || gCollisionError.empty()) {
+      Error("readMissingOffset", "failed to load BuildOldMissingOffsetLast");
+      return 1;
+   }
+   auto *lastPadding = static_cast<TStreamerElement *>(lastInfo->GetElements()->FindObject("padding"));
+   const auto expectedSize = lastPadding ? (lastPadding->GetOffset() + lastPadding->GetSize() + alignof(int) - 1) /
+                                              alignof(int) * alignof(int)
+                                         : 0;
+   if (!lastPadding || lastCl->Size() != expectedSize) {
+      Error("readMissingOffset", "BuildOldMissingOffsetLast has size %d instead of %d", lastCl->Size(),
+            (int)expectedSize);
+      return 1;
+   }
    return 0;
 }
