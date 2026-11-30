@@ -1946,7 +1946,7 @@ void TStreamerInfo::BuildOld()
 
    TIter next(fElements);
    TStreamerElement* element;
-   Int_t offset = 0;
+   Long64_t offset = 0;
    TMemberStreamer* streamer = 0;
 
    int nBaze = 0;
@@ -2143,15 +2143,15 @@ void TStreamerInfo::BuildOld()
             }
             element->SetOffset(baseOffset);
             // We might be treating the base classes out of memory order.
-            offset = std::max(offset, baseOffset + baseclass->Size());
+            offset = std::max(offset, static_cast<Long64_t>(baseOffset) + baseclass->Size());
 
             continue;
          } else {
             // Not a base elem but still base, string or STL as a base
             nBaze++;
             TList* listOfBases = fClass->GetListOfBases();
-            Int_t baseOffset = -1;
-            Int_t asize = 0;
+            Long64_t baseOffset = -1;
+            Long64_t asize = 0;
             if (listOfBases) {
                // Do a search for the classname and some of its alternatives spelling.
 
