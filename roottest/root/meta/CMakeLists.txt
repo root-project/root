@@ -36,13 +36,11 @@ ROOTTEST_ADD_TEST(execpragmasTest
                   MACRO execpragmasTest.C+
                   OUTREF execpragmasTest.ref)
 
-ROOTTEST_GENERATE_EXECUTABLE(loadernotapp loadernotapp.cxx LIBRARIES ROOT::Core ROOT::Hist
-                             FIXTURES_SETUP root-meta-loadernotapp-fixture)
+ROOT_EXECUTABLE(loadernotapp loadernotapp.cxx LIBRARIES ROOT::Core ROOT::Hist)
 
 ROOTTEST_ADD_TEST(loadernotapp
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/loadernotapp
-                  OUTREF loadernotapp.ref
-                  FIXTURES_REQUIRED root-meta-loadernotapp-fixture)
+                  OUTREF loadernotapp.ref)
 
 foreach(macro fornamespace ANSTmpltInt TmpltInt0 TmpltInt1 TmpltFloat TmpltNoSpec)
   set(_fixture root-meta-${macro}-fixture)
