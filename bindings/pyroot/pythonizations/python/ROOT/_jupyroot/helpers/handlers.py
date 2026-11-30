@@ -21,7 +21,6 @@ import sys
 import threading
 import time
 from threading import Thread
-from time import sleep as timeSleep
 
 from ROOT._jupyroot import helpers
 
@@ -315,17 +314,15 @@ class Poller(Thread):
         Thread.__init__(self, group=None, target=None, name="JupyROOT Poller Thread", **kwargs)
         self.daemon = True
         self.poll = True
-        self.is_running = False
-        self.queue = queue.Queue()
+        # Not a queue.Queue, which waits on a lock (see Event)
+        self.queue = queue.SimpleQueue()
 
     def run(self):
         while self.poll:
             work_item = self.queue.get()
             if work_item is not None:
                 function, argument = work_item
-                self.is_running = True
                 function(argument)
-                self.is_running = False
             else:
                 self.poll = False
 
@@ -365,20 +362,34 @@ class Runner(object):
     def __init__(self, function, poller):
         self.function = function
         self.poller = poller
+        # An event, not polled with sleeps: the kernel waits on it around every
+        # cell and widget message (#7684)
+        self._finished = Event()
+        self._finished.set()
 
     def Run(self, argument):
         return self.function(argument)
 
-    def AsyncRun(self, argument):
-        self.poller.is_running = True
-        self.poller.queue.put((self.Run, argument))
+    def _RunAndNotify(self, work):
+        argument, finished = work
+        try:
+            self.Run(argument)
+        finally:
+            finished.set()
 
-    def Wait(self):
-        while self.poller.is_running:
-            timeSleep(0.1)
+    def AsyncRun(self, argument):
+        # A new event for each run, so that an earlier run still in progress
+        # can't end the wait for this one
+        self._finished = Event()
+        self.poller.queue.put((self._RunAndNotify, (argument, self._finished)))
+
+    def Wait(self, timeout=None):
+        """Wait until the function has finished, or until the timeout in
+        seconds has passed. Returns whether it has finished."""
+        return self._finished.wait(timeout)
 
     def HasFinished(self):
-        return not self.poller.is_running
+        return self._finished.is_set()
 
 
 # The functions that run the code of a cell. They catch the exceptions in C++,
@@ -534,19 +545,17 @@ def RunAsyncAndPrint(executor, code, ioHandler, printFunction, displayFunction, 
     executor.AsyncRun(code)
     interrupted = False
     try:
-        while not executor.HasFinished():
+        while True:
             try:
+                if executor.Wait(timeout):
+                    break
                 ioHandler.Poll()
                 if not silent:
                     printFunction(ioHandler)
                     ioHandler.Clear()
-                if executor.HasFinished():
-                    break
-                timeSleep(0.1)
             except KeyboardInterrupt:
                 interrupted = True
                 executor.SetInterrupt()
-        executor.Wait()
         ioHandler.EndCapture()
     finally:
         # Also if another KeyboardInterrupt ends EndCapture(): code in later

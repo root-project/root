@@ -338,12 +338,18 @@ transformers = []
 
 
 class StreamCapture(object):
+    """Captures the C and C++ output of cells.
+
+    The hooks run around every cell and every widget message, so they must
+    return quickly (#7684).
+    """
+
     def __init__(self, ip=get_ipython()):
         # For the registration
         self.shell = ip
 
         self.ioHandler = handlers.IOHandler()
-        self.flag = True
+        self.stopPolling = handlers.Event()
         self.outString = ""
         self.errString = ""
 
@@ -375,24 +381,25 @@ class StreamCapture(object):
         lenWaitTimes = 7
 
         iterIndex = 0
-        while self.flag:
+        while True:
             self.ioHandler.Poll()
             # Stream ouput live so long-running C++ code shows progress in the
             # notebook as it runs. Only when transformers are registered, we
             # keep accumulating and get the full output in post_execute.
             if not transformers:
                 self._flushCaptured()
-            if not self.flag:
-                return
             waitTime = 0.1 if iterIndex >= lenWaitTimes else waitTimes[iterIndex]
-            time.sleep(waitTime)
+            # An event instead of a sleep, so that post_execute does not wait
+            # for the sleep to end (#7684)
+            if self.stopPolling.wait(waitTime):
+                return
 
     def pre_execute(self):
         if self.isFirstPreExecute:
             self.isFirstPreExecute = False
             return 0
 
-        self.flag = True
+        self.stopPolling = handlers.Event()
         self.ioHandler.Clear()
         self.ioHandler.InitCapture()
         self.asyncCapturer.AsyncRun("")
@@ -402,7 +409,7 @@ class StreamCapture(object):
             self.isFirstPostExecute = False
             self.isFirstPreExecute = False
             return 0
-        self.flag = False
+        self.stopPolling.set()
         self.asyncCapturer.Wait()
         self.ioHandler.Poll()
         self.ioHandler.EndCapture()
