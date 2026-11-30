@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <functional>
 
+#include <nlohmann/json.hpp>
 
 using namespace ROOT::Experimental;
 

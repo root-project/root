@@ -37,6 +37,7 @@
 #include "TGeoMatrix.h"
 #include "TVirtualGeoPainter.h"
 
+#include <nlohmann/json.hpp>
 
 namespace
 {

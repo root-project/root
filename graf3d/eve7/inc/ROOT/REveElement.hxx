@@ -24,11 +24,16 @@
 #include <set>
 #include <string>
 
-// rootcling builds each header of the dictionary as its own submodule. A header
-// that reaches nlohmann/json.hpp before REveElement.hxx fails on the library's
-// pragma-once abi_macros.hpp, so a dictionary header includes REveElement.hxx
-// first or leaves json.hpp alone.
+// Only declare nlohmann::json here so that the full nlohmann headers do not
+// end up in the dictionary or in the C++ module. rootcling builds each header
+// of the dictionary as its own submodule, and nlohmann's abi_macros.hpp is
+// pragma-once, so other dictionary headers should not include
+// nlohmann/json.hpp either.
+#if defined(NLOHMANN_JSON_PROVIDES_FWD_HPP) || __has_include(<nlohmann/json_fwd.hpp>)
+#include <nlohmann/json_fwd.hpp>
+#else
 #include <nlohmann/json.hpp>
+#endif
 
 class TGeoMatrix;
 

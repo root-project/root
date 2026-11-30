@@ -22,6 +22,8 @@
 #include <set>
 #include <utility>
 
+#include <nlohmann/json.hpp>
+
 using namespace ROOT::Experimental;
 
 namespace {
