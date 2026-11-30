@@ -2338,3 +2338,58 @@ TEST(RNTuple, SerializeDescriptorWithAttrSets)
       ++attrSets, ++deserAttrSets;
    }
 }
+
+TEST(RNTuple, AcceptEmptyClusterGroup)
+{
+   FileRaii fileGuard("test_ntuple_accept_empty_cluster_group.root");
+
+   {
+      auto model = RNTupleModel::Create();
+      auto ptrPt = model->MakeField<float>("pt");
+      ROOT::RNTupleWriteOptions opts;
+      opts.SetCompression(0);
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntpl", fileGuard.GetPath(), opts);
+      *ptrPt = 1.0;
+      writer->Fill();
+      writer->CommitCluster(true /* commitClusterGroup */);
+      *ptrPt = 2.0;
+      writer->Fill();
+   }
+
+   {
+      auto reader = ROOT::RNTupleReader::Open("ntpl", fileGuard.GetPath());
+      EXPECT_EQ(2u, reader->GetNEntries());
+      EXPECT_EQ(2u, reader->GetDescriptor().GetNClusterGroups());
+   }
+
+   // Get metadata about the main footer that we're gonna patch.
+   {
+      auto file = std::unique_ptr<TFile>(TFile::Open(fileGuard.GetPath().c_str()));
+      auto anchor = file->Get<ROOT::RNTuple>("ntpl");
+      ASSERT_NE(anchor, nullptr);
+
+      auto footerSeek = anchor->GetSeekFooter();
+      auto footerNBytes = anchor->GetNBytesFooter() - 8; // substract size of checksum
+
+      // Set the last two integers to zero, i.e. make the second cluster group an empty one
+      std::array<std::byte, 8> zeros{};
+      // Substract size of attribute frame, size of the last cluster group's envelope link and size of the
+      // nClusters field
+      auto offsetNClusters = footerNBytes - 12 - 20 - 4;
+      auto offsetEntrySpan = offsetNClusters - 8; // substract size of the entry span field
+      PatchRNTupleSection(fileGuard.GetPath(), footerSeek, footerNBytes, offsetEntrySpan, zeros.data(), 8,
+                          EEndianness::LE);
+      PatchRNTupleSection(fileGuard.GetPath(), footerSeek, footerNBytes, offsetNClusters, zeros.data(), 4,
+                          EEndianness::LE);
+   }
+
+   {
+      ROOT::TestSupport::CheckDiagsRAII diagRAII;
+      diagRAII.requiredDiag(kWarning, "[ROOT.NTuple]", "Skipping empty cluster group", false /* matchFullMessage */);
+      auto reader = ROOT::RNTupleReader::Open("ntpl", fileGuard.GetPath());
+      EXPECT_EQ(1u, reader->GetNEntries());
+      EXPECT_EQ(1u, reader->GetDescriptor().GetNClusterGroups());
+      auto view = reader->GetView<float>("pt");
+      EXPECT_FLOAT_EQ(1.0, view(0));
+   }
+}
