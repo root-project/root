@@ -19,6 +19,7 @@
 #include "TROOT.h"
 #include "TClass.h"
 #include "TError.h"
+#include "TMath.h"
 
 #include <cstdio>
 #include <cstring>
@@ -230,8 +231,8 @@ void TGtk4Canvas::GetCanvasGeometry(Int_t wid, UInt_t &w, UInt_t &h)
 {
    (void) wid;
    if (fDrawArea) {
-      w = fDrawArea->get_width();
-      h = fDrawArea->get_height();
+      w = TMath::Max(fDrawArea->get_width(), 20);
+      h = TMath::Max(fDrawArea->get_height(), 20);
    } else {
       w = 780;
       h = 580;
@@ -321,7 +322,6 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
    static TGtk4Timer *gtk4_timer = nullptr;
 
    if (!gtk4_timer) {
-
       Glib::init();
 
       gt4k_app = Gtk::Application::create("org.example.customloop");
@@ -338,17 +338,15 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
 
    auto draw_area = content->GetDrawArea();
 
-   draw_area->queue_draw();
-
    widget->present();
 
    // workaround to let gtk4 time for first rendering of the widget
-   int cnt = 100;
-   while (cnt-- > 0 && (draw_area->get_width() == 0)) {
+
+   int cnt = 10;
+   while (cnt-- > 0 && (draw_area->get_width() <= 0)) {
       while (gt4k_context->pending())
          gt4k_context->iteration(false);
    }
-
 
    auto imp = new TGtk4Canvas(c, name, x, y, width, height);
 
@@ -358,24 +356,8 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
 
    // now can set canvas
    draw_area->SetCanvas(c);
+
    draw_area->queue_draw(); // request to update painting
-
-   // set all internal dimensions
-   // c->Resize();
-
-
-   // TODO: maybe apply same logic to adjust canvas dimension as in TRootCanvas
-   //       Keep commented code here intentionally to be able find this place when
-   //       search for correspondent class members
-
-   // c->fWindowTopX = x;
-   // c->fWindowTopY = y;
-   // c->fWindowWidth = width;
-   // c->fWindowHeight = height;
-   // if (!gROOT->IsBatch() && (height > 25))
-   //   height -= 25;
-   // c->fCw = width;
-   // c->fCh = height;
 
    return imp;
 }
@@ -417,8 +399,10 @@ TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Box *place, const char *name)
 
    place->append(*content);
 
+   int width = TMath::Max(20, place->get_width());
+   int height = TMath::Max(20, place->get_height());
 
-   auto imp = new TGtk4Canvas(c, name, 0, 0, place->get_width(), place->get_height());
+   auto imp = new TGtk4Canvas(c, name, 0, 0, width, height);
 
    imp->fWindow = nullptr; // not yet specified
    imp->fContent = content;
@@ -433,6 +417,4 @@ TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Box *place, const char *name)
    c->SetCanvasImp(imp);
 
    return c;
-
-
 }

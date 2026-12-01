@@ -27,6 +27,9 @@ Gtk4DrawArea::Gtk4DrawArea()
    // Bind the member function as the draw function
    set_draw_func(sigc::mem_fun(*this, &Gtk4DrawArea::on_draw));
 
+   // Connect to signal_resize()
+   signal_resize().connect(sigc::mem_fun(*this, &Gtk4DrawArea::on_area_resized));
+
    set_expand(true);
 
    m_click_gesture = Gtk::GestureClick::create();
@@ -69,8 +72,22 @@ Gtk4DrawArea::Gtk4DrawArea()
    signal_query_tooltip().connect(sigc::mem_fun(*this, &Gtk4DrawArea::on_my_query_tooltip), true);
 }
 
+void Gtk4DrawArea::on_area_resized(int width, int height)
+{
+   if (!fCanvas || (width <= 0) || (height <= 0))
+      return;
+
+   // force canvas resize
+   // canvas getting graphical dimensions via TCanvasImp methods
+   if ((width != (int) fCanvas->GetPadWidth()) || (height != (int) fCanvas->GetPadHeight()))
+      fCanvas->Resize();
+}
+
 void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, int height)
 {
+   if ((width <= 0) || (height <= 0))
+      return;
+
    if (!fCanvas) {
       // only for debug purposes to see not empty widget
       cr->set_source_rgb(0.15, 0.15, 0.15);
@@ -84,14 +101,10 @@ void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, i
       return;
    }
 
-   if ((width != (int) fCanvas->GetPadWidth()) || (height != (int) fCanvas->GetPadHeight()))
-      fCanvas->Resize();
-
    if (!fDrawingCache || fDrawingCache->get_width() != width || fDrawingCache->get_height() != height)
       fDrawingCache = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width, height);
 
    // TODO: extend caching for each pad, making it very similar to double-buffer model of gVirtualX
-
    auto cache_context = Cairo::Context::create(fDrawingCache);
 
    cache_context->set_source_rgb(1., 1., 1.);
