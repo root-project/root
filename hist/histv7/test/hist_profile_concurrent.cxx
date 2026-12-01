@@ -100,6 +100,30 @@ TEST(RProfileFillContext, StressFill)
    EXPECT_FLOAT_EQ(profile->ComputeMean(1), 1.5);
 }
 
+TEST(RProfileFillContext, FillInvalidNumberOfArguments)
+{
+   static constexpr std::size_t Bins = 20;
+   const RRegularAxis axis(Bins, {0, Bins});
+   auto profile1 = std::make_shared<RProfile>(axis);
+   ASSERT_EQ(profile1->GetNDimensions(), 1);
+   auto profile2 = std::make_shared<RProfile>(axis, axis);
+   ASSERT_EQ(profile2->GetNDimensions(), 2);
+
+   {
+      RProfileConcurrentFiller filler(profile1);
+      auto context = filler.CreateFillContext();
+      EXPECT_NO_THROW(context->Fill(1, 2));
+      EXPECT_THROW(context->Fill(1, 2, 3), std::invalid_argument);
+   }
+   {
+      RProfileConcurrentFiller filler(profile2);
+      auto context = filler.CreateFillContext();
+      EXPECT_THROW(context->Fill(1, 2), std::invalid_argument);
+      EXPECT_NO_THROW(context->Fill(1, 2, 3));
+      EXPECT_THROW(context->Fill(1, 2, 3, 4), std::invalid_argument);
+   }
+}
+
 TEST(RProfileFillContext, FillWeight)
 {
    static constexpr std::size_t Bins = 20;
@@ -163,6 +187,31 @@ TEST(RProfileFillContext, StressFillWeight)
    EXPECT_FLOAT_EQ(profile->ComputeNEffectiveEntries(), NFills);
    EXPECT_FLOAT_EQ(profile->ComputeMean(0), 0.5);
    EXPECT_FLOAT_EQ(profile->ComputeMean(1), 1.5);
+}
+
+TEST(RProfileFillContext, FillWeightInvalidNumberOfArguments)
+{
+   static constexpr std::size_t Bins = 20;
+   const RRegularAxis axis(Bins, {0, Bins});
+   auto profile1 = std::make_shared<RProfile>(axis);
+   ASSERT_EQ(profile1->GetNDimensions(), 1);
+   auto profile2 = std::make_shared<RProfile>(axis, axis);
+   ASSERT_EQ(profile2->GetNDimensions(), 2);
+
+   {
+      RProfileConcurrentFiller filler(profile1);
+      auto context = filler.CreateFillContext();
+      EXPECT_THROW(context->Fill(1, RWeight(1)), std::invalid_argument);
+      EXPECT_NO_THROW(context->Fill(1, 2, RWeight(1)));
+      EXPECT_THROW(context->Fill(1, 2, 3, RWeight(1)), std::invalid_argument);
+   }
+   {
+      RProfileConcurrentFiller filler(profile2);
+      auto context = filler.CreateFillContext();
+      EXPECT_THROW(context->Fill(1, 2, RWeight(1)), std::invalid_argument);
+      EXPECT_NO_THROW(context->Fill(1, 2, 3, RWeight(1)));
+      EXPECT_THROW(context->Fill(1, 2, 3, 4, RWeight(1)), std::invalid_argument);
+   }
 }
 
 TEST(RProfileFillContext, FillCategorical)
