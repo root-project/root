@@ -1335,7 +1335,7 @@ int TClingClassInfo::RootFlag() const
 /// an enum, or a class with no definition, and 1 for a namespace (a special
 /// value inherited from CINT).  For all other cases the actual byte size
 /// obtained from the clang ASTRecordLayout is returned.
-int TClingClassInfo::Size() const
+Long64_t TClingClassInfo::Size() const
 {
    if (!IsValid()) {
       return -1;
@@ -1368,9 +1368,7 @@ int TClingClassInfo::Size() const
    ASTContext &Context = GetDecl()->getASTContext();
    cling::Interpreter::PushTransactionRAII RAII(fInterp);
    const ASTRecordLayout &Layout = Context.getASTRecordLayout(RD);
-   int64_t size = Layout.getSize().getQuantity();
-   int clang_size = static_cast<int>(size);
-   return clang_size;
+   return Layout.getSize().getQuantity();
 }
 
 /// Return the alignment of the class in bytes as reported by clang.
