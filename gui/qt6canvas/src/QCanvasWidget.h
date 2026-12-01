@@ -46,6 +46,11 @@ public:
 
    void ApplyCanvasStatusBits();
 
+   bool IsViewMenubar() const;
+   bool IsViewToolbar() const;
+   bool IsViewEventStatus() const;
+   bool IsViewToolTip() const;
+
 public slots:
 
    void NewCanvas();

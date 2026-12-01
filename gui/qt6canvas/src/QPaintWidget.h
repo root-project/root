@@ -35,6 +35,8 @@ public:
 
    void SetShowToolTip(bool on) { fShowToolTip = on; }
 
+   bool GetShowToolTip() const { return fShowToolTip; }
+
 signals:
    void CanvasStatusEvent(const QString &msg);
 

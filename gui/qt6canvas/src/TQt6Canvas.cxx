@@ -263,6 +263,38 @@ void TQt6Canvas::ShowToolTips(Bool_t on)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
+/// Return true if menubar is visible
+
+Bool_t TQt6Canvas::HasMenuBar() const
+{
+   return fCanvasWidget ? fCanvasWidget->IsViewMenubar() : kFALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Return true if statusbar is visible
+
+Bool_t TQt6Canvas::HasStatusBar() const
+{
+   return fCanvasWidget ? fCanvasWidget->IsViewEventStatus() : kFALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Return true if toolbar is visible
+
+Bool_t TQt6Canvas::HasToolBar() const
+{
+   return fCanvasWidget ? fCanvasWidget->IsViewToolbar() : kFALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Return true if tooltips are enabled
+
+Bool_t TQt6Canvas::HasToolTips() const
+{
+   return fCanvasWidget ? fCanvasWidget->IsViewToolTip() : kFALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
 /// if canvas or any subpad was modified,
 /// invoke Qt update() which will redraw area
 

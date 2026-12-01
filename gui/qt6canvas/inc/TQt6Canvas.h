@@ -69,10 +69,10 @@ public:
    void RaiseWindow() override;
 
    Bool_t HasEditor() const override { return kFALSE; }
-   Bool_t HasMenuBar() const override { return kTRUE; }
-   Bool_t HasStatusBar() const override { return kTRUE; }
-   Bool_t HasToolBar() const override { return kTRUE; }
-   Bool_t HasToolTips() const override { return kTRUE; }
+   Bool_t HasMenuBar() const override;
+   Bool_t HasStatusBar() const override;
+   Bool_t HasToolBar() const override;
+   Bool_t HasToolTips() const override;
 
    static TCanvasImp *NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t y, UInt_t width, UInt_t height);
 
