@@ -53,6 +53,10 @@ The new build option `bundle_system_headers`, `OFF` by default, copies the C and
 
 ## Core
 
+### Warning about system headers that differ from the ones of the build
+
+At startup, ROOT now warns if the C and C++ standard library headers that the interpreter finds differ from the ones that its `std` and `libc` C++ modules were built from, for example because the compiler or the C library was updated after ROOT was built. In that case, the interpreter may fail to parse standard headers that are not part of the modules, or get the layout of standard types wrong; the warning names the differing library versions and suggests a remedy. The check compares the sizes of the headers, and the content of the headers that define the library versions. `Root.CheckSystemHeaders` in `.rootrc` or the environment variable `ROOT_CHECK_SYSTEM_HEADERS` set to `0` disables it, and set to `2` compares the content of all headers. On macOS, the headers of the SDK are not checked. Building ROOT with `-Dbundle_system_headers=ON` avoids the problem altogether.
+
 ## Histograms
 
 ## Math
