@@ -483,6 +483,39 @@ void QCanvasWidget::SetViewEventStatus(bool on)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Return true if menubar is visisble
+
+bool QCanvasWidget::IsViewMenubar() const
+{
+   return fMenuBar->isVisible();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Return true if toolbar is visisble
+
+bool QCanvasWidget::IsViewToolbar() const
+{
+   return fToolBar->isVisible();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Return true if statusbar is visisble
+
+bool QCanvasWidget::IsViewEventStatus() const
+{
+   return fStatusBar->isVisible();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Return true if tooltips are enabled
+
+bool QCanvasWidget::IsViewToolTip() const
+{
+   return fPaintWidget->GetShowToolTip();
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Status event handler
 
 void QCanvasWidget::CanvasStatusEventSlot(const QString &msg)
