@@ -180,7 +180,7 @@ public:
    void                *New(void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const;
    long                 Property() const;
    int                  RootFlag() const;
-   int                  Size() const;
+   Long64_t             Size() const;
    size_t               GetAlignOf() const;
    Longptr_t            Tagnum() const;
    const char          *FileName();

@@ -8635,7 +8635,7 @@ Long_t TCling::ClassInfo_Property(ClassInfo_t* cinfo) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-int TCling::ClassInfo_Size(ClassInfo_t* cinfo) const
+Long64_t TCling::ClassInfo_Size(ClassInfo_t* cinfo) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->Size();
