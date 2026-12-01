@@ -252,6 +252,23 @@ TEST(TClass, CollectionSizeof)
    EXPECT_EQ(sizeof(std::deque<unsigned long>), TClass::GetClass("std::deque<unsigned long>")->GetClassSize());
 }
 
+TEST(TClass, InterpreterSizeAbove32Bits)
+{
+   if (sizeof(void *) < 8)
+      GTEST_SKIP() << "Requires a 64-bit platform";
+
+   ASSERT_TRUE(gInterpreter->Declare("struct TClassSizeAbove2GB { char fData[0xC0000000ll]; };"
+                                     "struct TClassSizeAbove4GB { char fData[0x100000008ll]; };"));
+
+   auto c2 = TClass::GetClass("TClassSizeAbove2GB");
+   ASSERT_NE(c2, nullptr);
+   EXPECT_EQ(c2->Size(), 0xC0000000ll);
+
+   auto c4 = TClass::GetClass("TClassSizeAbove4GB");
+   ASSERT_NE(c4, nullptr);
+   EXPECT_EQ(c4->Size(), 0x100000008ll);
+}
+
 TEST(TClass, ReSubstTemplateArg)
 {
    // #18811
