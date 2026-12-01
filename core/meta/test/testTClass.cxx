@@ -5,7 +5,9 @@
 #include "TROOT.h"
 #include "TStreamerElement.h"
 #include "TStreamerInfo.h"
+#include "TVirtualArray.h"
 #include "TVirtualMutex.h"
+#include "ROOT/TestSupport.hxx"
 #include "Math/GenVector/LorentzVector.h"
 #include "Math/GenVector/PtEtaPhiM4D.h"
 #include "Math/GenVector/PtEtaPhiE4D.h"
@@ -16,6 +18,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -267,6 +270,18 @@ TEST(TClass, InterpreterSizeAbove32Bits)
    auto c4 = TClass::GetClass("TClassSizeAbove4GB");
    ASSERT_NE(c4, nullptr);
    EXPECT_EQ(c4->Size(), 0x100000008ll);
+}
+
+TEST(TVirtualArray, SetSizeRejectsTooLarge)
+{
+   TVirtualArray arr(nullptr, 1);
+   const auto tooLarge = static_cast<ULong64_t>(std::numeric_limits<Long64_t>::max()) + 1;
+   ROOT_EXPECT_ERROR_PARTIAL(arr.SetSize(tooLarge), "TVirtualArray", "exceeds the maximum supported size");
+   EXPECT_EQ(arr.fSize, 1u);
+   EXPECT_EQ(arr.fCapacity, 1u);
+
+   arr.SetSize(3);
+   EXPECT_EQ(arr.fSize, 3u);
 }
 
 TEST(TClass, ReSubstTemplateArg)
