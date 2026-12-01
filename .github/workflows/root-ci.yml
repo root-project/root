@@ -104,8 +104,6 @@ jobs:
         include:
           - platform: mac15
             arch: X64
-          - platform: mac26
-            arch: ARM64
 
     runs-on: # Using '[self-hosted, ..., ...]' does not work for some reason :)
       - self-hosted
