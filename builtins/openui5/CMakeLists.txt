@@ -33,3 +33,5 @@ if(testing)
             ${jsroot_arg}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckOpenUI5.cmake)
 endif()
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS BUILTIN_OPENUI5)

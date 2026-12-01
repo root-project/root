@@ -118,3 +118,5 @@ set_property(TARGET gmock_main PROPERTY IMPORTED_LOCATION ${_G_LIBRARY_PATH}/${C
 # The following variables are still needed publicly by CppInterop Testing since it does not use target-based CMake
 set(GTEST_INCLUDE_DIR ${GTEST_INCLUDE_DIR} PARENT_SCOPE)
 set(GMOCK_INCLUDE_DIR ${GMOCK_INCLUDE_DIR} PARENT_SCOPE)
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS googletest)
