@@ -44,8 +44,6 @@
 #include <algorithm>
 #include <atomic>
 
-//#define G__OLDEXPAND
-
 #include <unistd.h>
 #include <cstdlib>
 #include <sys/types.h>
@@ -1690,15 +1688,9 @@ int TUnixSystem::Unlink(const char *name)
 
 // expand the metacharacters as in the shell
 
-const char
-#ifdef G__OLDEXPAND
-   kShellEscape     = '\\',
-   *kShellStuff     = "(){}<>\"'",
-#endif
-   *kShellMeta      = "~*[]{}?$";
+const char *kShellMeta = "~*[]{}?$";
 
 
-#ifndef G__OLDEXPAND
 ////////////////////////////////////////////////////////////////////////////////
 /// Expand a pathname getting rid of special shell characters like ~.$, etc.
 /// For Unix/Win32 compatibility use $(XXX) instead of $XXX when using
@@ -1728,99 +1720,7 @@ expand:
 
    return ExpandFileName(path);
 }
-#endif
 
-#ifdef G__OLDEXPAND
-////////////////////////////////////////////////////////////////////////////////
-/// Expand a pathname getting rid of special shell characters like ~.$, etc.
-/// For Unix/Win32 compatibility use $(XXX) instead of $XXX when using
-/// environment variables in a pathname. If compatibility is not an issue
-/// you can use on Unix directly $XXX. Returns kFALSE in case of success
-/// or kTRUE in case of error.
-
-Bool_t TUnixSystem::ExpandPathName(TString &patbuf0)
-{
-   const char *patbuf = (const char *)patbuf0;
-   const char *hd, *p;
-   //   char   cmd[kMAXPATHLEN],
-   char stuffedPat[kMAXPATHLEN], name[70];
-   char  *q;
-   FILE  *pf;
-   int    ch;
-
-   // skip leading blanks
-   while (*patbuf == ' ')
-      patbuf++;
-
-   // any shell meta characters ?
-   for (p = patbuf; *p; p++)
-      if (strchr(kShellMeta, *p))
-         goto needshell;
-
-   return kFALSE;
-
-needshell:
-   // replace $(XXX) by $XXX
-   patbuf0.ReplaceAll("$(","$");
-   patbuf0.ReplaceAll(")","");
-
-   // escape shell quote characters
-   EscChar(patbuf, stuffedPat, sizeof(stuffedPat), (char*)kShellStuff, kShellEscape);
-
-   TString cmd("echo ");
-
-   // emulate csh -> popen executes sh
-   if (stuffedPat[0] == '~') {
-      if (stuffedPat[1] != '\0' && stuffedPat[1] != '/') {
-         // extract user name
-         for (p = &stuffedPat[1], q = name; *p && *p !='/';)
-            *q++ = *p++;
-         *q = '\0';
-         hd = UnixHomedirectory(name);
-         if (!hd)
-            cmd += stuffedPat;
-         else {
-            cmd += hd;
-            cmd += p;
-         }
-      } else {
-         hd = UnixHomedirectory(nullptr);
-         if (!hd) {
-            GetLastErrorString() = GetError();
-            return kTRUE;
-         }
-         cmd += hd;
-         cmd += &stuffedPat[1];
-      }
-   } else
-      cmd += stuffedPat;
-
-   if ((pf = ::popen(cmd.Data(), "r")) == 0) {
-      GetLastErrorString() = GetError();
-      return kTRUE;
-   }
-
-   // read first argument
-   patbuf0 = "";
-   for (ch = fgetc(pf); ch != EOF && ch != ' ' && ch != '\n'; ch = fgetc(pf)) {
-      patbuf0.Append(ch);
-   }
-
-   // skip rest of pipe
-   while (ch != EOF) {
-      ch = fgetc(pf);
-      if (ch == ' ' || ch == '\t') {
-         GetLastErrorString() = "expression ambigous";
-         ::pclose(pf);
-         return kTRUE;
-      }
-   }
-
-   ::pclose(pf);
-
-   return kFALSE;
-}
-#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Expand a pathname getting rid of special shell characaters like ~.$, etc.
