@@ -227,6 +227,7 @@ TEST(RDFVarySnapshot, Bitmask)
          ASSERT_NE(branchToIndexMap->find(branchName), branchToIndexMap->end());
       }
       EXPECT_EQ((*branchToIndexMap)["x"], (*branchToIndexMap)["y"]);
+      EXPECT_TRUE(branchToIndexMap->find("entry") == branchToIndexMap->end()); // invariant columns should not be masked
 
       for (unsigned int systematic = 0; systematic < NSystematics; ++systematic) {
          int x, y;
@@ -273,11 +274,14 @@ TEST(RDFVarySnapshot, Bitmask)
       SCOPED_TRACE("Usage of bitmask in RDF");
       auto rdf = ROOT::RDataFrame(treename, filename);
 
+      auto maxEntry = rdf.Max<ULong64_t>("entry");
+
       auto filterAvailable = rdf.FilterAvailable("x");
       auto meanX = filterAvailable.Mean<int>("x");
       auto meanY = filterAvailable.Mean<int>("y");
       auto count = filterAvailable.Count();
 
+      EXPECT_EQ(maxEntry.GetValue(), N - 1);
       EXPECT_EQ(count.GetValue(), 3ull); // 0, 6, 12
       EXPECT_EQ(meanX.GetValue(), 6.);
       EXPECT_EQ(meanY.GetValue(), -6.);
@@ -663,4 +667,22 @@ TEST(RDFVarySnapshot, TwoVaryExpressions)
          printTree(*tree);
       }
    }
+}
+
+// A problem pointed out in PR #24409:
+// Invariant columns (i.e. columns that never get varied) should not be masked together with nominal)
+TEST(RDFVarySnapshot, InvariantColumnsShouldNotBeMasked)
+{
+   ROOT::RDF::RSnapshotOptions opts;
+   opts.fIncludeVariations = true;
+   ROOT::RDataFrame(4)
+      .Define("y", [](ULong64_t e) { return 100.f + e; }, {"rdfentry_"})
+      .Define("x", [](ULong64_t e) { return float(e); }, {"rdfentry_"})
+      .Vary(
+         "x", [](float x) { return ROOT::RVecF{x + 2.f}; }, {"x"}, {"up"}, "xVar")
+      .Filter([](float x) { return x >= 3.f; }, {"x"})
+      .Snapshot("t", "f.root", {"x", "y"}, opts);
+
+   ROOT::RDataFrame df("t", "f.root");
+   EXPECT_NO_THROW(df.FilterAvailable("x__xVar_up").Sum<float>("y").GetValue());
 }
