@@ -1151,7 +1151,6 @@ ROOT::Internal::RDF::SnapshotHelperWithVariations::SnapshotHelperWithVariations(
 
    fBranchData.reserve(vbnames.size());
    for (unsigned int i = 0; i < vbnames.size(); ++i) {
-      fOutputHandle->RegisterBranch(outputBranchNames[i], 0);
       fBranchData.emplace_back(vbnames[i], outputBranchNames[i], isDefine[i], colTypeIDs[i]);
    }
 }
