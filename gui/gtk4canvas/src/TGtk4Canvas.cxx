@@ -85,39 +85,75 @@ void TGtk4Canvas::Show()
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Returns kTRUE if web canvas has graphical editor
+/// Show menu bar
 
-Bool_t TGtk4Canvas::HasEditor() const
+void TGtk4Canvas::ShowMenuBar(Bool_t on)
 {
-   return (fClientBits & TCanvas::kShowEditor) != 0;
+   if (fContent)
+      fContent->SetViewMenubar(on);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Returns kTRUE if web canvas has menu bar
+/// Show status bar
+
+void TGtk4Canvas::ShowStatusBar(Bool_t on)
+{
+   if (fContent)
+      fContent->SetViewEventStatus(on);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Show tool bar
+
+void TGtk4Canvas::ShowToolBar(Bool_t on)
+{
+   if (fContent)
+      fContent->SetViewToolbar(on);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Show tool tips
+
+void TGtk4Canvas::ShowToolTips(Bool_t on)
+{
+   if (fContent)
+      fContent->SetViewToolTip(on);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Returns kTRUE if canvas has toobar
+
+Bool_t TGtk4Canvas::HasToolBar() const
+{
+   return fContent ? fContent->IsViewToolbar() : kFALSE;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+/// Returns kTRUE if canvas has menu bar
 
 Bool_t TGtk4Canvas::HasMenuBar() const
 {
-   return (fClientBits & TCanvas::kMenuBar) != 0;
+   return fContent ? fContent->IsViewMenubar() : kFALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Returns kTRUE if web canvas has status bar
+/// Returns kTRUE if canvas has status bar
 
 Bool_t TGtk4Canvas::HasStatusBar() const
 {
-   return (fClientBits & TCanvas::kShowEventStatus) != 0;
+   return fContent ? fContent->IsViewEventStatus() : kFALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Returns kTRUE if tooltips are activated in web canvas
+/// Returns kTRUE if tooltips are activated
 
 Bool_t TGtk4Canvas::HasToolTips() const
 {
-   return (fClientBits & TCanvas::kShowToolTips) != 0;
+   return fContent ? fContent->IsViewToolTip() : kFALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Set window position of web canvas
+/// Set window position
 
 void TGtk4Canvas::SetWindowPosition(Int_t, Int_t)
 {
@@ -127,7 +163,7 @@ void TGtk4Canvas::SetWindowPosition(Int_t, Int_t)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Set window size of web canvas
+/// Set window size
 
 void TGtk4Canvas::SetWindowSize(UInt_t w, UInt_t h)
 {
@@ -136,7 +172,7 @@ void TGtk4Canvas::SetWindowSize(UInt_t w, UInt_t h)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
-/// Set window title of web canvas
+/// Set window title
 
 void TGtk4Canvas::SetWindowTitle(const char *newTitle)
 {
@@ -209,19 +245,6 @@ void TGtk4Canvas::RaiseWindow()
 {
    if (fWindow)
       fWindow->present();
-}
-
-//////////////////////////////////////////////////////////////////////////////////////////
-/// Assign clients bits
-
-void TGtk4Canvas::AssignStatusBits(UInt_t bits)
-{
-   fClientBits = bits;
-   Canvas()->SetBit(TCanvas::kShowEventStatus, bits & TCanvas::kShowEventStatus);
-   Canvas()->SetBit(TCanvas::kShowEditor, bits & TCanvas::kShowEditor);
-   Canvas()->SetBit(TCanvas::kShowToolTips, bits & TCanvas::kShowToolTips);
-   Canvas()->SetBit(TCanvas::kMenuBar, bits & TCanvas::kMenuBar);
-   Canvas()->SetBit(TCanvas::kShowToolBar, bits & TCanvas::kShowToolBar);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -357,16 +380,18 @@ TCanvasImp *TGtk4Canvas::NewCanvas(TCanvas *c, const char *name, Int_t x, Int_t 
    // now can set canvas
    draw_area->SetCanvas(c);
 
+   content->ApplyCanvasStatusBits();
+
    draw_area->queue_draw(); // request to update painting
 
    return imp;
 }
 
 
-TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Box *place, const char *name)
+TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Window *window, Gtk::Box &place, const char *name)
 {
-   if (!place) {
-      ::Error("TGtk4Canvas::EmbedGtk4Canvas", "placeholder for canvas widget now specified");
+   if (!window) {
+      ::Error("TGtk4Canvas::EmbedGtk4Canvas", "Gtk::Window for canvas widget now specified");
       return nullptr;
    }
 
@@ -395,12 +420,13 @@ TCanvas *TGtk4Canvas::EmbedGtk4Canvas(Gtk::Box *place, const char *name)
    c->SetBit(TCanvas::kShowEventStatus, kFALSE);
 
    auto content = new Gtk4CanvasContent(c);
+   content->SetParentWindow(window); // need for dialogs
    auto draw_area = content->GetDrawArea();
 
-   place->append(*content);
+   place.append(*content);
 
-   int width = TMath::Max(20, place->get_width());
-   int height = TMath::Max(20, place->get_height());
+   int width = TMath::Max(20, place.get_width());
+   int height = TMath::Max(20, place.get_height());
 
    auto imp = new TGtk4Canvas(c, name, 0, 0, width, height);
 

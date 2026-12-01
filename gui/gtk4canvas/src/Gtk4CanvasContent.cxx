@@ -76,7 +76,6 @@ static ToolBarData_t toolBarData[] = {
     \ingroup gtk4canvas
 */
 
-
 Gtk4CanvasContent::Gtk4CanvasContent(TCanvas *canv)
 : Gtk::Box(Gtk::Orientation::VERTICAL),
   m_ToolBar(Gtk::Orientation::HORIZONTAL, 4)
@@ -244,15 +243,15 @@ void Gtk4CanvasContent::fillMenuBar(TCanvas *canv)
 
   // 4. Instantiate the PopoverMenuBar from our structured menu tree
   // Gtk::PopoverMenuBar requires a Glib::RefPtr<Gio::MenuModel>
-  auto menu_bar = Gtk::make_managed<Gtk::PopoverMenuBar>(menu_model);
+  m_MenuBar = Gtk::make_managed<Gtk::PopoverMenuBar>(menu_model);
 
-  menu_bar->set_visible(isShowMenuBar);
+  m_MenuBar->set_visible(isShowMenuBar);
 
-  menu_bar->signal_state_flags_changed().connect([this](Gtk::StateFlags) {
+  m_MenuBar->signal_state_flags_changed().connect([this](Gtk::StateFlags) {
      fillSaveMenu(m_DrawArea.GetCanvas());
   });
 
-  append(*menu_bar);
+  append(*m_MenuBar);
 }
 
 
@@ -391,43 +390,30 @@ void Gtk4CanvasContent::on_show_toolbar_changed(const Glib::VariantBase& value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
-   m_ToolBar.set_visible(is_checked);
+   SetViewToolbar(is_checked);
 
-   // Remember to update the actual action state so the checkmark reflects visually
-   auto action = m_action_group->lookup_action("show-toolbar");
-   if (action) {
-      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
-      simple_action->set_state(value);
-   }
+   if (auto canv = m_DrawArea.GetCanvas())
+      canv->SetBit(TCanvas::kShowToolBar, is_checked);
 }
 
 void Gtk4CanvasContent::on_show_eventstatus_changed(const Glib::VariantBase &value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
-   m_StatusBar.set_visible(is_checked);
+   SetViewEventStatus(is_checked);
 
-   // Remember to update the actual action state so the checkmark reflects visually
-   auto action = m_action_group->lookup_action("show-eventstatus");
-   if (action) {
-      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
-      simple_action->set_state(value);
-   }
+   if (auto canv = m_DrawArea.GetCanvas())
+      canv->SetBit(TCanvas::kShowEventStatus, is_checked);
 }
 
 void Gtk4CanvasContent::on_show_tooltip_changed(const Glib::VariantBase &value)
 {
    bool is_checked = Glib::VariantBase::cast_dynamic<Glib::Variant<bool>>(value).get();
 
-   m_DrawArea.set_has_tooltip(is_checked);
+   SetViewToolTip(is_checked);
 
-   // Remember to update the actual action state so the checkmark reflects visually
-   auto action = m_action_group->lookup_action("show-tooltip");
-   if (action) {
-      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
-      simple_action->set_state(value);
-   }
-
+   if (auto canv = m_DrawArea.GetCanvas())
+      canv->SetBit(TCanvas::kShowToolTips, is_checked);
 }
 
 void Gtk4CanvasContent::on_openRootFile()
@@ -609,4 +595,72 @@ void Gtk4CanvasContent::on_printCanvas()
 
 void Gtk4CanvasContent::ApplyCanvasStatusBits()
 {
+   if (auto canv = m_DrawArea.GetCanvas()) {
+      SetViewMenubar(canv->TestBit(TCanvas::kMenuBar));
+      SetViewToolbar(canv->TestBit(TCanvas::kShowToolBar));
+      SetViewEventStatus(canv->TestBit(TCanvas::kShowEventStatus));
+      SetViewToolTip(canv->TestBit(TCanvas::kShowToolTips));
+   }
+}
+
+void Gtk4CanvasContent::SetViewMenubar(bool is_checked)
+{
+   if (m_MenuBar)
+      m_MenuBar->set_visible(is_checked);
+}
+
+void Gtk4CanvasContent::SetViewToolbar(bool is_checked)
+{
+   m_ToolBar.set_visible(is_checked);
+
+   // Remember to update the actual action state so the checkmark reflects visually
+   auto action = m_action_group->lookup_action("show-toolbar");
+   if (action) {
+      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
+      simple_action->set_state(Glib::Variant<bool>::create(is_checked));
+   }
+}
+
+void Gtk4CanvasContent::SetViewEventStatus(bool is_checked)
+{
+   m_StatusBar.set_visible(is_checked);
+
+   // Remember to update the actual action state so the checkmark reflects visually
+   auto action = m_action_group->lookup_action("show-eventstatus");
+   if (action) {
+      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
+      simple_action->set_state(Glib::Variant<bool>::create(is_checked));
+   }
+}
+
+void Gtk4CanvasContent::SetViewToolTip(bool is_checked)
+{
+   m_DrawArea.set_has_tooltip(is_checked);
+
+   // Remember to update the actual action state so the checkmark reflects visually
+   auto action = m_action_group->lookup_action("show-tooltip");
+   if (action) {
+      auto simple_action = std::dynamic_pointer_cast<Gio::SimpleAction>(action);
+      simple_action->set_state(Glib::Variant<bool>::create(is_checked));
+   }
+}
+
+bool Gtk4CanvasContent::IsViewMenubar() const
+{
+   return m_MenuBar && m_MenuBar->get_visible();
+}
+
+bool Gtk4CanvasContent::IsViewToolbar() const
+{
+   return m_ToolBar.get_visible();
+}
+
+bool Gtk4CanvasContent::IsViewEventStatus() const
+{
+   return m_StatusBar.get_visible();
+}
+
+bool Gtk4CanvasContent::IsViewToolTip() const
+{
+   return m_DrawArea.get_has_tooltip();
 }

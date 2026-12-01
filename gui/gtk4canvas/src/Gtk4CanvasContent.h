@@ -30,6 +30,16 @@ public:
 
    void ApplyCanvasStatusBits();
 
+   void SetViewMenubar(bool);
+   void SetViewToolbar(bool);
+   void SetViewEventStatus(bool);
+   void SetViewToolTip(bool);
+
+   bool IsViewMenubar() const;
+   bool IsViewToolbar() const;
+   bool IsViewEventStatus() const;
+   bool IsViewToolTip() const;
+
 private:
    const std::vector<std::string> &GetSupportedFileFormats() const;
 
@@ -46,11 +56,6 @@ private:
    void on_saveCanvasAs();
    void on_printCanvas();
 
-   // void on_action_file_new();
-   // void on_action_file_quit();
-   // void on_action_others();
-   // void on_action_toggle();
-
    void fillSaveMenu(TCanvas *canv);
    void fillMenuBar(TCanvas *canv);
 
@@ -66,7 +71,7 @@ private:
    Glib::RefPtr<Gtk::FileDialog> m_save_dialog;
 
    // Child widgets:
-
+   Gtk::PopoverMenuBar *m_MenuBar = nullptr;
    Gtk::Box m_ToolBar;
    Gtk4DrawArea m_DrawArea;
    Gtk::Statusbar m_StatusBar;
