@@ -3,13 +3,13 @@ ROOT_ADD_GTEST(testHS3AuxiliaryMeasurements testHS3AuxiliaryMeasurements.cxx LIB
 
 if(test_roofit_hs3testsuite)
     include(FetchContent)
+    # Download a tarball instead of cloning: GitHub sometimes answers anonymous
+    # git clones with 401, which breaks the configure step.
     FetchContent_Declare(
         hs3testsuite
-        GIT_REPOSITORY https://github.com/hep-statistics-serialization-standard/HS3TestSuite.git
-        GIT_TAG b2e5f19023025d03b7d2239154a02e69f43a1374
+        URL https://github.com/hep-statistics-serialization-standard/HS3TestSuite/archive/b2e5f19023025d03b7d2239154a02e69f43a1374.tar.gz
+        URL_HASH SHA256=913ac4a1aad1ad5975f545887e4842a2b11709e8b7cf8b1b71d57158fdf9cf7b
     )
-    # suppress git interactive prompt so fetch fails fast if the repo is gone or unreachable
-    set(ENV{GIT_TERMINAL_PROMPT} "0")
     FetchContent_MakeAvailable(hs3testsuite)
     ROOT_ADD_PYUNITTEST(hs3-suite test_hs3_suite.py 
         PYTHON_DEPS jsonschema 
