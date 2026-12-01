@@ -28,14 +28,14 @@ else()
      set(ROOT_LIBPNG_LIBRARY ${ROOT_LIBPNG_PREFIX}/lib/libpng${CMAKE_STATIC_LIBRARY_SUFFIX})
 endif()
 
-# If zlib is not builtin, the string will be empty, nothing special to be 
+# If zlib is not builtin, the string will be empty, nothing special to be
 # done: we rely on libpng CMake to find zlib.
 # If zlib is builtin, we need to direct the builtin libpng to it.
 # For that, the libpng recommended way (see their CMakeLists)
-# is to use the CMake ZLIB_ROOT variable, which has nothing to do with ROOT 
+# is to use the CMake ZLIB_ROOT variable, which has nothing to do with ROOT
 # despite the name: it's a standard CMake convention to direct the search of
 # the find macro.
-# Therefore we set it to the prefix path of the builtin zlib in ROOT's 
+# Therefore we set it to the prefix path of the builtin zlib in ROOT's
 # build directory.
 if(builtin_zlib)
   set(ZLIB_ROOT_OPTION "-DZLIB_ROOT=${ROOT_ZLIB_PREFIX}")
@@ -86,3 +86,5 @@ set(PNG_INCLUDE_DIRS ${ROOT_LIBPNG_PREFIX}/include PARENT_SCOPE)
 set(PNG_LIBRARIES ${ROOT_LIBPNG_LIBRARY} PARENT_SCOPE)
 set(PNG_FOUND TRUE PARENT_SCOPE)
 set(PNG_VERSION ${ROOT_LIBPNG_VERSION} PARENT_SCOPE)
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS BUILTIN_LIBPNG)

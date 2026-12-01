@@ -70,7 +70,7 @@ add_dependencies(Unuran::unuran BUILTIN_UNURAN)
 set_target_properties(Unuran::unuran PROPERTIES
     IMPORTED_LOCATION ${ROOT_UNURAN_LIBRARY}
     INTERFACE_INCLUDE_DIRECTORIES ${ROOT_UNURAN_INCLUDE_DIR})
-# target_compile_options(Unuran::unuran INTERFACE 
+# target_compile_options(Unuran::unuran INTERFACE
 # Set the canonical output of find_package according to
 # https://cmake.org/cmake/help/latest/manual/cmake-developer.7.html#standard-variable-names
 set(Unuran_INCLUDE_DIRS ${ROOT_UNURAN_INCLUDE_DIR} PARENT_SCOPE)
@@ -83,6 +83,9 @@ set(UNURAN_INCLUDE_DIRS ${ROOT_UNURAN_INCLUDE_DIR} PARENT_SCOPE)
 set(UNURAN_LIBRARIES ${ROOT_UNURAN_LIBRARY} PARENT_SCOPE)
 set(UNURAN_FOUND TRUE PARENT_SCOPE)
 set(UNURAN_VERSION ${ROOT_UNURAN_VERSION} PARENT_SCOPE)
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS BUILTIN_UNURAN)
+
 
 ##---We need to disable some warnings-------------------------------------------------------------------
 #string(REPLACE -Wall "" CMAKE_C_FLAGS "${CMAKE_C_FLAGS}")

@@ -26,7 +26,7 @@ else()
   set(ROOT_LIBTIFF_LIBRARY ${ROOT_LIBTIFF_PREFIX}/lib/${CMAKE_STATIC_LIBRARY_PREFIX}tiff${CMAKE_STATIC_LIBRARY_SUFFIX})
 endif()
 
-# If zlib is not builtin, the string will be empty, nothing special to be 
+# If zlib is not builtin, the string will be empty, nothing special to be
 # done: we rely on libtiff CMake to find zlib.
 # If zlib is builtin, we need to direct the builtin libtiff to it.
 if(builtin_zlib)
@@ -120,3 +120,5 @@ set(TIFF_INCLUDE_DIRS ${ROOT_LIBTIFF_PREFIX}/include PARENT_SCOPE)
 set(TIFF_LIBRARIES ${ROOT_LIBTIFF_LIBRARY} PARENT_SCOPE)
 set(TIFF_FOUND TRUE PARENT_SCOPE)
 set(TIFF_VERSION ${ROOT_LIBTIFF_VERSION} PARENT_SCOPE)
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS BUILTIN_LIBTIFF)
