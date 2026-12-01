@@ -153,6 +153,9 @@
 #pragma link C++ class THnSparseT<TArrayS>+;
 #pragma link C++ class THnSparseT<TArrayC>+;
 #pragma link C++ class THnSparseArrayChunk+;
+#pragma link C++ class THnSparseCompact+;
+#pragma link C++ class THnSparseCompactT<Float_t>-;
+#pragma link C++ class THnSparseCompactT<Double_t>-;
 #pragma link C++ class THStack+;
 #pragma link C++ class TLimit+;
 #pragma link C++ class TLimitDataSource+;
@@ -186,6 +189,8 @@
 #pragma link C++ typedef THnSparseI;
 #pragma link C++ typedef THnSparseS;
 #pragma link C++ typedef THnSparseC;
+#pragma link C++ typedef THnSparseCompactF;
+#pragma link C++ typedef THnSparseCompactD;
 
 #pragma link C++ typedef THnD;
 #pragma link C++ typedef THnF;
@@ -204,6 +209,8 @@
 #pragma link C++ class THnSparseI;
 #pragma link C++ class THnSparseS;
 #pragma link C++ class THnSparseC;
+#pragma link C++ class THnSparseCompactF;
+#pragma link C++ class THnSparseCompactD;
 
 #pragma link C++ class THnD;
 #pragma link C++ class THnF;
