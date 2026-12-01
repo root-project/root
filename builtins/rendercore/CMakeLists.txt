@@ -25,6 +25,9 @@ ExternalProject_Add(RENDERCORE
 
 install(DIRECTORY ${CMAKE_BINARY_DIR}/ui5/eve7/rcore/ DESTINATION ${CMAKE_INSTALL_OPENUI5DIR}/eve7/rcore/ COMPONENT libraries FILES_MATCHING PATTERN "*")
 
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS RENDERCORE)
+
+
 # The RenderCore assets, one directory per kind. sdf-fonts/ holds the SDF fonts
 # REve serves when a font is not in its writable font directory, so that they
 # need not be generated, which needs a display.
@@ -44,3 +47,5 @@ ExternalProject_Add(RENDERCORE_ASSETS
 )
 
 install(DIRECTORY ${CMAKE_BINARY_DIR}/ui5/eve7/assets/ DESTINATION ${CMAKE_INSTALL_OPENUI5DIR}/eve7/assets/ COMPONENT libraries FILES_MATCHING PATTERN "*")
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS RENDERCORE_ASSETS)
