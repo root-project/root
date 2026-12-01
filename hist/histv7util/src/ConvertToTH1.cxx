@@ -35,13 +35,15 @@ std::unique_ptr<Hist> ConvertToTH1Impl(const RHistEngine<T> &engine)
    ROOT::Experimental::Hist::Internal::ConvertAxis(*ret->GetXaxis(), axis);
    ret->SetBinsLength();
 
-   Double_t *sumw2 = nullptr;
+   static constexpr bool IsRBinWithError = std::is_same_v<T, RBinWithError>;
+   // Create sumw2 for conversion of RBinWithError. Otherwise deallocate the array - this can happen if the user called
+   // TH1::SetDefaultSumw2(). Also set the bit TH1::kIsNotW to signal that sumw2 should not be created later.
+   ret->Sumw2(IsRBinWithError);
+   ret->SetBit(TH1::kIsNotW, !IsRBinWithError);
+
+   Double_t *sumw2 = ret->GetSumw2()->GetArray();
    auto copyBinContent = [&ret, &engine, &sumw2](Int_t i, RBinIndex index) {
-      if constexpr (std::is_same_v<T, RBinWithError>) {
-         if (sumw2 == nullptr) {
-            ret->Sumw2();
-            sumw2 = ret->GetSumw2()->GetArray();
-         }
+      if constexpr (IsRBinWithError) {
          const RBinWithError &c = engine.GetBinContent(index);
          ret->GetArray()[i] = c.fSum;
          sumw2[i] = c.fSum2;

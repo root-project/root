@@ -32,6 +32,8 @@ TEST(ConvertToTH2I, RHistEngine)
    ASSERT_EQ(th2i->GetNbinsX(), Bins);
    ASSERT_EQ(th2i->GetNbinsY(), Bins);
    ASSERT_EQ(th2i->GetNbinsZ(), 1);
+   EXPECT_EQ(th2i->GetSumw2N(), 0);
+   EXPECT_TRUE(th2i->TestBit(TH1::kIsNotW));
 
    EXPECT_EQ(th2i->GetBinContent(0, 1), 1000);
    EXPECT_EQ(th2i->GetBinContent(0, 3), 2000);
@@ -319,6 +321,8 @@ TEST(ConvertToTH2D, RHistEngine)
 
    auto th2d = ConvertToTH2D(engineD);
    ASSERT_TRUE(th2d);
+   EXPECT_EQ(th2d->GetSumw2N(), 0);
+   EXPECT_TRUE(th2d->TestBit(TH1::kIsNotW));
 
    RHistEngine<RBinWithError> engineE(axis, axis);
    for (std::size_t i = 0; i < Bins / 2; i++) {
@@ -327,14 +331,38 @@ TEST(ConvertToTH2D, RHistEngine)
 
    th2d = ConvertToTH2D(engineE);
    ASSERT_TRUE(th2d);
+   ASSERT_EQ(th2d->GetSumw2N(), (Bins + 2) * (Bins + 2));
    const Double_t *sumw2 = th2d->GetSumw2()->GetArray();
    ASSERT_TRUE(sumw2 != nullptr);
+   EXPECT_FALSE(th2d->TestBit(TH1::kIsNotW));
 
    for (std::size_t i = 0; i < Bins / 2; i++) {
       const double weight = 0.1 + i * 0.03;
       EXPECT_EQ(th2d->GetBinContent(i + 1, 2 * i + 1), weight);
       EXPECT_EQ(sumw2[i + 1 + (Bins + 2) * (2 * i + 1)], weight * weight);
    }
+}
+
+TEST(ConvertToTH2D, RHistEngineDefaultSumw2)
+{
+   TH1::SetDefaultSumw2(true);
+
+   static constexpr std::size_t Bins = 20;
+   const RRegularAxis axis(Bins, {0, Bins});
+   RHistEngine<double> engineD(axis, axis);
+
+   auto th2d = ConvertToTH2D(engineD);
+   ASSERT_TRUE(th2d);
+   EXPECT_TRUE(th2d->GetSumw2()->GetArray() == nullptr);
+   EXPECT_TRUE(th2d->TestBit(TH1::kIsNotW));
+
+   RHistEngine<RBinWithError> engineE(axis, axis);
+   th2d = ConvertToTH2D(engineE);
+   ASSERT_TRUE(th2d);
+   EXPECT_EQ(th2d->GetSumw2N(), (Bins + 2) * (Bins + 2));
+   EXPECT_FALSE(th2d->TestBit(TH1::kIsNotW));
+
+   TH1::SetDefaultSumw2(false);
 }
 
 TEST(ConvertToTH2D, RHist)
