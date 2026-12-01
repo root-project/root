@@ -201,7 +201,8 @@ def _getitem(self, index):
 
     # TODO: implement support for summing across all dimensions
     slices = _translate_slices(self, index)
-    return self.Slice(slices)
+    # Request the non-template overload to propagate C++ exceptions.
+    return self.Slice[""](slices)
 
 
 def _setitem(self, index, value):

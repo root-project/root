@@ -1,3 +1,4 @@
+import platform
 import unittest
 
 import ROOT
@@ -75,6 +76,11 @@ class HistEngine_Indexing(unittest.TestCase):
         # Syntactic sugar without an actual slice
         self.assertEqual(engine[ROOT.uhi.rebin(2)].GetTotalNBins(), 12)
 
+        if not platform.system() == "Windows":
+            # TODO: re-enable it on Windows once the exception handling is fixed
+            with self.assertRaises(ROOT.std.runtime_error):
+                engine[:: ROOT.uhi.rebin(3)]
+
         with self.assertRaises(IndexError):
             engine[:, :]
 
@@ -96,6 +102,12 @@ class HistEngine_Indexing(unittest.TestCase):
 
         with self.assertRaises(IndexError):
             engine[:, : 2 : ROOT.uhi.sum]
+
+        # Summing across all dimensions is not supported (yet)
+        if not platform.system() == "Windows":
+            # TODO: re-enable it on Windows once the exception handling is fixed
+            with self.assertRaises(ROOT.std.invalid_argument):
+                engine[:: ROOT.uhi.sum, :: ROOT.uhi.sum]
 
         # A single value v is like v:v+1:sum
         self.assertEqual(engine[:, 2].GetNDimensions(), 1)
