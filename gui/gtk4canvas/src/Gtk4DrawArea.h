@@ -38,6 +38,8 @@ protected:
     // The render function for gtkmm 4
     void on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, int height);
 
+    void on_area_resized(int width, int height);
+
     TCanvas *fCanvas = nullptr;
     Cairo::Context *fContext = nullptr;
     double fLastMouseX = 0;
