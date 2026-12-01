@@ -1,5 +1,6 @@
 #include "ntuple_test.hxx"
 #include "ntuple_fork.hxx"
+#include "ntuple_test_evolution.hxx"
 #include <TSystem.h>
 
 static void DoMerge(std::initializer_list<std::reference_wrapper<const FileRaii>> inputPaths, const FileRaii &outPath,
@@ -28,6 +29,25 @@ static std::ostream &operator<<(std::ostream &s, const std::optional<T> &o)
    else
       s << "(nullopt)";
    return s;
+}
+
+static std::string FormatTemplate(std::string_view templ, int i)
+{
+   // Replace all instances of '%d' in the assign template string with `i`.
+   // We can't use TString::Format() since we have an unknown number of arguments.
+   // This is not a great way of doing it (rescanning the string every iteration), but it's good enough for this
+   // test.
+   auto line = std::string(templ);
+   const auto replacement = std::to_string(i);
+   const auto replLen = replacement.size();
+   auto idx = line.find("%d");
+   while (idx != std::string::npos) {
+      line = line.substr(0, idx) + replacement + line.substr(idx + 2);
+      if (idx + replLen >= line.size())
+         break;
+      idx = line.find("%d");
+   }
+   return line;
 }
 
 static void CheckFieldDescriptorsAreEquivalent(const ROOT::RFieldDescriptor &a, const ROOT::RFieldDescriptor &b)
@@ -59,7 +79,8 @@ static void CheckFieldDescriptorsAreEquivalent(const ROOT::RFieldDescriptor &a, 
    }
 }
 
-static void CompareOnDiskInfo(const FileRaii &withDict, const FileRaii &withoutDict)
+static void CompareOnDiskInfo(const FileRaii &withDict, const FileRaii &withoutDict, std::string_view containerType,
+                              std::string_view readTemplate)
 {
    auto opts = RNTupleDescriptor::RCreateModelOptions();
    opts.SetEmulateUnknownTypes(true);
@@ -67,8 +88,6 @@ static void CompareOnDiskInfo(const FileRaii &withDict, const FileRaii &withoutD
    auto reader2 = RNTupleReader::Open(opts, "ntuple", withoutDict.GetPath());
    const auto &desc1 = reader1->GetDescriptor();
    const auto &desc2 = reader2->GetDescriptor();
-
-   EXPECT_EQ(reader1->GetNEntries(), reader2->GetNEntries());
 
    // Verify that all fields in desc1 are also there in desc2 and they look the same.
    std::unordered_set<std::string> fieldsVisited;
@@ -100,6 +119,32 @@ static void CompareOnDiskInfo(const FileRaii &withDict, const FileRaii &withoutD
          EXPECT_EQ(fieldsVisited.count(fqName), 1);
          toVisit.emplace_back(fdesc2.GetId());
       }
+   }
+
+   // Check data
+   ASSERT_EQ(reader1->GetNEntries(), reader2->GetNEntries());
+   void *ptr1 = reader1->GetModel().GetDefaultEntry().GetPtr<void>("f").get();
+   void *ptr2 = reader2->GetModel().GetDefaultEntry().GetPtr<void>("f").get();
+   // const auto &m1 = reader1->GetModel().GetDefaultEntry().GetPtr<std::map<std::string,CustomMergeMap>>("f");
+   ASSERT_NE(ptr1, nullptr);
+   ASSERT_NE(ptr2, nullptr);
+   DeclarePointer(containerType, "p", ptr1);
+   for (auto idx : reader1->GetEntryRange()) {
+      reader1->LoadEntry(idx);
+      reader2->LoadEntry(idx);
+
+      const auto expr = FormatTemplate(readTemplate, idx);
+
+      // reassign the pointer `p` first to ptr1 then to ptr2 to evaluate the read template
+      auto ptrString = std::to_string(reinterpret_cast<std::uintptr_t>(ptr1));
+      auto decl = std::string("p = reinterpret_cast<") + std::string(containerType) + "*>(" + ptrString + ")";
+      ASSERT_TRUE(gInterpreter->Declare(decl.c_str()));
+      EXPECT_EVALUATE_EQ(expr.c_str(), true);
+
+      ptrString = std::to_string(reinterpret_cast<std::uintptr_t>(ptr2));
+      decl = std::string("p = reinterpret_cast<") + std::string(containerType) + "*>(" + ptrString + ")";
+      ASSERT_TRUE(gInterpreter->Declare(decl.c_str()));
+      EXPECT_EVALUATE_EQ(expr.c_str(), true);
    }
 }
 
@@ -178,11 +223,21 @@ TEST(RNTupleMergeEmulated, MergeEmulatedSimple)
 struct RNTupleMergeEmulatedParams {
    std::string fClassName;
    std::string fContainerType;
+   // A format string with an arbitrary amount of '%d', which will be converted to 0, 1, ...
+   // No formatter other than %d is converted.
+   // This is used to assign values to the container of type fContainerType before filling.
+   // The container is passed in as the pointer `p`.
    std::string fAssignTemplate;
+   // Like AssignTemplate but used for reading. It is a boolean expression that must return true when %d are replaced
+   // with the entry index.
+   std::string fReadTemplate;
 
    RNTupleMergeEmulatedParams(std::string_view className, std::string_view containerType,
-                              std::string_view assignTemplate)
-      : fClassName(className), fContainerType(containerType), fAssignTemplate(assignTemplate)
+                              std::string_view assignTemplate, std::string_view readTemplate)
+      : fClassName(className),
+        fContainerType(containerType),
+        fAssignTemplate(assignTemplate),
+        fReadTemplate(readTemplate)
    {
    }
 };
@@ -231,21 +286,9 @@ TEST_P(RNTupleMergeEmulated, MergeLateEmulated)
       DeclarePointer(param.fContainerType, "p", ptr2);
 
       for (int i = 0; i < 10; ++i) {
-         // Replace all instances of '%d' in the assign template string with `i`.
-         // We can't use TString::Format() since we have an unknown number of arguments.
-         // This is not a great way of doing it (rescanning the string every iteration), but it's good enough for this
-         // test.
-         auto line = param.fAssignTemplate;
-         const auto replacement = std::to_string(i);
-         const auto replLen = replacement.size();
-         auto idx = line.find("%d");
-         while (idx != std::string::npos) {
-            line = line.substr(0, idx) + replacement + line.substr(idx + 2);
-            if (idx + replLen >= line.size())
-               break;
-            idx = line.find("%d");
-         }
-
+         // NOTE: start from 3 because we have 3 prior empty entries, and this makes it easier to check the data later
+         // via param.fReadTemplate
+         const auto line = FormatTemplate(param.fAssignTemplate, i + 3);
          ProcessLine(line.c_str());
          writer2->Fill();
       }
@@ -260,18 +303,34 @@ TEST_P(RNTupleMergeEmulated, MergeLateEmulated)
    DoMerge({fileGuard1, fileGuard2}, fileGuardOut2, ENTupleMergingMode::kUnion);
    const auto *cls = TClass::GetClass(param.fClassName.c_str());
    EXPECT_FALSE(cls && cls->IsLoaded());
-   CompareOnDiskInfo(fileGuardOut, fileGuardOut2);
+   cls = TClass::GetClass(param.fContainerType.c_str());
+   EXPECT_FALSE(cls && cls->IsLoaded());
+
+   ExecInFork([&] {
+      // We need to load the class to perform the comparison.
+      // We do it in a separate fork so we don't "pollute" the main thread with the dictionaries for future tests.
+      ASSERT_TRUE(gInterpreter->Declare("#include \"CustomStruct.hxx\""));
+      ASSERT_EQ(gSystem->Load("libCustomStruct"), 0);
+      ASSERT_TRUE(TClass::GetClass(param.fClassName.c_str())->IsLoaded());
+      ASSERT_TRUE(TClass::GetClass(param.fContainerType.c_str())->IsLoaded());
+      CompareOnDiskInfo(fileGuardOut, fileGuardOut2, param.fContainerType, param.fReadTemplate);
+   });
 }
 
 INSTANTIATE_TEST_SUITE_P(
    Seq, RNTupleMergeEmulated,
-   testing::Values(RNTupleMergeEmulatedParams{"CustomMergeBasic", "CustomMergeBasic", "p->fA = %d"},
-                   RNTupleMergeEmulatedParams{"CustomMergeVec", "std::vector<CustomMergeVec>", "p->emplace_back(%d)"},
+   testing::Values(RNTupleMergeEmulatedParams{"CustomMergeBasic", "CustomMergeBasic", "p->fA = %d", "p->fA"},
+                   RNTupleMergeEmulatedParams{"CustomMergeVec", "std::vector<CustomMergeVec>", "p->emplace_back(%d)",
+                                              "(%d > 2) ? p->at(%d - 3).fA == %d : p->empty()"},
                    RNTupleMergeEmulatedParams{"CustomMergeMap", "std::map<std::string, CustomMergeMap>",
-                                              "p->try_emplace(\"%d\", CustomMergeMap{%d})"},
-                   RNTupleMergeEmulatedParams{"CustomMergeSet", "std::set<CustomMergeSet>", "p->emplace(%d)"},
+                                              "p->try_emplace(\"%d\", CustomMergeMap{%d})",
+                                              "(%d > 2) ? (p->at(\"%d\").fA == %d) : p->empty()"},
+                   RNTupleMergeEmulatedParams{"CustomMergeSet", "std::set<CustomMergeSet>",
+                                              "p->emplace(CustomMergeSet{%d})",
+                                              "(%d > 2) ? (p->find(CustomMergeSet{%d})->fA == %d) : p->empty()"},
                    RNTupleMergeEmulatedParams{"CustomMergePair", "std::pair<CustomMergePair, CustomMergePair>",
-                                              "*p = std::make_pair<CustomMergePair>(%d, %d)"})
+                                              "*p = std::make_pair<CustomMergePair>(%d, %d)",
+                                              "(%d > 2) ? (p->first.fA == %d && p->second.fA == %d) : true"})
    // TODO: tuple currently does not support emulation
    // RNTupleMergeEmulatedParams{"CustomMergeTuple",
    //                            "std::tuple<CustomMergeTuple, CustomMergeTuple, CustomMergeTuple>",
