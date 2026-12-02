@@ -203,8 +203,8 @@ public:
    void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) override;
    void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) override;
    void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits)  override;
-   void     ReadFastArray(void  *start , const TClass *cl, Int_t n=1, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
-   void     ReadFastArray(void **startp, const TClass *cl, Int_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
+   void     ReadFastArray(void  *start , const TClass *cl, Long64_t n=1, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
+   void     ReadFastArray(void **startp, const TClass *cl, Long64_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
 
    void     WriteArray(const Bool_t    *b, Int_t n) override;
    void     WriteArray(const Char_t    *c, Int_t n) override;
