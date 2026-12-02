@@ -68,6 +68,19 @@ set(LLVM_TOOL_LLVM_AR_BUILD OFF CACHE BOOL "")
 set(CLANG_TOOL_CLANG_OFFLOAD_BUNDLER_BUILD OFF CACHE BOOL "")
 set(LLVM_FORCE_USE_OLD_TOOLCHAIN ON CACHE BOOL "")
 
+# With the Visual Studio generators, MSBuild re-assembles MASM sources whenever
+# their .vcxproj is newer than the object file. The first regeneration after the
+# initial configure rewrites the .vcxproj of the BLAKE3 MASM files of LLVMSupport
+# (x64 only), because the modules read by enable_language(ASM_MASM) drop out of
+# its list of CMake inputs. This relinks the tablegen executables, which then
+# rewrite all their outputs (LLVM does not pass --write-if-changed to tablegen
+# with these generators), so most of LLVM, Clang, Cling and ROOT is recompiled,
+# e.g. in every incremental CI build that regenerates. Use the portable C
+# implementation of BLAKE3 instead, as is already the case for 32-bit builds.
+if(CMAKE_GENERATOR MATCHES "Visual Studio")
+  set(LLVM_DISABLE_ASSEMBLY_FILES ON CACHE BOOL "")
+endif()
+
 # Prevent Clang from finding CUDA just to determine the architecture for OpenMP
 # offloading, which we are not interested in. If the CUDA package was already
 # found before (because the user turned on cuda or tmva-gpu), this will not have
