@@ -1798,7 +1798,7 @@ void TBufferXML::ReadFastArray(Double_t *d, Long64_t n)
 /// Stores the objects read starting at the address 'start'.
 /// The objects in the array are assume to be of class 'cl'.
 
-void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberStreamer *streamer,
+void TBufferXML::ReadFastArray(void *start, const TClass *cl, Long64_t n, TMemberStreamer *streamer,
                                const TClass *onFileClass)
 {
    if (streamer) {
@@ -1822,7 +1822,7 @@ void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberSt
 /// The objects in the array are assumed to be of class 'cl' or a derived class.
 /// 'mode' indicates whether the data member is marked with '->'
 
-void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t isPreAlloc, TMemberStreamer *streamer,
+void TBufferXML::ReadFastArray(void **start, const TClass *cl, Long64_t n, Bool_t isPreAlloc, TMemberStreamer *streamer,
                                const TClass *onFileClass)
 {
 
@@ -1841,7 +1841,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
          return; // In case the user re-routes the error handler to not die when Fatal is called
       }
       if (isPreAlloc) {
-         for (Int_t j = 0; j < n; j++) {
+         for (Long64_t j = 0; j < n; j++) {
             if (!start[j])
                start[j] = cl->New();
          }
@@ -1853,7 +1853,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
 
    if (!isPreAlloc) {
 
-      for (Int_t j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (oldStyle) {
             if (!start[j])
                start[j] = ((TClass *)cl)->New();
@@ -1887,7 +1887,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
    } else {
       // case //-> in comment
 
-      for (Int_t j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j])
             start[j] = ((TClass *)cl)->New();
          ((TClass *)cl)->Streamer(start[j], *this, onFileClass);

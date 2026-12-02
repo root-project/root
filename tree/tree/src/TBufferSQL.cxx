@@ -920,17 +920,17 @@ void     TBufferSQL::ReadFastArrayDouble32(Double_t  *, Long64_t , TStreamerElem
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(void  *, const TClass *, Int_t, TMemberStreamer *, const TClass *)
+void     TBufferSQL::ReadFastArray(void  *, const TClass *, Long64_t, TMemberStreamer *, const TClass *)
 {
-   Fatal("ReadFastArray(void  *, const TClass *, Int_t, TMemberStreamer *, const TClass *)","Not implemented yet");
+   Fatal("ReadFastArray(void  *, const TClass *, Long64_t, TMemberStreamer *, const TClass *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(void **, const TClass *, Int_t, bool, TMemberStreamer *, const TClass *)
+void     TBufferSQL::ReadFastArray(void **, const TClass *, Long64_t, bool, TMemberStreamer *, const TClass *)
 {
-   Fatal("ReadFastArray(void **, const TClass *, Int_t, bool, TMemberStreamer *, const TClass *)","Not implemented yet");
+   Fatal("ReadFastArray(void **, const TClass *, Long64_t, bool, TMemberStreamer *, const TClass *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
