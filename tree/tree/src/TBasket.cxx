@@ -1088,7 +1088,7 @@ void TBasket::Streamer(TBuffer &b)
             auto nElemsRead = b.ReadArray(fDisplacement);
             if (nElemsRead != fNevBuf) {
                Error("Streamer",
-                     "Inconsistent length for the displacement buffer (expected %d elements, read %d). The basket is "
+                     "Inconsistent length for the displacement buffer (expected %d elements, read %lld). The basket is "
                      "corrupted and not usable.",
                      fNevBufSize, nElemsRead);
                MakeZombie();

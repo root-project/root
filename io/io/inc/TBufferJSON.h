@@ -121,33 +121,33 @@ public:
    void ClassEnd(const TClass *) final;
    void ClassMember(const char *name, const char *typeName = nullptr, Int_t arrsize1 = -1, Int_t arrsize2 = -1) final;
 
-   Int_t ReadArray(Bool_t *&b) final;
-   Int_t ReadArray(Char_t *&c) final;
-   Int_t ReadArray(UChar_t *&c) final;
-   Int_t ReadArray(Short_t *&h) final;
-   Int_t ReadArray(UShort_t *&h) final;
-   Int_t ReadArray(Int_t *&i) final;
-   Int_t ReadArray(UInt_t *&i) final;
-   Int_t ReadArray(Long_t *&l) final;
-   Int_t ReadArray(ULong_t *&l) final;
-   Int_t ReadArray(Long64_t *&l) final;
-   Int_t ReadArray(ULong64_t *&l) final;
-   Int_t ReadArray(Float_t *&f) final;
-   Int_t ReadArray(Double_t *&d) final;
+   Long64_t ReadArray(Bool_t *&b) final;
+   Long64_t ReadArray(Char_t *&c) final;
+   Long64_t ReadArray(UChar_t *&c) final;
+   Long64_t ReadArray(Short_t *&h) final;
+   Long64_t ReadArray(UShort_t *&h) final;
+   Long64_t ReadArray(Int_t *&i) final;
+   Long64_t ReadArray(UInt_t *&i) final;
+   Long64_t ReadArray(Long_t *&l) final;
+   Long64_t ReadArray(ULong_t *&l) final;
+   Long64_t ReadArray(Long64_t *&l) final;
+   Long64_t ReadArray(ULong64_t *&l) final;
+   Long64_t ReadArray(Float_t *&f) final;
+   Long64_t ReadArray(Double_t *&d) final;
 
-   Int_t ReadStaticArray(Bool_t *b) final;
-   Int_t ReadStaticArray(Char_t *c) final;
-   Int_t ReadStaticArray(UChar_t *c) final;
-   Int_t ReadStaticArray(Short_t *h) final;
-   Int_t ReadStaticArray(UShort_t *h) final;
-   Int_t ReadStaticArray(Int_t *i) final;
-   Int_t ReadStaticArray(UInt_t *i) final;
-   Int_t ReadStaticArray(Long_t *l) final;
-   Int_t ReadStaticArray(ULong_t *l) final;
-   Int_t ReadStaticArray(Long64_t *l) final;
-   Int_t ReadStaticArray(ULong64_t *l) final;
-   Int_t ReadStaticArray(Float_t *f) final;
-   Int_t ReadStaticArray(Double_t *d) final;
+   Long64_t ReadStaticArray(Bool_t *b) final;
+   Long64_t ReadStaticArray(Char_t *c) final;
+   Long64_t ReadStaticArray(UChar_t *c) final;
+   Long64_t ReadStaticArray(Short_t *h) final;
+   Long64_t ReadStaticArray(UShort_t *h) final;
+   Long64_t ReadStaticArray(Int_t *i) final;
+   Long64_t ReadStaticArray(UInt_t *i) final;
+   Long64_t ReadStaticArray(Long_t *l) final;
+   Long64_t ReadStaticArray(ULong_t *l) final;
+   Long64_t ReadStaticArray(Long64_t *l) final;
+   Long64_t ReadStaticArray(ULong64_t *l) final;
+   Long64_t ReadStaticArray(Float_t *f) final;
+   Long64_t ReadStaticArray(Double_t *d) final;
 
    void ReadFastArray(Bool_t *b, Long64_t n) final;
    void ReadFastArray(Char_t *c, Long64_t n) final;
@@ -168,19 +168,19 @@ public:
    void ReadFastArray(void **startp, const TClass *cl, Long64_t n = 1, Bool_t isPreAlloc = kFALSE,
                       TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) final;
 
-   void WriteArray(const Bool_t *b, Int_t n) final;
-   void WriteArray(const Char_t *c, Int_t n) final;
-   void WriteArray(const UChar_t *c, Int_t n) final;
-   void WriteArray(const Short_t *h, Int_t n) final;
-   void WriteArray(const UShort_t *h, Int_t n) final;
-   void WriteArray(const Int_t *i, Int_t n) final;
-   void WriteArray(const UInt_t *i, Int_t n) final;
-   void WriteArray(const Long_t *l, Int_t n) final;
-   void WriteArray(const ULong_t *l, Int_t n) final;
-   void WriteArray(const Long64_t *l, Int_t n) final;
-   void WriteArray(const ULong64_t *l, Int_t n) final;
-   void WriteArray(const Float_t *f, Int_t n) final;
-   void WriteArray(const Double_t *d, Int_t n) final;
+   void WriteArray(const Bool_t *b, Long64_t n) final;
+   void WriteArray(const Char_t *c, Long64_t n) final;
+   void WriteArray(const UChar_t *c, Long64_t n) final;
+   void WriteArray(const Short_t *h, Long64_t n) final;
+   void WriteArray(const UShort_t *h, Long64_t n) final;
+   void WriteArray(const Int_t *i, Long64_t n) final;
+   void WriteArray(const UInt_t *i, Long64_t n) final;
+   void WriteArray(const Long_t *l, Long64_t n) final;
+   void WriteArray(const ULong_t *l, Long64_t n) final;
+   void WriteArray(const Long64_t *l, Long64_t n) final;
+   void WriteArray(const ULong64_t *l, Long64_t n) final;
+   void WriteArray(const Float_t *f, Long64_t n) final;
+   void WriteArray(const Double_t *d, Long64_t n) final;
 
    void WriteFastArray(const Bool_t *b, Long64_t n) final;
    void WriteFastArray(const Char_t *c, Long64_t n) final;
@@ -311,7 +311,7 @@ protected:
    void JsonReadBasic(T &value);
 
    template <typename T>
-   Int_t JsonReadArray(T *value);
+   Long64_t JsonReadArray(T *value);
 
    template <typename T>
    void JsonReadFastArray(T *arr, Long64_t arrsize, bool asstring = false);

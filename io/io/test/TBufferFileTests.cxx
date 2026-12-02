@@ -49,3 +49,78 @@ TEST(TBufferFile, ForeignZeroVersionClass)
    EXPECT_NE(f.Get<MyS1>("s1"), nullptr);
    EXPECT_EQ(f.GetKey("s0")->GetObjlen(), 10);
 }
+
+// Arrays with up to 2^31-1 elements keep the historical on-file layout: a 32-bit count followed by the data.
+TEST(TBufferFile, ArrayLengthSmall)
+{
+   const Int_t data[3] = {1, 2, 3};
+   TBufferFile wbuf(TBuffer::kWrite);
+   wbuf.WriteArray(data, 3);
+   EXPECT_EQ(wbuf.Length(), static_cast<Int_t>(sizeof(Int_t) + sizeof(data)));
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   Int_t count = 0;
+   rbuf >> count;
+   EXPECT_EQ(count, 3);
+
+   rbuf.SetBufferOffset(0);
+   Int_t *out = nullptr;
+   EXPECT_EQ(rbuf.ReadArray(out), 3);
+   ASSERT_NE(out, nullptr);
+   EXPECT_EQ(out[0], 1);
+   EXPECT_EQ(out[1], 2);
+   EXPECT_EQ(out[2], 3);
+   delete[] out;
+}
+
+// A negative count is written as 0 so that it can not be mistaken for the 64-bit count encoding.
+TEST(TBufferFile, ArrayLengthNegative)
+{
+   const Int_t data[1] = {1};
+   TBufferFile wbuf(TBuffer::kWrite);
+   wbuf.WriteArray(data, -5);
+   EXPECT_EQ(wbuf.Length(), static_cast<Int_t>(sizeof(Int_t)));
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   Int_t count = -1;
+   rbuf >> count;
+   EXPECT_EQ(count, 0);
+}
+
+// Counts are read using the 64-bit encoding: an Int_t with the high bit set carrying bits 32-62 followed by
+// a UInt_t carrying the low 32 bits.
+TEST(TBufferFile, ArrayLength64BitEncoding)
+{
+   TBufferFile wbuf(TBuffer::kWrite);
+   wbuf.WriteInt(static_cast<Int_t>(0x80000000u));
+   wbuf.WriteUInt(3);
+   const Char_t data[3] = {'a', 'b', 'c'};
+   wbuf.WriteFastArray(data, 3);
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   Char_t *out = nullptr;
+   EXPECT_EQ(rbuf.ReadArray(out), 3);
+   ASSERT_NE(out, nullptr);
+   EXPECT_EQ(out[0], 'a');
+   EXPECT_EQ(out[1], 'b');
+   EXPECT_EQ(out[2], 'c');
+   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   delete[] out;
+}
+
+// A corrupt 64-bit count whose byte length wraps around must not be accepted.
+// On 32-bit systems, size_t casts of a corrupt 64-bit count and its byte length can wrap around.
+TEST(TBufferFile, ArrayLength64BitOverflow)
+{
+   TBufferFile wbuf(TBuffer::kWrite);
+   // count = 2^32 + 1; on 32-bit systems the size_t casts become 1 and 8 bytes, respectively.
+   wbuf.WriteInt(static_cast<Int_t>(0x80000001u));
+   wbuf.WriteUInt(1);
+   wbuf.WriteDouble(1.);
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   Double_t *out = nullptr;
+   EXPECT_EQ(rbuf.ReadArray(out), 0);
+   EXPECT_EQ(out, nullptr);
+   delete[] out;
+}

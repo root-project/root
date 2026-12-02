@@ -3198,7 +3198,16 @@ void TBranch::Streamer(TBuffer& b)
       for (i=0;i<n;i++) {b >> ijunk; fBasketEntry[i] = ijunk;}
       fBasketBytes = new Int_t[fMaxBaskets];
       if (v > 4) {
-         n  = b.ReadArray(fBasketBytes);
+         Long64_t nbytes = b.ReadArray(fBasketBytes);
+         if (nbytes > std::numeric_limits<Int_t>::max()) {
+            Error("Streamer", "fBasketBytes has %lld elements (larger than 2^31), which is not supported for version %d",
+                  nbytes, v);
+            delete[] fBasketBytes;
+            fBasketBytes = nullptr;
+            MakeZombie();
+            return;
+         }
+         n = static_cast<Int_t>(nbytes);
       } else {
          for (n=0;n<fMaxBaskets;n++) fBasketBytes[n] = 0;
       }

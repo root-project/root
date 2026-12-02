@@ -566,7 +566,7 @@ void TBufferText::WriteDouble32(Double_t *d, TStreamerElement * /*ele*/)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float16_t from buffer
 
-Int_t TBufferText::ReadArrayFloat16(Float_t *&f, TStreamerElement * /*ele*/)
+Long64_t TBufferText::ReadArrayFloat16(Float_t *&f, TStreamerElement * /*ele*/)
 {
    return ReadArray(f);
 }
@@ -574,7 +574,7 @@ Int_t TBufferText::ReadArrayFloat16(Float_t *&f, TStreamerElement * /*ele*/)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double32_t from buffer
 
-Int_t TBufferText::ReadArrayDouble32(Double_t *&d, TStreamerElement * /*ele*/)
+Long64_t TBufferText::ReadArrayDouble32(Double_t *&d, TStreamerElement * /*ele*/)
 {
    return ReadArray(d);
 }
@@ -582,7 +582,7 @@ Int_t TBufferText::ReadArrayDouble32(Double_t *&d, TStreamerElement * /*ele*/)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float16_t from buffer
 
-Int_t TBufferText::ReadStaticArrayFloat16(Float_t *f, TStreamerElement * /*ele*/)
+Long64_t TBufferText::ReadStaticArrayFloat16(Float_t *f, TStreamerElement * /*ele*/)
 {
    return ReadStaticArray(f);
 }
@@ -590,7 +590,7 @@ Int_t TBufferText::ReadStaticArrayFloat16(Float_t *f, TStreamerElement * /*ele*/
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double32_t from buffer
 
-Int_t TBufferText::ReadStaticArrayDouble32(Double_t *d, TStreamerElement * /*ele*/)
+Long64_t TBufferText::ReadStaticArrayDouble32(Double_t *d, TStreamerElement * /*ele*/)
 {
    return ReadStaticArray(d);
 }
@@ -645,7 +645,7 @@ void TBufferText::ReadFastArrayWithNbits(Double_t *d, Long64_t n, Int_t /*nbits*
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Float16_t to buffer
 
-void TBufferText::WriteArrayFloat16(const Float_t *f, Int_t n, TStreamerElement * /*ele*/)
+void TBufferText::WriteArrayFloat16(const Float_t *f, Long64_t n, TStreamerElement * /*ele*/)
 {
    WriteArray(f, n);
 }
@@ -653,7 +653,7 @@ void TBufferText::WriteArrayFloat16(const Float_t *f, Int_t n, TStreamerElement 
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Double32_t to buffer
 
-void TBufferText::WriteArrayDouble32(const Double_t *d, Int_t n, TStreamerElement * /*ele*/)
+void TBufferText::WriteArrayDouble32(const Double_t *d, Long64_t n, TStreamerElement * /*ele*/)
 {
    WriteArray(d, n);
 }
