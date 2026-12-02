@@ -760,9 +760,12 @@ TEST(RDFHelpers, ProgressHelper_Existence_ST)
    std::streambuf *oldCoutStreamBuf = std::cout.rdbuf();
    std::ostringstream strCout;
    std::cout.rdbuf(strCout.rdbuf());
-   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot("tree", "fh1.root", {"x"});
-   auto d_write_2 = ROOT::RDataFrame(10000).Define("y", ret1).Snapshot("tree", "fh2.root", {"y"});
-   ROOT::RDF::RNode d = ROOT::RDataFrame("tree", {"fh1.root", "fh2.root"});
+   auto treename{"tree"};
+   auto filename_1{"ProgressHelper_Existence_ST_1.root"};
+   auto filename_2{"ProgressHelper_Existence_ST_2.root"};
+   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot(treename, filename_1, {"x"});
+   auto d_write_2 = ROOT::RDataFrame(10000).Define("y", ret1).Snapshot(treename, filename_2, {"y"});
+   ROOT::RDF::RNode d = ROOT::RDataFrame(treename, {filename_1, filename_2});
    ROOT::RDF::Experimental::AddProgressBar(d);
    d.Count().GetValue();
    // Restore old cout.
@@ -1056,9 +1059,12 @@ TEST(RDFHelpers, ProgressHelper_Existence_MT)
    std::streambuf *oldCoutStreamBuf = std::cout.rdbuf();
    std::ostringstream strCout;
    std::cout.rdbuf(strCout.rdbuf());
-   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot("tree", "fh1.root", {"x"});
-   auto d_write_2 = ROOT::RDataFrame(10000).Define("y", ret1).Snapshot("tree", "fh2.root", {"y"});
-   ROOT::RDF::RNode d = ROOT::RDataFrame("tree", {"fh1.root", "fh2.root"});
+   auto treename{"tree"};
+   auto filename_1{"ProgressHelper_Existence_MT_1.root"};
+   auto filename_2{"ProgressHelper_Existence_MT_2.root"};
+   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot(treename, filename_1, {"x"});
+   auto d_write_2 = ROOT::RDataFrame(10000).Define("y", ret1).Snapshot(treename, filename_2, {"y"});
+   ROOT::RDF::RNode d = ROOT::RDataFrame(treename, {filename_1, filename_2});
    ROOT::RDF::Experimental::AddProgressBar(d);
    d.Count().GetValue();
    // Restore old cout.
@@ -1074,8 +1080,10 @@ TEST(RDFHelpers, ProgressHelper_existence_singleTTreeInput)
    std::streambuf *oldCoutStreamBuf = std::cout.rdbuf();
    std::ostringstream strCout;
    std::cout.rdbuf(strCout.rdbuf());
-   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot("tree", "fh1.root", {"x"});
-   ROOT::RDF::RNode d = ROOT::RDataFrame("tree", {"fh1.root"});
+   auto treename{"tree"};
+   auto filename_1{"ProgressHelper_existence_singleTTreeInput_1.root"};
+   auto d_write_1 = ROOT::RDataFrame(10000).Define("x", ret42).Snapshot(treename, filename_1, {"x"});
+   ROOT::RDF::RNode d = ROOT::RDataFrame(treename, {filename_1});
    ROOT::RDF::Experimental::AddProgressBar(d);
    d.Count().GetValue();
    // Restore old cout.
