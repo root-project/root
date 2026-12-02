@@ -5,6 +5,7 @@ builtin_vdt=ON
 fail-on-missing=ON
 minimal=ON
 imt=ON
+xrootd=ON
 roottest=ON
 testing=ON
 LSAN_OPTIONS=verbosity=1:log_threads=1
