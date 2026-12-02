@@ -92,14 +92,14 @@ foreach(rawUtilName ${utils})
                                COMPONENT applications)
 endforeach()
 
-install(FILES python/cmdLineUtils.py DESTINATION ${runtimedir})
+install(FILES python/cmdLineUtils.py DESTINATION ${runtimedir} COMPONENT python ${python_exclude_from_all})
 if(IS_ABSOLUTE ${runtimedir})
   set(absruntimedir ${runtimedir})
 else()
   set(absruntimedir \${CMAKE_INSTALL_PREFIX}/${runtimedir})
 endif()
-install(CODE "execute_process(COMMAND ${Python3_EXECUTABLE} -m py_compile \$ENV{DESTDIR}${absruntimedir}/cmdLineUtils.py)")
-install(CODE "execute_process(COMMAND ${Python3_EXECUTABLE} -O -m py_compile \$ENV{DESTDIR}${absruntimedir}/cmdLineUtils.py)")
+install(CODE "execute_process(COMMAND ${Python3_EXECUTABLE} -m py_compile \$ENV{DESTDIR}${absruntimedir}/cmdLineUtils.py)" COMPONENT python ${python_exclude_from_all})
+install(CODE "execute_process(COMMAND ${Python3_EXECUTABLE} -O -m py_compile \$ENV{DESTDIR}${absruntimedir}/cmdLineUtils.py)" COMPONENT python ${python_exclude_from_all})
 configure_file(python/cmdLineUtils.py ${localruntimedir}/cmdLineUtils.py @ONLY)
 
 

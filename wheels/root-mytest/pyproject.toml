@@ -1,0 +1,102 @@
+[build-system]
+requires = ["scikit-build-core>=1.0"]
+build-backend = "scikit_build_core.build"
+
+# The part of ROOT that depends on the Python version(the Python packages, the
+# libraries that use the Python C API and the files that record the Python
+# version)
+[project]
+name = "root-mytest"
+dynamic = ["version", "dependencies"]
+requires-python = ">=3.11"
+description = "Analyzing petabytes of data, scientifically."
+
+# Same version as the main pyproject.toml, read from RVersion.hxx
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.regex"
+field = "version"
+input = "../../core/foundation/inc/ROOT/RVersion.hxx"
+regex = '''(?sx)
+  \#define \s+ ROOT_VERSION_MAJOR \s+ (?P<major>\d+) .*?
+  \#define \s+ ROOT_VERSION_MINOR \s+ (?P<minor>\d+) .*?
+  \#define \s+ ROOT_VERSION_PATCH \s+ (?P<patch>\d+)
+'''
+result = "{major}.{minor}.{patch}a1"
+
+# Everything else comes from root-libs
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.template"
+field = "dependencies"
+result = ["numpy", "root-libs=={project[version]}"]
+
+[tool.scikit-build]
+cmake.source-dir = "../.."
+install.strip = false
+# Install only the "python" component of ROOT's CMake build
+install.components = ["python"]
+wheel.packages = [
+	"../../bindings/pyroot/pythonizations/python/ROOT",
+]
+cmake.args = [
+	"-GNinja",
+]
+
+# Keep identical to root-libs/pyproject.toml: both wheels come from the same CMake configuration
+[tool.scikit-build.cmake.define]
+# CMake install directories
+CMAKE_INSTALL_BINDIR = "ROOT/bin"
+CMAKE_INSTALL_CMAKEDIR = "ROOT/cmake"
+CMAKE_INSTALL_FONTDIR = "ROOT/fonts"
+CMAKE_INSTALL_ICONDIR = "ROOT/icons"
+CMAKE_INSTALL_INCLUDEDIR = "ROOT/include"
+CMAKE_INSTALL_LIBDIR = "ROOT/lib"
+CMAKE_INSTALL_MACRODIR = "ROOT/macros"
+CMAKE_INSTALL_MANDIR = "ROOT/man"
+CMAKE_INSTALL_PYTHONDIR = "."
+CMAKE_INSTALL_SYSCONFDIR = "ROOT/etc"
+CMAKE_INSTALL_TUTDIR = "ROOT/tutorials"
+
+# Generic minimal build config
+gminimal="ON"
+asimage="ON"
+opengl="OFF"
+runtime_cxxmodules="OFF"
+fail-on-missing="ON"
+CMAKE_CXX_STANDARD="20"
+
+# Prevent CMake from producing its own .dist-info metadata
+_wheel_build="ON"
+
+# Leave the files that depend on the Python version (install component "python")
+# out of the default install: they go in the per-Python wheel
+_wheel_split="ON"
+
+# Explicitly list components that gminimal implicitly turns off as documentation
+# tpython is disabled for manylinux compatibility
+# see https://peps.python.org/pep-0513/#libpythonx-y-so-1 
+tpython="OFF"
+thisroot_scripts="OFF" # the thisroot.* scripts are broken if CMAKE_INSTALL_PYTHONDIR!=CMAKE_INSTALL_LIBDIR
+
+# Builtins
+builtin_nlohmannjson="ON"
+builtin_tbb="ON"
+builtin_xrootd="ON"
+builtin_tiff="ON"
+builtin_lz4="ON"
+builtin_fftw3="ON"
+builtin_gsl="ON"
+builtin_lzma="ON"
+builtin_zstd="ON"
+builtin_xxhash="ON"
+builtin_freetype="ON"
+pyroot="ON"
+dataframe="ON"
+xrootd="ON"
+ssl="ON"
+imt="ON"
+roofit="ON"
+mathmore="ON"
+
+# Expose the ROOT cli as an executable command via _rootcli wrapper
+[project.scripts]
+root = "ROOT._rootcli:main"

@@ -1755,7 +1755,7 @@ function(ROOT_PYTHON_PACKAGE pkgname)
   # Install Python sources and bytecode
   install(DIRECTORY ${pkg_path_build}/${pkgname}
           DESTINATION ${pkg_path_install}
-          COMPONENT libraries
+          COMPONENT python ${python_exclude_from_all}
           FILES_MATCHING
             PATTERN "*.py"
             PATTERN "*.pyc"
