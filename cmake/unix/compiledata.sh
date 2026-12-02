@@ -36,6 +36,15 @@ fi
 
 EXPLLINKLIBS="\$LinkedLibs"
 
+case "$ARCH" in
+   linux*)
+      # $LinkedLibs contains all libraries loaded in the process. Only record
+      # the ones that are used as dependencies, so that the library does not
+      # depend on libraries that the dynamic linker may not be able to find.
+      EXPLLINKLIBS="-Wl,--as-needed $EXPLLINKLIBS"
+      ;;
+esac
+
 if [ "$ARCH" = "macosx" ] || [ "$ARCH" = "macosx64" ] || \
    [ "$ARCH" = "macosxicc" ] || [ "$ARCH" = "macosxarm64" ]; then
    SOEXT="so"
