@@ -7200,8 +7200,15 @@ void TH1::Streamer(TBuffer &b)
          b >> maximum; fMaximum = maximum;
          b >> minimum; fMinimum = minimum;
          b >> norm;    fNormFactor = norm;
-         Int_t n = b.ReadArray(contour);
-         fContour.Set(n);
+         Long64_t n = b.ReadArray(contour);
+         if (n > std::numeric_limits<Int_t>::max()) {
+            Error("Streamer", "fContour has %lld elements (larger than 2^31), which is not supported for version %d",
+                  n, R__v);
+            delete[] contour;
+            contour = nullptr;
+            n = 0;
+         }
+         fContour.Set(static_cast<Int_t>(n));
          for (Int_t i=0;i<n;i++) fContour.fArray[i] = contour[i];
          delete [] contour;
       } else {
