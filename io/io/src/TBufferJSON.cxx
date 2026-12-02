@@ -3391,7 +3391,7 @@ void TBufferJSON::JsonWriteFastArray(const T *arr, Long64_t arrsize, const char 
    }
    const Int_t maxElements = std::numeric_limits<Int_t>::max();
    if (arrsize > maxElements) {
-      Fatal("JsonWriteFastArray", "Array larger than 2^31 elements cannot be stored in JSON");
+      Fatal("JsonWriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", arrsize);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
