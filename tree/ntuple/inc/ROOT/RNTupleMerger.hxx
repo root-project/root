@@ -29,11 +29,13 @@ namespace ROOT {
 
 class REntry;
 class RNTuple;
+class RNTupleAttrRange;
 
 namespace Internal {
 
 class RPageSource;
 class RNTupleMergeStrategySlow;
+class RNTupleAttrMergeActionsDefault;
 struct RNTupleSlowMergeData;
 
 enum class ENTupleMergingMode {
@@ -71,6 +73,10 @@ enum class ENTupleMergeVersionBehavior {
    kAbortOnHigherVersion
 };
 
+class RNTupleAttrMergeActions;
+
+using RNTupleAttrMergeActionsFactory = std::function<std::unique_ptr<RNTupleAttrMergeActions>()>;
+
 /// Set of merging options to pass to RNTupleMerger.
 /// If you're using the merger through TFileMerger you need to give it string-based options instead.
 /// Here is the mapping for the TFileMerger options:
@@ -82,6 +88,15 @@ enum class ENTupleMergeVersionBehavior {
 ///   1. there must be no space between the separators (i.e. `.` and `=`)
 ///   2. all string matching is case insensitive
 struct RNTupleMergeOptions {
+private:
+   friend class RNTupleMerger;
+
+   // Maps { attrSetName => userMergeActions }.
+   // We store factories rather than instances because we want to keep the Options struct copyable and for every
+   // call to Merge() to receive a fresh instance of the Actions class.
+   std::unordered_map<std::string_view, RNTupleAttrMergeActionsFactory> fUserAttrMergeActions;
+
+public:
    /// If fCompressionSettings is empty (the default), the merger will not change the
    /// compression of any of its sources (fast merging). Otherwise, all sources will be converted to the specified
    /// compression algorithm and level.
@@ -119,7 +134,7 @@ struct RNTupleMergeActionContext {
 
 private:
    friend class ROOT::Internal::RNTupleMergeStrategySlow;
-   friend class ROOT::Internal::RNTupleAttrMergeActionsInternal;
+   friend class ROOT::Internal::RNTupleAttrMergeActionsDefault;
 
    // Only used internally
    ROOT::RNTupleModel *fDstModel = nullptr;
@@ -177,6 +192,47 @@ public:
    /// During subsequent calls (caused by kEmitMulti), the entry will contain the previously-emitted values.
    /// This allows appending more entries at the end of the merge.
    virtual ENTupleMergeActionResult BeforeCommit(ROOT::REntry &, const RNTupleMergeActionContext &)
+   {
+      return ENTupleMergeActionResult::kDrop;
+   }
+};
+
+/// Like RNTupleMergeActions, but performed specifically on attributes.
+/// The main difference is that all methods also receive an in/out Range parameter, which
+/// may be modified to point the emitted entries to that range in the main RNTuple.
+class RNTupleAttrMergeActions {
+public:
+   RNTupleAttrMergeActions() = default;
+   virtual ~RNTupleAttrMergeActions() = default;
+
+   RNTupleAttrMergeActions(const RNTupleAttrMergeActions &) = delete;
+   RNTupleAttrMergeActions &operator=(const RNTupleAttrMergeActions &) = delete;
+   RNTupleAttrMergeActions(RNTupleAttrMergeActions &&) = default;
+   RNTupleAttrMergeActions &operator=(RNTupleAttrMergeActions &&) = default;
+
+   /// Invoked every time an entry is merged from a source RNTuple to the destination RNTuple.
+   virtual ENTupleMergeActionResult OnFill(ROOT::REntry &, ROOT::RNTupleAttrRange &, const RNTupleMergeActionContext &)
+   {
+      return ENTupleMergeActionResult::kEmit;
+   }
+
+   /// Invoked at the end of each source's merging process.
+   /// The first time this function is invoked per source the given entry and range contain the value of the latest
+   /// attribute entry read and its range (both of which may be undefined if this source had no attribute entries).
+   /// During subsequent calls (caused by kEmitMulti), the entry and the range will contain the previously-emitted
+   /// values.
+   virtual ENTupleMergeActionResult
+   OnSourceEnd(ROOT::REntry &, ROOT::RNTupleAttrRange &, const RNTupleMergeActionContext &)
+   {
+      return ENTupleMergeActionResult::kDrop;
+   }
+
+   /// Invoked at the end of the merge process, right before committing the dataset.
+   /// The first time this function is invoked the given entry contains unspecified values.
+   /// During subsequent calls (caused by kEmitMulti), the entry will contain the previously-emitted values.
+   /// This allows appending more entries at the end of the merge.
+   virtual ENTupleMergeActionResult
+   BeforeCommit(ROOT::REntry &, ROOT::RNTupleAttrRange &, const RNTupleMergeActionContext &)
    {
       return ENTupleMergeActionResult::kDrop;
    }
