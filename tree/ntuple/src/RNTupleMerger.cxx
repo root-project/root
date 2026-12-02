@@ -27,6 +27,7 @@
 #include <ROOT/RNTupleSerialize.hxx>
 #include <ROOT/RNTupleZip.hxx>
 #include <ROOT/RColumnElementBase.hxx>
+#include <ROOT/RNTupleAttrReading.hxx>
 #include <ROOT/RNTupleAttrUtils.hxx>
 #include <ROOT/RSealedPage.hxx>
 #include <TROOT.h>
@@ -1033,41 +1034,132 @@ public:
    // Invoked at the end of the whole process, just before committing the dataset
    [[nodiscard]] virtual ROOT::RResult<void> BeforeCommit() = 0;
 };
+} // namespace
 
+namespace ROOT::Internal {
+
+// NOTE: Must be in ROOT::Internal to befriend REntry
 /// Merge Actions used internally to merge attributes.
-class RNTupleAttrMergeActions final : public RNTupleMergeActions {
+/// These may in turn call user-defined actions that implement the similarly-named interface RNTupleAttrMergeActions.
+class RNTupleAttrMergeActionsDefault final : public RNTupleMergeActions {
    /// How much do we need to shift the _rangeStart field by. This changes on each new source (and is equal to the
    /// total number of entries committed at the end of the previous source).
    ROOT::NTupleSize_t fAttrEntryStartOffset = 0;
    const RNTupleMergeStrategy &fParentStrategy;
    std::shared_ptr<ROOT::NTupleSize_t> fRangeStartPtr;
+   std::shared_ptr<ROOT::NTupleSize_t> fRangeLenPtr;
+   std::unique_ptr<RNTupleAttrMergeActions> fUserActions;
+   std::unique_ptr<ROOT::RNTupleModel> fUserModel;
+   std::unique_ptr<ROOT::REntry> fScopedEntry;
 
-public:
-   RNTupleAttrMergeActions(const RNTupleMergeStrategy &parentStrategy, ROOT::NTupleSize_t initialStartOffset)
-      : fAttrEntryStartOffset(initialStartOffset), fParentStrategy(parentStrategy)
+   using UserAction_t = ENTupleMergeActionResult (RNTupleAttrMergeActions::*)(ROOT::REntry &, ROOT::RNTupleAttrRange &,
+                                                                              const RNTupleMergeActionContext &);
+
+   ENTupleMergeActionResult CallUserAction(UserAction_t method, const RNTupleMergeActionContext &ctx)
    {
+      auto range = RNTupleAttrRange::FromStartLength(*fRangeStartPtr, *fRangeLenPtr);
+      const auto result = ((*fUserActions).*method)(*fScopedEntry, range, ctx);
+      // Validate the user-given range.
+      // We don't need to check end >= start because that's already checked by the RNTupleAttrRange class itself.
+      if (range.GetEnd() > fParentStrategy.GetNDstEntries()) {
+         std::stringstream ss;
+         ss << "output range is invalid: [" << range.GetStart() << ", " << range.GetEnd() << ") out of "
+            << fParentStrategy.GetNDstEntries() << " entries";
+         throw ROOT::RException(R__FAIL(ss.str()));
+      }
+      *fRangeStartPtr = range.GetStart();
+      *fRangeLenPtr = range.GetLength();
+      return result;
    }
 
-   ENTupleMergeActionResult OnFill(ROOT::REntry &entry, const RNTupleMergeActionContext &) final
+   void InitSource(ROOT::REntry &metaEntry, const RNTupleMergeActionContext &ctx)
    {
       using namespace ROOT::Internal::RNTupleAttributes;
 
-      // Cache pointer per source
+      fRangeStartPtr = metaEntry.GetPtr<ROOT::NTupleSize_t>(kMetaFieldNames[kMetaFieldIndex_RangeStart]);
+      fRangeLenPtr = metaEntry.GetPtr<ROOT::NTupleSize_t>(kMetaFieldNames[kMetaFieldIndex_RangeLen]);
+
+      // Reconstruct user model from the meta-model
+      fUserModel = ROOT::RNTupleModel::CreateBare();
+      const auto &subfields = ROOT::Internal::GetFieldZeroOfModel(*ctx.fDstModel).GetMutableSubfields();
+      const auto &userRootField = subfields[kMetaFieldIndex_UserData];
+      const auto &userFields = userRootField->GetMutableSubfields();
+      for (const auto &field : userFields) {
+         fUserModel->AddField(field->Clone(field->GetFieldName()));
+      }
+      fUserModel->Freeze();
+      fScopedEntry = fUserModel->CreateBareEntry();
+      const auto userDataValues =
+         metaEntry.fValues[kMetaFieldIndex_UserData].GetField().SplitValue(metaEntry.fValues[kMetaFieldIndex_UserData]);
+      assert(userDataValues.size() == userFields.size());
+      for (auto i = 0u; i < userFields.size(); ++i) {
+         const auto &metaPtr = userDataValues[i].GetPtr<void>();
+         fScopedEntry->BindValue(userFields[i]->GetFieldName(), metaPtr);
+      }
+   }
+
+public:
+   RNTupleAttrMergeActionsDefault(const RNTupleMergeStrategy &parentStrategy, ROOT::NTupleSize_t initialStartOffset,
+                                  std::unique_ptr<RNTupleAttrMergeActions> userActions)
+      : fAttrEntryStartOffset(initialStartOffset), fParentStrategy(parentStrategy), fUserActions(std::move(userActions))
+   {
+   }
+
+   void OnSourceBegin(ROOT::REntry &, const RNTupleMergeActionContext &) final
+   {
+      // Reset pointers to force them to be re-cached for this source.
+      // We don't do this in OnSourceEnd because we need to preserve the last source's pointers for BeforeCommit.
+      fRangeStartPtr = nullptr;
+      fRangeLenPtr = nullptr;
+   }
+
+   ENTupleMergeActionResult OnFill(ROOT::REntry &metaEntry, const RNTupleMergeActionContext &ctx) final
+   {
+      // Initialize the pointers for this source.
+      // We can't do it in OnSourceBegin because the entry might be recreated before OnFill if the model is extended.
       if (!fRangeStartPtr)
-         fRangeStartPtr = entry.GetPtr<ROOT::NTupleSize_t>(kMetaFieldNames[kMetaFieldIndex_RangeStart]);
+         InitSource(metaEntry, ctx);
 
       // Shift _rangeStart field by the number of main entries we already written in the destination
       *fRangeStartPtr += fAttrEntryStartOffset;
-      return ENTupleMergeActionResult::kEmit;
+
+      auto result = ENTupleMergeActionResult::kEmit;
+      if (fUserActions)
+         result = CallUserAction(&RNTupleAttrMergeActions::OnFill, ctx);
+
+      return result;
    }
 
-   ENTupleMergeActionResult OnSourceEnd(ROOT::REntry &, const RNTupleMergeActionContext &) final
+   ENTupleMergeActionResult OnSourceEnd(ROOT::REntry &metaEntry, const RNTupleMergeActionContext &ctx) final
    {
+      // We might not have initialized this source yet if it had no entries. In that case, do it now.
+      if (!fRangeStartPtr)
+         InitSource(metaEntry, ctx);
+
+      auto result = ENTupleMergeActionResult::kDrop;
+      if (fUserActions)
+         result = CallUserAction(&RNTupleAttrMergeActions::OnSourceEnd, ctx);
+
       fAttrEntryStartOffset = fParentStrategy.GetNDstEntries();
-      fRangeStartPtr = nullptr; // invalidate cached ptr every time we switch source
-      return ENTupleMergeActionResult::kDrop;
+
+      return result;
+   }
+
+   ENTupleMergeActionResult BeforeCommit(ROOT::REntry &, const RNTupleMergeActionContext &ctx) final
+   {
+      // This should have been initialized in OnSourceEnd
+      assert(fRangeStartPtr && fRangeLenPtr);
+
+      auto result = ENTupleMergeActionResult::kDrop;
+      if (fUserActions)
+         result = CallUserAction(&RNTupleAttrMergeActions::BeforeCommit, ctx);
+
+      return result;
    }
 };
+} // namespace ROOT::Internal
+
+namespace {
 
 // =========================================================================================
 //
@@ -1700,6 +1792,8 @@ public:
          fDestination.Init(*fDstModel);
          fDstEntry = fDstModel->CreateEntry();
       }
+      fMergeContext.fDstModel = fDstModel.get();
+      fActions->OnSourceBegin(*fDstEntry, fMergeContext);
    }
 
    [[nodiscard]] ROOT::RResult<void> ExtendDestinationModel(RDescriptorsComparison &descCmp) final
@@ -1930,10 +2024,11 @@ ROOT::RResult<void> RNTupleMerger::Merge(std::span<RPageSource *> sources, const
 
       RAttrSetMergeData(std::unique_ptr<ROOT::Internal::RPagePersistentSink> attrSink,
                         const RNTupleMergeStrategy &parentStrategy, const RNTupleMergeOptions &mergeOpts,
-                        ROOT::NTupleSize_t initialStartOffset)
+                        ROOT::NTupleSize_t initialStartOffset, const RNTupleAttrMergeActionsFactory &userActionsFactory)
          : fSink(std::move(attrSink)),
            fStrategy(nullptr, *fSink, mergeOpts,
-                     std::make_unique<RNTupleAttrMergeActions>(parentStrategy, initialStartOffset))
+                     std::make_unique<RNTupleAttrMergeActionsDefault>(
+                        parentStrategy, initialStartOffset, userActionsFactory ? userActionsFactory() : nullptr))
       {
       }
    };
@@ -2018,8 +2113,11 @@ ROOT::RResult<void> RNTupleMerger::Merge(std::span<RPageSource *> sources, const
             auto sink =
                std::unique_ptr<ROOT::Internal::RPagePersistentSink>(static_cast<ROOT::Internal::RPagePersistentSink *>(
                   fDestination->CloneAsHidden(attrSetDesc.GetName(), sinkOpts).release()));
-            auto [insertedIt, inserted] =
-               attrSetsData.try_emplace(attrSetDesc.GetName(), std::move(sink), *strat, mergeOpts, prevNEntries);
+            // NOTE: userActionsFactory is only valid if the user called AddAttributeMergeActions for this attrSet.
+            // If it's invalid that's fine, it just means we won't execute any custom actions.
+            const auto &userActionsFactory = mergeOpts.fUserAttrMergeActions[attrSetDesc.GetName()];
+            auto [insertedIt, inserted] = attrSetsData.try_emplace(attrSetDesc.GetName(), std::move(sink), *strat,
+                                                                   mergeOpts, prevNEntries, userActionsFactory);
             assert(inserted);
             attrSetDataIt = insertedIt;
          }
