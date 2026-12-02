@@ -74,10 +74,10 @@ enum class ENTupleMergeVersionBehavior {
 /// Set of merging options to pass to RNTupleMerger.
 /// If you're using the merger through TFileMerger you need to give it string-based options instead.
 /// Here is the mapping for the TFileMerger options:
-///   - "rntuple.MergingMode=(Filter|Union|...)" -> sets fMergingMode
-///   - "rntuple.ErrBehavior=(Abort|Skip|...)"   -> sets fErrBehavior
-///   - "rntuple.VersionBehavior=(WarnOnHigherVersion|AbortOnHigherVersion|...)" -> sets fVersionBehavior
-///   - "rntuple.ExtraVerbose"                   -> sets fExtraVerbose to true
+///   - `"rntuple.MergingMode=(Filter|Union|...)"` -> sets fMergingMode
+///   - `"rntuple.ErrBehavior=(Abort|Skip|...)"`   -> sets fErrBehavior
+///   - `"rntuple.VersionBehavior=(WarnOnHigherVersion|AbortOnHigherVersion|...)"` -> sets fVersionBehavior
+///   - `"rntuple.ExtraVerbose"`                   -> sets fExtraVerbose to true
 /// Rules about the string-based options:
 ///   1. there must be no space between the separators (i.e. `.` and `=`)
 ///   2. all string matching is case insensitive
@@ -94,20 +94,44 @@ struct RNTupleMergeOptions {
    ENTupleMergeVersionBehavior fVersionBehavior = ENTupleMergeVersionBehavior::kWarnOnHigherVersion;
    /// If true, the merger will emit further diagnostics and information.
    bool fExtraVerbose = false;
+
+   /// Sets the user-defined merge actions associated to attribute set `attrSetName` to the type returned by `factory`.
+   /// This will replace any existing actions associated to that attribute set.
+   /// You can call `SetAttributeMergeActions(attrSetName, nullptr)` to remove any associated actions from the
+   /// given attribute set.
+   /// \return true if the attribute set already had actions that were replaced by this call, false otherwise.
+   template <typename T>
+   bool SetAttributeMergeActions(
+      std::string_view attrSetName,
+      RNTupleAttrMergeActionsFactory factory = [] { return std::unique_ptr<RNTupleAttrMergeActions>(new T()); })
+   {
+      static_assert(std::is_base_of_v<RNTupleAttrMergeActions, T>,
+                    "actions' class must inherit from RNTupleAttrMergeActions!");
+      auto [_it, noPreviousActionsExisted] = fUserAttrMergeActions.insert_or_assign(attrSetName, factory);
+      return !noPreviousActionsExisted;
+   }
 };
 
 /// Information regarding the current slow merge process that gets passed to the RNTupleMergeActions
 struct RNTupleMergeActionContext {
    ROOT::NTupleSize_t fSourceEntryIndex = 0;
    ROOT::NTupleSize_t fDestinationEntryIndex = 0;
+
+private:
+   friend class ROOT::Internal::RNTupleMergeStrategySlow;
+   friend class ROOT::Internal::RNTupleAttrMergeActionsInternal;
+
+   // Only used internally
+   ROOT::RNTupleModel *fDstModel = nullptr;
 };
 
 enum class ENTupleMergeActionResult {
-   // Don't emit this entry
+   /// Don't emit this entry
    kDrop,
-   // Emit this entry, then continue
+   /// Emit this entry, then continue
    kEmit,
-   // Emit this entry, then call the function again
+   /// Emit this entry, then call the function again. The entry passed to subsequent calls will retain all
+   /// the values it had during the previous call.
    kEmitMulti,
 };
 
@@ -136,13 +160,21 @@ public:
       return ENTupleMergeActionResult::kEmit;
    }
 
-   // Invoked at the end of each source's merging process.
+   /// Invoked at the start of each sources's merging process.
+   virtual void OnSourceBegin(ROOT::REntry &, const RNTupleMergeActionContext &) {}
+
+   /// Invoked at the end of each source's merging process.
+   /// The first time this function is invoked per source the given entry contains the value of the latest entry read
+   /// (which may be undefined if this source had no entries).
+   /// During subsequent calls (caused by kEmitMulti), the entry will contain the previously-emitted values.
    virtual ENTupleMergeActionResult OnSourceEnd(ROOT::REntry &, const RNTupleMergeActionContext &)
    {
       return ENTupleMergeActionResult::kDrop;
    }
 
    /// Invoked at the end of the merge process, right before committing the dataset.
+   /// The first time this function is invoked the given entry contains unspecified values.
+   /// During subsequent calls (caused by kEmitMulti), the entry will contain the previously-emitted values.
    /// This allows appending more entries at the end of the merge.
    virtual ENTupleMergeActionResult BeforeCommit(ROOT::REntry &, const RNTupleMergeActionContext &)
    {
