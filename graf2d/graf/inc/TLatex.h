@@ -61,13 +61,13 @@ protected:
       inline Double_t Height() const { return fOver+fUnder; }
    };
 
-   Double_t                    fFactorSize;      ///<! Relative size of subscripts and superscripts
-   Double_t                    fFactorPos;       ///<! Relative position of subscripts and superscripts
+   Double_t                    fFactorSize;      ///< Relative size of subscripts and superscripts
+   Double_t                    fFactorPos;       ///< Relative position of subscripts and superscripts
    Int_t                       fLimitFactorSize; ///< lower bound for subscripts/superscripts size
    const Char_t               *fError{nullptr};  ///<! error code
    Bool_t                      fShow;            ///<! is true during the second pass (Painting)
    std::vector<TLatexFormSize> fTabSize;         ///<! array of values for the different zones
-   Double_t                    fOriginSize;      ///< Font size of the starting font
+   Double_t                    fOriginSize;      ///<! Font size of the starting font
    Bool_t                      fItalic;          ///<! Currently inside italic operator
 
    TLatex& operator=(const TLatex&);
@@ -120,7 +120,7 @@ public:
    virtual void     SetIndiceSize(Double_t factorSize);
    virtual void     SetLimitIndiceSize(Int_t limitFactorSize);
 
-   ClassDefOverride(TLatex,2)  //The Latex-style text processor class
+   ClassDefOverride(TLatex,3)  //The Latex-style text processor class
 };
 
 #endif
