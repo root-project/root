@@ -3061,11 +3061,11 @@ void TBufferJSON::ReadFastArray(Double_t *d, Long64_t n)
 /// The objects in the array are assume to be of class 'cl'.
 /// Copied code from TBufferFile
 
-void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberStreamer * /* streamer */,
+void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Long64_t n, TMemberStreamer * /* streamer */,
                                 const TClass * /* onFileClass */)
 {
    if (gDebug > 1)
-      Info("ReadFastArray", "void* n:%d cl:%s", n, cl->GetName());
+      Info("ReadFastArray", "void* n:%lld cl:%s", n, cl->GetName());
 
    //   if (streamer) {
    //      Info("ReadFastArray", "(void*) Calling streamer - not handled correctly");
@@ -3073,6 +3073,11 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
    //      (*streamer)(*this, start, 0);
    //      return;
    //   }
+
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("ReadFastArray", "Array of %lld elements (larger than 2^31) cannot be read from JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
 
    Long64_t objectSize = cl->Size();
    char *obj = (char *)start;
@@ -3082,7 +3087,7 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
    if (stack->fIndx)
       subnode = stack->fIndx->ExtractNode(topnode);
 
-   TArrayIndexProducer indexes(stack->fElem, n, "");
+   TArrayIndexProducer indexes(stack->fElem, static_cast<Int_t>(n), "");
 
    if (gDebug > 1)
       Info("ReadFastArray", "Indexes ndim:%d totallen:%d", indexes.NumDimensions(), indexes.TotalLength());
@@ -3101,11 +3106,11 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
 ////////////////////////////////////////////////////////////////////////////////
 /// redefined here to avoid warning message from gcc
 
-void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t isPreAlloc,
+void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Long64_t n, Bool_t isPreAlloc,
                                 TMemberStreamer * /* streamer */, const TClass * /* onFileClass */)
 {
    if (gDebug > 1)
-      Info("ReadFastArray", "void** n:%d cl:%s prealloc:%s", n, cl->GetName(), (isPreAlloc ? "true" : "false"));
+      Info("ReadFastArray", "void** n:%lld cl:%s prealloc:%s", n, cl->GetName(), (isPreAlloc ? "true" : "false"));
 
    //   if (streamer) {
    //      Info("ReadFastArray", "(void**) Calling streamer - not handled correctly");
@@ -3120,14 +3125,19 @@ void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t 
    //      return;
    //   }
 
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("ReadFastArray", "Array of %lld elements (larger than 2^31) cannot be read from JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
    TJSONStackObj *stack = Stack();
    nlohmann::json *topnode = stack->fNode, *subnode = topnode;
    if (stack->fIndx)
       subnode = stack->fIndx->ExtractNode(topnode);
 
-   TArrayIndexProducer indexes(stack->fElem, n, "");
+   TArrayIndexProducer indexes(stack->fElem, static_cast<Int_t>(n), "");
 
-   for (Int_t j = 0; j < n; j++) {
+   for (Long64_t j = 0; j < n; j++) {
 
       stack->fNode = indexes.ExtractNode(subnode);
 

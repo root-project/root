@@ -131,9 +131,9 @@ public:
    void ReadFastArray(Float_t *f, Long64_t n) final;
    void ReadFastArray(Double_t *d, Long64_t n) final;
    void ReadFastArrayString(Char_t *c, Long64_t n) final;
-   void ReadFastArray(void *start, const TClass *cl, Int_t n = 1, TMemberStreamer *s = nullptr,
+   void ReadFastArray(void *start, const TClass *cl, Long64_t n = 1, TMemberStreamer *s = nullptr,
                       const TClass *onFileClass = nullptr) final;
-   void ReadFastArray(void **startp, const TClass *cl, Int_t n = 1, Bool_t isPreAlloc = kFALSE,
+   void ReadFastArray(void **startp, const TClass *cl, Long64_t n = 1, Bool_t isPreAlloc = kFALSE,
                       TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) final;
 
    void WriteArray(const Bool_t *b, Int_t n) final;

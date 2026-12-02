@@ -1765,7 +1765,7 @@ void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Long64_t n, Int_t nbits)
 /// Stores the objects read starting at the address 'start'.
 /// The objects in the array are assume to be of class 'cl'.
 
-void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Int_t n,
+void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Long64_t n,
                                 TMemberStreamer *streamer, const TClass* onFileClass )
 {
    if (streamer) {
@@ -1788,7 +1788,7 @@ void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Int_t n,
 /// The objects in the array are assumed to be of class 'cl' or a derived class.
 /// 'mode' indicates whether the data member is marked with '->'
 
-void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
+void TBufferFile::ReadFastArray(void **start, const TClass *cl, Long64_t n,
                                 Bool_t isPreAlloc, TMemberStreamer *streamer, const TClass* onFileClass)
 {
    // if isPreAlloc is true (data member has a ->) we can assume that the pointer (*start)
@@ -1796,7 +1796,7 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
 
    if (streamer) {
       if (isPreAlloc) {
-         for (Int_t j=0;j<n;j++) {
+         for (Long64_t j = 0; j < n; j++) {
             if (!start[j]) start[j] = cl->New();
          }
       }
@@ -1807,7 +1807,7 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
 
    if (!isPreAlloc) {
 
-      for (Int_t j=0; j<n; j++){
+      for (Long64_t j = 0; j < n; j++) {
          //delete the object or collection
          void *old = start[j];
          start[j] = ReadObjectAny(cl);
@@ -1836,11 +1836,10 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
    } else {
       //case //-> in comment
 
-      for (Int_t j=0; j<n; j++){
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j]) start[j] = ((TClass*)cl)->New();
          ((TClass*)cl)->Streamer(start[j],*this,onFileClass);
       }
-
    }
 }
 
@@ -2424,7 +2423,7 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
       Double_t factor = ele->GetFactor();
       Double_t xmin = ele->GetXmin();
       Double_t xmax = ele->GetXmax();
-      for (int j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          Float_t x = f[j];
          if (x < xmin) x = xmin;
          if (x > xmax) x = xmax;
@@ -2435,7 +2434,7 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
       //number of bits stored in fXmin (see TStreamerElement::GetRange)
       if (ele) nbits = (Int_t)ele->GetXmin();
       if (!nbits) nbits = 12;
-      Int_t i;
+      Long64_t i;
       //a range is not specified, but nbits is.
       //In this case we truncate the mantissa to nbits and we stream
       //the exponent as a UChar_t and the mantissa as a UShort_t.
@@ -2490,7 +2489,7 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
       Double_t factor = ele->GetFactor();
       Double_t xmin = ele->GetXmin();
       Double_t xmax = ele->GetXmax();
-      for (int j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          Double_t x = d[j];
          if (x < xmin) x = xmin;
          if (x > xmax) x = xmax;
@@ -2500,7 +2499,7 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
       Int_t nbits = 0;
       //number of bits stored in fXmin (see TStreamerElement::GetRange)
       if (ele) nbits = (Int_t)ele->GetXmin();
-      Int_t i;
+      Long64_t i;
       if (!nbits) {
          //if no range and no bits specified, we convert from double to float
          for (i = 0; i < n; i++) {
@@ -2552,7 +2551,7 @@ void TBufferFile::WriteFastArray(void  *start, const TClass *cl, Long64_t n,
    }
    auto size = cl->Size();
 
-   for(Int_t j=0; j<n; j++,obj+=size) {
+   for(Long64_t j=0; j<n; j++,obj+=size) {
       ((TClass*)cl)->Streamer(obj,*this);
    }
 }
@@ -2583,7 +2582,7 @@ Int_t TBufferFile::WriteFastArray(void **start, const TClass *cl, Long64_t n,
 
    if (!isPreAlloc) {
 
-      for (Int_t j=0;j<n;j++) {
+      for (Long64_t j = 0; j < n; j++) {
          //must write StreamerInfo if pointer is null
          if (!strInfo && !start[j]) {
             if (cl->Property() & kIsAbstract) {
@@ -2600,7 +2599,7 @@ Int_t TBufferFile::WriteFastArray(void **start, const TClass *cl, Long64_t n,
    } else {
       //case //-> in comment
 
-      for (Int_t j=0;j<n;j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j]) start[j] = ((TClass*)cl)->New();
          ((TClass*)cl)->Streamer(start[j],*this);
       }

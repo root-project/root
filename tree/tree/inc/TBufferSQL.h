@@ -124,8 +124,8 @@ public:
    void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) final;
    void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) final;
    void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits)  final;
-   void     ReadFastArray(void  *, const TClass *, Int_t n=1, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
-   void     ReadFastArray(void **, const TClass *, Int_t n=1, bool isPreAlloc=false, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
+   void     ReadFastArray(void  *, const TClass *, Long64_t n=1, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
+   void     ReadFastArray(void **, const TClass *, Long64_t n=1, bool isPreAlloc=false, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
 
    ClassDefOverride(TBufferSQL, 0); // Implementation of TBuffer to load and write to a SQL database
 

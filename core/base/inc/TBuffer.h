@@ -330,8 +330,8 @@ public:
    virtual   void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) = 0;
    virtual   void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) = 0;
    virtual   void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits) = 0;
-   virtual   void     ReadFastArray(void  *start , const TClass *cl, Int_t n=1, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
-   virtual   void     ReadFastArray(void **startp, const TClass *cl, Int_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
+   virtual   void     ReadFastArray(void  *start , const TClass *cl, Long64_t n=1, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
+   virtual   void     ReadFastArray(void **startp, const TClass *cl, Long64_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
 
    virtual   void     WriteArray(const Bool_t    *b, Int_t n) = 0;
    virtual   void     WriteArray(const Char_t    *c, Int_t n) = 0;
