@@ -2398,10 +2398,8 @@ Int_t TLatex::CheckLatexSyntax(TString &text)
       if (!opFound) i++ ;
    }
    if (nOfLeft != nOfRight) {
-      printf(" nOfLeft = %d, nOfRight = %d\n",nOfLeft,nOfRight) ;
-      error = 1 ;
-      fError = "Operators \"#left\" and \"#right\" don't match !" ;
-      goto ERROR_END ;
+      fError = "Operators '#left' and '#right' don't match!";
+      return 1;
    }
 
    for (k = 0 ; k < nLeft1 ; k++) {
@@ -2528,8 +2526,7 @@ Int_t TLatex::CheckLatexSyntax(TString &text)
       fError = "Missing \"]\"" ;
    }
 
-   ERROR_END:
-   return error ;
+   return error;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
