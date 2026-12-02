@@ -13,13 +13,16 @@ set(NOTEBOOKS importROOT.ipynb
               thread_local.ipynb
               ROOT_kernel.ipynb)
 
-# Test all modules with doctest. All new tests will be automatically picked up
-file(GLOB pyfiles ${MODULES_LOCATION}/*.py)
+# Test all modules with doctest. All new tests will be automatically picked up.
+# The modules are listed from the source tree: the copies in the build tree,
+# which the tests run on, don't exist yet when a new build tree is configured.
+file(GLOB pyfiles CONFIGURE_DEPENDS
+     ${ROOT_SOURCE_DIR}/bindings/pyroot/pythonizations/python/ROOT/_jupyroot/helpers/*.py)
 foreach(pyfile ${pyfiles})
   get_filename_component(SHORTPYFILE ${pyfile} NAME_WE)
   if (NOT ${SHORTPYFILE} STREQUAL "__init__")
     ROOTTEST_ADD_TEST(${SHORTPYFILE}_doctest
-                      COMMAND ${Python3_EXECUTABLE} ${DOCTEST_LAUNCHER} ${pyfile}
+                      COMMAND ${Python3_EXECUTABLE} ${DOCTEST_LAUNCHER} ${MODULES_LOCATION}/${SHORTPYFILE}.py
                       PYTHON_DEPS IPython)
   endif()
 endforeach()
