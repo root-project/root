@@ -1309,23 +1309,10 @@ ROOT::Internal::RPagePersistentSink::RPagePersistentSink(std::string_view name,
 
 ROOT::Internal::RPagePersistentSink::~RPagePersistentSink() {}
 
-ROOT::DescriptorId_t ROOT::Internal::RPagePersistentSink::AddColumn(ROOT::DescriptorId_t fieldId, const RColumn &column)
+ROOT::DescriptorId_t ROOT::Internal::RPagePersistentSink::AddColumn(RColumnDescriptorBuilder columnBuilder)
 {
    auto columnId = fDescriptorBuilder.GetDescriptor().GetNPhysicalColumns();
-   RColumnDescriptorBuilder columnBuilder;
-   columnBuilder.LogicalColumnId(columnId)
-      .PhysicalColumnId(columnId)
-      .FieldId(fieldId)
-      .BitsOnStorage(column.GetBitsOnStorage())
-      .ValueRange(column.GetValueRange())
-      .Type(column.GetType())
-      .Index(column.GetIndex())
-      .RepresentationIndex(column.GetRepresentationIndex())
-      .FirstElementIndex(column.ForWriting()->GetFirstElementIndex());
-   // For late model extension, we assume that the primary column representation is the active one for the
-   // deferred range. All other representations are suppressed.
-   if (column.ForWriting()->GetFirstElementIndex() > 0 && column.GetRepresentationIndex() > 0)
-      columnBuilder.SetSuppressedDeferred();
+   columnBuilder.LogicalColumnId(columnId).PhysicalColumnId(columnId);
    fDescriptorBuilder.AddColumn(columnBuilder.MoveDescriptor().Unwrap());
    return columnId;
 }

@@ -31,7 +31,7 @@ using ROOT::DescriptorId_t;
 using ROOT::NTupleSize_t;
 using ROOT::RExtraTypeInfoDescriptor;
 using ROOT::RNTupleDescriptor;
-using ROOT::Internal::RColumn;
+using ROOT::Internal::RColumnDescriptorBuilder;
 using ROOT::Internal::RNTupleModelChangeset;
 using ROOT::Internal::RPage;
 using ROOT::Internal::RPageSink;
@@ -79,7 +79,7 @@ public:
 
    const RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
 
-   DescriptorId_t AddColumn(DescriptorId_t, const RColumn &) final { return ROOT::kInvalidDescriptorId; }
+   DescriptorId_t AddColumn(RColumnDescriptorBuilder) final { return ROOT::kInvalidDescriptorId; }
    void UpdateSchema(const RNTupleModelChangeset &, NTupleSize_t) final
    {
       throw ROOT::RException(R__FAIL("UpdateSchema not supported via RPageSynchronizingSink"));

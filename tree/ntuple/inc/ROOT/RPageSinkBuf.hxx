@@ -130,7 +130,7 @@ public:
 
    void SetTaskScheduler(RNTupleTaskScheduler *taskScheduler) final { fTaskScheduler = taskScheduler; }
 
-   DescriptorId_t AddColumn(ROOT::DescriptorId_t fieldId, const RColumn &column) final;
+   DescriptorId_t AddColumn(RColumnDescriptorBuilder columnBuilder) final;
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final;
 

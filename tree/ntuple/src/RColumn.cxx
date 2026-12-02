@@ -30,7 +30,22 @@ void ROOT::Internal::RWriteColumn::ConnectPageSink(ROOT::DescriptorId_t fieldId,
 
    fPageSink = &pageSink;
    fFirstElementIndex = firstElementIndex;
-   fOnDiskId = fPageSink->AddColumn(fieldId, *this);
+
+   RColumnDescriptorBuilder columnBuilder;
+   columnBuilder.FieldId(fieldId)
+      .BitsOnStorage(GetBitsOnStorage())
+      .ValueRange(GetValueRange())
+      .Type(GetType())
+      .Index(GetIndex())
+      .RepresentationIndex(GetRepresentationIndex())
+      .FirstElementIndex(firstElementIndex);
+   // For late model extension, we assume that the primary column representation is the active one for the
+   // deferred range. All other representations are suppressed.
+   if (firstElementIndex > 0 && GetRepresentationIndex() > 0)
+      columnBuilder.SetSuppressedDeferred();
+
+   fOnDiskId = fPageSink->AddColumn(std::move(columnBuilder));
+
    fWritePage = fPageSink->ReservePage(*this, fInitialNElements);
    if (fWritePage.IsNull())
       throw RException(R__FAIL("page buffer memory budget too small"));

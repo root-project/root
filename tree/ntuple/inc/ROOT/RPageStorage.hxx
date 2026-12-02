@@ -227,8 +227,9 @@ public:
    /// Seal a page using the provided info.
    static RSealedPage SealPage(const RSealPageConfig &config);
 
-   /// Add a column belonging to a certain field to the descriptor and return its on-disk ID
-   virtual DescriptorId_t AddColumn(ROOT::DescriptorId_t fieldId, const ROOT::Internal::RColumn &column) = 0;
+   /// Add the given column to the descriptor and return its on-disk ID. The descriptor builder must have been filled
+   /// with all information except the column ID(s). The phyiscal and logical column ID will be set by the sink.
+   virtual DescriptorId_t AddColumn(RColumnDescriptorBuilder columnBuilder) = 0;
 
    /// Incorporate incremental changes to the model into the ntuple descriptor. This happens, e.g. if new fields were
    /// added after the initial call to `RPageSink::Init(RNTupleModel &)`.
@@ -398,7 +399,7 @@ public:
    static std::unique_ptr<RPageSink> Create(std::string_view ntupleName, std::string_view location,
                                             const ROOT::RNTupleWriteOptions &options = ROOT::RNTupleWriteOptions());
 
-   DescriptorId_t AddColumn(ROOT::DescriptorId_t fieldId, const ROOT::Internal::RColumn &column) final;
+   DescriptorId_t AddColumn(RColumnDescriptorBuilder columnBuilder) final;
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fDescriptorBuilder.GetDescriptor(); }
 

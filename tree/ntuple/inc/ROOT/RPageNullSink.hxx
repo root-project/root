@@ -49,7 +49,7 @@ public:
    {
    }
 
-   DescriptorId_t AddColumn(ROOT::DescriptorId_t, const ROOT::Internal::RColumn &) final { return fNColumns++; }
+   DescriptorId_t AddColumn(ROOT::Internal::RColumnDescriptorBuilder) final { return fNColumns++; }
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final
    {
