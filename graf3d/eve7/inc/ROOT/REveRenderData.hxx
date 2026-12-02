@@ -205,7 +205,9 @@ public:
    const std::deque<Entry> &RefEntries() const { return fEntries; }
 
    const std::string &GetRnrFunc() const { return fRnrFunc; }
-   bool Empty() const { return fEntries.empty(); }
+   /// True when no entry holds data: WriteJson() then lists no entry and the
+   /// block is empty.
+   bool Empty() const { return GetBinarySize() == 0; }
 
    /// render_data.size and render_data.entries; offsets are block-relative.
    /// Json is nlohmann::json, instantiated in REveRenderData.cxx, which keeps

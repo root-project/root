@@ -141,6 +141,18 @@ TEST(REveRenderData, Entries)
    EXPECT_THROW(rd.Write(buf.data(), 79), REX::REveException);
 }
 
+// Render data whose entries hold no data, as a box set with every digit cut,
+// is empty: it sends no entry.
+TEST(REveRenderData, EmptyEntries)
+{
+   RD rd("makeTest");
+   EXPECT_TRUE(rd.Empty());
+   auto &pos = rd.NewEntry("pos", RD::EType::kF32, 3);
+   EXPECT_TRUE(rd.Empty());
+   pos.Push(1.f, 2.f, 3.f);
+   EXPECT_FALSE(rd.Empty());
+}
+
 // A push of another type than the entry's is refused, as is a second entry
 // of the same tag.
 TEST(REveRenderData, TypeChecks)
