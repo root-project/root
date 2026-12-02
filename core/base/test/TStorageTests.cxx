@@ -14,6 +14,9 @@ TEST(TStorage, MaxBlockSizeConcurrentUpdate)
    const size_t initialMax = TStorage::GetMaxBlockSize();
    const size_t base = std::max<size_t>(initialMax, static_cast<size_t>(1) << 20);
 
+   // TStorage::EnterStat is only thread-safe while memory statistics gathering
+   // (EnableStatistics() / Root.MemStat) is disabled, in which case it returns
+   // immediately after the atomic UpdateMaxBlockSize() call.
    std::atomic<bool> stop{false};
    std::vector<std::thread> workers;
    for (int t = 0; t < 4; ++t) {
@@ -30,7 +33,7 @@ TEST(TStorage, MaxBlockSizeConcurrentUpdate)
    for (int i = 0; i < 10000; ++i) {
       size += 4096;
       TStorage::EnterStat(size, nullptr);
-      ASSERT_GE(TStorage::GetMaxBlockSize(), size);
+      EXPECT_GE(TStorage::GetMaxBlockSize(), size);
    }
 
    stop.store(true, std::memory_order_relaxed);
