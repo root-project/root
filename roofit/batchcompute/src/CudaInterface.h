@@ -58,6 +58,17 @@ struct Deleter {
    void operator()(void *ptr);
 };
 
+class CudaStream;
+class DeviceMemory;
+class PinnedHostMemory;
+
+template <>
+void Deleter<CudaStream>::operator()(void *ptr);
+template <>
+void Deleter<DeviceMemory>::operator()(void *ptr);
+template <>
+void Deleter<PinnedHostMemory>::operator()(void *ptr);
+
 /// \endcond
 
 /*
