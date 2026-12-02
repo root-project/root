@@ -1031,7 +1031,7 @@ public:
    [[nodiscard]] virtual ROOT::RResult<void> MergeSource(RPageSource &source, RDescriptorsComparison &descCmp) = 0;
 
    // Invoked at the end of the whole process, just before committing the dataset
-   virtual void BeforeCommit() = 0;
+   [[nodiscard]] virtual ROOT::RResult<void> BeforeCommit() = 0;
 };
 
 /// Merge Actions used internally to merge attributes.
@@ -1150,7 +1150,7 @@ public:
       return res;
    }
 
-   void BeforeCommit() final {}
+   [[nodiscard]] ROOT::RResult<void> BeforeCommit() final { return ROOT::RResult<void>::Success(); }
 
    [[nodiscard]] ROOT::RResult<void> MergeSource(RPageSource &source, RDescriptorsComparison &descCmp) final;
 };
@@ -1715,22 +1715,30 @@ public:
 
    [[nodiscard]] ROOT::RResult<void> MergeSource(RPageSource &source, RDescriptorsComparison &descCmp) final;
 
-   void BeforeCommit() final
+   [[nodiscard]] ROOT::RResult<void> BeforeCommit() final
    {
       while (true) {
-         auto res = fActions->BeforeCommit(*fDstEntry, fMergeContext);
-         if (res == ENTupleMergeActionResult::kDrop)
-            break;
-         fMergeContext.fDestinationEntryIndex += 1;
-         fDstEntry->Append();
-         if (res == ENTupleMergeActionResult::kEmit)
-            break;
+         try {
+            auto res = fActions->BeforeCommit(*fDstEntry, fMergeContext);
+            if (res == ENTupleMergeActionResult::kDrop)
+               break;
+            fMergeContext.fDestinationEntryIndex += 1;
+            fDstEntry->Append();
+            if (res == ENTupleMergeActionResult::kEmit)
+               break;
+         } catch (const ROOT::RException &ex) {
+            return R__FAIL(ex.what());
+         }
       }
 
       // TODO: this should happen more often than once at the end and it should depend on the target cluster size...
       if (fMergeContext.fDestinationEntryIndex > 0) {
+         for (auto &field : ROOT::Internal::GetFieldZeroOfModel(*fDstModel)) {
+            ROOT::Internal::CallFlushColumnsOnField(field);
+         }
          fDestination.CommitCluster(fMergeContext.fDestinationEntryIndex);
       }
+      return ROOT::RResult<void>::Success();
    }
 };
 } // namespace ROOT::Internal
@@ -1816,24 +1824,32 @@ ROOT::RResult<void> RNTupleMergeStrategySlow::MergeSource(RPageSource &source, R
       srcEntry->Read(idx);
       fMergeContext.fSourceEntryIndex = idx;
       while (true) {
-         auto res = fActions->OnFill(*fDstEntry, fMergeContext);
+         try {
+            auto res = fActions->OnFill(*fDstEntry, fMergeContext);
+            if (res == ENTupleMergeActionResult::kDrop)
+               break;
+            fMergeContext.fDestinationEntryIndex += 1;
+            fDstEntry->Append();
+            if (res == ENTupleMergeActionResult::kEmit)
+               break;
+         } catch (const ROOT::RException &ex) {
+            return R__FAIL(ex.what());
+         }
+      }
+   }
+
+   while (true) {
+      try {
+         auto res = fActions->OnSourceEnd(*fDstEntry, fMergeContext);
          if (res == ENTupleMergeActionResult::kDrop)
             break;
          fMergeContext.fDestinationEntryIndex += 1;
          fDstEntry->Append();
          if (res == ENTupleMergeActionResult::kEmit)
             break;
+      } catch (const ROOT::RException &ex) {
+         return R__FAIL(ex.what());
       }
-   }
-
-   while (true) {
-      auto res = fActions->OnSourceEnd(*fDstEntry, fMergeContext);
-      if (res == ENTupleMergeActionResult::kDrop)
-         break;
-      fMergeContext.fDestinationEntryIndex += 1;
-      fDstEntry->Append();
-      if (res == ENTupleMergeActionResult::kEmit)
-         break;
    }
 
    if (fMergeContext.fDestinationEntryIndex > 0) {
@@ -2026,25 +2042,38 @@ ROOT::RResult<void> RNTupleMerger::Merge(std::span<RPageSource *> sources, const
 
          if (!descCmp.fExtraSrcFields.empty() || !descCmp.fExtraSrcSubfields.empty()) {
             auto edmRes = attrStrat.ExtendDestinationModel(descCmp);
-            if (!edmRes)
-               return R__FORWARD_ERROR(edmRes);
+            if (!edmRes) {
+               auto error = *edmRes.GetError();
+               error.AppendToMessage(std::string("while merging attribute set '") + attrSetDesc.GetName() + "'");
+               return error;
+            }
          }
 
          auto mergeSourceRes = attrStrat.MergeSource(*attrSource, descCmp);
-         if (!mergeSourceRes)
-            return R__FORWARD_ERROR(mergeSourceRes);
+         if (!mergeSourceRes) {
+            auto error = *mergeSourceRes.GetError();
+            error.AppendToMessage(std::string("while merging attribute set '") + attrSetDesc.GetName() + "'");
+            return error;
+         }
       }
    } // end loop over sources
 
    // Commit the output
    for (auto &[attrSetName, attrSetData] : attrSetsData) {
-      attrSetData.fStrategy.BeforeCommit();
+      auto res = attrSetData.fStrategy.BeforeCommit();
+      if (!res) {
+         auto error = *res.GetError();
+         error.AppendToMessage(std::string("while merging attribute set '") + attrSetName + "'");
+         return error;
+      }
       attrSetData.fSink->CommitClusterGroup();
       auto anchorLink = attrSetData.fSink->CommitDataset();
       fDestination->CommitAttributeSet(attrSetName, anchorLink);
    }
 
-   strat->BeforeCommit();
+   auto res = strat->BeforeCommit();
+   if (!res)
+      return res;
 
    // Commit the output
    if (fDestination->GetNCommittedEntries() == 0)
