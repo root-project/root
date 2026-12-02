@@ -2046,7 +2046,7 @@ R__ALWAYS_INLINE void TBufferXML::XmlWriteFastArray(const T *arr, Long64_t n)
    if (n <= 0)
       return;
    if (n > std::numeric_limits<Int_t>::max()) {
-      Fatal("XmlWriteFastArray", "Array larger than 2^31 elements cannot be stored in XML");
+      Fatal("XmlWriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in XML", n);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    XMLNodePointer_t arrnode = CreateItemNode(xmlio::Array);
