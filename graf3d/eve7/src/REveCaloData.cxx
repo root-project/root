@@ -633,8 +633,8 @@ void  REveCaloDataVec::SetAxisFromBins(Double_t epsX, Double_t epsY)
 
    }
    newY.push_back(binY.back()); // overflow
-   fEtaAxis = std::make_unique<TAxis>(newX.size()-1, &newX[0]);
-   fEtaAxis = std::make_unique<TAxis>(newY.size()-1, &newY[0]);
+   fEtaAxis = std::make_unique<TAxis>(newX.size() - 1, &newX[0]);
+   fPhiAxis = std::make_unique<TAxis>(newY.size() - 1, &newY[0]);
    fEtaAxis->SetNdivisions(510);
    fPhiAxis->SetNdivisions(510);
 }

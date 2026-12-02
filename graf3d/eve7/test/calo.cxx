@@ -55,8 +55,6 @@ const std::vector<Tower> kTowers = {
 
 /// Two slices, ECAL in blue and HCAL in red, over kTowers, with eta bins
 /// [0, 0.5, 1, 2, 2.5] and phi bins [-1, -0.5, 0, 0.5, 1, 1.5].
-/// REveCaloDataVec::SetAxisFromBins() would make the axes, but it writes
-/// the eta axis twice and leaves the phi axis null.
 REX::REveCaloDataVec *MakeData()
 {
    auto data = new REX::REveCaloDataVec(2);
@@ -127,6 +125,22 @@ size_t NCells(const RD &rd, const char *ids, int vpc)
 // (tower, slice) in `cell`, which the client sends back on a pick and looks
 // the slice colour up by, the value in `val`, and eight vertices in `pos`
 // inside the cell's phi range.
+// SetAxisFromBins() makes both axes from the towers' edges: eta from 0 to
+// 2.5, phi from -1 to 1.5.
+TEST(REveCaloDataVec, SetAxisFromBins)
+{
+   auto eve = REX::REveManager::Create();
+   auto scene = eve->SpawnNewScene("calo_axes");
+   auto data = MakeData();
+   scene->AddElement(data);
+   data->SetAxisFromBins();
+   ASSERT_NE(data->GetPhiBins(), nullptr);
+   EXPECT_DOUBLE_EQ(data->GetEtaBins()->GetXmin(), 0);
+   EXPECT_DOUBLE_EQ(data->GetEtaBins()->GetXmax(), 2.5);
+   EXPECT_DOUBLE_EQ(data->GetPhiBins()->GetXmin(), -1);
+   EXPECT_DOUBLE_EQ(data->GetPhiBins()->GetXmax(), 1.5);
+}
+
 TEST(REveCalo3D, CellIds)
 {
    auto eve = REX::REveManager::Create();
