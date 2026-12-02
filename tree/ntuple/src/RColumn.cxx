@@ -70,13 +70,13 @@ void ROOT::Internal::RWriteColumn::CommitSuppressed()
 void ROOT::Internal::RReadColumn::ConnectPageSource(ROOT::DescriptorId_t fieldId, RPageSource &pageSource)
 {
    fPageSource = &pageSource;
-   fOnDiskId = fPageSource->AddColumn(fieldId, *this);
+   fOnDiskId = fPageSource->AddColumn(fieldId, fIndex, fRepresentationIndex, fElement->GetIdentifier());
 }
 
 ROOT::Internal::RReadColumn::~RReadColumn()
 {
    if (fPageSource)
-      fPageSource->DropColumn(*this);
+      fPageSource->DropColumn(fOnDiskId, fElement->GetIdentifier());
 }
 
 bool ROOT::Internal::RReadColumn::TryMapPage(ROOT::NTupleSize_t globalIndex)

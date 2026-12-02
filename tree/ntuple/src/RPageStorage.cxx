@@ -160,19 +160,20 @@ ROOT::Internal::RPageSource::Create(std::string_view ntupleName, std::string_vie
    return std::make_unique<ROOT::Internal::RPageSourceFile>(ntupleName, location, options);
 }
 
-ROOT::DescriptorId_t ROOT::Internal::RPageSource::AddColumn(ROOT::DescriptorId_t fieldId, const RColumn &column)
+ROOT::DescriptorId_t ROOT::Internal::RPageSource::AddColumn(DescriptorId_t fieldId, std::uint32_t columnIndex,
+                                                            std::uint16_t representationIndex,
+                                                            const RColumnElementBase::RIdentifier &elementIdentifier)
 {
-   R__ASSERT(fieldId != ROOT::kInvalidDescriptorId);
-   auto physicalId =
-      GetSharedDescriptorGuard()->FindPhysicalColumnId(fieldId, column.GetIndex(), column.GetRepresentationIndex());
+   auto physicalId = GetSharedDescriptorGuard()->FindPhysicalColumnId(fieldId, columnIndex, representationIndex);
    R__ASSERT(physicalId != ROOT::kInvalidDescriptorId);
-   fActivePhysicalColumns.Insert(physicalId, column.GetElement()->GetIdentifier());
+   fActivePhysicalColumns.Insert(physicalId, elementIdentifier);
    return physicalId;
 }
 
-void ROOT::Internal::RPageSource::DropColumn(const RColumn &column)
+void ROOT::Internal::RPageSource::DropColumn(DescriptorId_t physicalColumnId,
+                                             const RColumnElementBase::RIdentifier &elementIdentifier)
 {
-   fActivePhysicalColumns.Erase(column.GetOnDiskId(), column.GetElement()->GetIdentifier());
+   fActivePhysicalColumns.Erase(physicalColumnId, elementIdentifier);
 }
 
 void ROOT::Internal::RPageSource::SetEntryRange(const REntryRange &range)
