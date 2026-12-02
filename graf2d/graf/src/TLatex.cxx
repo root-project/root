@@ -2270,8 +2270,8 @@ Int_t TLatex::PaintLatex1(Double_t x, Double_t y, Double_t angle, Double_t size,
    }
 
    Double_t saveSize = size;
-   Int_t saveFont = fTextFont;
-   if (fTextFont % 10 > 2) {
+   Int_t saveFont = GetTextFont();
+   if (saveFont % 10 > 2) {
       size = GetTextSizePercent(size);
       SetTextFont(10*(saveFont/10) + 2);
    }
@@ -2284,28 +2284,24 @@ Int_t TLatex::PaintLatex1(Double_t x, Double_t y, Double_t angle, Double_t size,
    fX = x;
    fY = y;
    gPad->XYtoAbsPixel(fX, fY, x, y);
-   fShow = kFALSE;
    TLatexFormSize fs = FirstParse(angle,size,text);
-
-   fOriginSize = size;
 
    // Get current line attributes.
    Short_t lineW = GetLineWidth();
    Int_t lineC = GetLineColor();
+   auto textC = GetTextColor();
+   auto textA = GetTextAlign();
 
-   TextSpec_t spec;
-   spec.fAngle = angle;
-   spec.fSize  = size;
-   spec.fColor = GetTextColor();
-   spec.fFont  = GetTextFont();
-   Short_t halign = fTextAlign/10;
-   Short_t valign = fTextAlign - 10*halign;
-   TextSpec_t newSpec = spec;
    if (fError) {
       Error("PaintLatex1", "%s\n==> %s", fError, text);
    } else {
-      fShow = kTRUE;
-      newSpec.fSize = size;
+      TextSpec_t spec;
+      spec.fAngle = angle;
+      spec.fSize  = size;
+      spec.fColor = textC;
+      spec.fFont  = GetTextFont();
+      Short_t halign = textA/10;
+      Short_t valign = textA - 10*halign;
 
       switch (valign) {
          case 0: y -= fs.Under(); break;
@@ -2317,14 +2313,18 @@ Int_t TLatex::PaintLatex1(Double_t x, Double_t y, Double_t angle, Double_t size,
          case 2: x -= fs.Width()/2; break;
          case 3: x -= fs.Width(); break;
       }
-      Analyse(x,y,newSpec,text,length);
+
+      fShow = kTRUE;
+      fOriginSize = size;
+      fItalic = kFALSE;
+      Analyse(x,y,spec,text,length);
    }
 
    SetTextSize(saveSize);
    SetTextAngle(angle);
    SetTextFont(saveFont);
-   SetTextColor(spec.fColor);
-   SetTextAlign(valign+10*halign);
+   SetTextColor(textC);
+   SetTextAlign(textA);
    SetLineWidth(lineW);
    SetLineColor(lineC);
    fTabSize.clear();
@@ -2537,10 +2537,6 @@ Int_t TLatex::CheckLatexSyntax(TString &text)
 
 TLatex::TLatexFormSize TLatex::FirstParse(Double_t angle, Double_t size, const Char_t *text)
 {
-   fTabSize.reserve(100); // ensure 100 entries before memory reallocation required
-   fShow       = kFALSE;
-   fOriginSize = size;
-
    //get current line attributes
    Short_t lineW = GetLineWidth();
    Int_t lineC = GetLineColor();
@@ -2550,8 +2546,12 @@ TLatex::TLatexFormSize TLatex::FirstParse(Double_t angle, Double_t size, const C
    spec.fSize  = GetTextSizePercent(size);
    spec.fColor = GetTextColor();
    spec.fFont  = GetTextFont();
-   Short_t halign = fTextAlign/10;
-   Short_t valign = fTextAlign - 10*halign;
+   auto textA = GetTextAlign();
+
+   fShow       = kFALSE;
+   fItalic     = kFALSE;
+   fOriginSize = spec.fSize; // same units as fSize
+   fTabSize.reserve(100); // ensure 100 entries before memory reallocation required
 
    TLatexFormSize fs = Anal1(spec,text,strlen(text));
 
@@ -2559,7 +2559,7 @@ TLatex::TLatexFormSize TLatex::FirstParse(Double_t angle, Double_t size, const C
    SetTextAngle(angle);
    SetTextFont(spec.fFont);
    SetTextColor(spec.fColor);
-   SetTextAlign(valign+10*halign);
+   SetTextAlign(textA);
    SetLineWidth(lineW);
    SetLineColor(lineC);
    return fs;
@@ -2602,7 +2602,7 @@ Double_t TLatex::GetXsize()
    }
    fError = nullptr;
 
-   const Char_t *text = newText.Data() ;
+   const Char_t *text = newText.Data();
    Double_t angle_old = GetTextAngle();
    TLatexFormSize fs = FirstParse(0,GetTextSize(),text);
    SetTextAngle(angle_old);
@@ -2657,7 +2657,7 @@ void TLatex::GetBoundingBox(UInt_t &w, UInt_t &h, Bool_t angle)
       w = x2-x1;
       h = y2-y1;
    } else {
-      const Char_t *text = newText.Data() ;
+      const Char_t *text = newText.Data();
       TLatexFormSize fs = FirstParse(GetTextAngle(),GetTextSize(),text);
       fTabSize.clear();
       w = (UInt_t)fs.Width();
