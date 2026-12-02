@@ -30,6 +30,7 @@ jobs:
           for d in bindings benchmark benchmarks docs gn test tests unittest unittests; do
             find . -name $d -prune -exec rm -r "{}" \;
           done
+          rm -r llvm/utils/git
           rm -r llvm/utils/vscode
           for f in $(ls -A); do
             [ -e ../root/interpreter/llvm-project/$f ] || rm -r $f
