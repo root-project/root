@@ -52,7 +52,6 @@ class RNTupleModel;
 
 namespace Internal {
 
-class RColumn;
 class RWriteColumn;
 struct RNTupleModelChangeset;
 
@@ -829,8 +828,9 @@ public:
    }
 
    // Get the on-disk of the given column and make it part of the set of active columns
-   DescriptorId_t AddColumn(ROOT::DescriptorId_t fieldId, const ROOT::Internal::RColumn &column);
-   void DropColumn(const ROOT::Internal::RColumn &column);
+   DescriptorId_t AddColumn(ROOT::DescriptorId_t fieldId, std::uint32_t columnIndex, std::uint16_t representationIndex,
+                            const RColumnElementBase::RIdentifier &elementIdentifier);
+   void DropColumn(DescriptorId_t physicalColumnId, const RColumnElementBase::RIdentifier &elementIdentifier);
 
    /// Loads header and footer without decompressing or deserializing them. This can be used to asynchronously open
    /// a file in the background. The method is idempotent and it is called as a first step in `Attach()`.
