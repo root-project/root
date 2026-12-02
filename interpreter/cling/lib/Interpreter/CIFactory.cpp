@@ -743,11 +743,6 @@ namespace {
       llvm::SmallString<512> clingModuleMap(clingIncLoc);
       llvm::sys::path::append(clingModuleMap, "module.modulemap");
       ModuleMapFiles.push_back(clingModuleMap.str().str());
-      if (Triple.isMacOSX()) {
-        llvm::SmallString<512> libcModuleMap(cIncLoc);
-        llvm::sys::path::append(libcModuleMap, "module.modulemap");
-        ModuleMapFiles.push_back(libcModuleMap.str().str());
-      }
     }
 
     std::string MOverlay;
@@ -772,6 +767,10 @@ namespace {
                             /*RegisterModuleMap=*/ true,
                             /*AllowModulemapOverride=*/ false);
 #elif __APPLE__
+    maybeAppendOverlayEntry(cIncLoc.str(), "libc.modulemap",
+                            clingIncLoc.str().str(), MOverlay,
+                            /*RegisterModuleMap=*/ true,
+                            /*AllowModulemapOverride=*/false);
     if (Triple.isMacOSX()) {
       maybeAppendOverlayEntry(stdIncLoc.str(), "std_darwin.modulemap",
                               clingIncLoc.str().str(), MOverlay,
@@ -1419,6 +1418,16 @@ namespace {
       // a lot of work as it needs fixing rootcling. See RE-0003.
       argvCompile.push_back("-Xclang");
       argvCompile.push_back("-fno-validate-pch");
+#ifdef __APPLE__
+      // ROOT's libc.modulemap lists clang's builtin headers, like stdarg.h, in
+      // the libc module, which only resolves if builtin headers belong to the
+      // system modules. The driver turns that on only for SDKs older than
+      // macOS 15, so without this the modules built with an older SDK are
+      // used in another mode with a newer one, and building any module that
+      // includes <stdint.h> then fails with "header 'stdarg.h' not found".
+      argvCompile.push_back("-Xclang");
+      argvCompile.push_back("-fbuiltin-headers-in-system-modules");
+#endif
     }
 
     if (!COpts.Language) {
