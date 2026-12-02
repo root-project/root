@@ -15,19 +15,6 @@
 namespace RooBatchCompute {
 namespace CudaInterface {
 
-DeviceMemory::DeviceMemory(std::size_t n, std::size_t typeSize) : _size{n}
-{
-   void *ret;
-   ERRCHECK(::cudaMalloc(&ret, n * typeSize));
-   _data.reset(ret);
-}
-PinnedHostMemory::PinnedHostMemory(std::size_t n, std::size_t typeSize) : _size{n}
-{
-   void *ret;
-   ERRCHECK(::cudaMallocHost(&ret, n * typeSize));
-   _data.reset(ret);
-}
-
 template <>
 void Deleter<DeviceMemory>::operator()(void *ptr)
 {
@@ -39,6 +26,19 @@ void Deleter<PinnedHostMemory>::operator()(void *ptr)
 {
    ERRCHECK(::cudaFreeHost(ptr));
    ptr = nullptr;
+}
+
+DeviceMemory::DeviceMemory(std::size_t n, std::size_t typeSize) : _size{n}
+{
+   void *ret;
+   ERRCHECK(::cudaMalloc(&ret, n * typeSize));
+   _data.reset(ret);
+}
+PinnedHostMemory::PinnedHostMemory(std::size_t n, std::size_t typeSize) : _size{n}
+{
+   void *ret;
+   ERRCHECK(::cudaMallocHost(&ret, n * typeSize));
+   _data.reset(ret);
 }
 
 template <>
