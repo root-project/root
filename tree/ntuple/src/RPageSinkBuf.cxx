@@ -65,7 +65,7 @@ ROOT::Internal::RPageSinkBuf::~RPageSinkBuf()
    WaitForAllTasks();
 }
 
-ROOT::DescriptorId_t ROOT::Internal::RPageSinkBuf::AddColumn(ROOT::DescriptorId_t /*fieldId*/, const RColumn &)
+ROOT::DescriptorId_t ROOT::Internal::RPageSinkBuf::AddColumn(RColumnDescriptorBuilder)
 {
    return fNColumns++;
 }

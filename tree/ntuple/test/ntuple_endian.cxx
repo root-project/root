@@ -25,7 +25,7 @@ using ROOT::NTupleSize_t;
 using ROOT::RNTupleDescriptor;
 using ROOT::RNTupleModel;
 using ROOT::Internal::RCluster;
-using ROOT::Internal::RColumn;
+using ROOT::Internal::RColumnDescriptorBuilder;
 using ROOT::Internal::RColumnElementBase;
 using ROOT::Internal::RPage;
 using ROOT::Internal::RPageRef;
@@ -38,10 +38,7 @@ protected:
    const RColumnElementBase &fElement;
    std::vector<ROOT::Internal::RSealedPage> fPages;
 
-   ROOT::DescriptorId_t AddColumn(ROOT::DescriptorId_t, const ROOT::Internal::RColumn &) final
-   {
-      return ROOT::kInvalidDescriptorId;
-   }
+   ROOT::DescriptorId_t AddColumn(ROOT::Internal::RColumnDescriptorBuilder) final { return ROOT::kInvalidDescriptorId; }
 
    const RNTupleDescriptor &GetDescriptor() const final
    {
