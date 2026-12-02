@@ -129,6 +129,13 @@ public:
   /// \param RD The class whose vtable was used.
   virtual void HandleVTable(CXXRecordDecl *RD) {}
 
+  /// Callback to tell the consumer that \p D must be part of any AST file
+  /// written for this translation unit, even if nothing else that is written
+  /// refers to it. This matters for declarations that would otherwise be left
+  /// out, such as implicit template instantiations with
+  /// -fmodules-skip-unreferenced-implicit-instantiations.
+  virtual void HandleSerializationRoot(const Decl *D) {}
+
   /// If the consumer is interested in entities getting modified after
   /// their initial creation, it should return a pointer to
   /// an ASTMutationListener here.
