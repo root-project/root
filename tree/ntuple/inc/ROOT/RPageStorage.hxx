@@ -226,6 +226,13 @@ public:
    /// Seal a page using the provided info.
    static RSealedPage SealPage(const RSealPageConfig &config);
 
+   /// Create a field descriptor builder with an assigned field ID. The rest of the information is to
+   /// be filled. The field builder must be returned to the sink through CommitField() before another call to
+   /// NewField().
+   virtual RFieldDescriptorBuilder NewField() = 0;
+   /// Add the given field to the descriptor. The field ID of the passed descriptor must be the one set in the
+   /// descriptor builder returned from NewField().
+   virtual void CommitField(RFieldDescriptor fieldDesc) = 0;
    /// Create a column descriptor builder with a logical and physical column ID. The rest of the information is to
    /// be filled. The column builder must be returned to the sink through CommitColumn() before another call to
    /// NewColumn().
@@ -401,6 +408,8 @@ public:
    static std::unique_ptr<RPageSink> Create(std::string_view ntupleName, std::string_view location,
                                             const ROOT::RNTupleWriteOptions &options = ROOT::RNTupleWriteOptions());
 
+   RFieldDescriptorBuilder NewField() final;
+   void CommitField(RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor columnDesc) final;
 

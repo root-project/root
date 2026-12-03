@@ -31,6 +31,8 @@ public:
    } fCounters{};
 
 protected:
+   ROOT::Internal::RFieldDescriptorBuilder NewField() final { return ROOT::Internal::RFieldDescriptorBuilder(); }
+   void CommitField(ROOT::RFieldDescriptor) final {}
    ROOT::Internal::RColumnDescriptorBuilder NewColumn() final { return ROOT::Internal::RColumnDescriptorBuilder(); }
    void CommitColumn(ROOT::RColumnDescriptor) final {}
 

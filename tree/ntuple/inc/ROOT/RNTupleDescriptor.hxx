@@ -1657,6 +1657,7 @@ public:
       fField.fIsSoACollection = val;
       return *this;
    }
+   ROOT::DescriptorId_t GetFieldId() const { return fField.fFieldId; }
    ROOT::DescriptorId_t GetParentId() const { return fField.fParentId; }
    /// Attempt to make a field descriptor. This may fail if the dangling field
    /// was not given enough information to make a proper descriptor.

@@ -49,6 +49,12 @@ public:
    {
    }
 
+   ROOT::Internal::RFieldDescriptorBuilder NewField() final
+   {
+      ROOT::Internal::RFieldDescriptorBuilder fieldBuilder;
+      return fieldBuilder;
+   }
+   void CommitField(ROOT::RFieldDescriptor) final {}
    ROOT::Internal::RColumnDescriptorBuilder NewColumn() final
    {
       ROOT::Internal::RColumnDescriptorBuilder columnBuilder;

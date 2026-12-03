@@ -107,6 +107,27 @@ ROOT::Internal::CallFieldBaseCreate(const std::string &fieldName, const std::str
    return RFieldBase::Create(fieldName, typeName, options, desc, fieldId);
 }
 
+void ROOT::Internal::FillDescriptorFromField(const ROOT::RFieldBase &field,
+                                             ROOT::Internal::RFieldDescriptorBuilder &builder)
+{
+   builder.FieldVersion(field.GetFieldVersion())
+      .TypeVersion(field.GetTypeVersion())
+      .FieldName(field.GetFieldName())
+      .FieldDescription(field.GetDescription())
+      .TypeName(field.GetTypeName())
+      .TypeAlias(field.GetTypeAlias())
+      .Structure(field.GetStructure())
+      .NRepetitions(field.GetNRepetitions());
+   if (field.GetParent())
+      builder.ParentId(field.GetParent()->GetOnDiskId());
+   if (field.GetTraits() & ROOT::RFieldBase::kTraitTypeChecksum)
+      builder.TypeChecksum(field.GetTypeChecksum());
+   if (field.GetTraits() & ROOT::RFieldBase::kTraitSoACollection) {
+      assert(field.GetStructure() == ENTupleStructure::kCollection);
+      builder.IsSoACollection(true);
+   }
+}
+
 //------------------------------------------------------------------------------
 
 void ROOT::RFieldBase::RDeleter::DeleteAligned(void *objPtr) const
@@ -1016,6 +1037,12 @@ void ROOT::RFieldBase::ConnectPageSink(ROOT::Internal::RPageSink &pageSink, ROOT
       throw RException(R__FAIL("invalid attempt to connect zero field to page sink"));
    if (fState != EState::kUnconnected)
       throw RException(R__FAIL("invalid attempt to connect an already connected field to a page sink"));
+   assert(GetParent());
+
+   auto fieldBuilder = pageSink.NewField();
+   fOnDiskId = fieldBuilder.GetFieldId();
+   FillDescriptorFromField(*this, fieldBuilder);
+   pageSink.CommitField(fieldBuilder.MoveDescriptor().Unwrap());
 
    AutoAdjustColumnTypes(pageSink.GetWriteOptions());
 
