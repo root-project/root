@@ -1843,6 +1843,7 @@ TProfile *TH2::DoProfile(bool onX, const char *name, Int_t firstbin, Int_t lastb
    opt.ToLower();
    bool originalRange = opt.Contains("o");
    bool useWidth = opt.Contains("width");
+   opt.ReplaceAll("width", " ");
 
    const TAxis& outAxis = ( onX ? fXaxis : fYaxis );
    const TAxis&  inAxis = ( onX ? fYaxis : fXaxis );
@@ -2007,6 +2008,7 @@ TProfile *TH2::DoProfile(bool onX, const char *name, Int_t firstbin, Int_t lastb
    if (opt.Contains("d")) {
       TVirtualPad::TContext ctxt(gROOT->GetSelectedPad(), true, true);
       opt.Remove(opt.First("d"),1);
+      opt.Remove(TString::kBoth, ' ');
       if (!gPad || !gPad->FindObject(h1)) {
          h1->Draw(opt);
       } else {
@@ -2143,6 +2145,7 @@ TH1D *TH2::DoProjection(bool onX, const char *name, Int_t firstbin, Int_t lastbi
    opt.ToLower();  //must be called after having parsed the cut name
    bool originalRange = opt.Contains("o");
    bool useWidth = opt.Contains("width");
+   opt.ReplaceAll("width", " ");
 
    if ( onX )
    {
@@ -2352,6 +2355,7 @@ TH1D *TH2::DoProjection(bool onX, const char *name, Int_t firstbin, Int_t lastbi
       opt.Remove(opt.First("d"),1);
       // remove also other options
       if (opt.Contains("e")) opt.Remove(opt.First("e"),1);
+      opt.Remove(TString::kBoth, ' ');
       if (!gPad || !gPad->FindObject(h1)) {
          h1->Draw(opt);
       } else {

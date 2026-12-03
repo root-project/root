@@ -1,8 +1,12 @@
+#include "TCanvas.h"
 #include "TH2F.h"
 #include "TH3F.h"
 #include "TProfile.h"   // ProjectionX
 #include "TProfile2D.h" // ProjectionX
 #include "THashList.h"  // GetLabels
+#include "TROOT.h"
+
+#include <memory>
 
 #include "gtest/gtest.h"
 
@@ -66,6 +70,110 @@ TEST(Projections, Issue_6658_3D)
    auto *labels_prof2_px = xaxis_prof2_px->GetLabels();
    EXPECT_EQ(xaxis_3d_nbins, prof2_px_nbins);
    expect_list_eq_names(*labels_3d, *labels_prof2_px);
+}
+
+namespace {
+class ProjectionBatchMode {
+   bool fWasBatch = gROOT->IsBatch();
+
+public:
+   ProjectionBatchMode() { gROOT->SetBatch(true); }
+   ~ProjectionBatchMode() { gROOT->SetBatch(fWasBatch); }
+};
+} // namespace
+
+TEST(Projections, WidthOptionForTH2)
+{
+   ProjectionBatchMode batchMode;
+   TVirtualPad::TContext padContext;
+   TCanvas canvas("th2_width_canvas", "", 200, 200);
+   const double yBins[] = {0., 1., 4.};
+   TH2D hist("th2_width", "", 1, 0., 2., 2, yBins);
+   hist.Fill(1., 0.5);
+   hist.Fill(1., 2.5);
+
+   std::unique_ptr<TH1D> projection(hist.ProjectionX("width_th2_px", 1, 2, "width"));
+   ASSERT_NE(projection, nullptr);
+   EXPECT_EQ(canvas.FindObject(projection.get()), nullptr);
+   EXPECT_DOUBLE_EQ(projection->GetBinContent(1), 4.);
+
+   std::unique_ptr<TProfile> profile(hist.ProfileX("width_th2_pfx", 1, 2, "WIDTH"));
+   ASSERT_NE(profile, nullptr);
+   EXPECT_EQ(canvas.FindObject(profile.get()), nullptr);
+   EXPECT_DOUBLE_EQ(profile->GetBinContent(1), 2.);
+   EXPECT_STREQ(profile->GetErrorOption(), "");
+
+   std::unique_ptr<TProfile> spread(hist.ProfileX("width_th2_spread", 1, 2, "width s"));
+   ASSERT_NE(spread, nullptr);
+   EXPECT_DOUBLE_EQ(spread->GetBinContent(1), 2.);
+   EXPECT_STREQ(spread->GetErrorOption(), "s");
+
+   std::unique_ptr<TH1D> drawn(hist.ProjectionX("width_th2_draw", 1, 2, "width d"));
+   ASSERT_NE(drawn, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawn.get()), drawn.get());
+   canvas.cd();
+   EXPECT_STREQ(drawn->GetDrawOption(), "");
+   EXPECT_DOUBLE_EQ(drawn->GetBinContent(1), 4.);
+
+   std::unique_ptr<TProfile> drawnProfile(hist.ProfileX("width_th2_pdraw", 1, 2, "d width i"));
+   ASSERT_NE(drawnProfile, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawnProfile.get()), drawnProfile.get());
+   EXPECT_DOUBLE_EQ(drawnProfile->GetBinContent(1), 2.);
+   EXPECT_STREQ(drawnProfile->GetErrorOption(), "i");
+}
+
+TEST(Projections, WidthOptionForTH3)
+{
+   ProjectionBatchMode batchMode;
+   TVirtualPad::TContext padContext;
+   TCanvas canvas("th3_width_canvas", "", 200, 200);
+   TH3D hist("th3_width", "", 2, 0., 4., 2, 0., 6., 2, 0., 8.);
+   hist.Fill(1., 1.5, 2.);
+
+   std::unique_ptr<TH1D> projection(hist.ProjectionX("width_th3_px", 1, 2, 1, 2, "width"));
+   ASSERT_NE(projection, nullptr);
+   EXPECT_EQ(canvas.FindObject(projection.get()), nullptr);
+   EXPECT_DOUBLE_EQ(projection->GetBinContent(1), 12.);
+
+   std::unique_ptr<TH1> plane(hist.Project3D("yz width"));
+   ASSERT_NE(plane, nullptr);
+   EXPECT_EQ(canvas.FindObject(plane.get()), nullptr);
+   EXPECT_STREQ(plane->GetName(), "th3_width_yz width");
+   EXPECT_DOUBLE_EQ(plane->GetBinContent(plane->FindBin(2., 1.5)), 2.);
+
+   std::unique_ptr<TH1> line(hist.Project3D("x width"));
+   ASSERT_NE(line, nullptr);
+   EXPECT_EQ(canvas.FindObject(line.get()), nullptr);
+   EXPECT_STREQ(line->GetName(), "th3_width_x width");
+   EXPECT_DOUBLE_EQ(line->GetBinContent(1), 12.);
+
+   std::unique_ptr<TH1D> drawn(hist.ProjectionX("width_th3_draw", 1, 2, 1, 2, "width d"));
+   ASSERT_NE(drawn, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawn.get()), drawn.get());
+   canvas.cd();
+   EXPECT_STREQ(drawn->GetDrawOption(), "");
+   EXPECT_DOUBLE_EQ(drawn->GetBinContent(1), 12.);
+
+   std::unique_ptr<TH1> drawnLine(hist.Project3D("x width d"));
+   ASSERT_NE(drawnLine, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawnLine.get()), drawnLine.get());
+   EXPECT_STREQ(drawnLine->GetName(), "th3_width_x width d");
+   EXPECT_STREQ(drawnLine->GetDrawOption(), "");
+   EXPECT_DOUBLE_EQ(drawnLine->GetBinContent(1), 12.);
+
+   std::unique_ptr<TH1> drawnPlane(hist.Project3D("yz width d"));
+   ASSERT_NE(drawnPlane, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawnPlane.get()), drawnPlane.get());
+   EXPECT_STREQ(drawnPlane->GetName(), "th3_width_yz width d");
+   EXPECT_STREQ(drawnPlane->GetDrawOption(), "");
+   EXPECT_DOUBLE_EQ(drawnPlane->GetBinContent(drawnPlane->FindBin(2., 1.5)), 2.);
+
+   std::unique_ptr<TH1> drawnUnweighted(hist.Project3D("x d"));
+   ASSERT_NE(drawnUnweighted, nullptr);
+   EXPECT_EQ(canvas.FindObject(drawnUnweighted.get()), drawnUnweighted.get());
+   EXPECT_STREQ(drawnUnweighted->GetName(), "th3_width_x d");
+   EXPECT_STREQ(drawnUnweighted->GetDrawOption(), "");
+   EXPECT_DOUBLE_EQ(drawnUnweighted->GetBinContent(1), 1.);
 }
 
 // Test projection from Profile2D hist for labels/nbins
