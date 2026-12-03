@@ -39,7 +39,7 @@ public:
    REveSceneInfo(REveViewer *viewer, REveScene *scene);
    ~REveSceneInfo() override {}
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 
    REveViewer *GetViewer() const { return fViewer; }
    REveScene *GetScene() const { return fScene; }

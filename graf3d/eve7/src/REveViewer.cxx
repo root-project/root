@@ -18,7 +18,7 @@
 #include <ROOT/REveSelection.hxx>
 #include <ROOT/REveText.hxx>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 #include "TROOT.h"
 
 using namespace ROOT::Experimental;
@@ -272,7 +272,7 @@ void REveViewer::AutoTuneLights()
 ////////////////////////////////////////////////////////////////////////////////
 /// Stream Camera Info.
 /// Virtual from REveElement.
-int REveViewer::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+int REveViewer::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    // fCamera.WriteCoreJson(j, rnr_offset);
 

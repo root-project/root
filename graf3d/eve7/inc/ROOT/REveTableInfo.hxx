@@ -16,6 +16,8 @@
 #include <ROOT/REveDataCollection.hxx>
 #include <ROOT/REveDataTable.hxx>
 
+#include <map>
+
 namespace ROOT {
 namespace Experimental {
 
@@ -102,7 +104,7 @@ public:
 
    void AddDelegate(Delegate_t d) { fDelegates.push_back(d); }
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 
    // read
    REveTableHandle::Entries_t &RefTableEntries(std::string cname);

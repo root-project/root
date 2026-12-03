@@ -16,7 +16,7 @@
 
 #include "TClass.h"
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -102,7 +102,7 @@ void REveBox::ComputeBBox()
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveBox::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveBox::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
@@ -290,7 +290,7 @@ void REveBoxProjected::BuildRenderData()
 /// Fill core part of JSON representation. fBreakIdx is an index into the
 /// render data entry `pos`.
 
-Int_t REveBoxProjected::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveBoxProjected::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveShape::WriteCoreJson(j, rnr_offset);
 

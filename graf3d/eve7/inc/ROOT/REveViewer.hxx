@@ -200,7 +200,7 @@ public:
 
    void RemoveElementLocal(REveElement *el) override;
    void RemoveElementsLocal() override;
-   Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };
 
 
@@ -250,7 +250,7 @@ public:
 
    Bool_t  UseLightColorSet()   const { return fUseLightColorSet; }
    void    SwitchColorSet();
- //  Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
+   //  Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };
 
 } // namespace Experimental

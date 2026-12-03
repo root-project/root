@@ -99,16 +99,18 @@ TEST(REveTransMotion, TransJson)
    REX::REveManager::Create();
    auto el = new REX::REveElement("mover");
 
-   nlohmann::json j0;
-   el->WriteTransJson(j0);
+   REX::REveJson rj0;
+   el->WriteTransJson(rj0);
+   auto j0 = nlohmann::json::parse(rj0.dump());
    EXPECT_FALSE(j0.contains("matrix"));
    EXPECT_TRUE(j0["motion"].is_null());
 
    el->RefMainTrans().SetPos(4, 5, 6);
    el->RefMainTrans().SetMotion({1, 2, 3}, {0, -1, 0}, {2, 0, 0}, 0.5, 0.25);
 
-   nlohmann::json j;
-   el->WriteTransJson(j);
+   REX::REveJson rj;
+   el->WriteTransJson(rj);
+   auto j = nlohmann::json::parse(rj.dump());
    // Base64 of 16 doubles, translation in elements 12 to 14.
    ASSERT_TRUE(j["matrix"].is_string());
    const TString bytes = TBase64::Decode(j["matrix"].get<std::string>().c_str());
@@ -127,8 +129,9 @@ TEST(REveTransMotion, TransJson)
 
    // A stopped element sends an explicit null, so the client drops its trajectory.
    el->RefMainTrans().ClearMotion();
-   nlohmann::json j2;
-   el->WriteTransJson(j2);
+   REX::REveJson rj2;
+   el->WriteTransJson(rj2);
+   auto j2 = nlohmann::json::parse(rj2.dump());
    EXPECT_TRUE(j2.contains("motion"));
    EXPECT_TRUE(j2["motion"].is_null());
 

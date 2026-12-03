@@ -18,7 +18,7 @@
 
 #include <sstream>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -53,16 +53,16 @@ void REveDataTable::PrintTable()
    }
 }
 
-Int_t REveDataTable::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveDataTable::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    int ret = REveElement::WriteCoreJson(j, rnr_offset);
    Int_t Nit = fCollection->GetNItems();
 
-   nlohmann::json jarr = nlohmann::json::array();
+   REveJson jarr = REveJson::array();
 
    for (Int_t i = 0; i < Nit; ++i) {
       void *data = fCollection->GetDataPtr(i);
-      nlohmann::json row;
+      REveJson row;
       for (auto &chld : fChildren) {
          auto clmn = dynamic_cast<REveDataColumn *>(chld);
 
@@ -74,9 +74,9 @@ Int_t REveDataTable::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
             row[chld->GetCName()] = "err";
          }
       }
-      jarr.push_back(row);
+      jarr.push_back(std::move(row));
    }
-   j["body"] = jarr;
+   j["body"] = std::move(jarr);
    fCollection->StreamPublicMethods(j);
    j["fCollectionId"] = fCollection->GetElementId();
    return ret;

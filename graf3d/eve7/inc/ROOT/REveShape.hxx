@@ -48,7 +48,7 @@ public:
    REveShape(const std::string &n = "REveShape", const std::string &t = "");
    ~REveShape() override;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 
    // Rendering parameters.
    void SetMainColor(Color_t color) override;

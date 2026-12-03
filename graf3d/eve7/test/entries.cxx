@@ -392,8 +392,9 @@ TEST(REveRenderData, EntriesOfEveryClass)
       REX::REveElement *el = c.fMake();
       ASSERT_NE(el, nullptr);
 
-      nlohmann::json j;
-      const Int_t bin = el->WriteCoreJson(j, 0);
+      REX::REveJson rj;
+      const Int_t bin = el->WriteCoreJson(rj, 0);
+      auto j = nlohmann::json::parse(rj.dump());
       if (!c.fRnrFunc) {
          EXPECT_EQ(bin, 0);
          EXPECT_EQ(el->GetRenderData(), nullptr);
@@ -478,8 +479,9 @@ TEST(REveGeoTopNodeViz, NodeColours)
    REX::REveManager::Create();
    auto viz = TopNode(2);
 
-   nlohmann::json j;
-   viz->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   viz->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    std::vector<int> sid = j["nodeShapeIds"];
    ASSERT_EQ(sid.size(), 3u);
    EXPECT_EQ(sid[0], sid[1]);

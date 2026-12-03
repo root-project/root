@@ -16,7 +16,7 @@
 
 #include "TClass.h"
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -285,7 +285,7 @@ TClass* REveLine::ProjectedClass(const REveProjection*) const
 
 //------------------------------------------------------------------------------
 
-Int_t REveLine::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveLine::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REvePointSet::WriteCoreJson(j, rnr_offset);
 

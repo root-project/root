@@ -82,8 +82,9 @@ TEST(REveTrackProjected, RhoZBreak)
    auto pr = dynamic_cast<REX::REveTrackProjected *>(mng->ImportElements(track, dst));
    ASSERT_NE(pr, nullptr);
 
-   nlohmann::json j;
-   pr->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   pr->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    auto &jrd = j["render_data"];
    auto pos = pr->GetRenderData()->Find("pos");
    ASSERT_NE(pos, nullptr);

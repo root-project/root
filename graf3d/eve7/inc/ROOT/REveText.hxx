@@ -66,7 +66,7 @@ public:
    REveText(const Text_t *n = "REveText", const Text_t *t = "");
    virtual ~REveText() {}
 
-    Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void BuildRenderData() override;
 
    void ComputeBBox() override;

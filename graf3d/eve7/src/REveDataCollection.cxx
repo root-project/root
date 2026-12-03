@@ -26,7 +26,7 @@
 #include <sstream>
 #include <regex>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -106,18 +106,17 @@ void REveDataItemList::FillImpliedSelectedSet(Set_t &impSelSet, const std::set<i
 
 //______________________________________________________________________________
 
-
-Int_t REveDataItemList::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveDataItemList::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
-   j["items"] =  nlohmann::json::array();
+   j["items"] = REveJson::array();
    for (auto & chld : fItems)
    {
-      nlohmann::json i;
+      REveJson i;
       i["fFiltered"] = chld->GetFiltered();
       i["fRnrSelf"] = chld->GetRnrSelf();
       i["fColor"] = chld->GetMainColor();
-      j["items"].push_back(i);
+      j["items"].push_back(std::move(i));
    }
 
    return ret;
@@ -355,9 +354,9 @@ void REveDataCollection::ApplyFilter()
 
 //______________________________________________________________________________
 
-void  REveDataCollection::StreamPublicMethods(nlohmann::json &j) const
+void REveDataCollection::StreamPublicMethods(REveJson &j) const
 {
-   j["fPublicFunctions"] = nlohmann::json::array();
+   j["fPublicFunctions"] = REveJson::array();
    TMethod *meth;
    TIter next(fItemClass->GetListOfAllPublicMethods());
    while ((meth = (TMethod *)next())) {
@@ -395,11 +394,11 @@ void  REveDataCollection::StreamPublicMethods(nlohmann::json &j) const
          ms += ma->GetName();
       }
       std::string entry(TString::Format("i.%s(%s)", meth->GetName(), ms.Data()).Data());
-      nlohmann::json jm;
+      REveJson jm;
       jm["f"] = entry;
       jm["r"] = meth->GetReturnTypeName();
       jm["c"] = meth->GetClass()->GetName();
-      j["fPublicFunctions"].push_back(jm);
+      j["fPublicFunctions"].push_back(std::move(jm));
    }
 }
 
@@ -446,7 +445,7 @@ Bool_t REveDataCollection::SetRnrState(Bool_t iRnrSelf)
 
 //______________________________________________________________________________
 
-Int_t REveDataCollection::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveDataCollection::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
    j["fFilterExpr"] = fFilterExpr.Data();

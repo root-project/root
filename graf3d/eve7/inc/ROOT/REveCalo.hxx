@@ -140,8 +140,8 @@ public:
 
    Bool_t  CellInEtaPhiRng (REveCaloData::CellData_t&) const;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
-   virtual void WriteCoreJsonSelection(nlohmann::json &j,  REveCaloData::vCellId_t) = 0;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
+   virtual void WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t) = 0;
 };
 
 /**************************************************************************/
@@ -172,8 +172,8 @@ public:
    ~REveCalo3D() override {}
    void ComputeBBox() override;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
-   void WriteCoreJsonSelection(nlohmann::json &j,  REveCaloData::vCellId_t) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
+   void WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t) override;
    void BuildRenderData() override;
 
    void    SetFrameWidth(Float_t w) { fFrameWidth = w; }
@@ -244,8 +244,8 @@ public:
 
    Float_t GetValToHeight() const override;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
-   void WriteCoreJsonSelection(nlohmann::json &j,  REveCaloData::vCellId_t) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
+   void WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t) override;
    void BuildRenderData() override;
 
    void NewBinPicked(Int_t bin, Int_t slice, Int_t selectionId, Bool_t multi);

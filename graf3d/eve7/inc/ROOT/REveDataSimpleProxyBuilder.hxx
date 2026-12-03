@@ -13,6 +13,7 @@
 #define ROOT7_REveDataProxySimpleBuilder
 
 #include<list>
+#include <map>
 #include <ROOT/REveDataProxyBuilderBase.hxx>
 
 namespace ROOT {

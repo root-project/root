@@ -86,7 +86,7 @@ public:
    REveScene(const std::string &n = "REveScene", const std::string &t = "");
    ~REveScene() override;
 
-   Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
    Bool_t SingleRnrState() const override { return kTRUE; }
 
    void   SetHierarchical(Bool_t h) { fHierarchical = h; }
@@ -101,11 +101,11 @@ public:
    void EndAcceptingChanges();
 
    void StreamElements();
-   void StreamJsonRecurse(REveElement *el, nlohmann::json &jobj);
+   void StreamJsonRecurse(REveElement *el, REveJson &jobj);
 
    void StreamRepresentationChanges();
 
-   void StreamMotionChanges(nlohmann::json &arr);
+   void StreamMotionChanges(REveJson &arr);
    void SendChangesToSubscribers();
    void ClearOutput();
 

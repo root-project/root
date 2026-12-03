@@ -58,8 +58,9 @@ TEST(REveManager, LinesSet)
 
    // Two vertices per line in `pos`; one texel per marker in `mrk` and its
    // line id in `mline`. The entries, not the core JSON, carry the counts.
-   nlohmann::json j;
-   Int_t bin = ls->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   Int_t bin = ls->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    auto &rd = j["render_data"];
    EXPECT_EQ(rd["rnr_func"], "makeStraightLineSet");
    EXPECT_EQ(rd["entries"]["pos"]["count"], 2 * nlines);

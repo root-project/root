@@ -21,7 +21,7 @@
 #include <iostream>
 #include <regex>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 namespace REX = ROOT::Experimental;
@@ -679,7 +679,7 @@ int REveSelection::RemoveImpliedSelectedReferencesTo(REveElement *el)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write core json. If rnr_offset negative, render data will not be written
 
-Int_t REveSelection::WriteCoreJson(nlohmann::json &j, Int_t /* rnr_offset */)
+Int_t REveSelection::WriteCoreJson(REveJson &j, Int_t /* rnr_offset */)
 {
    REveElement::WriteCoreJson(j, -1);
 
@@ -688,11 +688,11 @@ Int_t REveSelection::WriteCoreJson(nlohmann::json &j, Int_t /* rnr_offset */)
    j["fIsMater"] = fIsMaster;
    j["fIsHighlight"] = fIsHighlight;
 
-   nlohmann::json sel_list = nlohmann::json::array();
+   REveJson sel_list = REveJson::array();
 
    for (auto &i : fMap)
    {
-      nlohmann::json rec = {}, imp = nlohmann::json::array(), sec = nlohmann::json::array();
+      REveJson rec = {}, imp = REveJson::array(), sec = REveJson::array();
 
       rec["primary"] = i.first->GetElementId();
 
@@ -704,25 +704,24 @@ Int_t REveSelection::WriteCoreJson(nlohmann::json &j, Int_t /* rnr_offset */)
       for (auto &imp_el : i.second.f_implied) {
          imp.push_back(imp_el->GetElementId());
          if (imp_el->RequiresExtraSelectionData())
-            imp_el->FillExtraSelectionData(rec["extra"], sec);
-
+            imp_el->FillExtraSelectionData(rec["extra"], i.second.f_sec_idcs);
       }
-      rec["implied"]  = imp;
+      rec["implied"] = std::move(imp);
 
       if (i.first->RequiresExtraSelectionData()) {
-         i.first->FillExtraSelectionData(rec["extra"], sec);
+         i.first->FillExtraSelectionData(rec["extra"], i.second.f_sec_idcs);
       }
 
-      rec["sec_idcs"] = sec;
+      rec["sec_idcs"] = std::move(sec);
 
       // stream tooltip in highlight type
       if (fIsHighlight)
          rec["tooltip"] = i.first->GetHighlightTooltip(i.second.f_sec_idcs);
 
-      sel_list.push_back(rec);
+      sel_list.push_back(std::move(rec));
    }
 
-   j["sel_list"] = sel_list;
+   j["sel_list"] = std::move(sel_list);
 
    j["UT_PostStream"] = "UT_Selection_Refresh_State"; // XXXX to be canonized
 

@@ -13,7 +13,7 @@
 #include <ROOT/REveText.hxx>
 #include <ROOT/REveRenderData.hxx>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -71,7 +71,7 @@ void REveText::RemoveAunt(REveAunt *au)
    REveElement::RemoveAunt(au);
 }
 
-Int_t REveText::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveText::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveShape::WriteCoreJson(j, rnr_offset);
 

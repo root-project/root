@@ -676,7 +676,7 @@ void REveGeoOverlapTable::PrintUniqueOverlap(int gidx)
 
 ////////////////////////////////////////////////////////////////////////////////
 
-Int_t REveGeoOverlapTable::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveGeoOverlapTable::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
@@ -684,10 +684,10 @@ Int_t REveGeoOverlapTable::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    j["fScanGen"] = fScanGen;
    j["fSelected"] = fSelected;
 
-   nlohmann::json arr = nlohmann::json::array();
+   REveJson arr = REveJson::array();
    for (size_t i = 0; i < fEntries.size(); ++i) {
       const Entry &e = fEntries[i];
-      nlohmann::json o = nlohmann::json::object();
+      REveJson o = REveJson::object();
       o["idx"] = (int)i;
       o["name"] = e.fName;
       o["kind"] = e.fExtrusion ? "extrusion" : "overlap";
@@ -703,13 +703,13 @@ Int_t REveGeoOverlapTable::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    }
    j["fOverlaps"] = std::move(arr);
 
-   nlohmann::json garr = nlohmann::json::array();
+   REveJson garr = REveJson::array();
    for (size_t i = 0; i < fGroups.size(); ++i) {
       const Group &g = fGroups[i];
       int npts = 0;
       for (int ei : g.fMembers)
          npts += (int)(fEntries[ei].fLocalMarkers.size() / 3);
-      nlohmann::json o = nlohmann::json::object();
+      REveJson o = REveJson::object();
       o["idx"] = (int)i;
       o["kind"] = g.fExtrusion ? "extrusion" : "overlap";
       o["value"] = g.fValue;

@@ -12,6 +12,7 @@
 
 #include <ROOT/REveCalo.hxx>
 #include <ROOT/REveCaloData.hxx>
+#include <ROOT/REveJson.hxx>
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveProjectionManager.hxx>
 #include <ROOT/REveProjections.hxx>
@@ -20,8 +21,6 @@
 
 #include "TAxis.h"
 #include "TMath.h"
-
-#include <nlohmann/json.hpp>
 
 #include <cmath>
 #include <map>
@@ -240,7 +239,7 @@ TEST(REveCalo2D, RPhi)
    auto calo = Project(calo3d, REX::REveProjection::kPT_RPhi, "calo2d_rphi_dst");
    ASSERT_NE(calo, nullptr);
 
-   nlohmann::json j;
+   REX::REveJson j;
    calo->WriteCoreJson(j, 0);
    auto rd = calo->GetRenderData();
    ASSERT_NE(rd, nullptr);
@@ -282,7 +281,7 @@ TEST(REveCalo2D, RhoZ)
    auto calo = Project(calo3d, REX::REveProjection::kPT_RhoZ, "calo2d_rhoz_dst");
    ASSERT_NE(calo, nullptr);
 
-   nlohmann::json j;
+   REX::REveJson j;
    calo->WriteCoreJson(j, 0);
    auto rd = calo->GetRenderData();
    ASSERT_NE(rd, nullptr);

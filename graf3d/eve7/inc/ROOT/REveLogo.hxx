@@ -81,7 +81,7 @@ public:
    void SetResizable(Bool_t r) { fResizable = r; StampObjProps(); }
    // clang-format on
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void BuildRenderData() override;
    void ComputeBBox() override { BBoxNotInWorld(); }
 };

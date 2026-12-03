@@ -16,6 +16,7 @@
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveScene.hxx>
 #include <ROOT/REveClient.hxx>
+#include <ROOT/REveJson.hxx>
 #include <ROOT/REveRenderData.hxx>
 
 #include <nlohmann/json.hpp>
@@ -106,8 +107,9 @@ TEST(REveRenderData, Entries)
    EXPECT_EQ(rd.Find("col"), &col);
    EXPECT_EQ(rd.Find("nope"), nullptr);
 
-   nlohmann::json j;
-   rd.WriteJson(j);
+   REX::REveJson rj;
+   rd.WriteJson(rj);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(j["size"], 80);
    auto &e = j["entries"];
    ASSERT_EQ(e.size(), 3u);
@@ -167,8 +169,8 @@ TEST(REveRenderData, TypeChecks)
    auto &i = rd.NewEntry("i", RD::EType::kI32, 4);
    EXPECT_THROW(i.AsTexture(RD::ETexFormat::kRGBA32F), REX::REveException);
    i.Push(1, 2, 3); // not a whole item
-   nlohmann::json j;
-   EXPECT_THROW(rd.WriteJson(j), REX::REveException);
+   REX::REveJson rj;
+   EXPECT_THROW(rd.WriteJson(rj), REX::REveException);
 }
 
 // AsTexture() sizes the texture as CalcTextureSize() does, the width a
@@ -193,8 +195,9 @@ TEST(REveRenderData, TextureShape)
    EXPECT_EQ(mat.Count(), 1000u);
    EXPECT_EQ(mat.GetRole(), RD::ERole::kInstance);
 
-   nlohmann::json j;
-   rd.WriteJson(j);
+   REX::REveJson rj;
+   rd.WriteJson(rj);
+   auto j = nlohmann::json::parse(rj.dump());
    auto &e = j["entries"]["mat"];
    EXPECT_EQ(e["role"], "instance");
    EXPECT_EQ(e["count"], 1000);
@@ -226,8 +229,9 @@ TEST(REveRenderData, IntTexture)
    EXPECT_EQ(tbl.Bytes(), size_t(w * h * 16));
    EXPECT_EQ(tbl.Count(), 7u);
 
-   nlohmann::json j;
-   rd.WriteJson(j);
+   REX::REveJson rj;
+   rd.WriteJson(rj);
+   auto j = nlohmann::json::parse(rj.dump());
    auto &e = j["entries"]["tbl"];
    EXPECT_EQ(e["type"], "i32");
    EXPECT_EQ(e["item_size"], 4);
@@ -249,8 +253,9 @@ TEST(REveRenderData, TaggedDelta)
    const RD &rd = *el->GetRenderData();
    const RD::Entry &tbl = *rd.Find("tbl");
 
-   nlohmann::json j;
-   rd.WriteJson(j, {"tbl"});
+   REX::REveJson rj;
+   rd.WriteJson(rj, {"tbl"});
+   auto j = nlohmann::json::parse(rj.dump());
    ASSERT_EQ(j["entries"].size(), 1u);
    EXPECT_EQ(j["entries"]["tbl"]["offset"], 0);
    EXPECT_EQ(j["size"], tbl.AlignedBytes());
@@ -261,8 +266,9 @@ TEST(REveRenderData, TaggedDelta)
    EXPECT_EQ(std::memcmp(buf.data(), tbl.RawData(), tbl.Bytes()), 0);
    EXPECT_EQ(At<Int_t>(buf, 0), 3);
 
-   nlohmann::json jnone;
-   rd.WriteJson(jnone, {"nope"});
+   REX::REveJson rjnone;
+   rd.WriteJson(rjnone, {"nope"});
+   auto jnone = nlohmann::json::parse(rjnone.dump());
    EXPECT_TRUE(jnone["entries"].empty());
    EXPECT_EQ(jnone["size"], 0);
 

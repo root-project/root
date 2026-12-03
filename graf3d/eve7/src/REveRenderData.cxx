@@ -12,7 +12,7 @@
 #include <ROOT/REveRenderData.hxx>
 #include <ROOT/REveUtil.hxx>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 #include <cmath>
 #include <cstdio>
@@ -239,8 +239,7 @@ REveRenderData::Entry &REveRenderData::Entry::AsTexture(ETexFormat f, int texels
 ////////////////////////////////////////////////////////////////////////////////
 /// Write the entry's metadata into j. offset is block-relative.
 
-template <class Json>
-void REveRenderData::Entry::WriteJson(Json &j, size_t offset) const
+void REveRenderData::Entry::WriteJson(REveJson &j, size_t offset) const
 {
    const int item_size = GetItemSize();
    if (fNElements % item_size != 0)
@@ -256,10 +255,10 @@ void REveRenderData::Entry::WriteJson(Json &j, size_t offset) const
    if (fPrim != EPrim::kNone)
       j["prim"] = Name(fPrim);
    if (!fRanges.empty()) {
-      auto r = Json::array();
+      auto r = REveJson::array();
       for (auto &p : fRanges)
          r.push_back({p.first, p.second});
-      j["ranges"] = r;
+      j["ranges"] = std::move(r);
    }
    if (fTexFormat != ETexFormat::kNone)
       j["tex"] = {{"w", fTexW}, {"h", fTexH}, {"format", Name(fTexFormat)}};
@@ -323,10 +322,9 @@ int REveRenderData::GetBinarySize(const std::set<std::string> &tags) const
 /// Write render_data.size and render_data.entries, keyed by tag, offsets
 /// relative to the element's block. Empty entries are left out.
 
-template <class Json>
-void REveRenderData::WriteJson(Json &rd) const
+void REveRenderData::WriteJson(REveJson &rd) const
 {
-   auto entries = Json::object();
+   auto entries = REveJson::object();
    size_t off = 0;
    for (auto &e : fEntries) {
       if (!e.InBlob())
@@ -335,7 +333,7 @@ void REveRenderData::WriteJson(Json &rd) const
       off += e.AlignedBytes();
    }
    rd["size"] = off;
-   rd["entries"] = entries;
+   rd["entries"] = std::move(entries);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -343,10 +341,9 @@ void REveRenderData::WriteJson(Json &rd) const
 /// tags only, with offsets into the block that the tagged Write() packs.
 /// Names of entries that do not exist are skipped.
 
-template <class Json>
-void REveRenderData::WriteJson(Json &rd, const std::set<std::string> &tags) const
+void REveRenderData::WriteJson(REveJson &rd, const std::set<std::string> &tags) const
 {
-   auto entries = Json::object();
+   auto entries = REveJson::object();
    size_t off = 0;
    for (auto &e : fEntries) {
       if (!e.InBlob() || !tags.count(e.fTag))
@@ -355,11 +352,8 @@ void REveRenderData::WriteJson(Json &rd, const std::set<std::string> &tags) cons
       off += e.AlignedBytes();
    }
    rd["size"] = off;
-   rd["entries"] = entries;
+   rd["entries"] = std::move(entries);
 }
-
-template void ROOT::Experimental::REveRenderData::WriteJson(nlohmann::json &) const;
-template void ROOT::Experimental::REveRenderData::WriteJson(nlohmann::json &, const std::set<std::string> &) const;
 
 namespace {
 

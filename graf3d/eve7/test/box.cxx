@@ -76,8 +76,9 @@ TEST(REveBoxProjected, RPhi)
    ASSERT_NE(pr, nullptr);
    EXPECT_FLOAT_EQ(pr->GetDepth(), -7.f);
 
-   nlohmann::json j;
-   pr->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   pr->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(j["fBreakIdx"], 0);
 
    auto pos = pr->GetRenderData()->Find("pos");
@@ -102,8 +103,9 @@ TEST(REveBoxProjected, RhoZBreak)
    auto pr = dynamic_cast<REX::REveBoxProjected *>(mng->ImportElements(box, dst));
    ASSERT_NE(pr, nullptr);
 
-   nlohmann::json j;
-   pr->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   pr->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    ASSERT_TRUE(j["fBreakIdx"].is_number_integer());
    const int brk = j["fBreakIdx"];
    EXPECT_EQ(brk, 4);
@@ -141,8 +143,9 @@ TEST(REveBoxProjected, NoArea)
    auto pr = dynamic_cast<REX::REveBoxProjected *>(mng->ImportElements(box, dst));
    ASSERT_NE(pr, nullptr);
 
-   nlohmann::json j;
-   EXPECT_EQ(pr->WriteCoreJson(j, 0), 0);
+   REX::REveJson rj;
+   EXPECT_EQ(pr->WriteCoreJson(rj, 0), 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(pr->GetRenderData(), nullptr);
    EXPECT_FALSE(j.contains("render_data"));
 }

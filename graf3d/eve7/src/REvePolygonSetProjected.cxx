@@ -21,7 +21,7 @@
 
 #include <cassert>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -79,7 +79,7 @@ REvePolygonSetProjected::~REvePolygonSetProjected()
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REvePolygonSetProjected::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
+Int_t REvePolygonSetProjected::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    // The client reads the main colour and transparency, which the element
    // writes; the point count is the count of the entry `pos`. This skips

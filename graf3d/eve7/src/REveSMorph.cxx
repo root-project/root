@@ -76,7 +76,7 @@ void REveSMorph::SetRadius(Float_t r)
 ////////////////////////////////////////////////////////////////////////////////
 /// Stream the shape and texture parameters and the bounding box.
 
-Int_t REveSMorph::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveSMorph::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 

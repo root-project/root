@@ -44,7 +44,7 @@ public:
    // From REveElement:
    void ComputeBBox() override;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void BuildRenderData() override;
    // Projectable:
    TClass* ProjectedClass(const REveProjection* p) const override;
@@ -76,7 +76,7 @@ public:
    ~REveBoxProjected() override;
 
    void BuildRenderData() override;
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 
    // From REveElement:
    void ComputeBBox() override;
