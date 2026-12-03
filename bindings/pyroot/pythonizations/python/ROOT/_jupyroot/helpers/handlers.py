@@ -20,6 +20,7 @@ import queue
 import sys
 import threading
 import time
+import traceback
 from threading import Thread
 
 from ROOT._jupyroot import helpers
@@ -303,6 +304,12 @@ class IOHandler(object):
 
 
 class Poller(Thread):
+    """Thread that runs the functions put into its queue.
+
+    An exception in one of them is printed and doesn't end the thread, which
+    the next cells need.
+    """
+
     def __init__(self):
         # Run in a fresh context instead of a copy of the creator's, which is
         # the default since Python 3.14 in free-threaded builds. The ipykernel
@@ -322,7 +329,13 @@ class Poller(Thread):
             work_item = self.queue.get()
             if work_item is not None:
                 function, argument = work_item
-                function(argument)
+                try:
+                    function(argument)
+                except Exception:
+                    try:
+                        traceback.print_exc()
+                    except Exception:
+                        pass  # sys.stderr may be what raised
             else:
                 self.poll = False
 
