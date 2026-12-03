@@ -1,4 +1,5 @@
 #include "TCanvas.h"
+#include "TCutG.h"
 #include "TH2F.h"
 #include "TH3F.h"
 #include "TProfile.h"   // ProjectionX
@@ -120,6 +121,59 @@ TEST(Projections, WidthOptionForTH2)
    EXPECT_EQ(canvas.FindObject(drawnProfile.get()), drawnProfile.get());
    EXPECT_DOUBLE_EQ(drawnProfile->GetBinContent(1), 2.);
    EXPECT_STREQ(drawnProfile->GetErrorOption(), "i");
+}
+
+TEST(Projections, WidthInCutName)
+{
+   ProjectionBatchMode batchMode;
+   TVirtualPad::TContext padContext;
+   TCanvas canvas("th2_cut_canvas", "", 200, 200);
+   const double yBins[] = {0., 1., 4.};
+   TH2D hist("th2_cut", "", 1, 0., 2., 2, yBins);
+   hist.Fill(1., 0.5);
+   hist.Fill(1., 2.5);
+   const double cutX[] = {0., 2., 2., 0., 0.};
+   const double cutY[] = {1., 1., 4., 4., 1.};
+   TCutG cut("width", 5, cutX, cutY);
+
+   std::unique_ptr<TH1D> cutOnly(hist.ProjectionX("width_cut_only", 1, 2, "[width]"));
+   ASSERT_NE(cutOnly, nullptr);
+   EXPECT_DOUBLE_EQ(cutOnly->GetBinContent(1), 1.);
+   EXPECT_EQ(canvas.FindObject(cutOnly.get()), nullptr);
+
+   std::unique_ptr<TH1D> weightedCut(hist.ProjectionX("width_weighted_cut", 1, 2, "[width] width"));
+   ASSERT_NE(weightedCut, nullptr);
+   EXPECT_DOUBLE_EQ(weightedCut->GetBinContent(1), 3.);
+   EXPECT_EQ(canvas.FindObject(weightedCut.get()), nullptr);
+
+   std::unique_ptr<TProfile> cutProfile(hist.ProfileX("width_cut_profile", 1, 2, "][ [width] width"));
+   ASSERT_NE(cutProfile, nullptr);
+   EXPECT_DOUBLE_EQ(cutProfile->GetBinEntries(1), 3.);
+   EXPECT_DOUBLE_EQ(cutProfile->GetBinContent(1), 2.5);
+   EXPECT_STREQ(cutProfile->GetErrorOption(), "");
+   EXPECT_EQ(canvas.FindObject(cutProfile.get()), nullptr);
+}
+
+TEST(Projections, CutNameIsNotAnErrorOption)
+{
+   const double yBins[] = {0., 1., 4.};
+   TH2D hist("th2_cutg", "", 1, 0., 2., 2, yBins);
+   hist.Fill(1., 0.5);
+   hist.Fill(1., 2.5);
+   const double cutX[] = {0., 2., 2., 0., 0.};
+   const double cutY[] = {1., 1., 4., 4., 1.};
+   TCutG cut("cutg", 5, cutX, cutY);
+
+   std::unique_ptr<TProfile> profile(hist.ProfileX("cutg_profile", 1, 2, "[cutg]"));
+   ASSERT_NE(profile, nullptr);
+   EXPECT_DOUBLE_EQ(profile->GetBinEntries(1), 1.);
+   EXPECT_DOUBLE_EQ(profile->GetBinContent(1), 2.5);
+   EXPECT_STREQ(profile->GetErrorOption(), "");
+
+   std::unique_ptr<TProfile> spread(hist.ProfileX("cutg_spread", 1, 2, "[cutg] s"));
+   ASSERT_NE(spread, nullptr);
+   EXPECT_DOUBLE_EQ(spread->GetBinEntries(1), 1.);
+   EXPECT_STREQ(spread->GetErrorOption(), "s");
 }
 
 TEST(Projections, WidthOptionForTH3)
