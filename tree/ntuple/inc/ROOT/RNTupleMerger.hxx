@@ -211,6 +211,10 @@ public:
    RNTupleAttrMergeActions &operator=(RNTupleAttrMergeActions &&) = default;
 
    /// Invoked every time an entry is merged from a source RNTuple to the destination RNTuple.
+   /// The first time this function is invoked per entry, the entry and range parameters contain the values of the
+   /// currently-loaded entry.
+   /// When invoked multiple times in a row due to kEmitMulti, both the range and the entry parameters will contain
+   /// the same values as the previous invocation.
    virtual ENTupleMergeActionResult OnFill(ROOT::REntry &, ROOT::RNTupleAttrRange &, const RNTupleMergeActionContext &)
    {
       return ENTupleMergeActionResult::kEmit;
