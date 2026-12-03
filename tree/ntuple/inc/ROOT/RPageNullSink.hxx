@@ -49,7 +49,14 @@ public:
    {
    }
 
-   DescriptorId_t AddColumn(ROOT::Internal::RColumnDescriptorBuilder) final { return fNColumns++; }
+   ROOT::Internal::RColumnDescriptorBuilder NewColumn() final
+   {
+      ROOT::Internal::RColumnDescriptorBuilder columnBuilder;
+      columnBuilder.LogicalColumnId(fNColumns).PhysicalColumnId(fNColumns);
+      fNColumns++;
+      return columnBuilder;
+   }
+   void CommitColumn(ROOT::RColumnDescriptor) final {}
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final
    {

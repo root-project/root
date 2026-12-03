@@ -29,6 +29,7 @@ namespace {
 
 using ROOT::DescriptorId_t;
 using ROOT::NTupleSize_t;
+using ROOT::RColumnDescriptor;
 using ROOT::RExtraTypeInfoDescriptor;
 using ROOT::RNTupleDescriptor;
 using ROOT::Internal::RColumnDescriptorBuilder;
@@ -79,7 +80,9 @@ public:
 
    const RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
 
-   DescriptorId_t AddColumn(RColumnDescriptorBuilder) final { return ROOT::kInvalidDescriptorId; }
+   RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
+   void CommitColumn(RColumnDescriptor) final {}
+
    void UpdateSchema(const RNTupleModelChangeset &, NTupleSize_t) final
    {
       throw ROOT::RException(R__FAIL("UpdateSchema not supported via RPageSynchronizingSink"));

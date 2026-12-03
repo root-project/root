@@ -78,7 +78,7 @@ std::vector<ROOT::Internal::RNTupleClusterBoundaries> GetClusterBoundaries(const
 // clang-format on
 class RNTupleAttrSetDescriptor final {
    friend class Internal::RNTupleAttrSetDescriptorBuilder;
-   
+
    std::uint16_t fSchemaVersionMajor = 0;
    std::uint16_t fSchemaVersionMinor = 0;
    std::uint32_t fAnchorLength = 0; ///< uncompressed size of the linked anchor
@@ -1545,6 +1545,7 @@ public:
          fColumn.fValueRange = std::make_unique<RColumnDescriptor::RValueRange>(*valueRange);
       return *this;
    }
+   ROOT::DescriptorId_t GetPhysicalColumnId() const { return fColumn.fPhysicalColumnId; }
    ROOT::DescriptorId_t GetFieldId() const { return fColumn.fFieldId; }
    ROOT::DescriptorId_t GetRepresentationIndex() const { return fColumn.fRepresentationIndex; }
    /// Attempt to make a column descriptor. This may fail if the column
