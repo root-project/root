@@ -1310,12 +1310,17 @@ ROOT::Internal::RPagePersistentSink::RPagePersistentSink(std::string_view name,
 
 ROOT::Internal::RPagePersistentSink::~RPagePersistentSink() {}
 
-ROOT::DescriptorId_t ROOT::Internal::RPagePersistentSink::AddColumn(RColumnDescriptorBuilder columnBuilder)
+ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPagePersistentSink::NewColumn()
 {
-   auto columnId = fDescriptorBuilder.GetDescriptor().GetNPhysicalColumns();
+   const auto columnId = fDescriptorBuilder.GetDescriptor().GetNPhysicalColumns();
+   RColumnDescriptorBuilder columnBuilder;
    columnBuilder.LogicalColumnId(columnId).PhysicalColumnId(columnId);
-   fDescriptorBuilder.AddColumn(columnBuilder.MoveDescriptor().Unwrap());
-   return columnId;
+   return columnBuilder;
+}
+
+void ROOT::Internal::RPagePersistentSink::CommitColumn(RColumnDescriptor columnDesc)
+{
+   fDescriptorBuilder.AddColumn(std::move(columnDesc));
 }
 
 void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset,

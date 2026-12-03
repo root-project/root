@@ -65,9 +65,12 @@ ROOT::Internal::RPageSinkBuf::~RPageSinkBuf()
    WaitForAllTasks();
 }
 
-ROOT::DescriptorId_t ROOT::Internal::RPageSinkBuf::AddColumn(RColumnDescriptorBuilder)
+ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewColumn()
 {
-   return fNColumns++;
+   RColumnDescriptorBuilder columnBuilder;
+   columnBuilder.LogicalColumnId(fNColumns).PhysicalColumnId(fNColumns);
+   fNColumns++;
+   return columnBuilder;
 }
 
 void ROOT::Internal::RPageSinkBuf::ConnectFields(const std::vector<ROOT::RFieldBase *> &fields,

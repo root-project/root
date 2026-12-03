@@ -31,7 +31,9 @@ void ROOT::Internal::RWriteColumn::ConnectPageSink(ROOT::DescriptorId_t fieldId,
    fPageSink = &pageSink;
    fFirstElementIndex = firstElementIndex;
 
-   RColumnDescriptorBuilder columnBuilder;
+   auto columnBuilder = fPageSink->NewColumn();
+   fOnDiskId = columnBuilder.GetPhysicalColumnId();
+
    columnBuilder.FieldId(fieldId)
       .BitsOnStorage(GetBitsOnStorage())
       .ValueRange(GetValueRange())
@@ -43,8 +45,7 @@ void ROOT::Internal::RWriteColumn::ConnectPageSink(ROOT::DescriptorId_t fieldId,
    // deferred range. All other representations are suppressed.
    if (firstElementIndex > 0 && GetRepresentationIndex() > 0)
       columnBuilder.SetSuppressedDeferred();
-
-   fOnDiskId = fPageSink->AddColumn(std::move(columnBuilder));
+   fPageSink->CommitColumn(columnBuilder.MoveDescriptor().Unwrap());
 
    fWritePage = fPageSink->ReservePage(*this, fInitialNElements);
    if (fWritePage.IsNull())
