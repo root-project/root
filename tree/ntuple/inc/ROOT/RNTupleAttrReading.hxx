@@ -50,7 +50,9 @@ public:
    /// (`FromStartEnd(0, 10)` will create a range whose last valid index is 9).
    static RNTupleAttrRange FromStartEnd(ROOT::NTupleSize_t start, ROOT::NTupleSize_t end)
    {
-      R__ASSERT(end >= start);
+      if (end < start)
+         throw std::invalid_argument("range end cannot be less than its start!");
+
       return RNTupleAttrRange{start, end - start};
    }
 
@@ -77,6 +79,9 @@ public:
    }
    /// Returns the pair { start, length }.
    std::pair<ROOT::NTupleSize_t, ROOT::NTupleSize_t> GetStartLength() const { return {fStart, fLength}; }
+
+   bool operator==(ROOT::RNTupleAttrRange other) const { return fStart == other.fStart && fLength == other.fLength; }
+   bool operator!=(ROOT::RNTupleAttrRange other) const { return !(*this == other); }
 };
 
 // clang-format off

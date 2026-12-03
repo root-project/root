@@ -29,10 +29,16 @@ using ROOT::TestSupport::CheckDiagsRAII;
 using ENTupleMergeActionResult = ROOT::Internal::ENTupleMergeActionResult;
 using ROOT::Internal::RNTupleMergeActionContext;
 
-namespace {
+namespace ROOT {
+// used by gtest
+inline void PrintTo(const ROOT::RNTupleAttrRange &range, std::ostream *o)
+{
+   *o << "{ start: " << range.GetStart() << ", len: " << range.GetLength() << " }";
+}
+} // namespace ROOT
 
 // Reads an integer from a little-endian 4 byte buffer
-std::int32_t ReadRawInt(const void *ptr)
+static std::int32_t ReadRawInt(const void *ptr)
 {
    std::int32_t val = *reinterpret_cast<const std::int32_t *>(ptr);
 #if IS_BIG_ENDIAN
@@ -42,8 +48,6 @@ std::int32_t ReadRawInt(const void *ptr)
    return val;
 #endif
 }
-
-} // anonymous namespace
 
 TEST(RPageStorage, ReadSealedPages)
 {
@@ -5834,6 +5838,129 @@ TEST(RNTupleMerger, MergeWithAttributesSynthesizeCustom)
             EXPECT_EQ(range.GetFirst(), 0);
             EXPECT_EQ(range.GetLast(), 19);
             EXPECT_EQ(*pStr, kToEmit[idx]);
+         }
+      }
+   }
+}
+
+TEST(RNTupleMerger, MergeWithAttributesDuplicateEach)
+{
+   // Write two test ntuples to be merged.
+   // These files both have one attribute set with N entries.
+   // When we merge the files we pass a custom actions class that emits every entity twice, with the same range.
+   FileRaii fileGuard1("test_ntuple_merge_attr_dup_1.root");
+   {
+      auto model = RNTupleModel::Create();
+      auto fieldFoo = model->MakeField<int>("foo");
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntuple", fileGuard1.GetPath());
+      auto attrSetModel = RNTupleModel::Create();
+      auto pAttr = attrSetModel->MakeField<std::uint32_t>("myAttrInt");
+      auto attrSet = writer->CreateAttributeSet(std::move(attrSetModel), "AttrSet");
+      ROOT::RNTupleAttrPendingRange attrRange;
+      for (size_t i = 0; i < 50; ++i) {
+         if (i % 10 == 0) {
+            if (attrRange)
+               attrSet->CommitRange(std::move(attrRange));
+            attrRange = attrSet->BeginRange();
+            *pAttr = i / 10;
+         }
+         *fieldFoo = i * 123;
+         writer->Fill();
+      }
+      attrSet->CommitRange(std::move(attrRange));
+   }
+
+   FileRaii fileGuard2("test_ntuple_merge_attr_dup_2.root");
+   {
+      auto model = RNTupleModel::Create();
+      auto fieldFoo = model->MakeField<int>("foo");
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntuple", fileGuard2.GetPath());
+      auto attrSetModel = RNTupleModel::Create();
+      auto pAttr = attrSetModel->MakeField<std::uint32_t>("myAttrInt");
+      auto attrSet = writer->CreateAttributeSet(std::move(attrSetModel), "AttrSet");
+      ROOT::RNTupleAttrPendingRange attrRange;
+      for (size_t i = 0; i < 50; ++i) {
+         if (i % 10 == 0) {
+            if (attrRange)
+               attrSet->CommitRange(std::move(attrRange));
+            attrRange = attrSet->BeginRange();
+            *pAttr = 5 + i / 10;
+         }
+         *fieldFoo = (i + 5) * 123;
+         writer->Fill();
+      }
+      attrSet->CommitRange(std::move(attrRange));
+   }
+
+   std::vector<std::unique_ptr<RPageSource>> sources;
+   sources.push_back(RPageSource::Create("ntuple", fileGuard1.GetPath(), RNTupleReadOptions()));
+   sources.push_back(RPageSource::Create("ntuple", fileGuard2.GetPath(), RNTupleReadOptions()));
+   std::vector<RPageSource *> sourcePtrs;
+   for (const auto &s : sources) {
+      sourcePtrs.push_back(s.get());
+   }
+
+   // Now merge the inputs
+   FileRaii fileGuardOut("test_ntuple_merge_attr_dup_out.root");
+
+   // Merge actions that duplicate each entry
+   class MyDupActions : public ROOT::Internal::RNTupleAttrMergeActions {
+   private:
+      std::optional<ROOT::RNTupleAttrRange> fPrevRange;
+      ROOT::NTupleSize_t fPrevSourceIdx = std::numeric_limits<ROOT::NTupleSize_t>::max();
+      std::size_t fNCalls = 0;
+
+   public:
+      ENTupleMergeActionResult
+      OnFill(ROOT::REntry &, ROOT::RNTupleAttrRange &range, const RNTupleMergeActionContext &ctx) final
+      {
+         EXPECT_EQ(range.GetStart(), fNCalls / 2 * 10);
+         EXPECT_EQ(range.GetEnd(), (fNCalls / 2 + 1) * 10);
+         fNCalls += 1;
+
+         // use fPrevRange to know whether we're processing a new entry (fPrevRange == nullopt) or the same entry
+         // for the second time.
+         if (fPrevRange) {
+            // the API promises the range doesn't change from one invocation to the next in case of EmitMulti.
+            EXPECT_EQ(*fPrevRange, range);
+            // we should not have changed entry index
+            EXPECT_EQ(fPrevSourceIdx, ctx.fSourceEntryIndex);
+            fPrevRange = std::nullopt;
+         } else {
+            EXPECT_NE(fPrevSourceIdx, ctx.fSourceEntryIndex);
+            fPrevRange = range;
+         }
+         // this changes once every 2 invocations
+         fPrevSourceIdx = ctx.fSourceEntryIndex;
+
+         // don't touch range nor entry, just emit them as-is twice.
+         return fPrevRange ? ENTupleMergeActionResult::kEmitMulti : ENTupleMergeActionResult::kEmit;
+      }
+   };
+
+   {
+      auto destination = std::make_unique<RPageSinkFile>("ntuple", fileGuardOut.GetPath(), RNTupleWriteOptions());
+      RNTupleMerger merger{std::move(destination)};
+      RNTupleMergeOptions opts;
+      opts.SetAttributeMergeActions<MyDupActions>("AttrSet");
+      auto res = merger.Merge(sourcePtrs, opts);
+      ASSERT_TRUE(bool(res)) << res.GetError()->GetReport();
+   }
+   {
+      auto reader = ROOT::RNTupleReader::Open("ntuple", fileGuardOut.GetPath());
+      EXPECT_EQ(reader->GetNEntries(), 100);
+      EXPECT_EQ(reader->GetDescriptor().GetNAttributeSets(), 1);
+      {
+         auto attrSet = reader->OpenAttributeSet("AttrSet");
+         const auto &attrEntry = attrSet->GetModel().GetDefaultEntry();
+         auto pAttr = attrEntry.GetPtr<std::uint32_t>("myAttrInt");
+         // originally we had 5 + 5 = 10 attr entries, now we duplicated them so they should be 20.
+         EXPECT_EQ(attrSet->GetNEntries(), 20);
+         for (const auto idx : attrSet->GetAttributes()) {
+            auto range = attrSet->LoadEntry(idx);
+            EXPECT_EQ(range.GetStart(), idx / 2 * 10);
+            EXPECT_EQ(range.GetEnd(), (idx / 2 + 1) * 10);
+            EXPECT_EQ(*pAttr, idx / 2);
          }
       }
    }
