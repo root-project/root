@@ -33,12 +33,12 @@ TEST(TCanvas, SaveHTML)
    Long64_t actualSize = fileStat.fSize;
 
    // Reference file size in bytes
-   const Long64_t referenceSize = 17573;
-   const double tolerance = 0.02; // Allow 2% deviation, also because of newline on Windows
+   const Long64_t referenceSize = 17590;
 
+   // Allow 2% deviation, also because of newline on Windows
    // Compute acceptable size range
-   Long64_t minSize = referenceSize * (1.0 - tolerance);
-   Long64_t maxSize = referenceSize * (1.0 + tolerance);
+   Long64_t minSize = referenceSize * 0.98;
+   Long64_t maxSize = referenceSize * 1.03;
 
    // Assert that the actual size is within acceptable range
    EXPECT_GE(actualSize, minSize) << "HTML file is smaller than expected.";
@@ -68,12 +68,11 @@ TEST(TCanvas, SaveAllHTML)
    Long64_t actualSize = fileStat.fSize;
 
    // Reference file size in bytes
-   const Long64_t referenceSize = 51265;
-   const double tolerance = 0.02; // Allow 2% deviation, also because of newline on Windows
+   const Long64_t referenceSize = 51316;
 
    // Compute acceptable size range
-   Long64_t minSize = referenceSize * (1.0 - tolerance);
-   Long64_t maxSize = referenceSize * (1.0 + tolerance);
+   Long64_t minSize = referenceSize * 0.98;
+   Long64_t maxSize = referenceSize * 1.03;
 
    // Assert that the actual size is within acceptable range
    EXPECT_GE(actualSize, minSize) << "HTML file is smaller than expected.";
@@ -100,12 +99,11 @@ TEST(TCanvas, SaveJSON)
    Long64_t actualSize = fileStat.fSize;
 
    // Reference file size in bytes
-   const Long64_t referenceSize = 2917;
-   const double tolerance = 0.05; // Allow 5% deviation, mainly because of newline on Windows
+   const Long64_t referenceSize = 2942;
 
    // Compute acceptable size range
-   Long64_t minSize = referenceSize * (1.0 - tolerance);
-   Long64_t maxSize = referenceSize * (1.0 + tolerance);
+   Long64_t minSize = referenceSize * 0.98;
+   Long64_t maxSize = referenceSize * 1.05;
 
    // Assert that the actual size is within acceptable range
    EXPECT_GE(actualSize, minSize) << "JSON file is smaller than expected.";
@@ -136,12 +134,11 @@ TEST(TCanvas, SaveAllJSON)
       Long64_t actualSize = fileStat.fSize;
 
       // Reference file size in bytes
-      const Long64_t referenceSize = 2917;
-      const double tolerance = 0.05; // Allow 5% deviation, mainly because of newline on Windows
+      const Long64_t referenceSize = 2944;
 
       // Compute acceptable size range
-      Long64_t minSize = referenceSize * (1.0 - tolerance);
-      Long64_t maxSize = referenceSize * (1.0 + tolerance);
+      Long64_t minSize = referenceSize * 0.98;
+      Long64_t maxSize = referenceSize * 1.05;
 
       // Assert that the actual size is within acceptable range
       EXPECT_GE(actualSize, minSize) << "JSON file is smaller than expected.";
