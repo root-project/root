@@ -20,10 +20,16 @@ install(DIRECTORY ${CMAKE_BINARY_DIR}/ui5/distribution/ DESTINATION ${CMAKE_INST
 # Check that the openui5 modules and libraries used by ROOT's web GUIs and
 # JSROOT are present in the trimmed runtime
 if(testing)
+  # JSROOT is only in the build tree with builtin_jsroot; otherwise it is
+  # loaded from the web at runtime and only ROOT's own ui5 sources are checked
+  set(jsroot_arg)
+  if(builtin_jsroot)
+    set(jsroot_arg -DJSROOT_DIR=${CMAKE_BINARY_DIR}/js/modules)
+  endif()
   ROOT_ADD_TEST(test-openui5-references
     COMMAND ${CMAKE_COMMAND}
             -DOPENUI5_DIR=${CMAKE_BINARY_DIR}/ui5/distribution
             -DUI5_DIR=${CMAKE_SOURCE_DIR}/ui5
-            -DJSROOT_DIR=${CMAKE_BINARY_DIR}/js/modules
+            ${jsroot_arg}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckOpenUI5.cmake)
 endif()
