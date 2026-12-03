@@ -8,7 +8,12 @@ build-backend = "scikit_build_core.build"
 name = "root-libs"
 dynamic = ["version"]
 requires-python = ">=3.11"
+maintainers = [
+  {name = "Vincenzo Eduardo Padulano", email = "vincenzo.eduardo.padulano@cern.ch"}
+]
 description = "ROOT C++ libraries"
+readme = "../../README.md"
+license = {file = "../../LICENSE"}
 
 # Same version as the main pyproject.toml, read from RVersion.hxx
 [[tool.dynamic-metadata]]
@@ -32,7 +37,7 @@ cmake.args = [
 	"-GNinja",
 ]
 
-# Keep identical to root-mytest/pyproject.toml: both wheels come from the same CMake configuration
+# Keep identical to the main pyproject.toml: both wheels come from the same CMake configuration
 [tool.scikit-build.cmake.define]
 # CMake install directories
 CMAKE_INSTALL_BINDIR = "ROOT/bin"
@@ -87,3 +92,23 @@ ssl="ON"
 imt="ON"
 roofit="ON"
 mathmore="ON"
+
+# Keep identical to the main pyproject.toml, except for the repair commands
+[tool.cibuildwheel]
+build-frontend = { name = "build" }
+build-verbosity = 1
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+
+# Install system libraries
+[tool.cibuildwheel.linux]
+# See https://github.com/pypa/manylinux/issues/1725 for the underlying image issue
+# and https://github.com/pypa/auditwheel/pull/535, which introduced both the ISA
+# check and this opt-out for wheels with executables built on manylinux_2_34
+repair-wheel-command = "auditwheel repair --disable-isa-ext-check -w {dest_dir} {wheel}"
+before-all = "dnf install -y epel-release && /usr/bin/crb enable && dnf install -y openssl-devel libX11-devel libXpm-devel libXft-devel libXext-devel libuuid-devel libjpeg-devel giflib-devel libtiff-devel"
+
+[tool.cibuildwheel.macos]
+# The macOS runner images now ship OpenSSL 4, which the builtin XRootD 5.9.x does not
+# compile against, see https://github.com/actions/runner-images/issues/14856
+environment = "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"

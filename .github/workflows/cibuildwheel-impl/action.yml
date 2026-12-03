@@ -1,8 +1,11 @@
 name: 'cibuildwheel-impl'
-description: 'Run cibuildwheel to produce a wheel depending on input tag'
+description: 'Run cibuildwheel to produce the root-libs wheel and the per-Python root wheels of one platform'
 inputs:
-  build-tag:
-    description: 'The tag for this build'
+  platform:
+    description: 'The cibuildwheel platform of this build, e.g. manylinux_x86_64'
+    required: true
+  pythons:
+    description: 'The Python versions to build the per-Python wheels for, e.g. "cp311 cp312"'
     required: true
   artifact-name:
     description: 'The name of the artifact to upload'
@@ -11,12 +14,35 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Build wheel
+    - name: Compute the build identifiers
+      id: ids
+      shell: bash
+      run: |
+        set -- ${{ inputs.pythons }}
+        echo "libs=$1-${{ inputs.platform }}" >> "$GITHUB_OUTPUT"
+        echo "all=$(for p in "$@"; do printf '%s-%s ' "$p" "${{ inputs.platform }}"; done)" >> "$GITHUB_OUTPUT"
+
+    # The Python-independent part of ROOT, built once with the first Python version
+    - name: Build root-libs wheel
+      uses: pypa/cibuildwheel@v4.3.0
+      with:
+        package-dir: wheels/root-libs
+      env:
+        CIBW_BUILD: ${{ steps.ids.outputs.libs }}
+        # Both steps use the same CMake build directory, so the per-Python wheels only
+        # rebuild what depends on the Python version. On Linux it lives on the runner,
+        # which cibuildwheel mounts at /host in its container
+        CIBW_CONFIG_SETTINGS_LINUX: build-dir=/host${{ runner.temp }}/rootbuild
+        CIBW_CONFIG_SETTINGS_MACOS: build-dir=${{ runner.temp }}/rootbuild
+
+    - name: Build root wheels
       uses: pypa/cibuildwheel@v4.3.0
       env:
-        CIBW_BUILD: ${{ inputs.build-tag }}
+        CIBW_BUILD: ${{ steps.ids.outputs.all }}
+        CIBW_CONFIG_SETTINGS_LINUX: build-dir=/host${{ runner.temp }}/rootbuild
+        CIBW_CONFIG_SETTINGS_MACOS: build-dir=${{ runner.temp }}/rootbuild
 
-    - name: Upload wheel
+    - name: Upload wheels
       uses: actions/upload-artifact@v6
       with:
         name: ${{ inputs.artifact-name }}
