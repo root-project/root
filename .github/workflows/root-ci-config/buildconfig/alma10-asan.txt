@@ -4,6 +4,11 @@ builtin_civetweb=ON
 builtin_vdt=ON
 fail-on-missing=ON
 minimal=ON
+curl=ON
+dataframe=ON
+imt=ON
+sqlite=ON
+xrootd=ON
 roottest=ON
 testing=ON
 LSAN_OPTIONS=verbosity=1:log_threads=1
