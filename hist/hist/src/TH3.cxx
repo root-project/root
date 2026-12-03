@@ -1910,7 +1910,9 @@ TH1D *TH3::DoProject1D(const char* name, const char * title, int imin1, int imax
       opt.Remove(opt.First("o"),1);
    }
 
-   TH1D * h1 = DoProject1D(name, title, projAxis, &out1, &out2, computeErrors, originalRange,true,true,opt.Contains("width"));
+   const bool useWidth = opt.Contains("width");
+   opt.ReplaceAll("width", " ");
+   TH1D *h1 = DoProject1D(name, title, projAxis, &out1, &out2, computeErrors, originalRange, true, true, useWidth);
 
    // // restore original range
    // if (axis1->TestBit(TAxis::kAxisRange)) {
@@ -1921,6 +1923,7 @@ TH1D *TH3::DoProject1D(const char* name, const char * title, int imin1, int imax
    // draw in current pad
    if (h1 && opt.Contains("d")) {
       opt.Remove(opt.First("d"),1);
+      opt.Remove(TString::kBoth, ' ');
       TVirtualPad::TContext ctxt(gROOT->GetSelectedPad(), true, true);
       if (!gPad || !gPad->FindObject(h1)) {
          h1->Draw(opt);
@@ -2583,9 +2586,12 @@ TH1 *TH3::Project3D(Option_t *option) const
 
    }
 
-   // draw in current pad
+   // Preserve width in the projection name generated above.
+   opt.ReplaceAll("width", " ");
    if (h && opt.Contains("d")) {
       opt.Remove(opt.First("d"),1);
+      opt.Replace(opt.Index(ptype), ptype.Length(), " ");
+      opt.Remove(TString::kBoth, ' ');
       TVirtualPad::TContext ctxt(gROOT->GetSelectedPad(), true, true);
       if (!gPad || !gPad->FindObject(h)) {
          h->Draw(opt);
