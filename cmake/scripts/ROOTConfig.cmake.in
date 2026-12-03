@@ -103,25 +103,6 @@ list(APPEND CMAKE_MODULE_PATH "${ROOT_CMAKE_DIR}/modules")
 # Find external packages which were used in ROOT
 include(CMakeFindDependencyMacro)
 
-if (NOT ROOT_builtin_nlohmannjson_FOUND)
-  if(ROOT_FIND_COMPONENTS)
-    # test all libs which uses nlohmann_json in public interface
-    foreach(_cpt ROOTEve)
-       list(FIND ROOT_FIND_COMPONENTS ${_cpt} _found_lib)
-       if(NOT (${_found_lib} EQUAL -1))
-          set(_need_json TRUE)
-       endif()
-    endforeach()
-  endif()
-  # If components are not specified, we assume json is not required.
-  # Propagating the dependency on nlohmann_json just for the sake of one small
-  # ROOT feature that might be used is unreasonable. We can expect from the
-  # users that link against ROOTEve to list this component explicitly.
-endif()
-
-if(_need_json)
-   find_dependency(nlohmann_json @nlohmann_json_VERSION@)
-endif()
 if(ROOT_minuit2_mpi_FOUND)
   find_dependency(MPI)
 endif()

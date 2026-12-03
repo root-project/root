@@ -60,8 +60,6 @@
 #include <pthread.h>
 #endif
 
-#include <nlohmann/json.hpp>
-
 using namespace ROOT::Experimental;
 namespace REX = ROOT::Experimental;
 
@@ -399,7 +397,7 @@ next_free_id:
 
 void REveManager::BrowseElement(ElementId_t id)
 {
-   nlohmann::json msg = {};
+   REveJson msg = {};
    msg["content"] = "BrowseElement";
    msg["id"] = id;
 
@@ -431,7 +429,7 @@ void REveManager::GrabImages(std::string_view event_id, std::string_view url, in
    if (dest.empty())
       dest = gEnv->GetValue("WebEve.ImageGatorUrl", "http://localhost:3000/capture");
 
-   nlohmann::json msg = {};
+   REveJson msg = {};
    // clang-format off
    msg["content"]  = "GrabImage";
    msg["event_id"] = std::string(event_id);
@@ -1189,7 +1187,7 @@ void REveManager::SendMotionChanges()
       if (!fWebWindow->CanSend(conn.fId, true))
          return;
 
-   nlohmann::json arr = nlohmann::json::array();
+   REveJson arr = REveJson::array();
 
    fWorld->StreamMotionChanges(arr);
    for (auto &el : fScenes->RefChildren()) {
@@ -1201,10 +1199,10 @@ void REveManager::SendMotionChanges()
    if (arr.empty())
       return;
 
-   nlohmann::json msg = {};
+   REveJson msg = {};
    // clang-format off
    msg["content"] = "Motion";
-   msg["els"]     = arr;
+   msg["els"]     = std::move(arr);
    // clang-format on
 
    std::string data = msg.dump();
@@ -1221,7 +1219,7 @@ void REveManager::SendMotionChanges()
 void REveManager::SendSceneChanges()
 {
    // send  begin message
-   nlohmann::json jobj = {};
+   REveJson jobj = {};
    jobj["content"] = "BeginChanges";
    SendToAllConnections(jobj.dump());
 
@@ -1242,11 +1240,11 @@ void REveManager::SendSceneChanges()
       constexpr static std::array<const char *, numLevels> sTag{
         {"{unset-error-level please report}", "FATAL", "Error", "Warning", "Info", "Debug"}};
 
-      jobj["log"] = nlohmann::json::array();
+      jobj["log"] = REveJson::array();
       std::stringstream strm;
       for (auto entry : gEveLogEntries) {
          strm.str("");
-         nlohmann::json item = {};
+         REveJson item = {};
          item["lvl"] = entry.fLevel;
          int cappedLevel = std::min(static_cast<int>(entry.fLevel), numLevels - 1);
          strm <<  "Server " << sTag[cappedLevel] << ":";
@@ -1255,7 +1253,7 @@ void REveManager::SendSceneChanges()
             strm << " " << entry.fLocation.fFuncName;
          strm << " " << entry.fMessage;
          item["msg"] = strm.str();
-         jobj["log"].push_back(item);
+         jobj["log"].push_back(std::move(item));
       }
       gEveLogEntries.clear();
    }

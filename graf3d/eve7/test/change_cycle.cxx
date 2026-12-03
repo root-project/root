@@ -64,7 +64,7 @@ struct Streamed {
 Streamed EndChangeKeepingOutput(REX::REveScene *s)
 {
    s->EndAcceptingChanges();
-   nlohmann::json motion = nlohmann::json::array();
+   REX::REveJson motion = REX::REveJson::array();
    s->StreamMotionChanges(motion);
    s->StreamRepresentationChanges();
    Streamed out{nlohmann::json::parse(s->GetOutputJson()), s->GetOutputBinary().size()};
@@ -188,8 +188,9 @@ TEST(REveChangeCycle, TransOnlyGoesToMotion)
    moved->StampTrans();
    edited->StampObjProps();
 
-   nlohmann::json arr = nlohmann::json::array();
-   s->StreamMotionChanges(arr);
+   REX::REveJson rarr = REX::REveJson::array();
+   s->StreamMotionChanges(rarr);
+   auto arr = nlohmann::json::parse(rarr.dump());
 
    ASSERT_EQ(arr.size(), 1u);
    EXPECT_EQ(arr[0]["fElementId"], moved->GetElementId());

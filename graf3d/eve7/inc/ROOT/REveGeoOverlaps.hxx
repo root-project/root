@@ -120,7 +120,7 @@ public:
    void PrintOverlap(int idx);
    void PrintUniqueOverlap(int gidx);
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 };
 
 } // namespace Experimental

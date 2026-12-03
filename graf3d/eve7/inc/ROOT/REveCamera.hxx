@@ -84,7 +84,7 @@ public:
 
    void BuildRenderData() override{};
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 
    ClassDef(REveCamera, 0);
 };

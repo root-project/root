@@ -176,8 +176,7 @@ public:
 
    // ----------------------------------------------------------------
 
-   Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
-
+   Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };
 
 } // namespace Experimental

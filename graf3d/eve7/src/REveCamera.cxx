@@ -115,7 +115,7 @@ void REveCamera::SetOrthoZoom(float zoom)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write core JSON for camera
 
-Int_t REveCamera::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveCamera::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 

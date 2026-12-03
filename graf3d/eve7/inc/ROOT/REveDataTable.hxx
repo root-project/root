@@ -33,7 +33,7 @@ public:
    const REveDataCollection *GetCollection() const { return fCollection; }
 
    void PrintTable();
-   Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 
    void AddNewColumn(const std::string& expr, const std::string& title, int prec = 2);
 };

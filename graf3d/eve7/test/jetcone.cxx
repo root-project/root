@@ -92,8 +92,9 @@ TEST(REveJetConeProjected, RPhi)
    auto pr = dynamic_cast<REX::REveJetConeProjected *>(mng->ImportElements(jet, dst));
    ASSERT_NE(pr, nullptr);
 
-   nlohmann::json j;
-   Int_t bin = pr->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   Int_t bin = pr->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(j["render_data"]["rnr_func"], "makeJetProjected");
    EXPECT_EQ(j["render_data"]["entries"]["pos"]["count"], 3);
    EXPECT_EQ(j["render_data"]["entries"]["pos"]["prim"], "triangles");

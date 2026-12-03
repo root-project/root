@@ -15,7 +15,7 @@
 
 #include "TClass.h"
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -172,7 +172,7 @@ void REveStraightLineSet::WriteVizParams(std::ostream& out, const TString& var)
 /// and the marker texture's size are the entries' count and tex, see
 /// BuildRenderData().
 
-Int_t REveStraightLineSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveStraightLineSet::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 

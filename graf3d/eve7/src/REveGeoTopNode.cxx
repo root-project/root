@@ -30,8 +30,7 @@
 #include <cassert>
 #include <iostream>
 #include <regex>
-#include <nlohmann/json.hpp>
-
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -432,7 +431,7 @@ void REveGeoTopNodeData::ProcessSignal(const std::string &kind)
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveGeoTopNodeData::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveGeoTopNodeData::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 
@@ -779,7 +778,7 @@ void REveGeoTopNodeViz::SetGeoData(REveGeoTopNodeData *d, bool rebuild)
 
 //------------------------------------------------------------------------------
 
-int REveGeoTopNodeViz::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+int REveGeoTopNodeViz::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    REveGeoManagerHolder gmgr(REveGeomDescription::GetGeoManager());
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
@@ -794,7 +793,7 @@ int REveGeoTopNodeViz::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    j["visLevel"] = fGeoData ? fGeoData->fDesc.GetVisLevel() : 0;
 
    // put shapes vector in json array
-   using namespace nlohmann;
+   using json = REveJson;
 
    json shapeVertexArr = json::array();
    int vertexOff = 0;
@@ -842,18 +841,18 @@ int REveGeoTopNodeViz::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    }
    // shape basic array
 
-   j["shapeVertices"] = shapeVertexArr;
+   j["shapeVertices"] = std::move(shapeVertexArr);
 
    // shape basic indices array
-   j["shapeIndices"] = shapeIndexArr;
+   j["shapeIndices"] = std::move(shapeIndexArr);
 
    // shape poly offset array
-   j["shapeIndicesOff"] = shapePolyOffArr;
-   j["shapeIndicesSize"] = shapePolySizeArr;
+   j["shapeIndicesOff"] = std::move(shapePolyOffArr);
+   j["shapeIndicesSize"] = std::move(shapePolySizeArr);
 
-   j["nodeShapeIds"] = nodeShapeIds;
-   j["nodeTrans"] = nodeTrans;
-   j["nodeVisibility"] = nodeVisibility;
+   j["nodeShapeIds"] = std::move(nodeShapeIds);
+   j["nodeTrans"] = std::move(nodeTrans);
+   j["nodeVisibility"] = std::move(nodeVisibility);
    j["fSecondarySelect"] = fAlwaysSecSelect;
 
    // std::cout << "Write Core json " << j.dump(1) << "\n";

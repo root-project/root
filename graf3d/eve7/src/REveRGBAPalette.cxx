@@ -15,8 +15,7 @@
 #include "TVirtualX.h"
 #include "TStyle.h"
 #include "TMath.h"
-#include <nlohmann/json.hpp>
-
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -356,7 +355,7 @@ void REveRGBAPalette::SetOverColorRGBA(UChar_t r, UChar_t g, UChar_t b, UChar_t 
 ////////////////////////////////////////////////////////////////////////////////
 // Prepare streaming information
 //
-Int_t REveRGBAPalette::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveRGBAPalette::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
    j["oAction"] = fOverflowAction;

@@ -18,7 +18,7 @@
 #include "TArrayI.h"
 #include "TClass.h"
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -210,7 +210,7 @@ TClass* REvePointSet::ProjectedClass(const REveProjection*) const
 /// Fill core part of JSON representation. The number of points and the
 /// texture size are the `pts` entry's count and tex, see BuildRenderData().
 
-Int_t REvePointSet::WriteCoreJson(nlohmann::json& j, Int_t rnr_offset)
+Int_t REvePointSet::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
 

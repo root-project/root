@@ -54,7 +54,7 @@ public:
    REveGeoShape(const std::string &name = "REveGeoShape", const std::string &title = "");
    ~REveGeoShape() override;
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void BuildRenderData() override;
 
    Int_t GetNSegments() const { return fNSegments; }

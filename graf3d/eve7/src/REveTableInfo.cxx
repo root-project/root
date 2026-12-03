@@ -22,7 +22,7 @@
 
 #include <sstream>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -173,7 +173,7 @@ REveTableHandle::Entries_t &REveTableViewInfo::RefTableEntries(std::string cname
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveTableViewInfo::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveTableViewInfo::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    auto ret = REveElement::WriteCoreJson(j, rnr_offset);
    j["fDisplayedCollection"] = fDisplayedCollection;

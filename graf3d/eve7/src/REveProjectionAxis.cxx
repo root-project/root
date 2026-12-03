@@ -220,7 +220,7 @@ void REveProjectionAxis::BuildTicks(Int_t ax)
 /// Stream style, mode and the tick sets. Positions are in projected
 /// coordinates; the client maps them to screen with its own camera.
 
-Int_t REveProjectionAxis::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveProjectionAxis::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveText::WriteCoreJson(j, rnr_offset);
 
@@ -231,18 +231,18 @@ Int_t REveProjectionAxis::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
    j["fDrawOrigin"] = fDrawOrigin;
 
    for (int ax = 0; ax < 2; ++ax) {
-      nlohmann::json pos = nlohmann::json::array();
-      nlohmann::json lab = nlohmann::json::array();
-      nlohmann::json maj = nlohmann::json::array();
+      REveJson pos = REveJson::array();
+      REveJson lab = REveJson::array();
+      REveJson maj = REveJson::array();
       for (auto &t : fTicks[ax]) {
          pos.push_back(t.fPos);
          lab.push_back(t.fLabel);
          maj.push_back(t.fMajor);
       }
       std::string key = (ax == 0) ? "H" : "V";
-      j["fTickPos" + key] = pos;
-      j["fTickLab" + key] = lab;
-      j["fTickMaj" + key] = maj;
+      j["fTickPos" + key] = std::move(pos);
+      j["fTickLab" + key] = std::move(lab);
+      j["fTickMaj" + key] = std::move(maj);
    }
 
    return ret;

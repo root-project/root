@@ -22,7 +22,7 @@
 #include <cmath>
 #include <cstring>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace::ROOT::Experimental;
 
@@ -408,7 +408,7 @@ void REveBoxSet::ComputeBBox()
 /// Fill core part of JSON representation. The number of digits drawn and the
 /// texture size are the `inst` entry's count and tex, see BuildRenderData().
 
-Int_t REveBoxSet::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveBoxSet::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    j["boxType"] = int(fBoxType);
    j["shapeType"] = int(fInstanceShape);

@@ -59,8 +59,9 @@ TEST(REveSMorph, Json)
    m->SetThetaMax(0.5f);
    m->SetTexture("checker_8.png");
 
-   nlohmann::json j;
-   int bin = m->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   int bin = m->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(bin, 0);
    EXPECT_EQ(j["render_data"]["rnr_func"], "makeSMorph");
    EXPECT_EQ(j["fTLevel"], 12);
@@ -92,8 +93,9 @@ TEST(REveProjectionAxis, Ticks)
    dst->AddElement(axis);
    axis->UpdateTicks();
 
-   nlohmann::json j;
-   axis->WriteCoreJson(j, -1);
+   REX::REveJson rj;
+   axis->WriteCoreJson(rj, -1);
+   auto j = nlohmann::json::parse(rj.dump());
 
    for (const char *k : {"H", "V"}) {
       std::string key(k);

@@ -35,7 +35,7 @@
 #include <mutex>
 #include <set>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 namespace REX = ROOT::Experimental;
@@ -1626,7 +1626,7 @@ std::string TransBase64(const REveTrans &t)
 /// The motion of `d` as JSON: start time, velocity, acceleration, spin and
 /// trust window, see REveTrans::SetMotion().
 
-nlohmann::json MotionJson(const REveDeltaTrans &d)
+REveJson MotionJson(const REveDeltaTrans &d)
 {
    const REveVectorD &v = d.fVel, &a = d.fAcc, &s = d.fSpinAxis;
    // clang-format off
@@ -1647,7 +1647,7 @@ nlohmann::json MotionJson(const REveDeltaTrans &d)
 /// has. It goes out as JSON, so no offset is reserved in the binary blob for a
 /// message that carries no geometry.
 
-void REveElement::WriteTransJson(nlohmann::json &cj)
+void REveElement::WriteTransJson(REveJson &cj)
 {
    if (fMainTrans)
       cj["matrix"] = TransBase64(*fMainTrans);
@@ -1678,7 +1678,7 @@ const std::string& REveElement::ToString(Bool_t b)
 /// written.
 /// Returns number of bytes written into binary render data.
 
-Int_t REveElement::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveElement::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    j["_typename"]  = IsA()->GetName();
    j["fName"]      = fName;
@@ -1704,13 +1704,13 @@ Int_t REveElement::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
       BuildRenderData();
 
       if (fRenderData) {
-         nlohmann::json rd = {};
+         REveJson rd = {};
 
          rd["rnr_offset"] = rnr_offset;
          rd["rnr_func"]   = fRenderData->GetRnrFunc();
          fRenderData->WriteJson(rd);
 
-         j["render_data"] = rd;
+         j["render_data"] = std::move(rd);
 
          ret = fRenderData->GetBinarySize();
 

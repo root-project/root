@@ -110,7 +110,7 @@ public:
    REveGeoTopNodeData(const char* fileName);
    virtual ~REveGeoTopNodeData() {}
 
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void ProcessSignal(const std::string &);
    REveGeomDescription& RefDescription() {return fDesc;}
 
@@ -166,7 +166,7 @@ private:
 public:
    REveGeoTopNodeViz(const Text_t *n = "REveGeoTopNodeViz", const Text_t *t = "");
    void SetGeoData(REveGeoTopNodeData *d, bool rebuild = true);
-   Int_t WriteCoreJson(nlohmann::json &j, Int_t rnr_offset) override;
+   Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void BuildRenderData() override;
    void ComputeBBox() override;
    void GetIndicesFromBrowserStack(const std::vector<int> &stack, std::set<int>& outStack);

@@ -28,6 +28,8 @@
 namespace ROOT {
 namespace Experimental {
 
+class REveJson;
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Render data of an element: a client maker name and a list of tagged
 /// entries, each a typed array with metadata saying what the client does with
@@ -186,9 +188,7 @@ public:
       }
 
       /// Metadata for render_data.entries[tag]; offset is block-relative.
-      /// Json is nlohmann::json, as below.
-      template <class Json>
-      void WriteJson(Json &j, size_t offset) const;
+      void WriteJson(REveJson &j, size_t offset) const;
    };
 
    REveRenderData() = default;
@@ -208,13 +208,9 @@ public:
    bool Empty() const { return fEntries.empty(); }
 
    /// render_data.size and render_data.entries; offsets are block-relative.
-   /// Json is nlohmann::json, instantiated in REveRenderData.cxx, which keeps
-   /// nlohmann/json.hpp out of this dictionary header.
-   template <class Json>
-   void WriteJson(Json &rd) const;
+   void WriteJson(REveJson &rd) const;
    /// The same for the entries named in tags only, as packed by the tagged Write().
-   template <class Json>
-   void WriteJson(Json &rd, const std::set<std::string> &tags) const;
+   void WriteJson(REveJson &rd, const std::set<std::string> &tags) const;
 
    /// Size of the block in the scene blob, a multiple of kAlign.
    int GetBinarySize() const;

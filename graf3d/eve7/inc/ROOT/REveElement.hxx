@@ -15,6 +15,7 @@
 #include <ROOT/REveTypes.hxx>
 #include <ROOT/REveVector.hxx>
 #include <ROOT/REveProjectionBases.hxx>
+#include <ROOT/REveJson.hxx>
 #include "TString.h"
 
 #include <algorithm>
@@ -23,12 +24,6 @@
 #include <ostream>
 #include <set>
 #include <string>
-
-// rootcling builds each header of the dictionary as its own submodule. A header
-// that reaches nlohmann/json.hpp before REveElement.hxx fails on the library's
-// pragma-once abi_macros.hpp, so a dictionary header includes REveElement.hxx
-// first or leaves json.hpp alone.
-#include <nlohmann/json.hpp>
 
 class TGeoMatrix;
 
@@ -297,8 +292,8 @@ public:
    Int_t        ComposeSceneTrans(REveTrans &t) const;
 
    // clang-format off
-   virtual Int_t WriteCoreJson(nlohmann::json &cj, Int_t rnr_offset);
-   virtual void  WriteTransJson(nlohmann::json &cj);
+   virtual Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset);
+   virtual void  WriteTransJson(REveJson &cj);
    virtual void  BuildRenderData();
    virtual void  BuildRenderEntries(const std::set<std::string> &tags);
    // clang-format on
@@ -371,7 +366,7 @@ public:
    void   CSCApplyMainTransparencyToMatchingChildren() { fCSCBits |= kCSCBApplyMainTransparencyToMatchingChildren; }
 
    virtual bool RequiresExtraSelectionData() const { return false; }
-   virtual void FillExtraSelectionData(nlohmann::json&, const std::set<int>&) const {}
+   virtual void FillExtraSelectionData(REveJson &, const std::set<int> &) const {}
 
    // Change-stamping and change bits
    //---------------------------------

@@ -19,7 +19,7 @@
 
 #include <cassert>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -92,7 +92,7 @@ TClass* REveEllipsoid::ProjectedClass(const REveProjection*) const
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveEllipsoid::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveEllipsoid::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveStraightLineSet::WriteCoreJson(j, rnr_offset);
 
@@ -295,7 +295,7 @@ void REveEllipsoidProjected::UpdateProjection()
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveEllipsoidProjected::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveEllipsoidProjected::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveStraightLineSet::WriteCoreJson(j, rnr_offset);
 

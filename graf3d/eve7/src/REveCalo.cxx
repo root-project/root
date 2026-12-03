@@ -25,7 +25,7 @@
 #include <cassert>
 #include <iostream>
 
-#include <nlohmann/json.hpp>
+#include <ROOT/REveJson.hxx>
 
 using namespace ROOT::Experimental;
 
@@ -456,14 +456,14 @@ void REveCaloViz::SetupHeight(Float_t value, Int_t /*slice*/, Float_t& outH) con
 ///////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveCaloViz::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveCaloViz::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    // The slice colors need to be streamed becuse at EveElement contruction time, streamed caloData
    // is not available. Maybe this is not necessary if EveElements have EveManager globaly available
 
    Int_t ret = REveElement::WriteCoreJson(j, rnr_offset);
    j["dataId"] = fData->GetElementId();
-   j["sliceColors"] =  nlohmann::json::array();
+   j["sliceColors"] = REveJson::array();
    for (int i = 0; i < fData->GetNSlices(); ++i)
    {
       j["sliceColors"].push_back(fData->GetSliceColor(i));
@@ -694,7 +694,7 @@ void REveCalo3D::BuildRenderData()
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveCalo3D::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveCalo3D::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    return REveCaloViz::WriteCoreJson(j, rnr_offset);
 }
@@ -702,29 +702,29 @@ Int_t REveCalo3D::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation for selection.
 
-void REveCalo3D::WriteCoreJsonSelection(nlohmann::json &j, REveCaloData::vCellId_t cells)
+void REveCalo3D::WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t cells)
 {
    // selection
-   auto sarr = nlohmann::json::array();
+   auto sarr = REveJson::array();
    REveCaloData::CellData_t cellData;
    for (REveCaloData::vCellId_i i = cells.begin(); i != cells.end(); i++)
    {
       fData->GetCellData(*i, cellData);
       if (CellInEtaPhiRng(cellData))
       {
-         nlohmann::json jsc;
+         REveJson jsc;
          jsc["t"] = i->fTower;
          jsc["s"] = i->fSlice;
          jsc["f"] = i->fFraction;
-         sarr.push_back(jsc);
+         sarr.push_back(std::move(jsc));
       }
    }
 
-   nlohmann::json rec = {};
+   REveJson rec = {};
    rec["caloVizId"] = GetElementId();
-   rec["cells"] = sarr;
+   rec["cells"] = std::move(sarr);
 
-   j.push_back(rec);
+   j.push_back(std::move(rec));
 }
 
 
@@ -1065,7 +1065,7 @@ void REveCalo2D::ComputeBBox()
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation.
 
-Int_t REveCalo2D::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
+Int_t REveCalo2D::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 {
    Int_t ret = REveCaloViz::WriteCoreJson(j, rnr_offset);
    j["isRPhi"] = IsRPhi();
@@ -1075,10 +1075,10 @@ Int_t REveCalo2D::WriteCoreJson(nlohmann::json &j, Int_t rnr_offset)
 ////////////////////////////////////////////////////////////////////////////////
 /// Fill core part of JSON representation for selection.
 
-void REveCalo2D::WriteCoreJsonSelection(nlohmann::json &j, REveCaloData::vCellId_t cells)
+void REveCalo2D::WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t cells)
 {
    static const REveException eh("REveCalo2D::WriteCoreJsonSelection ");
-   auto sarr = nlohmann::json::array();
+   auto sarr = REveJson::array();
 
    // selection
    // auto cellLists = isSel ? fCellListsSelected : fCellListsHighlighted;
@@ -1120,11 +1120,11 @@ void REveCalo2D::WriteCoreJsonSelection(nlohmann::json &j, REveCaloData::vCellId
             for (Int_t s = 0; s < nSlices; ++s)  {
                if (sliceVal[s] > 0)
                {
-                  nlohmann::json jsc;
+                  REveJson jsc;
                   jsc["b"] = phiBin;
                   jsc["s"] = s;
                   jsc["f"] = sliceVal[s]/sliceValRef[s];
-                  sarr.push_back(jsc);
+                  sarr.push_back(std::move(jsc));
                }
             }
          }
@@ -1184,32 +1184,32 @@ void REveCalo2D::WriteCoreJsonSelection(nlohmann::json &j, REveCaloData::vCellId
                SetupHeight(sliceValsUpRef[s], s, towerHRef);
                if (sliceValsUp[s] > 0) {
                   SetupHeight(sliceValsUp[s], s, towerH);
-                  nlohmann::json jsc;
+                  REveJson jsc;
                   jsc["b"] = etaBin;
                   jsc["s"] = s;
                   jsc["f"] = sliceValsUp[s]/sliceValsUpRef[s];
-                  sarr.push_back(jsc);
+                  sarr.push_back(std::move(jsc));
                }
 
                // phi -
                SetupHeight(sliceValsLowRef[s], s, towerHRef);
                if (sliceValsLow[s] > 0) {
                   SetupHeight(sliceValsLow[s], s, towerH);
-                  nlohmann::json jsc;
+                  REveJson jsc;
                   jsc["b"] = Int_t(-etaBin);
                   jsc["s"] = s;
                   jsc["f"] = sliceValsLow[s]/sliceValsLowRef[s];
-                  sarr.push_back(jsc);
+                  sarr.push_back(std::move(jsc));
                }
             } // slices
          } // if eta bin
       } //eta bins
    } // RhoZ
 
-   nlohmann::json rec = {};
+   REveJson rec = {};
    rec["caloVizId"] = GetElementId();
-   rec["cells"] = sarr;
-   j.push_back(rec);
+   rec["cells"] = std::move(sarr);
+   j.push_back(std::move(rec));
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -56,8 +56,9 @@ TEST(REveStreaming, PointSet)
    REX::REveManager::Create();
    auto ps = MakePoints("points", 10);
 
-   nlohmann::json j;
-   int bin = ps->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   int bin = ps->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
 
    EXPECT_EQ(j["_typename"], "ROOT::Experimental::REvePointSet");
    EXPECT_EQ(j["fName"], "points");
@@ -102,8 +103,9 @@ TEST(REveStreaming, CoreFieldsOnly)
    REX::REveManager::Create();
    auto ps = MakePoints("points", 3);
 
-   nlohmann::json j;
-   EXPECT_EQ(ps->WriteCoreJson(j, -1), 0);
+   REX::REveJson rj;
+   EXPECT_EQ(ps->WriteCoreJson(rj, -1), 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_FALSE(j.contains("render_data"));
    EXPECT_EQ(ps->GetRenderData(), nullptr);
    EXPECT_TRUE(j.contains("fMainColor"));
@@ -119,8 +121,9 @@ TEST(REveStreaming, TextFields)
    t->SetFontSize(0.03f);
    t->SetTextAlign(REX::REveText::kCenterH, REX::REveText::kBottom);
 
-   nlohmann::json j;
-   EXPECT_EQ(t->WriteCoreJson(j, -1), 0);
+   REX::REveJson rj;
+   EXPECT_EQ(t->WriteCoreJson(rj, -1), 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_EQ(j["fText"], "hello");
    EXPECT_EQ(j["fFont"], "LiberationSerif-Regular");
    EXPECT_FLOAT_EQ(j["fFontSize"].get<float>(), 0.03f);
@@ -260,8 +263,9 @@ TEST(REveStreaming, EmptyElementsHaveNoBox)
 
    for (REX::REveElement *e : {(REX::REveElement *)ps, (REX::REveElement *)ls}) {
       EXPECT_EQ(e->AssertBBox(), REX::REveElement::kBBoxNone);
-      nlohmann::json j;
-      EXPECT_EQ(e->WriteCoreJson(j, 0), 0);
+      REX::REveJson rj;
+      EXPECT_EQ(e->WriteCoreJson(rj, 0), 0);
+      auto j = nlohmann::json::parse(rj.dump());
       EXPECT_FALSE(j.contains("render_data"));
       EXPECT_FALSE(j.contains("bbox"));
    }
@@ -277,8 +281,9 @@ TEST(REveStreaming, TextNotInWorld)
    auto t = new REX::REveText("label");
    t->SetText("hello");
 
-   nlohmann::json j;
-   t->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   t->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_FALSE(j.contains("bbox"));
    EXPECT_EQ(j["bbox_not_in_world"], true);
 
@@ -298,8 +303,9 @@ TEST(REveStreaming, BoxTransAndBBox)
       b->SetVertex(i, v[i][0], v[i][1], v[i][2]);
    b->RefMainTrans().SetPos(100, 200, 300);
 
-   nlohmann::json j;
-   b->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   b->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    ASSERT_TRUE(j.contains("render_data"));
    EXPECT_FALSE(j["render_data"].contains("trans_size"));
    ASSERT_TRUE(j["matrix"].is_string());
@@ -418,7 +424,7 @@ TEST(REveStreaming, BoxSetCornerAdders)
    expectBox(scaled, {-10, 0, 0}, {11, 12, 13});
 
    // The first texel holds the centre and the second the half size.
-   nlohmann::json j;
+   REX::REveJson j;
    const int bin = scaled->WriteCoreJson(j, 0);
    std::vector<float> buf(bin / sizeof(float));
    scaled->GetRenderData()->Write(reinterpret_cast<char *>(buf.data()), bin);
@@ -439,13 +445,15 @@ TEST(REveStreaming, EmptiedElementSendsNoRenderData)
    REX::REveManager::Create();
    auto ps = MakePoints("points", 5);
 
-   nlohmann::json j;
-   ps->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   ps->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    ASSERT_TRUE(j.contains("render_data"));
 
    ps->Reset(0);
-   nlohmann::json je;
-   EXPECT_EQ(ps->WriteCoreJson(je, 0), 0);
+   REX::REveJson rje;
+   EXPECT_EQ(ps->WriteCoreJson(rje, 0), 0);
+   auto je = nlohmann::json::parse(rje.dump());
    EXPECT_FALSE(je.contains("render_data"));
    EXPECT_FALSE(je.contains("bbox"));
    EXPECT_EQ(ps->GetRenderData(), nullptr);
@@ -488,8 +496,9 @@ TEST(REveStreaming, GroupingElementNoBBox)
    REX::REveManager::Create();
    auto g = new REX::REveElement("group");
 
-   nlohmann::json j;
-   g->WriteCoreJson(j, 0);
+   REX::REveJson rj;
+   g->WriteCoreJson(rj, 0);
+   auto j = nlohmann::json::parse(rj.dump());
    EXPECT_FALSE(j.contains("render_data"));
    EXPECT_FALSE(j.contains("bbox"));
    EXPECT_EQ(g->AssertBBox(), REX::REveElement::kBBoxNone);
