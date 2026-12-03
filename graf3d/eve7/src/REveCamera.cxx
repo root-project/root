@@ -12,7 +12,8 @@
 #include <ROOT/REveCamera.hxx>
 #include <ROOT/REveManager.hxx>
 
-#include <nlohmann/json.hpp>
+#include "TBufferJSON.h"
+
 #include <iostream>
 
 using namespace ROOT::Experimental;
@@ -71,9 +72,9 @@ void REveCamera::SetCamBaseMtx(const std::vector<Double_t> &arr)
 
 void REveCamera::SetCamBaseMtx(const std::string &json_str)
 {
-   auto j = nlohmann::json::parse(json_str);
-   std::vector<Double_t> arr = j.get<std::vector<Double_t>>();
-   SetCamBaseMtx(arr);
+   auto arr = TBufferJSON::FromJSON<std::vector<Double_t>>(json_str);
+   if (arr)
+      SetCamBaseMtx(*arr);
 }
 
 void REveCamera::SetCamTransMtx(const std::vector<Double_t> &arr)

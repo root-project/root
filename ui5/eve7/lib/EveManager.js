@@ -215,10 +215,11 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
 
          if (!this.handle.isStandalone() || (mir_call == "NextEvent()")) {
 
+            // The keys are the members of REveManager::MIR, read with TBufferJSON::FromJSON().
             let req = {
-               "mir" : mir_call,
+               "fMir" : mir_call,
                "fElementId" : element_id,
-               "class" : element_class
+               "fClass" : element_class
             }
 
             this.handle.send(JSON.stringify(req));

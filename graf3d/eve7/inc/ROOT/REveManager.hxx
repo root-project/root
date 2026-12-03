@@ -86,16 +86,21 @@ public:
       EServerState fVal{Waiting};
    };
 
-   class MIR
-   {
-      public:
-       MIR(const std::string& cmd, ElementId_t id, const std::string& ctype, unsigned connid)
-       :fCmd(cmd), fId(id), fCtype(ctype), fConnId(connid){}
+   /// A method invocation request: call fMir, "Method(args)", on the element
+   /// fElementId of class fClass. A client sends it as a JSON object with these
+   /// member names as keys, which WindowData() reads with TBufferJSON::FromJSON().
+   class MIR {
+   public:
+      MIR() = default;
+      MIR(const std::string &cmd, ElementId_t id, const std::string &ctype, unsigned connid)
+         : fMir(cmd), fElementId(id), fClass(ctype), fConnId(connid)
+      {
+      }
 
-       std::string fCmd;
-       ElementId_t fId;
-       std::string fCtype;
-       unsigned    fConnId;
+      std::string fMir;
+      ElementId_t fElementId{0};
+      std::string fClass;
+      unsigned fConnId{0}; //! the connection it came from, set by the server
    };
 
    struct Logger {
