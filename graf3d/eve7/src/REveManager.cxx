@@ -47,9 +47,11 @@
 
 #include "REveAssetDir.hxx"
 
+#include <algorithm>
 #include <exception>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <iostream>
 #include <regex>
@@ -76,7 +78,9 @@ struct MIR_TL_Data_t
    }
 };
 
-thread_local std::vector<ROOT::RLogEntry> gEveLogEntries;
+// Log entries for the clients, from any thread; the next EndChanges takes them.
+std::mutex gEveLogMutex;
+std::vector<ROOT::RLogEntry> gEveLogEntries;
 thread_local MIR_TL_Data_t gMIRData;
 
 namespace {
@@ -1235,14 +1239,20 @@ void REveManager::SendSceneChanges()
    // send end changes message and log messages
    jobj["content"] = "EndChanges";
 
-   if (!gEveLogEntries.empty()) {
+   std::vector<RLogEntry> logEntries;
+   {
+      std::lock_guard<std::mutex> lock(gEveLogMutex);
+      logEntries.swap(gEveLogEntries);
+   }
+
+   if (!logEntries.empty()) {
       constexpr static int numLevels = static_cast<int>(ELogLevel::kDebug) + 1;
       constexpr static std::array<const char *, numLevels> sTag{
         {"{unset-error-level please report}", "FATAL", "Error", "Warning", "Info", "Debug"}};
 
       jobj["log"] = REveJson::array();
       std::stringstream strm;
-      for (auto entry : gEveLogEntries) {
+      for (auto &entry : logEntries) {
          strm.str("");
          REveJson item = {};
          item["lvl"] = entry.fLevel;
@@ -1255,7 +1265,6 @@ void REveManager::SendSceneChanges()
          item["msg"] = strm.str();
          jobj["log"].push_back(std::move(item));
       }
-      gEveLogEntries.clear();
    }
    SendToAllConnections(jobj.dump());
 }
@@ -1520,6 +1529,7 @@ void REveManager::ErrorHandler(Int_t level, Bool_t abort, const char * location,
    {
       RLogEntry entry(ELogLevel::kError, REveLog());
       entry.fMessage = msg;
+      std::lock_guard<std::mutex> lock(gEveLogMutex);
       gEveLogEntries.emplace_back(entry);
    }
    ::DefaultErrorHandler(level, abort, location, msg);
@@ -1545,14 +1555,36 @@ TStdExceptionHandler::EStatus REveManager::RExceptionHandler::Handle(std::except
    return kSEProceed;
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
-/// Utility to stream loggs to client.
-/// Return false to supress further emission
+/// Keep the entry, of any channel, for the clients and print it as
+/// RLogHandlerDefault does. Returns false: RLogHandlerDefault prints through
+/// the error handler, which is ErrorHandler(), and that would keep it again.
 
 bool REveManager::Logger::Handler::Emit(const RLogEntry &entry)
 {
-   gEveLogEntries.emplace_back(entry);
+   {
+      std::lock_guard<std::mutex> lock(gEveLogMutex);
+      gEveLogEntries.emplace_back(entry);
+   }
+
+   constexpr static int numLevels = static_cast<int>(ELogLevel::kDebug) + 1;
+   int cappedLevel = std::min(static_cast<int>(entry.fLevel), numLevels - 1);
+   constexpr static std::array<const char *, numLevels> sTag{
+      {"{unset-error-level please report}", "FATAL", "Error", "Warning", "Info", "Debug"}};
+   static constexpr const int errorLevelOld[] = {kFatal /*unset*/, kFatal, kError, kWarning, kInfo, kInfo /*debug*/};
+
+   std::stringstream strm;
+   auto channel = entry.fChannel;
+   if (channel && !channel->GetName().empty())
+      strm << '[' << channel->GetName() << "] ";
+   strm << sTag[cappedLevel];
+   if (!entry.fLocation.fFile.empty())
+      strm << " " << entry.fLocation.fFile << ':' << entry.fLocation.fLine;
+   if (!entry.fLocation.fFuncName.empty())
+      strm << " in " << entry.fLocation.fFuncName;
+
+   ::DefaultErrorHandler(errorLevelOld[cappedLevel], entry.fLevel == ELogLevel::kFatal, strm.str().c_str(),
+                         entry.fMessage.c_str());
    return false;
 }
 
