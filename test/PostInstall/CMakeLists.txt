@@ -91,6 +91,22 @@ if(BUILD_TESTING)
 
   endif()
 
+  # Check that libCling does not export the LLVM and Clang symbols linked into it
+  if(NOT WIN32)
+    if(TARGET ROOT::Cling)
+      set(LIBCLING $<TARGET_FILE:ROOT::Cling>)
+    else()
+      find_library(LIBCLING NAMES Cling libCling PATHS ${ROOT_LIBRARY_DIR} NO_DEFAULT_PATH)
+    endif()
+    if(CMAKE_NM)
+      add_test(NAME libCling-exported-symbols
+        COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DLIBCLING=${LIBCLING}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/check-libCling-exports.cmake)
+    else()
+      message(WARNING "nm not found, not checking the symbols exported by libCling")
+    endif()
+  endif()
+
   if(TARGET ROOT::ROOTVecOps)
     add_executable(RVec testRVec.cxx)
     target_link_libraries(RVec PUBLIC ROOT::ROOTVecOps)
