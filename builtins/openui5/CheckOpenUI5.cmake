@@ -2,7 +2,10 @@
 # is present in the (trimmed) openui5 runtime.
 #
 # Usage: cmake -DOPENUI5_DIR=<distribution directory> -DUI5_DIR=<ROOT's ui5/>
-#              -DJSROOT_DIR=<JSROOT's modules/> -P CheckOpenUI5.cmake
+#              [-DJSROOT_DIR=<JSROOT's modules/>] -P CheckOpenUI5.cmake
+#
+# JSROOT_DIR is optional: without builtin_jsroot, JSROOT is not in the build
+# tree and only ROOT's own sources are checked.
 #
 # References are found as string literals: module paths like
 # 'sap/m/Button' (sap.ui.define, sap.ui.require), and library or namespace
@@ -17,7 +20,11 @@ if(NOT IS_DIRECTORY "${resources}")
 endif()
 
 set(files)
-foreach(dir IN ITEMS "${UI5_DIR}" "${JSROOT_DIR}")
+set(dirs "${UI5_DIR}")
+if(DEFINED JSROOT_DIR)
+  list(APPEND dirs "${JSROOT_DIR}")
+endif()
+foreach(dir IN LISTS dirs)
   if(NOT IS_DIRECTORY "${dir}")
     message(FATAL_ERROR "'${dir}' is not a directory")
   endif()
@@ -25,7 +32,8 @@ foreach(dir IN ITEMS "${UI5_DIR}" "${JSROOT_DIR}")
   list(APPEND files ${found})
 endforeach()
 if(NOT files)
-  message(FATAL_ERROR "No sources found in '${UI5_DIR}' and '${JSROOT_DIR}'")
+  list(JOIN dirs "' and '" dirs)
+  message(FATAL_ERROR "No sources found in '${dirs}'")
 endif()
 
 set(modules)
