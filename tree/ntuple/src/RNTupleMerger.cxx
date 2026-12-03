@@ -1051,6 +1051,7 @@ class RNTupleAttrMergeActionsDefault final : public RNTupleMergeActions {
    std::unique_ptr<RNTupleAttrMergeActions> fUserActions;
    std::unique_ptr<ROOT::RNTupleModel> fUserModel;
    std::unique_ptr<ROOT::REntry> fScopedEntry;
+   ROOT::NTupleSize_t fLatestEntryLoaded = std::numeric_limits<ROOT::NTupleSize_t>::max();
 
    using UserAction_t = ENTupleMergeActionResult (RNTupleAttrMergeActions::*)(ROOT::REntry &, ROOT::RNTupleAttrRange &,
                                                                               const RNTupleMergeActionContext &);
@@ -1111,6 +1112,7 @@ public:
       // We don't do this in OnSourceEnd because we need to preserve the last source's pointers for BeforeCommit.
       fRangeStartPtr = nullptr;
       fRangeLenPtr = nullptr;
+      fLatestEntryLoaded = std::numeric_limits<ROOT::NTupleSize_t>::max();
    }
 
    ENTupleMergeActionResult OnFill(ROOT::REntry &metaEntry, const RNTupleMergeActionContext &ctx) final
@@ -1120,8 +1122,12 @@ public:
       if (!fRangeStartPtr)
          InitSource(metaEntry, ctx);
 
-      // Shift _rangeStart field by the number of main entries we already written in the destination
-      *fRangeStartPtr += fAttrEntryStartOffset;
+      // Shift _rangeStart field by the number of main entries we already written in the destination.
+      // The `if` is here to guard against being invoked multiple times per entry due to kEmitMulti.
+      if (ctx.fSourceEntryIndex != fLatestEntryLoaded) {
+         *fRangeStartPtr += fAttrEntryStartOffset;
+         fLatestEntryLoaded = ctx.fSourceEntryIndex;
+      }
 
       auto result = ENTupleMergeActionResult::kEmit;
       if (fUserActions)
