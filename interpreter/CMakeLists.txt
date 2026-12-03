@@ -103,9 +103,13 @@ set(LLVM_ENABLE_THREADS OFF CACHE BOOL "")
 
 set(CMAKE_REQUIRED_QUIET 1)  # Make the configuration of LLVM quiet
 
-set(ROOT_CLING_TARGET "Native")
-if(cuda)
-  string(APPEND ROOT_CLING_TARGET ";NVPTX")
+# LLVM targets that libCling links and initialises: "Native", "all" or a list of
+# LLVM target names. Can be set by the user, e.g. -DROOT_CLING_TARGET=all.
+if(NOT DEFINED ROOT_CLING_TARGET)
+  set(ROOT_CLING_TARGET "Native")
+  if(cuda)
+    string(APPEND ROOT_CLING_TARGET ";NVPTX")
+  endif()
 endif()
 
 if(MSVC)
@@ -443,6 +447,32 @@ else()
   # Forward CLANG_INSTALL_PREFIX and CLANG_INCLUDE_DIRS for use by core/clingutils/CMakeLists.txt
   set(CLANG_INSTALL_PREFIX ${CLANG_INSTALL_PREFIX} PARENT_SCOPE)
   set(CLANG_INCLUDE_DIRS ${CLANG_INCLUDE_DIRS} PARENT_SCOPE)
+endif()
+
+if(NOT builtin_llvm)
+  # LLVMConfig.cmake (also included by ClangConfig.cmake) sets LLVM_TARGETS_TO_BUILD to
+  # all targets of the external LLVM. Restrict it to ROOT_CLING_TARGET, so that cling
+  # links and initialises only those.
+  if(NOT "all" IN_LIST ROOT_CLING_TARGET)
+    set(_cling_targets)
+    foreach(_target ${ROOT_CLING_TARGET})
+      set(_arch ${_target})
+      if(_target STREQUAL "Native" OR _target STREQUAL "host")
+        set(_arch "${LLVM_NATIVE_ARCH}")
+      endif()
+      if(_arch AND _arch IN_LIST LLVM_TARGETS_TO_BUILD)
+        list(APPEND _cling_targets ${_arch})
+      else()
+        message(WARNING "LLVM target '${_target}' from ROOT_CLING_TARGET is not available in LLVM ${LLVM_PACKAGE_VERSION}")
+      endif()
+    endforeach()
+    if(NOT _cling_targets)
+      message(FATAL_ERROR "None of the LLVM targets in ROOT_CLING_TARGET (${ROOT_CLING_TARGET}) is available in LLVM ${LLVM_PACKAGE_VERSION} (${LLVM_TARGETS_TO_BUILD})")
+    endif()
+    list(REMOVE_DUPLICATES _cling_targets)
+    set(LLVM_TARGETS_TO_BUILD ${_cling_targets})
+  endif()
+  message(STATUS "Cling will use the LLVM targets: ${LLVM_TARGETS_TO_BUILD}")
 endif()
 
 # Reset the compiler flags after compiling LLVM and Clang
