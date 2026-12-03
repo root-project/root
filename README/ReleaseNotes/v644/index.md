@@ -51,6 +51,8 @@ RenderCore, the WebGL engine of the REve client, is fetched at build time as the
 
 ## Histograms
 
+* `TH2::ProjectionX()`, `ProjectionY()`, `ProfileX()` and `ProfileY()` no longer read the letters of a graphical cut name given as `[name]` in the option string as options. For example, `ProfileX("p", 1, 2, "[cutg]")` used to select the `g` error option because the cut name contains a `g`, which also affected cuts created with the mouse, named `CUTG`, and a cut given as `[mycode]` drew the projection (`d`) over the original axis range (`o`), also in the slices made by `FitSlicesX()` and `FitSlicesY()`. Such profiles now get the default error option; pass the error option explicitly if you relied on this, as in `"[cutg] g"`.
+
 ## Math
 
 ## RooFit

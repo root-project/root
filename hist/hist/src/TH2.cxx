@@ -1828,18 +1828,31 @@ TH2 *TH2::Rebin2D(Int_t nxgroup, Int_t nygroup, const char *newname, const Doubl
    return hnew;
 }
 
+static TString ExtractProjectionCut(TString &options)
+{
+   auto start = options.Index("[");
+   // The draw option "][" does not start a graphical cut.
+   while (start > 0 && options[start - 1] == ']')
+      start = options.Index("[", start + 1);
+   if (start == kNPOS)
+      return {};
+
+   const auto end = options.Index("]", start + 1);
+   if (end == kNPOS)
+      return {};
+
+   const auto length = end - start + 1;
+   TString cut = options(start, length);
+   options.Replace(start, length, " ");
+   return cut;
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 
 TProfile *TH2::DoProfile(bool onX, const char *name, Int_t firstbin, Int_t lastbin, Option_t *option) const
 {
    TString opt = option;
-   // extract cut infor
-   TString cut;
-   Int_t i1 = opt.Index("[");
-   if (i1>=0) {
-      Int_t i2 = opt.Index("]");
-      cut = opt(i1,i2-i1+1);
-   }
+   TString cut = ExtractProjectionCut(opt);
    opt.ToLower();
    bool originalRange = opt.Contains("o");
    bool useWidth = opt.Contains("width");
@@ -1908,7 +1921,7 @@ TProfile *TH2::DoProfile(bool onX, const char *name, Int_t firstbin, Int_t lastb
    }
 
    Int_t ncuts = 0;
-   if (opt.Contains("[")) {
+   if (!cut.IsNull()) {
       ((TH2 *)this)->GetPainter();
       if (fPainter) ncuts = fPainter->MakeCuts((char*)cut.Data());
    }
@@ -2136,12 +2149,7 @@ TH1D *TH2::DoProjection(bool onX, const char *name, Int_t firstbin, Int_t lastbi
    const TAxis* inAxis;
 
    TString opt = option;
-   TString cut;
-   Int_t i1 = opt.Index("[");
-   if (i1>=0) {
-      Int_t i2 = opt.Index("]");
-      cut = opt(i1,i2-i1+1);
-   }
+   TString cut = ExtractProjectionCut(opt);
    opt.ToLower();  //must be called after having parsed the cut name
    bool originalRange = opt.Contains("o");
    bool useWidth = opt.Contains("width");
@@ -2221,7 +2229,7 @@ TH1D *TH2::DoProjection(bool onX, const char *name, Int_t firstbin, Int_t lastbi
    }
 
    Int_t ncuts = 0;
-   if (opt.Contains("[")) {
+   if (!cut.IsNull()) {
       ((TH2 *)this)->GetPainter();
       if (fPainter) ncuts = fPainter->MakeCuts((char*)cut.Data());
    }
