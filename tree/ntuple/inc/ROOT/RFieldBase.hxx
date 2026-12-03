@@ -88,6 +88,10 @@ public:
    ~RFieldSharedStringPoolRaii() { CallSetSharedStringPoolOnField(fOldPool); }
 };
 
+// The builder should be unset except for the field ID, e.g. returned from RPageSink::NewField()
+// Doesn't set the projection information because the information is not part of the RFieldBase.
+void FillDescriptorFromField(const RFieldBase &field, RFieldDescriptorBuilder &builder);
+
 } // namespace Internal
 
 // clang-format off

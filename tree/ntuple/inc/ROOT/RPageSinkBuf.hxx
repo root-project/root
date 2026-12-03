@@ -130,6 +130,8 @@ public:
 
    void SetTaskScheduler(RNTupleTaskScheduler *taskScheduler) final { fTaskScheduler = taskScheduler; }
 
+   RFieldDescriptorBuilder NewField() final;
+   void CommitField(RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor) final {}
 

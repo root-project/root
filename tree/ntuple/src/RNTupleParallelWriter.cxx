@@ -31,8 +31,10 @@ using ROOT::DescriptorId_t;
 using ROOT::NTupleSize_t;
 using ROOT::RColumnDescriptor;
 using ROOT::RExtraTypeInfoDescriptor;
+using ROOT::RFieldDescriptor;
 using ROOT::RNTupleDescriptor;
 using ROOT::Internal::RColumnDescriptorBuilder;
+using ROOT::Internal::RFieldDescriptorBuilder;
 using ROOT::Internal::RNTupleModelChangeset;
 using ROOT::Internal::RPage;
 using ROOT::Internal::RPageSink;
@@ -80,6 +82,8 @@ public:
 
    const RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
 
+   RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
+   void CommitField(RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
    void CommitColumn(RColumnDescriptor) final {}
 

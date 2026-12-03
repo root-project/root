@@ -1310,6 +1310,21 @@ ROOT::Internal::RPagePersistentSink::RPagePersistentSink(std::string_view name,
 
 ROOT::Internal::RPagePersistentSink::~RPagePersistentSink() {}
 
+ROOT::Internal::RFieldDescriptorBuilder ROOT::Internal::RPagePersistentSink::NewField()
+{
+   RFieldDescriptorBuilder fieldBuilder(fDescriptorBuilder.GetStringPool());
+   fieldBuilder.FieldId(fDescriptorBuilder.GetDescriptor().GetNFields());
+   return fieldBuilder;
+}
+
+void ROOT::Internal::RPagePersistentSink::CommitField(RFieldDescriptor fieldDesc)
+{
+   const auto fieldId = fieldDesc.GetId();
+   const auto parentId = fieldDesc.GetParentId();
+   fDescriptorBuilder.AddField(std::move(fieldDesc));
+   fDescriptorBuilder.AddFieldLink(parentId, fieldId);
+}
+
 ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPagePersistentSink::NewColumn()
 {
    const auto columnId = fDescriptorBuilder.GetDescriptor().GetNPhysicalColumns();
@@ -1354,13 +1369,6 @@ void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNT
       fDescriptorBuilder.ShiftAliasColumns(nNewPhysicalColumns);
    }
 
-   auto addField = [&](ROOT::RFieldBase &f) {
-      auto fieldId = descriptor.GetNFields();
-      fDescriptorBuilder.AddField(f, fieldId);
-      fDescriptorBuilder.AddFieldLink(f.GetParent()->GetOnDiskId(), fieldId);
-      f.SetOnDiskId(fieldId);
-      ROOT::Internal::CallConnectPageSinkOnField(f, *this, firstEntry); // issues in turn calls to `AddColumn()`
-   };
    auto addProjectedField = [&](ROOT::RFieldBase &f) {
       auto fieldId = descriptor.GetNFields();
       auto sourceFieldId =
@@ -1387,9 +1395,10 @@ void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNT
    R__ASSERT(firstEntry >= fPrevClusterNEntries);
    const auto nColumnsBeforeUpdate = descriptor.GetNPhysicalColumns();
    for (auto f : changeset.fAddedFields) {
-      addField(*f);
+      // ConnectPageSink issues in turn calls to `NewColumn()/CommitColumn()`
+      ROOT::Internal::CallConnectPageSinkOnField(*f, *this, firstEntry);
       for (auto &descendant : *f)
-         addField(descendant);
+         ROOT::Internal::CallConnectPageSinkOnField(descendant, *this, firstEntry);
    }
    for (auto f : changeset.fAddedProjectedFields) {
       addProjectedField(*f);

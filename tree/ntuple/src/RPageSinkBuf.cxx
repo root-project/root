@@ -65,6 +65,15 @@ ROOT::Internal::RPageSinkBuf::~RPageSinkBuf()
    WaitForAllTasks();
 }
 
+ROOT::Internal::RFieldDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewField()
+{
+   // Field Zero would have id 0.
+   ++fNFields;
+   RFieldDescriptorBuilder fieldBuilder;
+   fieldBuilder.FieldId(fNFields);
+   return fieldBuilder;
+}
+
 ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewColumn()
 {
    RColumnDescriptorBuilder columnBuilder;
@@ -77,9 +86,6 @@ void ROOT::Internal::RPageSinkBuf::ConnectFields(const std::vector<ROOT::RFieldB
                                                  ROOT::NTupleSize_t firstEntry)
 {
    auto connectField = [&](ROOT::RFieldBase &f) {
-      // Field Zero would have id 0.
-      ++fNFields;
-      f.SetOnDiskId(fNFields);
       CallConnectPageSinkOnField(f, *this, firstEntry); // issues in turn calls to `AddColumn()`
    };
    for (auto *f : fields) {
