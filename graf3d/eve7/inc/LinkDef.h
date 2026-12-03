@@ -86,6 +86,7 @@
 
 // REveManager
 #pragma link C++ class ROOT::Experimental::REveManager+;
+#pragma link C++ class ROOT::Experimental::REveManager::MIR+;
 #pragma link C++ global ROOT::Experimental::gEve;
 
 // REveVSD
