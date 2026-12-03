@@ -3,10 +3,6 @@
 void single();
 
 void script2() {
-  TFile f;
-}
-
-void script() {
+   TFile f;
    single();
-   script2();
 }
