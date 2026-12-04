@@ -3,10 +3,20 @@ message(STATUS "Building AdaptiveCpp for SYCL support.")
 include(FetchContent)
 
 if(NOT DEFINED ADAPTIVE_CPP_SOURCE_DIR)
+  # A release tarball, kept in ROOT_DOWNLOAD_DIR like the builtins' archives
+  # (AdaptiveCpp's CMake recognises tarballs and leaves out the git suffix).
+  set(_acpp_tag ROOT-acpp-v25.02.0-20250926-01)
+  set(_acpp_archive AdaptiveCpp-${_acpp_tag}.tar.gz)
+  set(_acpp_url https://github.com/root-project/AdaptiveCpp/archive/refs/tags/${_acpp_tag}.tar.gz)
+  set(_acpp_hash SHA256=69ee7a0264863fa15916e7b12fa504ad78eac8fce7857df86c86b11bce7fc59d)
+  ROOT_CHECK_DOWNLOAD(AdaptiveCpp FILE ${ROOT_DOWNLOAD_DIR}/${_acpp_archive}
+                      URL_HASH ${_acpp_hash} URLS ${_acpp_url})
   FetchContent_Declare(
     AdaptiveCpp
-    GIT_REPOSITORY https://github.com/root-project/AdaptiveCpp.git
-    GIT_TAG ROOT-acpp-v25.02.0-20250926-01)
+    URL ${_acpp_url}
+    URL_HASH ${_acpp_hash}
+    DOWNLOAD_DIR ${ROOT_DOWNLOAD_DIR}
+    DOWNLOAD_NAME ${_acpp_archive})
   FetchContent_GetProperties(AdaptiveCpp)
   if(NOT AdaptiveCpp_POPULATED)
     FetchContent_Populate(AdaptiveCpp)
