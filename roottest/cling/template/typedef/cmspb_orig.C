@@ -4100,7 +4100,7 @@ ostream& ostream::operator <<(long x)
 {
   if(x_width) {
     char buf[50];
-    sprintf(buf,"%d",x);
+    snprintf(buf,sizeof(buf),"%d",x);
     if(x_width>strlen(buf)) 
       for(int i=strlen(buf);i<x_width;i++) fputc(' ',fout);
     x_width=0;
@@ -4113,7 +4113,7 @@ ostream& ostream::operator <<(unsigned long x)
 {
   if(x_width) {
     char buf[50];
-    sprintf(buf,"%u",x);
+    snprintf(buf,sizeof(buf),"%u",x);
     if(x_width>strlen(buf)) 
       for(int i=strlen(buf);i<x_width;i++) fputc(' ',fout);
     x_width=0;
@@ -4126,7 +4126,7 @@ ostream& ostream::operator <<(double d)
 {
   if(x_width) {
     char buf[50];
-    sprintf(buf,"%g",d);
+    snprintf(buf,sizeof(buf),"%g",d);
     if(x_width>strlen(buf)) 
       for(int i=strlen(buf);i<x_width;i++) fputc(' ',fout);
     x_width=0;
@@ -4139,7 +4139,7 @@ ostream& ostream::operator <<(void *p)
 {
   if(x_width) {
     char buf[50];
-    sprintf(buf,"0x%x",p);
+    snprintf(buf,sizeof(buf),"0x%x",p);
     if(x_width>strlen(buf)) 
       for(int i=strlen(buf);i<x_width;i++) fputc(' ',fout);
     x_width=0;

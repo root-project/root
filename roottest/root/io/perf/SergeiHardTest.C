@@ -104,8 +104,8 @@ void DoDummy() {
 }
 
 void RunTest(const char* name, int numentries, int BufferSize) {
-   char title[200];
-   sprintf(title, "%d events, 10 branches, 10 floats in brunch, Basket size = %d", numentries, BufferSize*sizeof(Float_t)*10);
+   TString title;
+   title.Form("%d events, 10 branches, 10 floats in brunch, Basket size = %d", numentries, BufferSize*sizeof(Float_t)*10);
 
    TH1D* histoRes = new TH1D(name, title, 10, 0.5, 10.5);
    histoRes->GetXaxis()->SetTitle("Number of active branches");
