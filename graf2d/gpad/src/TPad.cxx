@@ -2315,7 +2315,8 @@ void TPad::ExecuteEventAxis(Int_t event, Int_t px, Int_t py, TAxis *axis)
          inter->ratio2 = (AbsPixeltoY(py) - GetUymin())/(GetUymax() - GetUymin());
          inter->py2old = GetUymin() + inter->ratio2 * (GetUymax() - GetUymin());
       }
-      inter->PaintZoomBox(*this);
+      if (!view)
+         inter->PaintZoomBox(*this);
       break;
 
    case kWheelUp: {
