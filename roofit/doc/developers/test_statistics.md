@@ -206,7 +206,6 @@ This is because the workers are separate processes that may get unpredictably de
 
 To measure the runtime of tasks, the `TimingAnalysis` option can be switched on by setting the `timingAnalysis` member of the `RooMinimizer::Config` object to `true`.
 Note that this is an experimental feature.
-The resulting timing JSON output can be analyzed visually with the `RooFit::MultiProcess::HeatmapAnalyzer` class.
 
 
 ## Caveats

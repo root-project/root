@@ -1021,8 +1021,7 @@ std::unique_ptr<RooAbsReal> RooAbsPdf::createNLLImpl(RooAbsData &data, const Roo
  *                                                                                                      determines into how many tasks to split the likelihood, where the default of
  *                                                                                                      zero keeps the automatic task-splitting settings of `RooFit::MultiProcess`.
  * <tr><td> `TimingAnalysis(bool flag)`   <td> **Experimental** - Log timings. This feature logs timings with NewStyle likelihoods on multiple processes simultaneously
- *                                         and outputs the timings at the end of a run to json log files, which can be analyzed with the
- *                                         `RooFit::MultiProcess::HeatmapAnalyzer`. Only works with simultaneous likelihoods.
+ *                                         and outputs the timings at the end of a run to json log files. Only works with simultaneous likelihoods.
  * </table>
  */
 
