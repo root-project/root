@@ -307,6 +307,7 @@ jobs:
       - name: Set up environment
         env:
           AWS_ACCESS_KEY_ID: ${{ env.SCCACHE_ENABLED == 'true' && vars.SCCACHE_S3_ACCESS_KEY || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.SCCACHE_ENABLED == 'true' && secrets.SCCACHE_S3_ACCESS_SECRET || '' }}
         shell: cmd
         run: |
           if "%SCCACHE_ENABLED%"=="true" (
@@ -315,6 +316,7 @@ jobs:
               >>"%GITHUB_ENV%" echo SCCACHE_S3_NO_CREDENTIALS=1
             ) else (
               >>"%GITHUB_ENV%" echo AWS_ACCESS_KEY_ID=%AWS_ACCESS_KEY_ID%
+              >>"%GITHUB_ENV%" echo AWS_SECRET_ACCESS_KEY=%AWS_SECRET_ACCESS_KEY%
             )
           )
 
@@ -323,7 +325,6 @@ jobs:
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          AWS_SECRET_ACCESS_KEY: ${{ env.SCCACHE_ENABLED == 'true' && secrets.SCCACHE_S3_ACCESS_SECRET || '' }}
           SCCACHE_LOG: debug
           SCCACHE_ERROR_LOG: ${{ runner.temp }}\sccache.log
         shell: cmd
