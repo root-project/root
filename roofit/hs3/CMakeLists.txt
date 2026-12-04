@@ -23,13 +23,11 @@ PRIVATE
   src/HS3Writer.cxx
   src/JSONInterface.cxx
 PRIVATE
-  FILE_SET private_header_files TYPE HEADERS BASE_DIRS src/ FILES
+  FILE_SET private_header_files TYPE HEADERS BASE_DIRS inc/ src/ FILES
     src/HS3Builder.h
     src/HS3Document.h
     src/HS3Schema.h
     src/JSONReadRecorder.h
-PUBLIC
-  FILE_SET HEADERS TYPE HEADERS BASE_DIRS inc/ FILES
     inc/RooFit/Detail/JSONInterface.h
 )
 set_target_properties(hs3cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -55,6 +53,7 @@ PRIVATE
     src/JSONIOUtils.h
 PUBLIC
   FILE_SET HEADERS TYPE HEADERS BASE_DIRS inc/ FILES
+    inc/RooFit/Detail/JSONInterface.h # needs to be repeated for proper installation since it's private in hs3cpp
     inc/RooFitHS3/JSONIO.h
     inc/RooFitHS3/RooJSONFactoryWSTool.h
   FILE_SET linkDef TYPE HEADERS BASE_DIRS inc/ FILES
