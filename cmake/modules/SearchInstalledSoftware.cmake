@@ -4,78 +4,7 @@
 # For the licensing terms see $ROOTSYS/LICENSE.
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
-#----------------------------------------------------------------------------
-# macro ROOT_CHECK_CONNECTION(option)
-# Try to download a file to check internet connection.
-# If fail-on-missing=ON is set, a failed connection check will cause a fatal
-# configuration error.
-# Input variables:
-#    option:
-#        A hint to the user on which option to set to avoid the part of the
-#        configuration that requested the connection check.
-# Output variables:
-#    NO_CONNECTION:
-#        This variable is set based on the result of the connection check:
-#          - FALSE: An active internet connection was found.
-#          - TRUE: No internet connection was found or the download failed.
-# Note: if the value of NO_CONNECTION is already FALSE, when calling the
-#       macro, the connection check will not run again.
-# Note: if ROOT_DOWNLOAD_DIR already contains archives, the check is skipped:
-#       the archives of the builtins are taken from there, so the build is
-#       expected to work without network access (see RootBuildOptions.cmake).
-#----------------------------------------------------------------------------
-macro(ROOT_CHECK_CONNECTION option)
-  # Do something only if connection check is not already done
-  if(NOT DEFINED NO_CONNECTION)
-    file(GLOB _root_downloaded_archives
-         "${ROOT_DOWNLOAD_DIR}/*.tar.gz" "${ROOT_DOWNLOAD_DIR}/*.tgz"
-         "${ROOT_DOWNLOAD_DIR}/*.tar.bz2" "${ROOT_DOWNLOAD_DIR}/*.zip")
-    if(_root_downloaded_archives)
-      message(STATUS "ROOT_DOWNLOAD_DIR already contains archives, skipping the internet connectivity check")
-      set(NO_CONNECTION FALSE)
-    elseif(NOT check_connection)
-      # If the connection check is disabled, just assume there is internet
-      # connection
-      set(NO_CONNECTION FALSE)
-    else()
-      message(STATUS "Checking internet connectivity")
-      file(DOWNLOAD https://root.cern/files/cmake_connectivity_test.txt ${CMAKE_CURRENT_BINARY_DIR}/cmake_connectivity_test.txt
-        TIMEOUT 10 STATUS DOWNLOAD_STATUS
-      )
-      # Get the status code from the download status
-      list(GET DOWNLOAD_STATUS 0 STATUS_CODE)
-      # Check if download was successful.
-      if(${STATUS_CODE} EQUAL 0)
-        # Success
-        message(STATUS "Checking internet connectivity - found")
-        # Now let's delete the file
-        file(REMOVE ${CMAKE_CURRENT_BINARY_DIR}/cmake_connectivity_test.txt)
-        set(NO_CONNECTION FALSE)
-      else()
-        # Error
-        if(fail-on-missing)
-          message(FATAL_ERROR "No internet connection. Please check your connection, set '-D${option}' or disable 'fail-on-missing' to automatically disable options requiring internet access. You can also bypass the connection check with -Dcheck_connection=OFF.")
-        endif()
-        message(STATUS "Checking internet connectivity - failed: will not automatically download external dependencies. You can bypass the connection check with -Dcheck_connection=OFF.")
-        set(NO_CONNECTION TRUE)
-      endif()
-    endif()
-    unset(_root_downloaded_archives)
-  endif()
-endmacro()
-
-#----------------------------------------------------------------------------
-# macro ROOT_CHECK_CONNECTION_AND_DISABLE_OPTION(option_name)
-# Check internet connection. If no connection, either disable the option or
-# stop the configuration with a FATAL_ERROR in case of fail-on-missing=ON.
-#----------------------------------------------------------------------------
-macro(ROOT_CHECK_CONNECTION_AND_DISABLE_OPTION option_name)
-  ROOT_CHECK_CONNECTION("${option_name}=OFF")
-  if(NO_CONNECTION)
-    message(STATUS "No internet connection, disabling '${option_name}' option")
-    set(${option_name} OFF CACHE BOOL "Disabled because there is no internet connection" FORCE)
-  endif()
-endmacro()
+include(RootPrivateMacros)
 
 # Building Clad requires an internet connection, if we're not side-loading the source directory
 if(clad AND NOT DEFINED CLAD_SOURCE_DIR)
