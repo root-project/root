@@ -4182,6 +4182,14 @@ int RootClingMain(int argc,
 #endif
       clingArgsInterpreter.push_back("-fmodule-name=" + moduleName.str());
 
+      // Implicit template instantiations that nothing in a module refers to
+      // are not written to it: the interpreter instantiates them again if it
+      // needs them. This also applies to the modules that clang builds
+      // implicitly (std, libc, ...). The ones we generate a dictionary for
+      // are kept, see below.
+      clingArgsInterpreter.push_back("-Xclang");
+      clingArgsInterpreter.push_back("-fmodules-skip-unreferenced-implicit-instantiations");
+
       std::string moduleCachePath = llvm::sys::path::parent_path(gOptSharedLibFileName).str();
       // FIXME: This is a horrible workaround to fix the incremental builds.
       // The enumerated modules are built by clang impicitly based on #include of
@@ -4994,7 +5002,19 @@ int RootClingMain(int argc,
    // module file that we currently generate.
    {
       cling::Interpreter::PushTransactionRAII RAII(&interp);
-      CI->getSema().getASTConsumer().HandleTranslationUnit(CI->getSema().getASTContext());
+      clang::ASTConsumer &consumer = CI->getSema().getASTConsumer();
+      if (gOptCxxModule) {
+         // The dictionaries are found at run time through these declarations
+         // (e.g. TClass::GetClass("vector<MyClass>")), so the module file has
+         // to contain them even if nothing in the headers refers to them.
+         for (auto const &annRcd : scan.fSelectedClasses)
+            consumer.HandleSerializationRoot(annRcd.GetRecordDecl());
+         for (const clang::FunctionDecl *func : scan.fSelectedFunctions)
+            consumer.HandleSerializationRoot(func);
+         for (const clang::VarDecl *var : scan.fSelectedVariables)
+            consumer.HandleSerializationRoot(var);
+      }
+      consumer.HandleTranslationUnit(CI->getSema().getASTContext());
    }
 
    // Add the warnings
