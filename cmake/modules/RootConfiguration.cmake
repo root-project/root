@@ -580,6 +580,23 @@ configure_file(${CMAKE_SOURCE_DIR}/config/rootrc.in ${CMAKE_BINARY_DIR}/etc/syst
 # file used in TROOT.cxx, not need in include/ dir and not need to install
 configure_file(${CMAKE_SOURCE_DIR}/config/RConfigOptions.in ginclude/RConfigOptions.h NEWLINE_STYLE UNIX)
 
+# ROOT_CLING_EXTRA_ARGS as C string literals for rootcling and TCling.
+set(clingextraargs)
+foreach(arg IN LISTS ROOT_CLING_EXTRA_ARGS)
+  string(REPLACE "\\" "\\\\" arg "${arg}")
+  string(REPLACE "\"" "\\\"" arg "${arg}")
+  string(APPEND clingextraargs "\"${arg}\", ")
+endforeach()
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/ginclude/clingExtraArgs.h CONTENT
+"#ifndef ROOT_clingExtraArgs
+#define ROOT_clingExtraArgs
+
+// ROOT_CLING_EXTRA_ARGS, as string literals each followed by a comma.
+#define R__CLING_EXTRA_ARGS @clingextraargs@
+
+#endif
+" @ONLY NEWLINE_STYLE UNIX)
+
 configure_file(${CMAKE_SOURCE_DIR}/config/mimes.unix.in ${CMAKE_BINARY_DIR}/etc/root.mimes NEWLINE_STYLE UNIX)
 # We need to have class.rules during configuration time to avoid silent error during generation of dictionary:
 # Error in <TClass::ReadRules()>: Cannot find rules

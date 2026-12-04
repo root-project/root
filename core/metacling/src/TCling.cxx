@@ -61,6 +61,7 @@ clang/LLVM technology.
 #include "THashTable.h"
 #include "RConversionRuleParser.h"
 #include "RConfigure.h"
+#include "clingExtraArgs.h"
 #define ROOT_compiledata_cxx
 #include "compiledata.h"
 #include "strlcpy.h"
@@ -147,6 +148,7 @@ clang/LLVM technology.
 #include <utility>
 #include <vector>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 
 #ifndef R__WIN32
@@ -1457,6 +1459,11 @@ TCling::TCling(const char *name, const char *title, const char* const argv[], vo
       clingArgsStorage.push_back("-mllvm");
       clingArgsStorage.push_back("-acpp-sscp");
 #endif
+
+      // ROOT_CLING_EXTRA_ARGS, as passed by rootcling; EXTRA_CLING_ARGS can
+      // override them.
+      for (const char *arg : std::initializer_list<const char *>{R__CLING_EXTRA_ARGS})
+         clingArgsStorage.push_back(arg);
    }
 
    // Process externally passed arguments if present.
