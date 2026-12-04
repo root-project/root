@@ -323,6 +323,7 @@ jobs:
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
           AWS_ACCESS_KEY_ID: ${{ env.SCCACHE_ENABLED == 'true' && vars.SCCACHE_S3_ACCESS_KEY || '' }}
           AWS_SECRET_ACCESS_KEY: ${{ env.SCCACHE_ENABLED == 'true' && secrets.SCCACHE_S3_ACCESS_SECRET || '' }}
+          SCCACHE_LOG: debug 
         shell: cmd
         run: "C:\\setenv.bat ${{ matrix.target_arch }} &&
               python .github/workflows/root-ci-config/build_root.py
