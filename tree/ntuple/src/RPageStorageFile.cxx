@@ -94,10 +94,9 @@ void ROOT::Internal::RPageSinkFile::CommitHeaderImpl(const unsigned char *serial
    fWriter->WriteNTupleHeader(zipBuffer.get(), szZipHeader, length);
 }
 
-void ROOT::Internal::RPageSinkFile::UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset,
-                                                 ROOT::NTupleSize_t firstEntry)
+void ROOT::Internal::RPageSinkFile::CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset)
 {
-   RPagePersistentSink::UpdateSchema(changeset, firstEntry);
+   RPagePersistentSink::CommitSchemaUpdate(changeset);
 
    auto fnAddStreamerInfo = [this](const ROOT::RFieldBase *field) {
       const TClass *cl = nullptr;
