@@ -10,6 +10,7 @@ file name (see _wheel_build in the CMake build). The input wheels are removed.
 import base64
 import hashlib
 import pathlib
+import re
 import sys
 import zipfile
 
@@ -48,6 +49,18 @@ _root_python_version = f"{{sys.version_info.major}}.{{sys.version_info.minor}}"
 if _root_python_version not in {versions}:
     _root_python_version = "{versions[0]}"
 """.encode()
+
+
+def sub(name, old, new):
+    files[name], count = re.subn(old.encode(), new.encode(), files[name])
+    if not count:
+        sys.exit(f"{name}: nothing matches {old}")
+
+
+# The files that start python3 or print its version must not use the Python version of the first wheel
+sub("ROOT/etc/notebook/kernels/root/kernel.json", r'"python3\.\d+"', '"python3"')
+python_version = "$(python3 -c 'import platform; print(platform.python_version())')"
+sub("ROOT/bin/root-config", rf'out="\$out 3\.{minors[0]}\.\d+"', f'out="$out {python_version}"')
 
 del files[record_file]
 record = "".join(
