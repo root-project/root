@@ -227,12 +227,15 @@ public:
    static RSealedPage SealPage(const RSealPageConfig &config);
 
    /// Create a field descriptor builder with an assigned field ID. The rest of the information is to
-   /// be filled. The field builder must be returned to the sink through CommitField() before another call to
-   /// NewField().
+   /// be filled. The field builder must be returned to the sink through CommitField() or CommitProjectedField()
+   /// before another call to the page sink.
    virtual RFieldDescriptorBuilder NewField() = 0;
    /// Add the given field to the descriptor. The field ID of the passed descriptor must be the one set in the
    /// descriptor builder returned from NewField().
    virtual void CommitField(RFieldDescriptor fieldDesc) = 0;
+   /// Add the given field as a projection of the source field, which must have been added earlier including
+   /// its columns. This will also take care of creating the alias columns.
+   virtual void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) = 0;
    /// Create a column descriptor builder with a logical and physical column ID. The rest of the information is to
    /// be filled. The column builder must be returned to the sink through CommitColumn() before another call to
    /// NewColumn().
@@ -410,6 +413,7 @@ public:
 
    RFieldDescriptorBuilder NewField() final;
    void CommitField(RFieldDescriptor fieldDesc) final;
+   void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor columnDesc) final;
 

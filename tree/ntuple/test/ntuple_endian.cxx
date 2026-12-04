@@ -20,6 +20,7 @@
 #include <memory>
 #include <vector>
 
+using ROOT::DescriptorId_t;
 using ROOT::ENTupleColumnType;
 using ROOT::NTupleSize_t;
 using ROOT::RColumnDescriptor;
@@ -43,6 +44,7 @@ protected:
 
    RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
    void CommitField(RFieldDescriptor) final {}
+   void CommitProjectedField(DescriptorId_t, RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
    void CommitColumn(RColumnDescriptor) final {}
 

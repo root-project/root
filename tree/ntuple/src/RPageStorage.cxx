@@ -1325,6 +1325,31 @@ void ROOT::Internal::RPagePersistentSink::CommitField(RFieldDescriptor fieldDesc
    fDescriptorBuilder.AddFieldLink(parentId, fieldId);
 }
 
+void ROOT::Internal::RPagePersistentSink::CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc)
+{
+   const auto fieldId = fieldDesc.GetId();
+   const auto parentId = fieldDesc.GetParentId();
+
+   fDescriptorBuilder.AddField(std::move(fieldDesc));
+   fDescriptorBuilder.AddFieldLink(parentId, fieldId);
+   fDescriptorBuilder.AddFieldProjection(sourceFieldId, fieldId);
+
+   const auto &desc = fDescriptorBuilder.GetDescriptor();
+   for (const auto &source : desc.GetColumnIterable(sourceFieldId)) {
+      const auto targetId = desc.GetNLogicalColumns();
+      RColumnDescriptorBuilder columnBuilder;
+      columnBuilder.LogicalColumnId(targetId)
+         .PhysicalColumnId(source.GetLogicalId())
+         .FieldId(fieldId)
+         .BitsOnStorage(source.GetBitsOnStorage())
+         .ValueRange(source.GetValueRange())
+         .Type(source.GetType())
+         .Index(source.GetIndex())
+         .RepresentationIndex(source.GetRepresentationIndex());
+      fDescriptorBuilder.AddColumn(columnBuilder.MoveDescriptor().Unwrap());
+   }
+}
+
 ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPagePersistentSink::NewColumn()
 {
    const auto columnId = fDescriptorBuilder.GetDescriptor().GetNPhysicalColumns();
@@ -1370,26 +1395,14 @@ void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNT
    }
 
    auto addProjectedField = [&](ROOT::RFieldBase &f) {
-      auto fieldId = descriptor.GetNFields();
-      auto sourceFieldId =
+      auto fieldBuilder = NewField();
+      f.SetOnDiskId(fieldBuilder.GetFieldId());
+      FillDescriptorFromField(f, fieldBuilder);
+
+      const auto sourceFieldId =
          ROOT::Internal::GetProjectedFieldsOfModel(changeset.fModel).GetSourceField(&f)->GetOnDiskId();
-      fDescriptorBuilder.AddField(f, fieldId);
-      fDescriptorBuilder.AddFieldLink(f.GetParent()->GetOnDiskId(), fieldId);
-      fDescriptorBuilder.AddFieldProjection(sourceFieldId, fieldId);
-      f.SetOnDiskId(fieldId);
-      for (const auto &source : descriptor.GetColumnIterable(sourceFieldId)) {
-         auto targetId = descriptor.GetNLogicalColumns();
-         RColumnDescriptorBuilder columnBuilder;
-         columnBuilder.LogicalColumnId(targetId)
-            .PhysicalColumnId(source.GetLogicalId())
-            .FieldId(fieldId)
-            .BitsOnStorage(source.GetBitsOnStorage())
-            .ValueRange(source.GetValueRange())
-            .Type(source.GetType())
-            .Index(source.GetIndex())
-            .RepresentationIndex(source.GetRepresentationIndex());
-         fDescriptorBuilder.AddColumn(columnBuilder.MoveDescriptor().Unwrap());
-      }
+
+      CommitProjectedField(sourceFieldId, fieldBuilder.MoveDescriptor().Unwrap());
    };
 
    R__ASSERT(firstEntry >= fPrevClusterNEntries);

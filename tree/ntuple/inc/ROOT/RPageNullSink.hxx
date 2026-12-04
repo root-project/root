@@ -34,6 +34,7 @@ elements into pages, without actually writing them onto disk or even serializing
 */
 class RPageNullSink : public ROOT::Internal::RPageSink {
    ROOT::DescriptorId_t fNColumns = 0;
+   ROOT::DescriptorId_t fNFields = 0;
    std::uint64_t fNBytesCurrentCluster = 0;
 
 protected:
@@ -52,9 +53,12 @@ public:
    ROOT::Internal::RFieldDescriptorBuilder NewField() final
    {
       ROOT::Internal::RFieldDescriptorBuilder fieldBuilder;
+      fieldBuilder.FieldId(fNFields);
+      fNFields++;
       return fieldBuilder;
    }
    void CommitField(ROOT::RFieldDescriptor) final {}
+   void CommitProjectedField(ROOT::DescriptorId_t, ROOT::RFieldDescriptor) final {}
    ROOT::Internal::RColumnDescriptorBuilder NewColumn() final
    {
       ROOT::Internal::RColumnDescriptorBuilder columnBuilder;

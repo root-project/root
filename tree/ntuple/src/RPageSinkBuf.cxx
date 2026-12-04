@@ -74,6 +74,11 @@ ROOT::Internal::RFieldDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewField()
    return fieldBuilder;
 }
 
+void ROOT::Internal::RPageSinkBuf::CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc)
+{
+   fInnerSink->CommitProjectedField(sourceFieldId, std::move(fieldDesc));
+}
+
 ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewColumn()
 {
    RColumnDescriptorBuilder columnBuilder;
