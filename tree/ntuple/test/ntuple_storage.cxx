@@ -44,6 +44,7 @@ protected:
       static RNTupleDescriptor descriptor;
       return descriptor;
    }
+   ROOT::NTupleSize_t GetNCommittedEntries() const final { return 0; }
 
    void InitImpl(RNTupleModel &) final {}
    void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &, ROOT::NTupleSize_t) final {}

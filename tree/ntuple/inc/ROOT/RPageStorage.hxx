@@ -208,6 +208,7 @@ public:
    ROOT::Experimental::Detail::RNTupleMetrics &GetMetrics() { return fMetrics; }
    /// Return the RNTupleDescriptor being constructed.
    virtual const ROOT::RNTupleDescriptor &GetDescriptor() const = 0;
+   virtual ROOT::NTupleSize_t GetNCommittedEntries() const = 0;
 
    // Used in the buffered sink for parallel page compression
    virtual void SetTaskScheduler(RNTupleTaskScheduler *) {}
@@ -428,7 +429,7 @@ public:
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fDescriptorBuilder.GetDescriptor(); }
 
-   ROOT::NTupleSize_t GetNCommittedEntries() const { return fPrevClusterNEntries; }
+   ROOT::NTupleSize_t GetNCommittedEntries() const final { return fPrevClusterNEntries; }
 
    void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) override;
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &extraTypeInfo) final;

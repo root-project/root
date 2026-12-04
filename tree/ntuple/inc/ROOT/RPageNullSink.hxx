@@ -36,6 +36,7 @@ class RPageNullSink : public ROOT::Internal::RPageSink {
    ROOT::DescriptorId_t fNColumns = 0;
    ROOT::DescriptorId_t fNFields = 0;
    std::uint64_t fNBytesCurrentCluster = 0;
+   ROOT::NTupleSize_t fNCommittedEntries = 0;
 
 protected:
    void InitImpl(ROOT::RNTupleModel &model) final
@@ -75,6 +76,7 @@ public:
       static ROOT::RNTupleDescriptor descriptor;
       return descriptor;
    }
+   ROOT::NTupleSize_t GetNCommittedEntries() const final { return fNCommittedEntries; }
 
    void ConnectFields(const std::vector<ROOT::RFieldBase *> &fields, ROOT::NTupleSize_t firstEntry)
    {
@@ -119,7 +121,12 @@ public:
       fNBytesCurrentCluster = 0;
       return stagedCluster;
    }
-   void CommitStagedClusters(std::span<RStagedCluster>) final {}
+   void CommitStagedClusters(std::span<RStagedCluster> clusters) final
+   {
+      for (const auto &cluster : clusters) {
+         fNCommittedEntries += cluster.fNEntries;
+      }
+   }
    void CommitClusterGroup() final {}
    void CommitAttributeSet(std::string_view, const ROOT::Internal::RNTupleLink &) final {}
 

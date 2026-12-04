@@ -1429,8 +1429,16 @@ void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNT
          }
       }
    }
+   R__ASSERT(firstEntry >= GetNCommittedEntries());
 
    BeginSchemaUpdate(changeset);
+
+   for (auto f : changeset.fAddedFields) {
+      // ConnectPageSink issues in turn calls to `NewColumn()/CommitColumn()`
+      ROOT::Internal::CallConnectPageSinkOnField(*f, *this, firstEntry);
+      for (auto &descendant : *f)
+         ROOT::Internal::CallConnectPageSinkOnField(descendant, *this, firstEntry);
+   }
 
    auto addProjectedField = [&](ROOT::RFieldBase &f) {
       auto fieldBuilder = NewField();
@@ -1442,14 +1450,6 @@ void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNT
 
       CommitProjectedField(sourceFieldId, fieldBuilder.MoveDescriptor().Unwrap());
    };
-
-   R__ASSERT(firstEntry >= fPrevClusterNEntries);
-   for (auto f : changeset.fAddedFields) {
-      // ConnectPageSink issues in turn calls to `NewColumn()/CommitColumn()`
-      ROOT::Internal::CallConnectPageSinkOnField(*f, *this, firstEntry);
-      for (auto &descendant : *f)
-         ROOT::Internal::CallConnectPageSinkOnField(descendant, *this, firstEntry);
-   }
    for (auto f : changeset.fAddedProjectedFields) {
       addProjectedField(*f);
       for (auto &descendant : *f)
