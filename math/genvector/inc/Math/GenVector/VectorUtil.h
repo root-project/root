@@ -185,7 +185,7 @@ namespace ROOT {
             double magU2 = u.X()*u.X() + u.Y()*u.Y() + u.Z()*u.Z();
             if (magU2 == 0) return Vector1(0,0,0);
             double d = v.Dot(u)/magU2;
-            return Vector1( u.X() * d, u.Y() * d, u.Z() * d);
+            return Impl::MakeFromXYZ<Vector1>(u.X() * d, u.Y() * d, u.Z() * d);
          }
 
          /**
