@@ -69,6 +69,7 @@ set(HIST_HEADERS
   THnBase.h
   THnChain.h
   THnSparse.h
+  THnSparseCompact.h
   THnSparse_Internal.h
   TKDE.h
   TLimit.h
