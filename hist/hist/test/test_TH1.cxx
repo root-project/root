@@ -103,13 +103,14 @@ TEST(TH1, DumpOutput)
 // https://github.com/root-project/root/issues/17552
 TEST(TH1, AddBinContent)
 {
-   TH1F h1("h1", "h1", 10, 0, 1);
+   TH1F h1("h1_AddBinContent", "h1", 10, 0, 1);
    h1.AddBinContent(1,1.);
    EXPECT_FLOAT_EQ(h1.GetBinContent(1),1.);
-   TH2F h2("h2", "h2", 10, 0, 1, 2, 0, 3);
+   TH2F h2("h2_AddBinContent", "h2", 10, 0, 1, 2, 0, 3);
    h2.AddBinContent(1,1,1.);
    EXPECT_FLOAT_EQ(h2.GetBinContent(1,1),1.);
-   TH3F h3("h3", "h3", 5, 0, 1, 2, 0, 2, 2, 0, 3);;
+   TH3F h3("h3_AddBinContent", "h3", 5, 0, 1, 2, 0, 2, 2, 0, 3);
+   ;
    h3.AddBinContent(1,1,1,1.);
    EXPECT_FLOAT_EQ(h3.GetBinContent(1,1,1),1.);
 }
@@ -520,7 +521,7 @@ TEST(TH1, GetCumulative2D)
 // 3D cumulative must agree with the brute-force inclusion-exclusion result.
 TEST(TH1, GetCumulative3D)
 {
-   TH3D h("h3", "h3", 2, 0, 2, 3, 0, 3, 2, 0, 2);
+   TH3D h("h3_GetCumulative3D", "h3", 2, 0, 2, 3, 0, 3, 2, 0, 2);
    double v = 1.;
    for (int iz = 1; iz <= 2; ++iz)
       for (int iy = 1; iy <= 3; ++iy)

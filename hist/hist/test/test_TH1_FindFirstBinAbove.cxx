@@ -12,11 +12,12 @@ TH1 * h2 = nullptr;
 TH3 * h3 = nullptr;
 
 int nentries = 1000000;
-double th_value = 0.1*nentries; 
+double th_value = 0.1*nentries;
 
-void CreateHist() {
+void CreateHist_FindBinAbove()
+{
 
-   h3 = new TH3D("h3","h3",20,-5,5,20,-5,5,20,-5,5);
+   h3 = new TH3D("h3_FindFirstBinAbove", "h3", 20, -5, 5, 20, -5, 5, 20, -5, 5);
 
    TRandomMixMax r;
    for (int i = 0; i < nentries; ++i)  {
@@ -30,12 +31,12 @@ void CreateHist() {
 
    h2 = h3->Project3D("ZY");  // Y will be the x axis of h2
    h1 = h3->Project3D("X");
-
 }
 
 TEST(TH3, FindFirstBinAbove )
 {
-   if (!h3) CreateHist();
+   if (!h3)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 4, h3->FindFirstBinAbove(th_value, 1, 1,10) );
    EXPECT_EQ( 14, h3->FindFirstBinAbove(th_value, 1, 11,20) );
@@ -46,7 +47,8 @@ TEST(TH3, FindFirstBinAbove )
 
 TEST(TH3, FindLastBinAbove )
 {
-   if (!h3) CreateHist();
+   if (!h3)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 14, h3->FindLastBinAbove(th_value, 1) );
    EXPECT_EQ( 5, h3->FindLastBinAbove(th_value, 2,1,10) );
@@ -57,7 +59,8 @@ TEST(TH3, FindLastBinAbove )
 
 TEST(TH2, FindFirstBinAbove )
 {
-   if (!h2) CreateHist();
+   if (!h2)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 5, h2->FindFirstBinAbove(th_value, 1) );
    EXPECT_EQ( 15, h2->FindFirstBinAbove(th_value, 1,13,18) );
@@ -67,7 +70,8 @@ TEST(TH2, FindFirstBinAbove )
 
 TEST(TH2, FindLastBinAbove )
 {
-   if (!h2) CreateHist();
+   if (!h2)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 5, h2->FindLastBinAbove(th_value, 1,3,8) );
    EXPECT_EQ( 15, h2->FindLastBinAbove(th_value, 1) );
@@ -77,7 +81,8 @@ TEST(TH2, FindLastBinAbove )
 
 TEST(TH1, FindFirstBinAbove )
 {
-   if (!h1) CreateHist();
+   if (!h1)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 4, h1->FindFirstBinAbove(th_value, 1, 1, 20) );
    EXPECT_EQ( 14, h1->FindFirstBinAbove(th_value, 1,14,16) );
@@ -85,7 +90,8 @@ TEST(TH1, FindFirstBinAbove )
 
 TEST(TH1, FindLastBinAbove )
 {
-   if (!h1) CreateHist();
+   if (!h1)
+      CreateHist_FindBinAbove();
 
    EXPECT_EQ( 4, h1->FindLastBinAbove(th_value, 1,3,8) );
    EXPECT_EQ( 14, h1->FindLastBinAbove(th_value, 1, 0, 30) );

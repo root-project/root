@@ -7,9 +7,9 @@
 TEST(THStack, GetMinimumMaximum)
 {
    THStack hs("hs", "stack");
-   TH1F h1("h1", "h1", 5, 0., 5.);
-   TH1F h2("h2", "h2", 5, 0., 5.);
-   TH1F h3("h3", "h3", 5, 0., 5.);
+   TH1F h1("h1_GetMinimumMaximum", "h1", 5, 0., 5.);
+   TH1F h2("h2_GetMinimumMaximum", "h2", 5, 0., 5.);
+   TH1F h3("h3_GetMinimumMaximum", "h3", 5, 0., 5.);
    for (int n = 1; n <= 5; ++n) {
       Double_t cont = n < 4 ? n : 6 - n;
       h1.SetBinContent(n, cont);
