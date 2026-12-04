@@ -32,17 +32,17 @@ class TFile;
 class TDirectoryFile : public TDirectory {
 
 protected:
-   Bool_t      fModified{kFALSE};        ///< True if directory has been modified
-   Bool_t      fWritable{kFALSE};        ///< True if directory is writable
+   Bool_t      fModified{kFALSE};        ///<! True if directory has been modified
+   Bool_t      fWritable{kFALSE};        ///<! True if directory is writable
    TDatime     fDatimeC;                 ///< Date and time when directory is created
    TDatime     fDatimeM;                 ///< Date and time of last modification
    Int_t       fNbytesKeys{0};           ///< Number of bytes for the keys
    Int_t       fNbytesName{0};           ///< Number of bytes in TNamed at creation time
-   Int_t       fBufferSize{0};           ///< Default buffer size to create new TKeys
+   Int_t       fBufferSize{0};           ///<! Default buffer size to create new TKeys
    Long64_t    fSeekDir{0};              ///< Location of directory on file
    Long64_t    fSeekParent{0};           ///< Location of parent directory on file
    Long64_t    fSeekKeys{0};             ///< Location of Keys record on file
-   TFile      *fFile{nullptr};           ///< Pointer to current file in memory
+   TFile      *fFile{nullptr};           ///<! Pointer to current file in memory
    TList      *fKeys{nullptr};           ///< Pointer to keys list in memory
 
    void        CleanTargets();
