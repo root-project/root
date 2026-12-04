@@ -2784,17 +2784,27 @@ void TPad::UpdateAsync()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Get frame.
+/// Get frame
+/// Create new instance if not exists before
 
 TFrame *TPad::GetFrame()
 {
+   if (fFrame) {
+      // keep for until ROOT7, later workaround can be removed
+      if (ROOT::Detail::HasBeenDeleted(fFrame))
+         fFrame = nullptr;
+      else
+         return fFrame;
+   }
+
    if (!fPrimitives)
       fPrimitives = new TList;
-   TFrame     *frame = (TFrame*)GetListOfPrimitives()->FindObject(fFrame);
-   if (!frame) frame = (TFrame*)GetListOfPrimitives()->FindObject("TFrame");
-   fFrame = frame;
+   if (fFrame)
+      fFrame = dynamic_cast<TFrame *>(fPrimitives->FindObject(fFrame));
+   if (!fFrame)
+      fFrame = dynamic_cast<TFrame *>(fPrimitives->FindObject("TFrame"));
    if (!fFrame) {
-      if (!frame) fFrame = new TFrame(0,0,1,1);
+      fFrame = new TFrame(0,0,1,1);
       Int_t framecolor = GetFrameFillColor();
       if (!framecolor) framecolor = GetFillColor();
       fFrame->SetFillColor(framecolor);
