@@ -792,11 +792,12 @@ void TPad::Clear(Option_t *option)
 
    if (!fPadPaint) {
       SafeDelete(fView);
-      if (fPrimitives) fPrimitives->Clear(option);
-      if (fFrame) {
-         if (! ROOT::Detail::HasBeenDeleted(fFrame)) delete fFrame;
-         fFrame = nullptr;
+      if (fPrimitives) {
+         // do not let primitives delete frame
+         fPrimitives->Remove(fFrame);
+         fPrimitives->Clear(option);
       }
+      SafeDelete(fFrame);
    }
    if (fCanvas) fCanvas->Cleared(this);
 
@@ -1151,8 +1152,11 @@ void TPad::Close(Option_t *)
    if (!fMother) return;
    if (ROOT::Detail::HasBeenDeleted(fMother)) return;
 
-   if (fPrimitives)
+   if (fPrimitives) {
+      // do not let primitives delete frame
+      fPrimitives->Remove(fFrame);
       fPrimitives->Clear();
+   }
    if (fView) {
       if (!ROOT::Detail::HasBeenDeleted(fView)) delete fView;
       fView = nullptr;
@@ -2785,19 +2789,18 @@ void TPad::UpdateAsync()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Get frame.
+/// Get frame
+/// Create new instance if not exists before
 
 TFrame *TPad::GetFrame()
 {
-   if (!fPrimitives)
-      fPrimitives = new TList;
-   TFrame     *frame = (TFrame*)GetListOfPrimitives()->FindObject(fFrame);
-   if (!frame) frame = (TFrame*)GetListOfPrimitives()->FindObject("TFrame");
-   fFrame = frame;
+   if (!fFrame && fPrimitives)
+      fFrame = dynamic_cast<TFrame *>(fPrimitives->FindObject("TFrame"));
    if (!fFrame) {
-      if (!frame) fFrame = new TFrame(0,0,1,1);
+      fFrame = new TFrame(0, 0, 1, 1);
       Int_t framecolor = GetFrameFillColor();
-      if (!framecolor) framecolor = GetFillColor();
+      if (!framecolor)
+         framecolor = GetFillColor();
       fFrame->SetFillColor(framecolor);
       fFrame->SetFillStyle(GetFrameFillStyle());
       fFrame->SetLineColor(GetFrameLineColor());
@@ -2805,12 +2808,15 @@ TFrame *TPad::GetFrame()
       fFrame->SetLineWidth(GetFrameLineWidth());
       fFrame->SetBorderSize(GetFrameBorderSize());
       fFrame->SetBorderMode(GetFrameBorderMode());
-      fFrame->SetBit(kMustCleanup);
-   } else {
-      // Preexisting and now assigned to fFrame, let's make sure it is not
-      // deleted twice (the bit might have been set in TPad::Streamer)
-      fFrame->ResetBit(kCanDelete);
    }
+
+   // if frame deleted outside - handle this via RecursiveRemove
+   // can happen if pad->GetListOfPrimitives()->Clear() is called
+   fFrame->SetBit(kMustCleanup);
+
+   // do not let pad->GetListOfPrimitives()->Clear() delete frame
+   // so make double-protection to avoid stale fFrame pointer
+   fFrame->SetBit(kCanDelete, kFALSE);
 
    return fFrame;
 }
@@ -3647,7 +3653,9 @@ void TPad::PaintPadFrame(Double_t xmin, Double_t ymin, Double_t xmax, Double_t y
    frame->SetX2(xmax);
    frame->SetY1(ymin);
    frame->SetY2(ymax);
-   // frame add to primitives only when paint!
+   // frame add to primitives only when painted
+   if (!fPrimitives)
+      fPrimitives = new TList;
    if (!fPrimitives->FindObject(frame))
       fPrimitives->AddFirst(frame);
    frame->Paint();
