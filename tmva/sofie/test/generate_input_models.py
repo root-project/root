@@ -4189,6 +4189,82 @@ def make_Pad():
     return _model(graph, opset=21, ir_version=10, producer_name='onnx-example')
 
 
+def make_PadWithAxes():
+    """Ops: Constant, Pad (subset, negative, and unsorted axes + constant_value)"""
+    nodes = [
+        helper.make_node(
+            'Constant',
+            [],
+            ['pad_values'],
+            value=_tensor('pad_tensor', INT64, [4], [1, 0, 0, 1]),
+        ),
+        helper.make_node(
+            'Constant',
+            [],
+            ['const_val'],
+            value=_tensor('const_val_tensor', FLOAT, [], [-1.0]),
+        ),
+        helper.make_node(
+            'Constant',
+            [],
+            ['axes'],
+            value=_tensor('axes_tensor', INT64, [2], [-1, 2]),
+        ),
+        helper.make_node(
+            'Pad',
+            ['input', 'pad_values', 'const_val', 'axes'],
+            ['output'],
+            mode='constant',
+        ),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        'PadWithAxesGraph',
+        inputs=[
+            _vi('input', FLOAT, [1, 1, 2, 2]),
+        ],
+        outputs=[
+            _vi('output', FLOAT, [1, 1, 3, 3]),
+        ],
+    )
+    return _model(graph, opset=21, ir_version=10, producer_name='onnx-example')
+
+
+def make_PadNegative():
+    """Ops: Constant, Pad (negative begin and end pads / cropping)"""
+    nodes = [
+        helper.make_node(
+            'Constant',
+            [],
+            ['pad_values'],
+            value=_tensor('pad_tensor', INT64, [4], [-1, 1, 0, -2]),
+        ),
+        helper.make_node(
+            'Constant',
+            [],
+            ['const_val'],
+            value=_tensor('const_val_tensor', FLOAT, [], [9.0]),
+        ),
+        helper.make_node(
+            'Pad',
+            ['input', 'pad_values', 'const_val'],
+            ['output'],
+            mode='constant',
+        ),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        'PadNegativeGraph',
+        inputs=[
+            _vi('input', FLOAT, [3, 4]),
+        ],
+        outputs=[
+            _vi('output', FLOAT, [2, 3]),
+        ],
+    )
+    return _model(graph, opset=21, ir_version=10, producer_name='onnx-example')
+
+
 def make_Pow():
     """Ops: Pow"""
     nodes = [
@@ -6644,6 +6720,8 @@ MODELS = {
     "PRelu_Channel": make_PRelu_Channel,
     "PRelu_Scalar": make_PRelu_Scalar,
     "Pad": make_Pad,
+    "PadNegative": make_PadNegative,
+    "PadWithAxes": make_PadWithAxes,
     "Pow": make_Pow,
     "Pow_broadcast": make_Pow_broadcast,
     "RNNBatchwise": make_RNNBatchwise,

@@ -1694,6 +1694,23 @@ TEST(ONNX, Pad) {
 
    expectEqual(output, correct);
 }
+TEST(ONNX, PadWithAxes) {
+   // input [1,1,2,2], axes=[-1, 2] (subset, negative, unsorted), pads=[1, 0, 0, 1], constant_value=-1
+   // axis 3 gets (1, 0), axis 2 gets (0, 1) -> output [1,1,3,3]
+   std::vector<float> input = {1, 2, 3, 4};
+   std::vector<float> correct = {-1, 1, 2, -1, 3, 4, -1, -1, -1};
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "PadWithAxes", input);
+
+   expectEqual(output, correct);
+}
+TEST(ONNX, PadNegative) {
+   // input [3,4], pads=[-1, 1, 0, -2], constant_value=9 -> output [2,3]
+   std::vector<float> input = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+   std::vector<float> correct = {9, 5, 6, 9, 9, 10};
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "PadNegative", input);
+
+   expectEqual(output, correct);
+}
 TEST(ONNX, If) {
    // If with two outputs per branch: cond = true selects the then branch
    std::vector<uint8_t> cond = {true};

@@ -5,6 +5,7 @@
 #include "TMVA/ROperator.hxx"
 #include "TMVA/RModel.hxx"
 
+#include <algorithm>
 #include <sstream>
 
 namespace TMVA{
@@ -65,8 +66,10 @@ public:
 
       // get pads data
       int64_t * padsData = nullptr;
+      size_t padsLength = 0;
       if (model.IsInitializedTensor(fNP)) {
          padsData = static_cast<int64_t*>(model.GetInitializedTensorData(fNP).get());
+         padsLength = ConvertShapeToLength(model.GetTensorShape(fNP));
       } else {
          throw std::runtime_error("TMVA SOFIE Pad Op supports now only initialized Pads data");
       }
@@ -84,7 +87,9 @@ public:
       if (!fNAX.empty()) {
          if (model.IsInitializedTensor(fNAX)) {
             auto shape = model.GetTensorShape(fNAX);
-            // it should be a 1D tensor
+            if (shape.size() != 1) {
+               throw std::runtime_error("TMVA SOFIE Pad Op: Axes tensor must be 1D");
+            }
             size_t nax = shape[0];
             // switch types
             if (model.GetTensorType(fNAX) == ETensorType::INT64) {
@@ -95,34 +100,48 @@ public:
                axes.resize(nax);
                for (size_t i = 0; i < nax; i++)
                   axes[i] = data[i];
-            }  else {
+            } else {
                throw std::runtime_error("TMVA SOFIE Pad Op invalid input Axes type");
             }
          } else {
             throw std::runtime_error("TMVA SOFIE Pad Op supports now only initialized Axes data");
          }
+      } else {
+         axes.resize(fInputShape.size());
+         for (size_t i = 0; i < fInputShape.size(); i++) {
+            axes[i] = static_cast<int64_t>(i);
+         }
       }
 
+      const size_t rank = fInputShape.size();
+      const size_t axesSize = axes.size();
+      if (padsLength != 2 * axesSize) {
+         throw std::runtime_error("TMVA SOFIE Pad Op : Pads tensor length (" + std::to_string(padsLength) +
+                                  ") does not match 2 * axes length (" + std::to_string(2 * axesSize) + ")");
+      }
 
       fOutputShape = fInputShape;
-      size_t axesSize = axes.size();
-      if (axesSize == 0) {
-         for (size_t i = 0; i < fInputShape.size(); i++) {
-            axes.push_back(i);
+      fPads.assign(rank, {0, 0});
+      std::vector<bool> seenAxis(rank, false);
+      for (size_t j = 0; j < axesSize; j++) {
+         int64_t ax = axes[j];
+         if (ax < 0)
+            ax += static_cast<int64_t>(rank);
+         if (ax < 0 || static_cast<size_t>(ax) >= rank) {
+            throw std::runtime_error("TMVA SOFIE Pad Op : axis " + std::to_string(axes[j]) +
+                                     " out of range for input rank " + std::to_string(rank));
          }
-         axesSize = fInputShape.size();
-      }
-      fPads.resize(fInputShape.size());
-      for (size_t i = 0; i < fInputShape.size(); i++) {
-         if (axes[i] < 0) axes[i] += fInputShape.size();
-         if (axes[i] == int64_t(i)) {
-            fPads[i].first = padsData[i];
-            fPads[i].second = padsData[axesSize + i];
-            int64_t outDim = static_cast<int64_t>(fOutputShape[i]) + fPads[i].first + fPads[i].second;
-            if (outDim < 0)
-               throw std::runtime_error("TMVA SOFIE Pad Op : invalid Pads values");
-            fOutputShape[i] = outDim;
+         const size_t axisIdx = static_cast<size_t>(ax);
+         if (seenAxis[axisIdx]) {
+            throw std::runtime_error("TMVA SOFIE Pad Op : duplicate axis " + std::to_string(axisIdx));
          }
+         seenAxis[axisIdx] = true;
+         fPads[axisIdx].first = padsData[j];
+         fPads[axisIdx].second = padsData[axesSize + j];
+         int64_t outDim = static_cast<int64_t>(fOutputShape[axisIdx]) + fPads[axisIdx].first + fPads[axisIdx].second;
+         if (outDim < 0)
+            throw std::runtime_error("TMVA SOFIE Pad Op : invalid Pads values");
+         fOutputShape[axisIdx] = static_cast<size_t>(outDim);
       }
 
       model.AddIntermediateTensor(fNY, model.GetTensorType(fNX), fOutputShape);
@@ -149,36 +168,54 @@ public:
       auto outStride = UTILITY::ComputeStrideFromShape(fOutputShape);
       out << "\n//------ Pad\n";
       // fill first output tensor with the constant values
-      int length = ConvertShapeToLength(fOutputShape);
-      int dims = fOutputShape.size();
-      out << "std::fill(tensor_" << fNY << ", tensor_" << fNY << " + " << length << ","
+      size_t length = ConvertShapeToLength(fOutputShape);
+      int dims = static_cast<int>(fOutputShape.size());
+      out << "std::fill(tensor_" << fNY << ", tensor_" << fNY << " + " << length << ", "
           << fConstantValue << ");\n";
 
-      // copy now data from input tensor in output ones
+      // Compute valid input index bounds [start[i], end[i]) per dimension so both
+      // positive padding and negative padding (cropping) stay strictly in bounds.
+      std::vector<int64_t> start(dims), end(dims);
+      bool emptyCopy = (length == 0);
       for (int i = 0; i < dims; i++) {
-         for (int j = 1; j < i; j++) out << SP;
-         out << "for (int id" << i << " = 0; id" << i << " < " << fInputShape[i] << "; id"
-             << i << "++) {\n";
+         start[i] = std::max<int64_t>(0, -fPads[i].first);
+         end[i] = std::min<int64_t>(static_cast<int64_t>(fInputShape[i]),
+                                    static_cast<int64_t>(fOutputShape[i]) - fPads[i].first);
+         if (start[i] >= end[i]) {
+            emptyCopy = true;
+         }
       }
-      // compute index from strides
-      //linear_index = i_1 * stride[0] + i_2 * stride[1] + ... + i_N * stride[N-1]
-      for (int j = 0; j < dims; j++) out << SP;
-      out << "tensor_" << fNY << "[";
-      for (int i = 0; i < dims; i++) {
-         out << "(id" << i;
-         if (fPads[i].first != 0) out << " + " << fPads[i].first;
-         out << ")";
-         if (i < dims-1) out << " * " << outStride[i] << " + ";
-      }
-      out << "] =\n     tensor_" << fNX << "[";
-      for (int i = 0; i < dims; i++) {
-         out << "id" << i;
-         if (i < dims-1) out << " * " << inputStride[i] << " + ";
-      }
-      out << "];\n";
-      for (int i = dims-1; i >= 0; i--) {
-         for (int j = 1; j < i; j++) out << SP;
-         out << "}\n";
+
+      if (!emptyCopy) {
+         // copy now data from input tensor in output ones
+         for (int i = 0; i < dims; i++) {
+            for (int j = 1; j < i; j++) out << SP;
+            out << "for (int64_t id" << i << " = " << start[i] << "; id" << i << " < " << end[i]
+                << "; id" << i << "++) {\n";
+         }
+         // compute index from strides
+         //linear_index = i_1 * stride[0] + i_2 * stride[1] + ... + i_N * stride[N-1]
+         for (int j = 0; j < dims; j++) out << SP;
+         out << "tensor_" << fNY << "[";
+         for (int i = 0; i < dims; i++) {
+            out << "(id" << i;
+            if (fPads[i].first > 0)
+               out << " + " << fPads[i].first;
+            else if (fPads[i].first < 0)
+               out << " - " << -fPads[i].first;
+            out << ")";
+            if (i < dims - 1) out << " * " << outStride[i] << " + ";
+         }
+         out << "] =\n     tensor_" << fNX << "[";
+         for (int i = 0; i < dims; i++) {
+            out << "id" << i;
+            if (i < dims - 1) out << " * " << inputStride[i] << " + ";
+         }
+         out << "];\n";
+         for (int i = dims - 1; i >= 0; i--) {
+            for (int j = 1; j < i; j++) out << SP;
+            out << "}\n";
+         }
       }
 
       return out.str();
@@ -191,4 +228,4 @@ public:
 }//TMVA
 
 
-#endif //TMVA_SOFIE_ROPERATOR_Swish
+#endif //TMVA_SOFIE_ROPERATOR_Pad
