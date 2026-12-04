@@ -28,7 +28,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: [cp311, cp312, cp313, cp314, cp315]
         config:
           # `label` is a unique artifact name for each build
           - runner: macos-15
@@ -59,7 +58,7 @@ jobs:
             platform: manylinux_aarch64
             label: manylinux_2_34_aarch64
             manylinux_image: manylinux_2_34
-    name: ${{ matrix.python }}-${{ matrix.config.label }}-${{ matrix.config.runner }}
+    name: ${{ matrix.config.label }}-${{ matrix.config.runner }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -70,8 +69,9 @@ jobs:
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.config.manylinux_image }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.config.manylinux_image }}
         with:
-          build-tag: ${{ matrix.python }}-${{ matrix.config.platform }}
-          artifact-name: ${{ matrix.python }}-${{ matrix.config.label }}-${{ matrix.config.runner }}
+          platform: ${{ matrix.config.platform }}
+          pythons: cp311 cp312 cp313 cp314 cp315
+          artifact-name: ${{ matrix.config.label }}-${{ matrix.config.runner }}
 
   test-wheels:
     needs: build-wheels
@@ -105,21 +105,21 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: wheels
-          pattern: cp*-${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
-          merge-multiple: true
+          name: ${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
 
-      - name: Install produced wheel
+      - name: Install produced wheels
         run: |
           ls -R wheels
           PY_VER=$(python -c "import sys; print(f'cp{sys.version_info.major}{sys.version_info.minor}')")
-          WHEEL=$(ls wheels/*${PY_VER}*.whl | head -n 1)
+          WHEEL=$(ls wheels/root-*${PY_VER}*.whl | head -n 1)
           echo "Python version: ${PY_VER}, installing wheel: ${WHEEL}"
-          pip install "$WHEEL"
+          # pip finds the root-libs dependency in the same folder
+          pip install --find-links wheels "$WHEEL"
 
       - name: Install tutorials dependencies
         run: |

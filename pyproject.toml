@@ -2,9 +2,12 @@
 requires = ["scikit-build-core>=1.0"] # the dynamic metadata syntax below is a scikit-build-core 1.0 feature
 build-backend = "scikit_build_core.build"
 
+# The part of ROOT that depends on the Python version (the Python packages, the
+# libraries that use the Python C API and the files that record the Python
+# version). Everything else is in the root-libs wheel, see wheels/root-libs
 [project]
 name = "root"
-dynamic = ["version"]
+dynamic = ["version", "dependencies"]
 requires-python = ">=3.11"
 maintainers = [
   {name = "Vincenzo Eduardo Padulano", email = "vincenzo.eduardo.padulano@cern.ch"}
@@ -12,9 +15,6 @@ maintainers = [
 description = "Analyzing petabytes of data, scientifically."
 readme = "README.md"
 license = {file = "LICENSE"}
-dependencies = [
-  "numpy",
-]
 
 # The wheel version is derived automatically from ROOT's version macros
 # in RVersion.hxx bumped every release, with a PEP 440 pre-release suffix
@@ -35,17 +35,25 @@ regex = '''(?sx)
 '''
 result = "{major}.{minor}.{patch}a1"
 
+# Everything else comes from root-libs
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.template"
+field = "dependencies"
+result = ["numpy", "root-libs=={project[version]}"]
+
 # Point backend to python packages and to explicitly use Ninja
 [tool.scikit-build]
 install.strip = false
+# Install only the "python" component of ROOT's CMake build
+install.components = ["python"]
 wheel.packages = [
 	"bindings/pyroot/pythonizations/python/ROOT",
-	"bindings/pyroot/cppyy/cppyy/python/cppyy",
 ]
 cmake.args = [
 	"-GNinja", 
 ]
 
+# Keep identical to wheels/root-libs/pyproject.toml: both wheels come from the same CMake configuration
 [tool.scikit-build.cmake.define]
 # CMake install directories
 CMAKE_INSTALL_BINDIR = "ROOT/bin"
@@ -70,6 +78,10 @@ CMAKE_CXX_STANDARD="20"
 
 # Prevent CMake from producing its own .dist-info metadata
 _wheel_build="ON"
+
+# Leave the files that depend on the Python version (install component "python")
+# out of the default install: they go in this wheel, the rest in root-libs
+_wheel_split="ON"
 
 # Explicitly list components that gminimal implicitly turns off as documentation
 # tpython is disabled for manylinux compatibility
@@ -121,10 +133,13 @@ manylinux-aarch64-image = "manylinux_2_28"
 # See https://github.com/pypa/manylinux/issues/1725 for the underlying image issue
 # and https://github.com/pypa/auditwheel/pull/535, which introduced both the ISA
 # check and this opt-out for wheels with executables built on manylinux_2_34
-repair-wheel-command = "auditwheel repair --disable-isa-ext-check -w {dest_dir} {wheel}"
+# The ROOT libraries this wheel links against come from root-libs: do not graft them
+repair-wheel-command = "auditwheel repair --disable-isa-ext-check --exclude '*' -w {dest_dir} {wheel}"
 before-all = "dnf install -y epel-release && /usr/bin/crb enable && dnf install -y openssl-devel libX11-devel libXpm-devel libXft-devel libXext-devel libuuid-devel libjpeg-devel giflib-devel libtiff-devel"
 
 [tool.cibuildwheel.macos]
 # The macOS runner images now ship OpenSSL 4, which the builtin XRootD 5.9.x does not
 # compile against, see https://github.com/actions/runner-images/issues/14856
 environment = "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)"
+# The ROOT libraries this wheel links against come from root-libs: nothing to repair
+repair-wheel-command = ""
