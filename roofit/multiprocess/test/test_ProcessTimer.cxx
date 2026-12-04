@@ -97,6 +97,12 @@ void removeTraceFiles()
    }
 }
 
+class IdNoopJob : public NoopJob {
+public:
+   using NoopJob::NoopJob;
+   std::size_t id() const { return id_; }
+};
+
 } // namespace
 
 TEST(TestMPProcessTimer, TraceOfWorkers)
@@ -110,9 +116,11 @@ TEST(TestMPProcessTimer, TraceOfWorkers)
 
    // Two lifetimes of the worker processes. The trace accumulates both, and the
    // workers of the second one don't repeat the master events they inherit.
+   std::vector<std::size_t> jobIds;
    for (int i = 0; i < 2; ++i) {
       ProcessTimer::start_timer("job");
-      NoopJob job(5);
+      IdNoopJob job(5);
+      jobIds.push_back(job.id());
       job.do_the_job();
       ProcessTimer::end_timer("job");
    }
@@ -134,6 +142,10 @@ TEST(TestMPProcessTimer, TraceOfWorkers)
    EXPECT_EQ(countLinesWith(lines, R"("name":"minimize")"), 1);
    EXPECT_EQ(countLinesWith(lines, R"("name":"job")"), 2);
    EXPECT_EQ(countLinesWith(lines, R"("name":"eval_task:)"), 2 * 5);
+   ASSERT_NE(jobIds[0], jobIds[1]);
+   for (std::size_t id : jobIds) {
+      EXPECT_EQ(countLinesWith(lines, R"("name":"eval_task:)" + std::to_string(id) + ":"), 5);
+   }
 
    EXPECT_EQ(traceSideFiles(), std::vector<std::string>{});
    removeTraceFiles();

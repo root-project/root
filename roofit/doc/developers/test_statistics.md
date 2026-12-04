@@ -219,7 +219,7 @@ It has one event per line:
 {"name":"minimize","ph":"i","pid":4242,"tid":4242,"ts":81.220,"args":{"parameters":["mu","sigma"]}},
 {"name":"gradient","ph":"X","pid":4242,"tid":4242,"ts":2003.512,"dur":916.024},
 {"name":"process_name","ph":"M","pid":4243,"tid":4243,"args":{"name":"worker 0"}},
-{"name":"eval_task:0","ph":"X","pid":4243,"tid":4243,"ts":2010.007,"dur":420.250},
+{"name":"eval_task:1:0","ph":"X","pid":4243,"tid":4243,"ts":2010.007,"dur":420.250},
 {"name":"eval_partition:RooBinnedL:model_channel1","ph":"X","pid":4243,"tid":4243,"ts":2011.300,"dur":200.040}
 ]}
 ```
@@ -228,7 +228,7 @@ It has one event per line:
 - `ts` and `dur` are microseconds on `std::chrono::steady_clock`, relative to a time origin shared by all processes.
 - Timed sections are complete events (`"ph":"X"`):
   - `gradient`: the master computes one gradient with the `LikelihoodGradientJob`.
-  - `eval_task:<i>`: a worker evaluates task `i` of a job. For the gradient, this is the partial derivative with respect to parameter `i` of the preceding `minimize` marker.
+  - `eval_task:<job>:<task>`: a worker evaluates a task of a `RooFit::MultiProcess::Job`. Job IDs are unique within the program. The tasks that run during a `gradient` section of the master belong to the gradient job, and for it, task `i` is the partial derivative with respect to parameter `i` of the preceding `minimize` marker.
   - `eval_partition:<class>:<name>`: one component of a `RooSumL` likelihood is evaluated, on a worker or on the master.
 - `minimize` instant events (`"ph":"i"`) mark each call to `RooMinimizer::minimize()`, which `RooAbsPdf::fitTo` uses, and list the floating parameters in `args.parameters`. Calling `RooMinimizer::migrad()` or the other algorithms directly records no marker.
 
