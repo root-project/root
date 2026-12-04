@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <string>
 #include <sys/types.h> // pid_t
+#include <utility>
 #include <vector>
 
 namespace RooFit {
@@ -35,6 +36,27 @@ public:
 
    static void write_worker_events();
    static void write_trace(std::vector<pid_t> const &worker_pids);
+
+   /// Times a section while it is alive, so it is also ended by an exception.
+   class Section {
+   public:
+      Section(std::string name, bool enabled) : name_{std::move(name)}, enabled_{enabled}
+      {
+         if (enabled_)
+            start_timer(name_);
+      }
+      ~Section()
+      {
+         if (enabled_)
+            end_timer(name_);
+      }
+      Section(Section const &) = delete;
+      Section &operator=(Section const &) = delete;
+
+   private:
+      std::string name_;
+      bool enabled_;
+   };
 };
 
 namespace Detail {
