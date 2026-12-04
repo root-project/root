@@ -21,7 +21,7 @@ The following people have contributed to this new version:
 * The legacy evaluation backend of RooFit was deprecated in ROOT 6.42 and is now removed. See the RooFit section below for details.
 * The `RooTrace` class was untested and is now removed. For memory debugging, please use general-purpose tools such as AddressSanitizer or Valgrind instead.
 * The `RooLinkedListElem` class is removed. It was an implementation detail of `RooLinkedList`, which now stores its elements in a `std::vector`.
-* The `RooFit::MultiProcess::HeatmapAnalyzer` class is removed without deprecation period. It visualized the output of the experimental `RooFit::TimingAnalysis()` fit option for one use case and required the nlohmann-json library.
+* The `RooFit::MultiProcess::HeatmapAnalyzer` class is removed without deprecation period. It visualized the output of the experimental `RooFit::TimingAnalysis()` fit option for one use case and required the nlohmann-json library. The new timing output is described in the RooFit section below.
 * Flattening nested **RooSimultaneous** in the constructor, deprecated in ROOT 6.42, is removed. RooSimultaneous components are now kept as they are, which also allows adding them with `RooSimultaneous::addPdf()`. They are only supported if their index category is a parameter ("switch mode"), which now also works for toy generation and for plotting slices of the outer RooSimultaneous. If the index category of a nested RooSimultaneous is in the dataset, creating the likelihood fails with a clear error for all evaluation backends. To combine channels, use one RooSimultaneous over a **RooCategory** with one state per channel, or over a **RooSuperCategory** if the channels span the full product of several categories. RooSimultaneous objects that were flattened by previous ROOT versions and are read from files are not affected. The internal `RooSimultaneous::InitializationOutput` struct and `RooSimultaneous::initialize()` function are removed as well.
 * The PyMVA library and the associated `tmva-pymva` build option that were deprecated in ROOT 6.42 have been removed
 * The `RooParamHistFunc` and `RooHistConstraint` classes are deprecated and will be removed in ROOT 6.46. Their functionality is too close to the HistFactory classes, which has repeatedly caused confusion about which classes to use and how they differ. Please use the HistFactory class `ParamHistFunc` instead, multiplied with a `RooHistFunc` and constrained by one `RooPoisson` per bin, like the models built by HistFactory. The [rf709_BarlowBeeston](https://root.cern/doc/v644/rf709__BarlowBeeston_8C.html) tutorial was rewritten to show how this works. We are aware that these classes might have been used in RooWorkspaces that were written to disk. If you face problems because of that, please reach out to the RooFit developers by opening a [GitHub issue](https://github.com/root-project/root/issues) or posting on the [ROOT forum](https://root-forum.cern.ch/).
@@ -95,6 +95,16 @@ Concretely, this means:
     did this for the legacy backend, so minimizing such a `RooFormulaVar` with
     the `cpu` backend overestimated the parameter uncertainties by a factor
     of sqrt(2).
+
+### Timing output of `RooFit::MultiProcess`
+
+The experimental `RooFit::TimingAnalysis()` fit option now writes the timings
+to a single file, `roofit_multiprocess_trace.json`, in the Chrome Trace Event
+Format instead of one json file per process. It can be opened in
+[Perfetto](https://ui.perfetto.dev), and its content is documented in the
+[developer notes](https://github.com/root-project/root/blob/master/roofit/doc/developers/test_statistics.md).
+The section names lost their `master:` and `worker:` prefixes, since every
+process is its own track in the trace.
 
 ## Graphics and GUI
 

@@ -25,8 +25,6 @@ target_include_directories(RooFitMultiProcess
         PRIVATE ${RooFitMultiProcess_INCLUDE_DIR}
         INTERFACE $<BUILD_INTERFACE:${RooFitMultiProcess_INCLUDE_DIR}>)
 
-target_link_libraries(RooFitMultiProcess PRIVATE nlohmann_json::nlohmann_json)
-
 target_sources(
     RooFitMultiProcess
     PRIVATE

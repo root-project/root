@@ -13,189 +13,212 @@
 
 #include "RooFit/MultiProcess/ProcessTimer.h"
 
-#include <iostream>
+#include <algorithm>
+#include <cstdio>
 #include <fstream>
-#include <iomanip> // setw
-
-using std::list, std::string, std::invalid_argument, std::to_string, std::ios;
-namespace chrono = std::chrono; // alias
+#include <map>
+#include <stdexcept>
+#include <unistd.h> // getpid
 
 namespace RooFit {
 namespace MultiProcess {
 
 /** \class ProcessTimer
  *
- * \brief Can be used to generate timings of multiple processes simultaneously and output logs
+ * \brief Records timed sections on the master and worker processes of RooFit::MultiProcess
  *
- * This static class records timings of multiple processes simultaneously and allows for these
- * timings to be written out in json format, one file for each process. Multiple overlapping
- * sections can be timed independently on the same process. It also allows for the timings
- * to be written out to json logfiles in a specified interval, for example every half hour.
+ * Each process keeps its sections in memory. When the workers shut down,
+ * they write them to temporary files, and the master merges these with its
+ * own sections into one file in the Chrome Trace Event Format, named
+ * ProcessTimer::trace_file_name. The format is documented in the
+ * RooFit::TestStatistics developer documentation
+ * (roofit/doc/developers/test_statistics.md).
  *
- * Note that this class logs timings in milliseconds.
+ * Sections on the same process must nest, because each process is shown as
+ * one track in trace viewers.
  */
 
-list<chrono::time_point<chrono::steady_clock>> ProcessTimer::get_durations(string section_name)
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+struct TimerState {
+   // Set when the library is loaded, so the forked workers share it.
+   Clock::time_point origin = Clock::now();
+   std::string process_name = "master";
+   std::map<std::string, Clock::time_point> running;
+   std::vector<Detail::TraceEvent> events;
+   std::vector<std::string> worker_lines; // only on master: events of workers that have exited
+};
+
+// Never destroyed, because a JobManager that lives until the end of the
+// program writes the trace during static destruction.
+TimerState &gState = *new TimerState;
+
+std::string part_file_name(pid_t pid)
 {
-   ProcessTimer::duration_map_t::key_type sec_name;
-   ProcessTimer::duration_map_t::mapped_type duration_list;
-   for (auto const &durations_element : ProcessTimer::durations) {
-      std::tie(sec_name, duration_list) = durations_element;
-      if (sec_name != section_name) {
-         continue;
+   return std::string(ProcessTimer::trace_file_name) + "." + std::to_string(pid) + ".part";
+}
+
+void append_json_string(std::string &out, std::string const &str)
+{
+   out += '"';
+   for (char c : str) {
+      if (c == '"' || c == '\\') {
+         out += '\\';
+         out += c;
+      } else if (static_cast<unsigned char>(c) < 0x20) {
+         out += c < 0x10 ? "\\u000" : "\\u001";
+         out += "0123456789abcdef"[c & 0xf];
       } else {
-         return duration_list;
+         out += c;
       }
    }
-   throw ::invalid_argument("section name " + section_name +
-                            " not found in timer map, so it cannot"
-                            " be retrieved");
+   out += '"';
 }
 
-void ProcessTimer::start_timer(string section_name)
+// Microseconds with nanosecond precision, formatted without floating point
+// arithmetic or locale.
+void append_microseconds(std::string &out, Clock::duration duration)
 {
-   auto it = ProcessTimer::durations.find(section_name);
-   if (it == ProcessTimer::durations.end()) {
-      // Key does not exist in map yet, start the first timer of this section
-      ProcessTimer::durations.insert({section_name, {chrono::steady_clock::now()}});
-   } else if (it->second.size() % 2 != 0) {
-      // All even indices contain start times, if size of list is currently even we can not start a new timer
-      throw ::invalid_argument("Section name " + section_name +
-                               " timer has already started, and was not stopped before calling `start_timer`");
-   } else {
-      // Add start time to list
-      it->second.push_back(chrono::steady_clock::now());
+   auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(duration).count();
+   if (ns < 0) {
+      out += '-';
+      ns = -ns;
+   }
+   std::string const fraction = std::to_string(ns % 1000);
+   out += std::to_string(ns / 1000);
+   out += '.';
+   out.append(3 - fraction.size(), '0');
+   out += fraction;
+}
+
+} // namespace
+
+/// Forget what the forked worker inherited from the master.
+void ProcessTimer::setup_worker(std::size_t worker_id)
+{
+   gState.process_name = "worker " + std::to_string(worker_id);
+   gState.running.clear();
+   gState.events.clear();
+   gState.worker_lines.clear();
+}
+
+void ProcessTimer::start_timer(std::string const &section_name)
+{
+   if (!gState.running.emplace(section_name, Clock::now()).second) {
+      throw std::invalid_argument("ProcessTimer: section " + section_name + " was already started");
    }
 }
 
-void ProcessTimer::end_timer(string section_name)
+void ProcessTimer::end_timer(std::string const &section_name)
 {
-   auto it = ProcessTimer::durations.find(section_name);
-   if (it == ProcessTimer::durations.end()) {
-      // Key does not exist in map yet
-      throw ::invalid_argument("Section name " + section_name + " timer was never started!");
-   } else if (it->second.size() % 2 == 0) {
-      // All odd indices contain end times, if size of list is currently odd we can not start a new timer
-      throw ::invalid_argument("Section name " + section_name +
-                               " timer does exist, but was not started before calling `end_timer`");
-   } else {
-      // Add end time to list
-      it->second.push_back(chrono::steady_clock::now());
+   auto const end = Clock::now();
+   auto found = gState.running.find(section_name);
+   if (found == gState.running.end()) {
+      throw std::invalid_argument("ProcessTimer: section " + section_name + " was not started");
    }
+   gState.events.push_back({section_name, 'X', found->second, end, {}});
+   gState.running.erase(found);
+}
 
-   // Write to file intermittently if interval is reached and write_interval is set
-   if (write_interval && (chrono::duration_cast<chrono::seconds>(chrono::steady_clock::now() - previous_write).count() >
-                          write_interval)) {
-      previous_write = chrono::steady_clock::now();
-      ProcessTimer::write_file();
-      times_written++;
+/// Record an instant event that carries the names of the parameters.
+void ProcessTimer::add_marker(std::string const &name, std::vector<std::string> const &parameter_names)
+{
+   auto const now = Clock::now();
+   gState.events.push_back({name, 'i', now, now, parameter_names});
+}
+
+/// Called by each worker before it exits, see write_trace().
+void ProcessTimer::write_worker_events()
+{
+   std::ofstream out(part_file_name(getpid()));
+   for (std::string const &line :
+        Detail::trace_event_lines(gState.events, gState.process_name, getpid(), gState.origin)) {
+      out << line << '\n';
    }
 }
 
-void ProcessTimer::print_durations(string to_print)
+/// Merge the events of the exited workers into the trace file, which is
+/// overwritten with everything that was recorded since the program started.
+void ProcessTimer::write_trace(std::vector<pid_t> const &worker_pids)
 {
-   std::cout << "On PID: " << ProcessTimer::process << std::endl << "====================" << std::endl << std::endl;
-   ProcessTimer::duration_map_t::key_type sec_name;
-   ProcessTimer::duration_map_t::mapped_type duration_list;
-   for (auto const &durations_element : ProcessTimer::durations) {
-      std::tie(sec_name, duration_list) = durations_element;
-      if (to_print != "all" && sec_name != to_print)
-         continue; // continue if only asked for specific section
-
-      int i = 0;
-      long total_duration = 0;
-      std::cout << "Section name " << sec_name << ":" << std::endl;
-      for (auto it = duration_list.begin(); it != duration_list.end(); ++it) {
-         long duration = chrono::duration_cast<chrono::milliseconds>(*std::next(it) - *it).count();
-         std::cout << "Duration " << i << ": " << duration << "ms +" << std::endl;
-         total_duration += duration;
-         i++;
+   for (pid_t pid : worker_pids) {
+      std::string const part = part_file_name(pid);
+      std::ifstream in(part);
+      if (!in) {
+         std::fprintf(stderr, "Warning: ProcessTimer found no timings of worker process %d in %s\n",
+                      static_cast<int>(pid), part.c_str());
+         continue;
       }
-      std::cout << "--------------------" << std::endl << "Total: " << total_duration << "ms" << std::endl << std::endl;
-   }
-}
-
-void ProcessTimer::print_timestamps()
-{
-   std::cout << "On PID: " << ProcessTimer::process << std::endl;
-   ProcessTimer::duration_map_t::key_type sec_name;
-   ProcessTimer::duration_map_t::mapped_type duration_list;
-   for (auto const &durations_element : ProcessTimer::durations) {
-      std::tie(sec_name, duration_list) = durations_element;
-      int i = 0;
-      std::cout << "Section name " << sec_name << ":" << std::endl;
-      for (auto it = duration_list.begin(); it != duration_list.end(); ++it) {
-         long duration_since_begin_start =
-            chrono::duration_cast<chrono::milliseconds>(*it - ProcessTimer::begin).count();
-
-         long duration_since_begin_end =
-            chrono::duration_cast<chrono::milliseconds>(*std::next(it) - ProcessTimer::begin).count();
-
-         std::cout << "Duration " << i << ": " << duration_since_begin_start << "ms-->" << duration_since_begin_end << "ms"
-              << std::endl;
-         i++;
+      for (std::string line; std::getline(in, line);) {
+         gState.worker_lines.push_back(line);
       }
+      in.close();
+      std::remove(part.c_str());
+   }
+
+   std::vector<std::string> lines =
+      Detail::trace_event_lines(gState.events, gState.process_name, getpid(), gState.origin);
+   lines.insert(lines.end(), gState.worker_lines.begin(), gState.worker_lines.end());
+
+   // Renamed into place, so other programs in the same directory never see
+   // a partially written trace.
+   std::string const tmp = std::string(trace_file_name) + "." + std::to_string(getpid()) + ".tmp";
+   std::ofstream out(tmp);
+   out << "{\"traceEvents\":[\n";
+   for (std::size_t i = 0; i < lines.size(); ++i) {
+      out << lines[i] << (i + 1 < lines.size() ? ",\n" : "\n");
+   }
+   out << "]}\n";
+   out.close();
+   if (!out || std::rename(tmp.c_str(), trace_file_name) != 0) {
+      std::fprintf(stderr, "Warning: ProcessTimer could not write %s\n", trace_file_name);
+      std::remove(tmp.c_str());
    }
 }
 
-void ProcessTimer::write_file()
+/// One JSON object per event, starting with the process_name metadata event.
+std::vector<std::string> Detail::trace_event_lines(std::vector<TraceEvent> events, std::string const &process_name,
+                                                   pid_t pid, Clock::time_point origin)
 {
-   json j;
-   j["metadata"] = metadata;
-   std::ofstream file("p_" + to_string((long)ProcessTimer::get_process()) + ".json." + to_string(times_written),
-                      ios::app);
-   list<long> durations_since_begin;
+   // Trace viewers want nested sections of one track ordered outer first.
+   std::stable_sort(events.begin(), events.end(), [](TraceEvent const &a, TraceEvent const &b) {
+      return a.start != b.start ? a.start < b.start : a.end > b.end;
+   });
 
-   ProcessTimer::duration_map_t::key_type sec_name;
-   ProcessTimer::duration_map_t::mapped_type duration_list;
-   for (auto const &durations_element : ProcessTimer::durations) {
-      std::tie(sec_name, duration_list) = durations_element;
-      durations_since_begin.clear();
-      for (auto const &timestamp : duration_list) {
-         durations_since_begin.push_back(
-            chrono::duration_cast<chrono::microseconds>(timestamp - ProcessTimer::begin).count());
+   std::string const ids = "\"pid\":" + std::to_string(pid) + ",\"tid\":" + std::to_string(pid);
+
+   std::vector<std::string> lines;
+   lines.reserve(events.size() + 1);
+
+   std::string line = "{\"name\":\"process_name\",\"ph\":\"M\"," + ids + ",\"args\":{\"name\":";
+   append_json_string(line, process_name);
+   lines.push_back(line + "}}");
+
+   for (TraceEvent const &event : events) {
+      line = "{\"name\":";
+      append_json_string(line, event.name);
+      line += ",\"ph\":\"";
+      line += event.phase;
+      line += "\"," + ids + ",\"ts\":";
+      append_microseconds(line, event.start - origin);
+      if (event.phase == 'X') {
+         line += ",\"dur\":";
+         append_microseconds(line, event.end - event.start);
+      } else {
+         line += ",\"args\":{\"parameters\":[";
+         for (std::size_t i = 0; i < event.parameters.size(); ++i) {
+            if (i > 0)
+               line += ',';
+            append_json_string(line, event.parameters[i]);
+         }
+         line += "]}";
       }
-      j[sec_name] = durations_since_begin;
+      lines.push_back(line + '}');
    }
-   file << std::setw(4) << j;
-   file.close();
+   return lines;
 }
-
-void ProcessTimer::add_metadata(json data)
-{
-   if (write_interval) {
-      json j;
-      json meta;
-      meta.push_back(std::move(data));
-      j["metadata"] = meta;
-      std::ofstream file("p_" + to_string((long)ProcessTimer::get_process()) + ".json", ios::app);
-      file << std::setw(4) << j;
-   } else {
-      metadata.push_back(std::move(data));
-   }
-}
-
-void ProcessTimer::set_write_interval(int write_int)
-{
-   write_interval = write_int;
-   if (write_interval) {
-      json j;
-      json meta;
-      meta["write_interval"] = true;
-      j["metadata"] = meta;
-      std::ofstream file("p_" + to_string((long)ProcessTimer::get_process()) + ".json", ios::app);
-      file << std::setw(4) << j;
-   }
-}
-
-// Initialize static members
-ProcessTimer::duration_map_t ProcessTimer::durations;
-chrono::time_point<chrono::steady_clock> ProcessTimer::begin = chrono::steady_clock::now();
-chrono::time_point<chrono::steady_clock> ProcessTimer::previous_write = chrono::steady_clock::now();
-pid_t ProcessTimer::process = 0;
-json ProcessTimer::metadata;
-int ProcessTimer::write_interval = 0;
-int ProcessTimer::times_written = 0;
 
 } // namespace MultiProcess
 } // namespace RooFit
