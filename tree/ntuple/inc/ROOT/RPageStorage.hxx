@@ -425,7 +425,7 @@ public:
    void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor columnDesc) final;
-   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) final;
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) override;
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fDescriptorBuilder.GetDescriptor(); }
 

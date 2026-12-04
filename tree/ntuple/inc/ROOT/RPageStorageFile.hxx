@@ -105,7 +105,7 @@ public:
    RPageSinkFile &operator=(RPageSinkFile &&) = default;
    ~RPageSinkFile() override;
 
-   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) final;
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) final;
 
    std::unique_ptr<RPageSink>
    CloneAsHidden(std::string_view name, const ROOT::RNTupleWriteOptions &opts) const override;
