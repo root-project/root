@@ -53,7 +53,7 @@ Double_t jwrite(int nrows,int compress) {
 
         //fill the tree
         for (i=0;i<nrows;i++) {
-                sprintf(astring,"s%d",i);
+                snprintf(astring,sizeof(astring),"s%d",i);
                 for (j=0;j<nints;j++) integers[j] = 100*i+j;
                 for (j=0;j<nfloats;j++) floats[j] = 100*i+j;
                 T->Fill();
