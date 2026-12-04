@@ -82,6 +82,7 @@ public:
 
    const RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
 
+   ROOT::NTupleSize_t GetNCommittedEntries() const final { return 0; }
    void BeginSchemaUpdate(const RNTupleModelChangeset &) final {}
    RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
    void CommitField(RFieldDescriptor) final {}
