@@ -5334,11 +5334,8 @@ void TPad::RangeAxis(Double_t xmin, Double_t ymin, Double_t xmax, Double_t ymax)
 
 void TPad::RecursiveRemove(TObject *obj)
 {
-   if (fCanvas) {
-     if (obj == fCanvas->GetSelected()) fCanvas->SetSelected(nullptr);
-     if (obj == fCanvas->GetClickSelected()) fCanvas->SetClickSelected(nullptr);
-   }
-   if (obj == fView) fView = nullptr;
+   if (obj == fView)
+      fView = nullptr;
    if (!fPrimitives) return;
    Int_t nold = fPrimitives->GetSize();
    fPrimitives->RecursiveRemove(obj);
