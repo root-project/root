@@ -751,6 +751,11 @@ namespace ROOT {
     struct FromXYZ<Cylindrical3D<T>> : CoordinatesFromXYZ<Cylindrical3D<T>> {};
     template <class T>
     struct FromXYZ<CylindricalEta3D<T>> : CoordinatesFromXYZ<CylindricalEta3D<T>> {};
+    template <class CoordSystem, class Tag>
+    struct FromXYZ<DisplacementVector3D<CoordSystem, Tag>>
+       : CoordinatesFromXYZ<DisplacementVector3D<CoordSystem, Tag>> {};
+    template <class CoordSystem, class Tag>
+    struct FromXYZ<PositionVector3D<CoordSystem, Tag>> : CoordinatesFromXYZ<PositionVector3D<CoordSystem, Tag>> {};
 
     template <class V, class Scalar>
     V MakeFromXYZ(Scalar x, Scalar y, Scalar z)
