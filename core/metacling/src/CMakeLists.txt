@@ -325,10 +325,15 @@ set(cling_exported_symbols
   TROOT__*
   ROOT_rootcling_Driver
   _Z26TCling__TEST_isInvalidDeclP11ClassInfo_t
-  # The cling runtime, called from JITted code (including const member
-  # functions, e.g. of cling::Value).
-  _ZN5cling*
-  _ZNK5cling*
+  # The cling runtime, called from JITted code: what cling marks
+  # CLING_LIB_EXPORT. Listing it rather than all of cling:: keeps ld64 from
+  # warning about every hidden inline cling function in the linked objects.
+  _ZN5cling5Value*
+  _ZNK5cling5Value*
+  _ZN5cling10printValue*
+  _ZN5cling6toUTF8*
+  _ZN5cling20valuePrinterInternal*
+  _ZN5cling7runtime*
   cling_runtime_internal_throwIfInvalidPointer
   # Entry point of the CppInterOp dispatch table, looked up with dlsym().
   CppGetProcAddress
