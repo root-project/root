@@ -302,6 +302,25 @@ TClass *TStreamerElement::GetClassPointer() const
 
 Int_t TStreamerElement::GetExecID() const
 {
+   // Given that an EXEC comment only makes sense if the streamer element type is a class, we try to gauge whether this
+   // data member is of a class type and return early otherwise. Returning early in the appropriate cases avoids the
+   // risk of taking a lock in a following call to TClass::GetClass that may happen in the rest of this function.
+   switch (fType) {
+   case TVirtualStreamerInfo::kBase:
+   case TVirtualStreamerInfo::kObject:
+   case TVirtualStreamerInfo::kObjectp:
+   case TVirtualStreamerInfo::kObjectP:
+   case TVirtualStreamerInfo::kObject + TVirtualStreamerInfo::kOffsetL:
+   case TVirtualStreamerInfo::kObjectp + TVirtualStreamerInfo::kOffsetL:
+   case TVirtualStreamerInfo::kObjectP + TVirtualStreamerInfo::kOffsetL:
+   case TVirtualStreamerInfo::kObject + TVirtualStreamerInfo::kOffsetP:
+   case TVirtualStreamerInfo::kObjectp + TVirtualStreamerInfo::kOffsetP:
+   case TVirtualStreamerInfo::kObjectP + TVirtualStreamerInfo::kOffsetP:
+   case TVirtualStreamerInfo::kStreamer:
+   case TVirtualStreamerInfo::kStreamLoop: break;
+   default: return 0;
+   }
+
    TString typeName = fTypeName;
    if (typeName != "TRef" && typeName != "TRefArray") {
       // It's not a ROOT standard TRef or TRefArray class, but it could be a user class
