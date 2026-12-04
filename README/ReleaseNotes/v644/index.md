@@ -104,7 +104,8 @@ Format instead of one json file per process. It can be opened in
 [Perfetto](https://ui.perfetto.dev), and its content is documented in the
 [developer notes](https://github.com/root-project/root/blob/master/roofit/doc/developers/test_statistics.md).
 The section names lost their `master:` and `worker:` prefixes, since every
-process is its own track in the trace.
+process is its own track in the trace, and the task sections include the job
+ID, as in `eval_task:<job>:<task>`.
 
 ## Graphics and GUI
 

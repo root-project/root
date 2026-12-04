@@ -104,10 +104,10 @@ void worker_loop()
                      JobManager::get_job_object(job_id_for_state)->update_state();
                   }
                   if (RooFit::MultiProcess::Config::getTimingAnalysis())
-                     ProcessTimer::start_timer("eval_task:" + std::to_string(task_id));
+                     ProcessTimer::start_timer("eval_task:" + std::to_string(job_id) + ":" + std::to_string(task_id));
                   JobManager::get_job_object(job_id)->evaluate_task(task_id);
                   if (RooFit::MultiProcess::Config::getTimingAnalysis())
-                     ProcessTimer::end_timer("eval_task:" + std::to_string(task_id));
+                     ProcessTimer::end_timer("eval_task:" + std::to_string(job_id) + ":" + std::to_string(task_id));
                   JobManager::get_job_object(job_id)->send_back_task_result_from_worker(task_id);
 
                   break;
