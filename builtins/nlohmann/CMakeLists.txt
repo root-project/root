@@ -57,3 +57,5 @@ target_compile_definitions(nlohmann_json::nlohmann_json INTERFACE NLOHMANN_JSON_
 set(nlohmann_json_INCLUDE_DIRS ${ROOT_NLOHMANN_PREFIX}/include PARENT_SCOPE)
 set(nlohmann_json_FOUND TRUE PARENT_SCOPE)
 set(nlohmann_json_VERSION ${ROOT_NLOHMANN_VERSION} PARENT_SCOPE)
+
+set_property(GLOBAL APPEND PROPERTY ROOT_EXTERNAL_PROJECTS BUILTIN_NLOHMANN)

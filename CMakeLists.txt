@@ -727,6 +727,9 @@ if(testing)
   endif()
 endif()
 
+#---List the archives the build will download (with fail-on-download, fail instead)--------------
+ROOT_CHECK_DOWNLOADS()
+
 if(LLVM_LINKER_IS_MOLD)
   execute_process(
     COMMAND mold --version
@@ -762,6 +765,8 @@ if(asan)
   endfunction()
   sanitize_all_targets(${CMAKE_CURRENT_SOURCE_DIR})
 endif()
+
+
 
 cmake_host_system_information(RESULT PROCESSOR QUERY PROCESSOR_DESCRIPTION)
 
