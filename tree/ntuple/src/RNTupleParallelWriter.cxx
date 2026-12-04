@@ -82,11 +82,13 @@ public:
 
    const RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
 
+   void BeginSchemaUpdate(const RNTupleModelChangeset &) final {}
    RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
    void CommitField(RFieldDescriptor) final {}
    void CommitProjectedField(DescriptorId_t, RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
    void CommitColumn(RColumnDescriptor) final {}
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
 
    void UpdateSchema(const RNTupleModelChangeset &, NTupleSize_t) final
    {

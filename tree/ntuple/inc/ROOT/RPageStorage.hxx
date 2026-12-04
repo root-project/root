@@ -212,6 +212,9 @@ public:
    // Used in the buffered sink for parallel page compression
    virtual void SetTaskScheduler(RNTupleTaskScheduler *) {}
 
+   /// Seal a page using the provided info.
+   static RSealedPage SealPage(const RSealPageConfig &config);
+
    /// Physically creates the storage container to hold the ntuple (e.g., a keys a TFile or an S3 bucket)
    /// Init() associates column handles to the columns referenced by the model
    void Init(RNTupleModel &model)
@@ -223,9 +226,8 @@ public:
       fIsInitialized = true;
    }
 
-   /// Seal a page using the provided info.
-   static RSealedPage SealPage(const RSealPageConfig &config);
-
+   /// Prepare for new fields and columns to be committed
+   virtual void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) = 0;
    /// Create a field descriptor builder with an assigned field ID. The rest of the information is to
    /// be filled. The field builder must be returned to the sink through CommitField() or CommitProjectedField()
    /// before another call to the page sink.
@@ -242,6 +244,8 @@ public:
    virtual RColumnDescriptorBuilder NewColumn() = 0;
    /// Add the given column to the descriptor.
    virtual void CommitColumn(RColumnDescriptor columnDesc) = 0;
+   /// Finish a round of schema updates and adjust the internal data structures
+   virtual void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) = 0;
 
    /// Incorporate incremental changes to the model into the ntuple descriptor. This happens, e.g. if new fields were
    /// added after the initial call to `RPageSink::Init(RNTupleModel &)`.
@@ -334,6 +338,9 @@ private:
    ROOT::NTupleSize_t fNPagesInGroup = 0;
    /// Used to calculate the number of entries in the current cluster
    ROOT::NTupleSize_t fPrevClusterNEntries = 0;
+   /// Counts the number of added physical columns in the current schema update
+   /// (since the last BeginSchemaUpdate() call)
+   ROOT::NTupleSize_t fNPhysicalColumnsInSchemaUpdate = 0;
    /// Keeps track of the number of elements in the currently open cluster. Indexed by column id.
    std::vector<ROOT::RClusterDescriptor::RColumnRange> fOpenColumnRanges;
    /// Keeps track of the written pages in the currently open cluster. Indexed by column id.
@@ -411,11 +418,13 @@ public:
    static std::unique_ptr<RPageSink> Create(std::string_view ntupleName, std::string_view location,
                                             const ROOT::RNTupleWriteOptions &options = ROOT::RNTupleWriteOptions());
 
+   void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) final;
    RFieldDescriptorBuilder NewField() final;
    void CommitField(RFieldDescriptor fieldDesc) final;
    void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor columnDesc) final;
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) final;
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fDescriptorBuilder.GetDescriptor(); }
 
