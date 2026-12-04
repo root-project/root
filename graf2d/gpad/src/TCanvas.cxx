@@ -1696,6 +1696,27 @@ void TCanvas::ProcessedEvent(Int_t event, Int_t x, Int_t y, TObject *obj)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Recursively remove object from a canvas and its sub-pads.
+
+void TCanvas::RecursiveRemove(TObject *obj)
+{
+   if (fSelected == obj)
+      fSelected = nullptr;
+   if (fClickSelected == obj)
+      fClickSelected = nullptr;
+   if (fSelectedPad == obj)
+      fSelectedPad = nullptr;
+   if (fClickSelectedPad == obj)
+      fClickSelectedPad = nullptr;
+   if (fPadSave == obj)
+      fPadSave = nullptr;
+   if (fContextMenu == obj)
+      fContextMenu = nullptr;
+
+   TPad::RecursiveRemove(obj);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Recompute canvas parameters following a X11 Resize.
 
 void TCanvas::Resize(Option_t *)

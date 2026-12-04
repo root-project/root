@@ -196,6 +196,7 @@ public:
    virtual void      Cleared(TVirtualPad *pad);                                        // *SIGNAL*
    void              Closed() override;                                                // *SIGNAL*
    void              RaiseWindow();
+   void              RecursiveRemove(TObject *obj) override;
    void              ResetDrawn() { fDrawn = kFALSE; }
    void              ResetUpdated() { fUpdated = kFALSE; }
    virtual void      Resize(Option_t *option="");
