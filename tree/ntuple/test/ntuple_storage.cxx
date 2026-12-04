@@ -31,11 +31,13 @@ public:
    } fCounters{};
 
 protected:
+   void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
    ROOT::Internal::RFieldDescriptorBuilder NewField() final { return ROOT::Internal::RFieldDescriptorBuilder(); }
    void CommitField(ROOT::RFieldDescriptor) final {}
    void CommitProjectedField(ROOT::DescriptorId_t, ROOT::RFieldDescriptor) final {}
    ROOT::Internal::RColumnDescriptorBuilder NewColumn() final { return ROOT::Internal::RColumnDescriptorBuilder(); }
    void CommitColumn(ROOT::RColumnDescriptor) final {}
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
 
    const RNTupleDescriptor &GetDescriptor() const final
    {

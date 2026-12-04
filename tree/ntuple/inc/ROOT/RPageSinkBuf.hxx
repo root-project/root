@@ -130,11 +130,13 @@ public:
 
    void SetTaskScheduler(RNTupleTaskScheduler *taskScheduler) final { fTaskScheduler = taskScheduler; }
 
+   void BeginSchemaUpdate(const RNTupleModelChangeset &cs) final { fInnerSink->BeginSchemaUpdate(cs); }
    RFieldDescriptorBuilder NewField() final;
    void CommitField(RFieldDescriptor) final {}
    void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor) final {}
+   void CommitSchemaUpdate(const RNTupleModelChangeset &cs) final { fInnerSink->CommitSchemaUpdate(cs); }
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final;
 

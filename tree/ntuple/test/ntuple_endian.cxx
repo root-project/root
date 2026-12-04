@@ -42,11 +42,13 @@ protected:
    const RColumnElementBase &fElement;
    std::vector<ROOT::Internal::RSealedPage> fPages;
 
+   void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
    RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
    void CommitField(RFieldDescriptor) final {}
    void CommitProjectedField(DescriptorId_t, RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
    void CommitColumn(RColumnDescriptor) final {}
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
 
    const RNTupleDescriptor &GetDescriptor() const final
    {

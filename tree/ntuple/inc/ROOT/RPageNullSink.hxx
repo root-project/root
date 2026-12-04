@@ -50,6 +50,7 @@ public:
    {
    }
 
+   void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
    ROOT::Internal::RFieldDescriptorBuilder NewField() final
    {
       ROOT::Internal::RFieldDescriptorBuilder fieldBuilder;
@@ -67,6 +68,7 @@ public:
       return columnBuilder;
    }
    void CommitColumn(ROOT::RColumnDescriptor) final {}
+   void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
 
    const ROOT::RNTupleDescriptor &GetDescriptor() const final
    {
