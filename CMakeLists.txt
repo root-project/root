@@ -17,6 +17,20 @@ if(WIN32)
   # to keep the old way of selecting the runtime library with the -MD/-MDd compiler flag
   cmake_policy(SET CMP0091 OLD)
   set(CMAKE_SKIP_TEST_ALL_DEPENDENCY TRUE)
+
+  find_program(SCCACHE sccache)
+  if(SCCACHE)
+    message(CONFIGURE_LOG "sccache found. Trying to inject it into Visual Studio now.")
+
+    file(COPY_FILE ${SCCACHE} ${CMAKE_BINARY_DIR}/cl.exe ONLY_IF_DIFFERENT)
+    set(CMAKE_VS_GLOBALS
+      "CLToolExe=cl.exe"
+      "CLToolPath=${CMAKE_BINARY_DIR}"
+      "UseMultiToolTask=true"       # one cl call per file for cache to work
+      "TrackFileAccess=false"
+      "DebugInformationFormat=OldStyle")  # /Z7
+    cmake_policy(SET CMP0141 NEW)
+  endif()
 endif()
 
 if(CMAKE_HOST_APPLE)
