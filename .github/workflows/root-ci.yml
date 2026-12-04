@@ -382,10 +382,26 @@ jobs:
                     --architecture ${{ matrix.target_arch }}"
 
       - name: sccache stats
+        if:   ${{ !cancelled() }}  
         shell: cmd
         run: |
           sccache --show-stats
           exit /b 0
+
+      - name: Sccache logs
+        if:   ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: sccache_logs_${{ matrix.target_arch }}_${{ matrix.config }}
+          path: ${{ runner.temp }}/sccache.log
+
+      - name: CMake logs
+        if:   ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cmake_logs_${{ matrix.target_arch }}_${{ matrix.config }}
+          path: C:/ROOT-CI/build/CMakeFiles
+
 
       - name: Upload test results
         if:   ${{ !cancelled() }}
