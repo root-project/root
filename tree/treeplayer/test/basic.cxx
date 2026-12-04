@@ -628,3 +628,21 @@ TEST(TTreePerfStats, WarnWithIMT)
    gSystem->Unlink(fName);
 }
 #endif
+
+TEST(TTreeReaderBasic, GetValueSize)
+{
+   auto tree = MakeTree();
+
+   TTreeReader tr(tree.get());
+   ROOT::Internal::TTreeReaderUntypedArray x{tr, "one.x", "double"};
+   ROOT::Internal::TTreeReaderUntypedArray y{tr, "two.y", "int"};
+   ROOT::Internal::TTreeReaderUntypedValue ny{tr, "two.ny", "unsigned int"};
+   ROOT::Internal::TTreeReaderUntypedValue nstr{tr, "str", "std::string"};
+
+   tr.Next();
+
+   EXPECT_EQ(x.GetValueSize(), sizeof(double));
+   EXPECT_EQ(y.GetValueSize(), sizeof(int));
+   EXPECT_EQ(ny.GetValueSize(), sizeof(unsigned int));
+   EXPECT_EQ(nstr.GetValueSize(), sizeof(std::string));
+}

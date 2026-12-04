@@ -48,9 +48,6 @@ public:
 
    bool IsContiguous() const { return fImpl->IsContiguous(GetProxy()); }
 
-   /// Returns the `sizeof` of the collection value type. Returns 0 in case the value size could not be retrieved.
-   std::size_t GetValueSize() const { return fImpl ? fImpl->GetValueSize(GetProxy()) : 0; }
-
 protected:
    void *UntypedAt(std::size_t idx) const { return fImpl->At(GetProxy(), idx); }
    void CreateProxy() override;
@@ -61,6 +58,9 @@ protected:
                                         StreamerElementArrayInfo &arrInfo);
 
    std::unique_ptr<TVirtualCollectionReader> fImpl; // Common interface to collections
+
+   /// Returns the `sizeof` of the collection value type. Returns 0 in case the value size could not be retrieved.
+   std::size_t GetValueSizeImpl() const override { return fImpl ? fImpl->GetValueSize(GetProxy()) : 0; }
 
    // FIXME: re-introduce once we have ClassDefInline!
    // ClassDefOverride(TTreeReaderArrayBase, 0);//Accessor to member of an object stored in a collection
@@ -77,6 +77,8 @@ public:
    }
 
    std::byte *At(std::size_t idx) const { return reinterpret_cast<std::byte *>(UntypedAt(idx)); }
+
+   std::size_t GetValueSize() const { return GetValueSizeImpl(); }
 
 protected:
    const char *GetDerivedTypeName() const final { return fArrayElementTypeName.c_str(); }

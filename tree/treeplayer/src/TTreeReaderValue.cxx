@@ -62,6 +62,7 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
      fBranchName(branchname),
      fTreeReader(reader),
      fDict(dict),
+     fActualDict(nullptr),
      fOpaqueRead(opaqueRead)
 {
    auto * cl = dynamic_cast<TClass *>(dict);
@@ -84,6 +85,7 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(const TTreeReaderValu
      fLeafName(rhs.fLeafName),
      fTreeReader(rhs.fTreeReader),
      fDict(rhs.fDict),
+     fActualDict(rhs.fActualDict),
      fProxy(rhs.fProxy),
      fLeaf(rhs.fLeaf),
      fStaticClassOffsets(rhs.fStaticClassOffsets)
@@ -108,6 +110,7 @@ ROOT::Internal::TTreeReaderValueBase &ROOT::Internal::TTreeReaderValueBase::oper
          RegisterWithTreeReader();
       }
       fDict = rhs.fDict;
+      fActualDict = rhs.fActualDict;
       fProxy = rhs.fProxy;
       fLeaf = rhs.fLeaf;
       fSetupStatus = rhs.fSetupStatus;
@@ -639,6 +642,12 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
       }
    }
 
+   // At this point we may have found a type for the branch which is different than the type stored in fDict. This
+   // may happen for example when the user explicitly requests a reader with a different type than the on-disk one
+   // hoping to read it as such. We record the information of the true on-disk type and let other code detect and use
+   // it appropriately.
+   fActualDict = branchActualType;
+
    if (!namedProxy) {
       // Search for the branchname, determine what it contains, and wire the
       // TBranchProxy representing it to us so we can access its data.
@@ -848,6 +857,50 @@ void ROOT::Internal::TTreeReaderValueBase::ErrorAboutMissingProxyIfNeeded()
             "Value reader for branch %s not properly initialized, did you call "
             "TTreeReader::Set(Next)Entry() or TTreeReader::Next()?",
             fBranchName.Data());
+}
+
+std::size_t ROOT::Internal::TTreeReaderValueBase::GetValueSizeImpl() const
+{
+   // Attempt querying size information from available dictionary
+   // This first attempt is for the case of missing values: the proxy may not be
+   // set yet because we are looking at a missing entry, but we have enough
+   // dictionary information to attempt preparing a target destination area
+   // with the size of the type being read for later use
+   if (fDict && !fProxy) {
+      if (auto dataType = dynamic_cast<TDataType *>(fDict))
+         return dataType->Size();
+      if (auto cl = dynamic_cast<TClass *>(fDict))
+         return cl->Size();
+   }
+
+   if (fDict && fProxy) {
+      // If we are querying the value size and the proxy has already been setup,
+      // prioritize true on-disk type information over user-requested type information
+      if (fActualDict && fDict && fActualDict != fDict) {
+         if (auto dataType = dynamic_cast<TDataType *>(fActualDict))
+            return dataType->Size();
+         if (auto cl = dynamic_cast<TClass *>(fActualDict))
+            return cl->Size();
+      }
+      // Otherwise, try with the dictionary itself
+      if (auto dataType = dynamic_cast<TDataType *>(fDict))
+         return dataType->Size();
+      if (auto cl = dynamic_cast<TClass *>(fDict))
+         return cl->Size();
+   }
+
+   // If the above failed, try with TBranchProxy
+   if (!fProxy) {
+      Error("TTreeReaderValueBase::GetValueSize()", "Proxy not set for branch %s. Cannot determine value size.",
+            fBranchName.Data());
+      return 0;
+   }
+   if (!fProxy->Read()) {
+      Error("TTreeReaderValueBase::GetValueSize()",
+            "Failed to read from proxy for branch %s. Cannot determine value size.", fBranchName.Data());
+      return 0;
+   }
+   return fProxy->GetValueSize();
 }
 
 namespace cling {
