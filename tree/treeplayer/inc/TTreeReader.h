@@ -334,6 +334,11 @@ private:
    bool fProxiesSet = false;                  ///< True if the proxies have been set, false otherwise
    bool fSetEntryBaseCallingLoadTree = false; ///< True if during the LoadTree execution triggered by SetEntryBase.
 
+   /// Metadata about the file that was open before the last call to LoadTree triggered by SetEntryBase. File number.
+   Int_t fOpenFileBeforeCallingLoadTreeNumber{};
+   /// Metadata about the file that was open before the last call to LoadTree triggered by SetEntryBase. File path.
+   std::string fOpenFileBeforeCallingLoadTreePath{};
+
    // Flag to activate or deactivate warnings in case the friend trees have
    // more entries than the main one. In some cases we may want to deactivate
    // this behaviour, notably in multithreaded runs where we have to partition

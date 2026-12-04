@@ -326,15 +326,19 @@ bool TTreeReader::Notify()
 
    if (fSetEntryBaseCallingLoadTree) {
       if (fLoadTreeStatus == kExternalLoadTree) {
-         // This can happen if someone switched trees behind us.
-         // Likely cause: a TChain::LoadTree() e.g. from TTree::Process().
-         // This means that "local" should be set!
-         // There are two entities switching trees which is bad.
-         Warning("SetEntryBase()",
-                 "The current tree in the TChain %s has changed (e.g. by TTree::Process) "
-                 "even though TTreeReader::SetEntry() was called, which switched the tree "
-                 "again. Did you mean to call TTreeReader::SetLocalEntry()?",
-                 fTree->GetName());
+         const auto *currentFile = fTree->GetCurrentFile();
+         if (fOpenFileBeforeCallingLoadTreeNumber != fTree->GetTreeNumber() && currentFile &&
+             fOpenFileBeforeCallingLoadTreePath != currentFile->GetName()) {
+            // This can happen if someone switched trees behind us.
+            // Likely cause: a TChain::LoadTree() e.g. from TTree::Process().
+            // This means that "local" should be set!
+            // There are two entities switching trees which is bad.
+            Warning("SetEntryBase()",
+                    "The current tree in the TChain %s has changed (e.g. by TTree::Process) "
+                    "even though TTreeReader::SetEntry() was called, which switched the tree "
+                    "again. Did you mean to call TTreeReader::SetLocalEntry()?",
+                    fTree->GetName());
+         }
       }
       fLoadTreeStatus = kInternalLoadTree;
    } else {
@@ -665,6 +669,9 @@ TTreeReader::EEntryStatus TTreeReader::SetEntryBase(Long64_t entry, bool local)
    TTree *treeToCallLoadOn = local ? fTree->GetTree() : fTree;
 
    fSetEntryBaseCallingLoadTree = true;
+   fOpenFileBeforeCallingLoadTreeNumber = treeToCallLoadOn->GetTreeNumber();
+   const auto *currentFile = treeToCallLoadOn->GetCurrentFile();
+   fOpenFileBeforeCallingLoadTreePath = currentFile ? currentFile->GetName() : "";
    const Long64_t loadResult = treeToCallLoadOn->LoadTree(entryAfterList);
    fSetEntryBaseCallingLoadTree = false;
 
