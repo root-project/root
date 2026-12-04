@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <memory>
 
 void FillForTest(TProfile2D* tp2d, TProfile2Poly* tpp, TRandom& ran) {
    Double_t value, weight;
@@ -157,6 +158,9 @@ void test_globalStats() {
    delete TP2D_2;
    delete TP2P;
    delete TP2P_2;
+
+   // restore the default, as other tests in the same executable rely on it
+   TH1::StatOverflows(false);
 }
 
 void test_binEntryStats() {
@@ -304,12 +308,12 @@ TEST(TProfile2Poly, BinErrorMeanCompare) {
 TEST(TProfileMerge, ZeroWeightEntries) {
    TProfile2D h("h", "h", 1, 0, 1, 1, 0, 1);
    h.SetCanExtend(TH1::kAllAxes);
-   auto h2 = dynamic_cast<TProfile2D *>(h.Clone());
+   std::unique_ptr<TProfile2D> h2{dynamic_cast<TProfile2D *>(h.Clone())};
    h.Fill(0.5,0.5,0);
    h2->Fill(1.5,0.5,0);  
 
    TList l;
-   l.Add(h2);
+   l.Add(h2.get());
    h.Merge(&l);
 
    EXPECT_FLOAT_EQ(h.GetEntries(), 2);
