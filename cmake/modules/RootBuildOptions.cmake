@@ -190,12 +190,13 @@ ROOT_BUILD_OPTION(xrootd ON "Enable support for XRootD file server and client")
 
 option(all "Enable all optional components by default" OFF)
 option(clingtest "Enable cling tests (Note: that this makes llvm/clang symbols visible in libCling)" OFF)
+option(fail-on-download "Fail at configure time if the build would download anything, instead of taking the source archives from ROOT_DOWNLOAD_DIR" OFF)
 option(fail-on-missing "Fail at configure time if a required package cannot be found" OFF)
 option(gminimal "Enable only required options by default, but include X11/Cocoa" OFF)
 option(minimal "Enable only required options by default" OFF)
 option(rootbench "Build rootbench if rootbench exists in root or if it is a sibling directory (implies testing=ON)" OFF)
 option(roottest "Build roottest (implies testing=ON)" OFF)
-option(test_roofit_hs3testsuite "Setup and use the HS3 conformance test suite (requires network)" OFF)
+option(test_roofit_hs3testsuite "Setup and use the HS3 conformance test suite (downloaded into ROOT_DOWNLOAD_DIR)" OFF)
 option(test_tmva_sofie "Enable SOFIE tests (requires BLAS library that can be found with CMake's FindBLAS)" ON)
 option(testing "Enable testing with CTest" OFF)
 option(asan "Build ROOT with address sanitizer instrumentation (see core/sanitizer for details)" OFF)
@@ -211,7 +212,9 @@ set(gcctoolchain "" CACHE PATH "Set path to GCC toolchain used to build llvm/cla
 # build ROOT without network access: point ROOT_DOWNLOAD_DIR to a directory with
 # the pre-downloaded archives, or copy them into the default location. When the
 # directory already contains archives, the internet connectivity check in
-# SearchInstalledSoftware.cmake is skipped.
+# SearchInstalledSoftware.cmake is skipped. With fail-on-download=ON, the
+# configuration fails if an archive is missing there or has the wrong hash,
+# instead of downloading it during the build (see ROOT_CHECK_DOWNLOADS()).
 set(ROOT_DOWNLOAD_DIR "${CMAKE_BINARY_DIR}/download" CACHE PATH
     "Directory the source archives of the builtin_* packages are downloaded to; archives already present are used as they are without downloading")
 if(NOT ROOT_DOWNLOAD_DIR)
