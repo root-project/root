@@ -345,6 +345,12 @@ Rint.History:            $(HOME)/.root_hist
 # the variable to 2 if your scripts include <vector> and you execute
 # your scripts multiple times.
 Rint.Includes:      1
+# Warn at startup if the C and C++ standard library headers that the interpreter
+# finds differ from the ones that ROOT's C++ modules were built from: 0 (no)
+# disables the check, 1 (yes) compares their sizes and the content of the
+# headers defining the library versions, 2 compares the content of all of them.
+# Can be overridden by the environment variable ROOT_CHECK_SYSTEM_HEADERS.
+# Root.CheckSystemHeaders: 1
 
 # ACLiC customization.
 # ACLiC.Linkdef specifies the suffix that will be added to the script name to

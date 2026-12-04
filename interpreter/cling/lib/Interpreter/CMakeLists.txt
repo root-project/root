@@ -340,6 +340,22 @@ else()
     ")
 endif()
 
+# Standard library headers bundled with the interpreter (ROOT's option
+# bundle_system_headers): directories relative to the LLVM directory passed
+# to the interpreter (etc/cling in ROOT), separated by ':'.
+if (CLING_BUNDLED_CXX_INCL)
+  file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/cling-compiledata.h.in
+    "
+    #define CLING_BUNDLED_CXX_INCL \"${CLING_BUNDLED_CXX_INCL}\"
+  ")
+endif()
+if (CLING_BUNDLED_C_INCL)
+  file(APPEND ${CMAKE_CURRENT_BINARY_DIR}/cling-compiledata.h.in
+    "
+    #define CLING_BUNDLED_C_INCL \"${CLING_BUNDLED_C_INCL}\"
+  ")
+endif()
+
 # Make sure this goes last so so we can pick up any changes that occurred
 # Also means cling-compiledata.h.in should be edited never cling-compiledata.h
 

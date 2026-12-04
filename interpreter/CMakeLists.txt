@@ -485,6 +485,17 @@ if (builtin_cling)
     string(APPEND CMAKE_CXX_FLAGS " -fPIC")
     string(APPEND CMAKE_C_FLAGS " -fPIC")
   endif(LLVM_ENABLE_PIC AND NOT MSVC)
+  # Copy the standard library headers next to the interpreter; cling's
+  # CMakeLists.txt turns CLING_BUNDLED_{CXX,C}_INCL into search paths.
+  if(bundle_system_headers)
+    if(WIN32)
+      message(FATAL_ERROR "The option bundle_system_headers is not supported on Windows")
+    endif()
+    include(${CMAKE_SOURCE_DIR}/cmake/modules/RootBundleSystemHeaders.cmake)
+    ROOT_BUNDLE_SYSTEM_HEADERS()
+    install(DIRECTORY ${CMAKE_BINARY_DIR}/etc/cling/sysheaders/
+            DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/cling/sysheaders)
+  endif()
   # Avoid cling being installed under ROOTSYS/include.
   set(CLING_ROOT_BUILD ON)
   # ROOT only consumes the cling libraries (see CLING_LIBRARIES); skip the
@@ -507,6 +518,9 @@ if (builtin_cling)
     endif()
   endif()
 else()
+  if(bundle_system_headers)
+    message(FATAL_ERROR "The option bundle_system_headers requires builtin_cling")
+  endif()
   set(Cling_DIR ${LLVM_BINARY_DIR}/lib/cmake/cling/)
   find_package(Cling REQUIRED CONFIG PATHS ${Cling_DIR} "${Cling_DIR}/lib/cmake/cling" "${Cling_DIR}/cmake" NO_DEFAULT_PATH)
   find_package(Clang REQUIRED CONFIG PATHS ${Cling_DIR} "${Cling_DIR}/lib/cmake/clang" "${Cling_DIR}/cmake" NO_DEFAULT_PATH)
