@@ -43,6 +43,10 @@ After ROOT 6.44, the minimum may rise to 3.31 if an upgrade to LLVM 24 or later 
 
 RenderCore, the WebGL engine of the REve client, is fetched at build time as the tarball of its release, from [SPI](https://spi.web.cern.ch)'s [website](https://lcgpackages.web.cern.ch/) first and from its GitHub release second, instead of being bundled in `builtins/rendercore/`. A build without a network takes the tarball from `ROOT_DOWNLOAD_DIR`, as for every builtin. The build option `builtin_rendercore`, ON by default, controls the download. REve has no web location of RenderCore to fall back to, so the option can be OFF only when REve is not built, that is with `root7` or `webgui` OFF; otherwise the configuration stops with an error.
 
+### The `forbid_downloads` option
+
+With the new build option `forbid_downloads`, OFF by default, the configuration fails instead of letting the build download anything. Every source archive the build needs, for the builtins, clad, AdaptiveCpp (`experimental_adaptivecpp`) and the HS3 test suite (`test_roofit_hs3testsuite`), must then be in `ROOT_DOWNLOAD_DIR` with the expected hash; the error lists the missing archives with the URLs they are downloaded from. Packagers who provide the archives themselves are so told when a new ROOT version needs a new archive. AdaptiveCpp and the HS3 test suite are now also downloaded as archives into `ROOT_DOWNLOAD_DIR`, AdaptiveCpp instead of being cloned with git.
+
 ## Python Interface
 
 ## I/O
