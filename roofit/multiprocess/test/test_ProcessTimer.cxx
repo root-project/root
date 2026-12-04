@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -180,4 +181,17 @@ TEST(TestMPProcessTimer, TraceAtExit)
    EXPECT_EQ(countLinesWith(lines, R"("name":"exit_marker_)" + std::string(32, 'x') + "\""), 100);
    EXPECT_EQ(traceSideFiles(), std::vector<std::string>{});
    removeTraceFiles();
+}
+
+TEST(TestMPProcessTimer, SectionEndsOnException)
+{
+   EXPECT_THROW(
+      {
+         ProcessTimer::Section section("throwing", true);
+         throw std::runtime_error("failure inside the section");
+      },
+      std::runtime_error);
+   // Starting it again would throw if the section were still running.
+   EXPECT_NO_THROW(ProcessTimer::start_timer("throwing"));
+   ProcessTimer::end_timer("throwing");
 }
