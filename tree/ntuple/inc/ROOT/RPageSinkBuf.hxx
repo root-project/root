@@ -132,6 +132,7 @@ public:
 
    RFieldDescriptorBuilder NewField() final;
    void CommitField(RFieldDescriptor) final {}
+   void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
    RColumnDescriptorBuilder NewColumn() final;
    void CommitColumn(RColumnDescriptor) final {}
 

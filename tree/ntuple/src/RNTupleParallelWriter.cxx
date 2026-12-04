@@ -84,6 +84,7 @@ public:
 
    RFieldDescriptorBuilder NewField() final { return RFieldDescriptorBuilder(); }
    void CommitField(RFieldDescriptor) final {}
+   void CommitProjectedField(DescriptorId_t, RFieldDescriptor) final {}
    RColumnDescriptorBuilder NewColumn() final { return RColumnDescriptorBuilder(); }
    void CommitColumn(RColumnDescriptor) final {}
 
