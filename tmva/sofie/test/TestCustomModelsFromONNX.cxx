@@ -1864,6 +1864,15 @@ TEST(ONNX, Softplus)
       }
    }
 }
+
+TEST(ONNX, Mish)
+{
+   SofieReference ref = readReference("Mish");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "Mish", ref.f32("input0"));
+
+   expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
+}
 // tests of Einsum operator
 TEST(ONNX, Einsum_matmul)
 {
