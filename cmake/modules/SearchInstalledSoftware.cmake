@@ -836,7 +836,7 @@ endif()
 
 if(experimental_adaptivecpp)
   # Building adaptivecpp requires an internet connection, if we're not side-loading the source directory
-  if(NOT DEFINED ADAPTIVECPP_SOURCE_DIR)
+  if(NOT DEFINED ADAPTIVE_CPP_SOURCE_DIR)
     ROOT_CHECK_CONNECTION_AND_DISABLE_OPTION("experimental_adaptivecpp")
   endif()
   include(SetupAdaptiveCpp)
