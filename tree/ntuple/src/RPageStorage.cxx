@@ -1189,6 +1189,11 @@ bool ROOT::Internal::RWritePageMemoryManager::TryUpdate(RWriteColumn &column, st
 
 //------------------------------------------------------------------------------
 
+void ROOT::Internal::CallInitImplOn(RPageSink &sink, RNTupleModel &model)
+{
+   sink.InitImpl(model);
+}
+
 ROOT::Internal::RPageSink::RPageSink(std::string_view name, const ROOT::RNTupleWriteOptions &options)
    : fNTupleName(name), fOptions(options.Clone()), fWritePageMemoryManager(options.GetPageBufferBudget()), fMetrics("")
 {
@@ -1250,6 +1255,70 @@ ROOT::Internal::RPageSink::SealPage(const ROOT::Internal::RPage &page, const RCo
    config.fBuffer = fSealPageBuffer.data();
 
    return SealPage(config);
+}
+
+void ROOT::Internal::RPageSink::Init(RNTupleModel &model)
+{
+   InitImpl(model);
+
+   ROOT::Internal::RNTupleModelChangeset initialChangeset{model};
+
+   auto &fieldZero = ROOT::Internal::GetFieldZeroOfModel(model);
+   initialChangeset.fAddedFields.reserve(fieldZero.GetMutableSubfields().size());
+   for (auto f : fieldZero.GetMutableSubfields())
+      initialChangeset.fAddedFields.emplace_back(f);
+
+   auto &projectedFields = ROOT::Internal::GetProjectedFieldsOfModel(model);
+   projectedFields.GetFieldZero().SetOnDiskId(0);
+   initialChangeset.fAddedProjectedFields.reserve(projectedFields.GetFieldZero().GetMutableSubfields().size());
+   for (auto f : projectedFields.GetFieldZero().GetMutableSubfields())
+      initialChangeset.fAddedProjectedFields.emplace_back(f);
+
+   UpdateSchema(initialChangeset, 0U);
+
+   CommitHeader();
+}
+
+void ROOT::Internal::RPageSink::UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset,
+                                             ROOT::NTupleSize_t firstEntry)
+{
+   if (fIsInitialized) {
+      for (const auto &field : changeset.fAddedFields) {
+         if (field->GetStructure() == ENTupleStructure::kStreamer) {
+            throw ROOT::RException(R__FAIL("a Model cannot be extended with Streamer fields"));
+         }
+      }
+   }
+   R__ASSERT(firstEntry >= GetNCommittedEntries());
+
+   BeginSchemaUpdate(changeset);
+
+   for (auto f : changeset.fAddedFields) {
+      // ConnectPageSink issues in turn calls to `NewColumn()/CommitColumn()`
+      ROOT::Internal::CallConnectPageSinkOnField(*f, *this, firstEntry);
+      for (auto &descendant : *f)
+         ROOT::Internal::CallConnectPageSinkOnField(descendant, *this, firstEntry);
+   }
+
+   auto addProjectedField = [&](ROOT::RFieldBase &f) {
+      auto fieldBuilder = NewField();
+      f.SetOnDiskId(fieldBuilder.GetFieldId());
+      FillDescriptorFromField(f, fieldBuilder);
+
+      const auto sourceFieldId =
+         ROOT::Internal::GetProjectedFieldsOfModel(changeset.fModel).GetSourceField(&f)->GetOnDiskId();
+
+      CommitProjectedField(sourceFieldId, fieldBuilder.MoveDescriptor().Unwrap());
+   };
+   for (auto f : changeset.fAddedProjectedFields) {
+      addProjectedField(*f);
+      for (auto &descendant : *f)
+         addProjectedField(descendant);
+   }
+
+   CommitSchemaUpdate(changeset);
+
+   fIsInitialized = true;
 }
 
 ROOT::Internal::RNTupleLink ROOT::Internal::RPageSink::CommitDataset()
@@ -1419,46 +1488,6 @@ void ROOT::Internal::RPagePersistentSink::CommitSchemaUpdate(const ROOT::Interna
    fNPhysicalColumnsInSchemaUpdate = 0;
 }
 
-void ROOT::Internal::RPagePersistentSink::UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset,
-                                                       ROOT::NTupleSize_t firstEntry)
-{
-   if (fIsInitialized) {
-      for (const auto &field : changeset.fAddedFields) {
-         if (field->GetStructure() == ENTupleStructure::kStreamer) {
-            throw ROOT::RException(R__FAIL("a Model cannot be extended with Streamer fields"));
-         }
-      }
-   }
-   R__ASSERT(firstEntry >= GetNCommittedEntries());
-
-   BeginSchemaUpdate(changeset);
-
-   for (auto f : changeset.fAddedFields) {
-      // ConnectPageSink issues in turn calls to `NewColumn()/CommitColumn()`
-      ROOT::Internal::CallConnectPageSinkOnField(*f, *this, firstEntry);
-      for (auto &descendant : *f)
-         ROOT::Internal::CallConnectPageSinkOnField(descendant, *this, firstEntry);
-   }
-
-   auto addProjectedField = [&](ROOT::RFieldBase &f) {
-      auto fieldBuilder = NewField();
-      f.SetOnDiskId(fieldBuilder.GetFieldId());
-      FillDescriptorFromField(f, fieldBuilder);
-
-      const auto sourceFieldId =
-         ROOT::Internal::GetProjectedFieldsOfModel(changeset.fModel).GetSourceField(&f)->GetOnDiskId();
-
-      CommitProjectedField(sourceFieldId, fieldBuilder.MoveDescriptor().Unwrap());
-   };
-   for (auto f : changeset.fAddedProjectedFields) {
-      addProjectedField(*f);
-      for (auto &descendant : *f)
-         addProjectedField(descendant);
-   }
-
-   CommitSchemaUpdate(changeset);
-}
-
 void ROOT::Internal::RPagePersistentSink::UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &extraTypeInfo)
 {
    if (extraTypeInfo.GetContentId() != EExtraTypeInfoIds::kStreamerInfo)
@@ -1471,22 +1500,16 @@ void ROOT::Internal::RPagePersistentSink::InitImpl(ROOT::RNTupleModel &model)
 {
    fDescriptorBuilder.SetNTuple(GetNTupleName(), model.GetDescription());
    fDescriptorBuilder.SetVersionForWriting();
-   const auto &descriptor = fDescriptorBuilder.GetDescriptor();
 
    auto &fieldZero = ROOT::Internal::GetFieldZeroOfModel(model);
-   fDescriptorBuilder.AddField(fieldZero, 0);
    fieldZero.SetOnDiskId(0);
-   auto &projectedFields = ROOT::Internal::GetProjectedFieldsOfModel(model);
-   projectedFields.GetFieldZero().SetOnDiskId(0);
+   fDescriptorBuilder.AddField(fieldZero, 0);
+   ROOT::Internal::GetProjectedFieldsOfModel(model).GetFieldZero().SetOnDiskId(0);
+}
 
-   ROOT::Internal::RNTupleModelChangeset initialChangeset{model};
-   initialChangeset.fAddedFields.reserve(fieldZero.GetMutableSubfields().size());
-   for (auto f : fieldZero.GetMutableSubfields())
-      initialChangeset.fAddedFields.emplace_back(f);
-   initialChangeset.fAddedProjectedFields.reserve(projectedFields.GetFieldZero().GetMutableSubfields().size());
-   for (auto f : projectedFields.GetFieldZero().GetMutableSubfields())
-      initialChangeset.fAddedProjectedFields.emplace_back(f);
-   UpdateSchema(initialChangeset, 0U);
+void ROOT::Internal::RPagePersistentSink::CommitHeader()
+{
+   const auto &descriptor = fDescriptorBuilder.GetDescriptor();
 
    fSerializationContext = RNTupleSerializer::SerializeHeader(nullptr, descriptor).Unwrap();
    auto buffer = MakeUninitArray<unsigned char>(fSerializationContext.GetHeaderSize());
