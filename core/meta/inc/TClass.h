@@ -247,7 +247,7 @@ private:
    ClassStreamerFunc_t fStreamerFunc = nullptr; //Wrapper around this class custom Streamer member function.
    //Wrapper around this class custom conversion Streamer member function.
    ClassConvStreamerFunc_t fConvStreamerFunc = nullptr;
-   mutable std::atomic<Int_t>       fSizeof{-1};   //Sizeof the class.
+   mutable std::atomic<Long64_t>    fSizeof{-1};   //Sizeof the class.
    mutable std::atomic<std::size_t> fAlignment{0}; //Alignment of the class (0 for unknown alignment)
 
    std::atomic<Char_t> fCanSplit = -1; ///<!Indicates whether this class can be split or not. Values are -1, 0, 1, 2
@@ -313,7 +313,7 @@ private:
    static TClass     *LoadClassCustom(const char *requestedname, Bool_t silent);
 
    void               SetClassVersion(Version_t version);
-   void               SetClassSize(Int_t sizof) { fSizeof.store(sizof, std::memory_order_relaxed); }
+   void               SetClassSize(Long64_t sizof) { fSizeof.store(sizof, std::memory_order_relaxed); }
    void               SetClassAlignment(std::size_t align) { fAlignment.store(align, std::memory_order_relaxed); }
    TVirtualStreamerInfo* DetermineCurrentStreamerInfo();
 
@@ -436,7 +436,7 @@ public:
          fVersionUsed = kTRUE;
       return fClassVersion;
    }
-   Int_t              GetClassSize() const { return Size(); }
+   Long64_t           GetClassSize() const { return Size(); }
    size_t             GetClassAlignment() const;
    TDataMember       *GetDataMember(const char *datamember) const;
    Longptr_t          GetDataMemberOffset(const char *membername) const;
@@ -565,7 +565,7 @@ public:
    void               ResetClassInfo();
    void               ResetInstanceCount() { fInstanceCount = fOnHeap = 0; }
    void               ResetMenuList();
-   Int_t              Size() const;
+   Long64_t           Size() const;
    void               SetCanSplit(Int_t splitmode);
    void               SetCollectionProxy(const ROOT::Detail::TCollectionProxyInfo&);
    void               SetContextMenuTitle(const char *title);

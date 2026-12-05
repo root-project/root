@@ -1,9 +1,13 @@
 #include "TClass.h"
+#include "TError.h"
 #include "THashTable.h"
 #include "TInterpreter.h"
 #include "TROOT.h"
+#include "TStreamerElement.h"
 #include "TStreamerInfo.h"
+#include "TVirtualArray.h"
 #include "TVirtualMutex.h"
+#include "ROOT/TestSupport.hxx"
 #include "Math/GenVector/LorentzVector.h"
 #include "Math/GenVector/PtEtaPhiM4D.h"
 #include "Math/GenVector/PtEtaPhiE4D.h"
@@ -14,15 +18,45 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <limits>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+
+namespace {
+std::string gMissingOffsetError;
+
+void CaptureMissingOffsetError(int level, Bool_t abort, const char *location, const char *msg)
+{
+   if (level == kError && msg && std::string(msg).find("reserved as kMissing") != std::string::npos) {
+      gMissingOffsetError = msg;
+      return;
+   }
+   DefaultErrorHandler(level, abort, location, msg);
+}
+
+std::string gCompileError;
+
+void CaptureCompileError(int level, Bool_t abort, const char *location, const char *msg)
+{
+   if (level == kError && location && std::string(location).find("Compile") != std::string::npos) {
+      gCompileError = msg;
+      return;
+   }
+   // The uncompiled copy used by the test has no alignment information.
+   if (level == kError && location && std::string(location).find("ComputeSize") != std::string::npos)
+      return;
+   DefaultErrorHandler(level, abort, location, msg);
+}
+} // namespace
 
 TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
 {
    ROOT::EnableThreadSafety();
    ASSERT_TRUE(gInterpreter->Declare("struct TClassAlignmentLockTest { alignas(128) char value; };"));
 
-   auto checkWithoutInterpreterLock = [](TClass *cl, Int_t expectedSize, size_t expectedAlignment) {
+   auto checkWithoutInterpreterLock = [](TClass *cl, Long64_t expectedSize, size_t expectedAlignment) {
       ASSERT_EQ(cl->Size(), expectedSize);
       ASSERT_EQ(cl->GetClassAlignment(), expectedAlignment);
 
@@ -41,7 +75,7 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
       std::mutex completionMutex;
       std::condition_variable completionCondition;
       bool completed = false;
-      Int_t size = 0;
+      Long64_t size = 0;
       size_t alignment = 0;
       std::thread queryThread([&] {
          size = cl->Size();
@@ -78,6 +112,62 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
    ASSERT_GE(emulatedSize, 0);
    ASSERT_GT(emulatedAlignment, 0u);
    checkWithoutInterpreterLock(&emulated, emulatedSize, emulatedAlignment);
+}
+
+TEST(TClass, StreamerInfoReportsMissingOffsetCollision)
+{
+   constexpr auto className = "TStreamerInfoMissingOffsetTest";
+   const auto paddingSize = TStreamerInfo::kMissing - sizeof(int);
+   const auto declaration =
+      "struct TStreamerInfoMissingOffsetTest { int start; char padding[" + std::to_string(paddingSize) + "]; "
+      "unsigned char fTooMany[200000]; int end; };";
+   ASSERT_TRUE(gInterpreter->Declare(declaration.c_str()));
+
+   auto *cl = TClass::GetClass(className);
+   ASSERT_NE(cl, nullptr);
+
+   gMissingOffsetError.clear();
+   auto previousErrorHandler = SetErrorHandler(CaptureMissingOffsetError);
+   auto *info = cl->GetStreamerInfo();
+   SetErrorHandler(previousErrorHandler);
+
+   ASSERT_NE(info, nullptr);
+   EXPECT_NE(gMissingOffsetError.find("fTooMany"), std::string::npos);
+   EXPECT_NE(gMissingOffsetError.find("99999"), std::string::npos);
+}
+
+TEST(TClass, StreamerInfoCompileSkipsElementWithMissingOffset)
+{
+   ASSERT_TRUE(gInterpreter->Declare("struct TStreamerInfoCompileMissingOffsetTest { int a; int b; int c; };"));
+   auto *cl = TClass::GetClass("TStreamerInfoCompileMissingOffsetTest");
+   ASSERT_NE(cl, nullptr);
+   auto *current = static_cast<TStreamerInfo *>(cl->GetStreamerInfo());
+   ASSERT_NE(current, nullptr);
+
+   // Make an uncompiled copy whose 'b' has the offset kMissing but a valid in-memory type.
+   std::unique_ptr<TStreamerInfo> info(static_cast<TStreamerInfo *>(current->Clone()));
+   info->SetClass(cl);
+   ASSERT_EQ(info->GetNelement(), 3);
+   for (Int_t i = 0; i < info->GetNelement(); ++i) {
+      info->GetElement(i)->SetOffset(current->GetElement(i)->GetOffset());
+      info->GetElement(i)->SetNewType(current->GetElement(i)->GetNewType());
+   }
+   info->GetElement(1)->SetOffset(TStreamerInfo::kMissing);
+
+   gCompileError.clear();
+   auto previousErrorHandler = SetErrorHandler(CaptureCompileError);
+   info->Compile();
+   SetErrorHandler(previousErrorHandler);
+
+   EXPECT_NE(gCompileError.find("kMissing"), std::string::npos) << gCompileError;
+   bool found = false;
+   for (Int_t i = 0; i < info->GetNdata(); ++i) {
+      if (info->GetElem(i) == info->GetElement(1)) {
+         found = true;
+         EXPECT_EQ(info->GetType(i), TStreamerInfo::kSkip + TStreamerInfo::kInt);
+      }
+   }
+   EXPECT_TRUE(found);
 }
 
 TEST(TClass, DictCheck)
@@ -163,6 +253,35 @@ TEST(TClass, CollectionSizeof)
    EXPECT_EQ(sizeof(std::deque<unsigned int>), TClass::GetClass("std::deque<unsigned int>")->GetClassSize());
    EXPECT_EQ(sizeof(std::deque<long>), TClass::GetClass("std::deque<long>")->GetClassSize());
    EXPECT_EQ(sizeof(std::deque<unsigned long>), TClass::GetClass("std::deque<unsigned long>")->GetClassSize());
+}
+
+TEST(TClass, InterpreterSizeAbove32Bits)
+{
+   if (sizeof(void *) < 8)
+      GTEST_SKIP() << "Requires a 64-bit platform";
+
+   ASSERT_TRUE(gInterpreter->Declare("struct TClassSizeAbove2GB { char fData[0xC0000000ll]; };"
+                                     "struct TClassSizeAbove4GB { char fData[0x100000008ll]; };"));
+
+   auto c2 = TClass::GetClass("TClassSizeAbove2GB");
+   ASSERT_NE(c2, nullptr);
+   EXPECT_EQ(c2->Size(), 0xC0000000ll);
+
+   auto c4 = TClass::GetClass("TClassSizeAbove4GB");
+   ASSERT_NE(c4, nullptr);
+   EXPECT_EQ(c4->Size(), 0x100000008ll);
+}
+
+TEST(TVirtualArray, SetSizeRejectsTooLarge)
+{
+   TVirtualArray arr(nullptr, 1);
+   const auto tooLarge = static_cast<ULong64_t>(std::numeric_limits<Long64_t>::max()) + 1;
+   ROOT_EXPECT_ERROR_PARTIAL(arr.SetSize(tooLarge), "TVirtualArray", "exceeds the maximum supported size");
+   EXPECT_EQ(arr.fSize, 1u);
+   EXPECT_EQ(arr.fCapacity, 1u);
+
+   arr.SetSize(3);
+   EXPECT_EQ(arr.fSize, 3u);
 }
 
 TEST(TClass, ReSubstTemplateArg)

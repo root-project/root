@@ -427,10 +427,10 @@ void TBufferSQL::WriteCharP(const Char_t *str)
 void TBufferSQL::WriteFastArray(const bool *b, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // 2 chars
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -447,10 +447,10 @@ void TBufferSQL::WriteFastArray(const bool *b, Long64_t n)
 void TBufferSQL::WriteFastArray(const Char_t *c, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -467,10 +467,10 @@ void TBufferSQL::WriteFastArray(const Char_t *c, Long64_t n)
 void TBufferSQL::WriteFastArrayString(const Char_t *c, Long64_t /* n */)
 {
    constexpr Int_t dataWidth = 4; // 4 chars
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (maxElements < 1)
    {
-      Fatal("WriteFastArrayString", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", 1LL, maxElements);
+      Fatal("WriteFastArrayString", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", 1LL, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    (*fInsertQuery) += "\"";
@@ -486,10 +486,10 @@ void TBufferSQL::WriteFastArrayString(const Char_t *c, Long64_t /* n */)
 void TBufferSQL::WriteFastArray(const UChar_t *uc, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -506,10 +506,10 @@ void TBufferSQL::WriteFastArray(const UChar_t *uc, Long64_t n)
 void TBufferSQL::WriteFastArray(const Short_t *h, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -527,10 +527,10 @@ void TBufferSQL::WriteFastArray(const Short_t *h, Long64_t n)
 void TBufferSQL::WriteFastArray(const UShort_t *us, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -547,10 +547,10 @@ void TBufferSQL::WriteFastArray(const UShort_t *us, Long64_t n)
 void TBufferSQL::WriteFastArray(const Int_t     *ii, Long64_t n)
 {
    constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
     //   std::cerr << "Column: " <<*fIter << "   i:" << *ii << std::endl;
@@ -567,11 +567,11 @@ void TBufferSQL::WriteFastArray(const Int_t     *ii, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const UInt_t *ui, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -587,11 +587,11 @@ void TBufferSQL::WriteFastArray(const UInt_t *ui, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const Long_t    *l, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -607,11 +607,11 @@ void TBufferSQL::WriteFastArray(const Long_t    *l, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const ULong_t   *ul, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -627,11 +627,11 @@ void TBufferSQL::WriteFastArray(const ULong_t   *ul, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const Long64_t  *l, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -647,11 +647,11 @@ void TBufferSQL::WriteFastArray(const Long64_t  *l, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const ULong64_t *ul, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -667,11 +667,11 @@ void TBufferSQL::WriteFastArray(const ULong64_t *ul, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const Float_t   *f, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -687,11 +687,11 @@ void TBufferSQL::WriteFastArray(const Float_t   *f, Long64_t n)
 
 void TBufferSQL::WriteFastArray(const Double_t  *d, Long64_t n)
 {
-   constexpr Int_t dataWidth = 2; // at least 2 chars, but could be more.
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr auto dataWidth = 2; // at least 2 chars, but could be more.
+   const Long64_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    for(int i=0; i<n; ++i) {
@@ -723,9 +723,9 @@ Int_t TBufferSQL::WriteFastArray(void **, const TClass*, Long64_t, bool, TMember
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(bool *b, Int_t n)
+void TBufferSQL::ReadFastArray(bool *b, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       b[i] = (bool)atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -734,9 +734,9 @@ void TBufferSQL::ReadFastArray(bool *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(Char_t *c, Int_t n)
+void TBufferSQL::ReadFastArray(Char_t *c, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       c[i] = (Char_t)atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -745,7 +745,7 @@ void TBufferSQL::ReadFastArray(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArrayString(Char_t *c, Int_t /* n */)
+void TBufferSQL::ReadFastArrayString(Char_t *c, Long64_t /* n */)
 {
    strcpy(c,((*fRowPtr)->GetField(*fIter)));
    ++fIter;
@@ -754,9 +754,9 @@ void TBufferSQL::ReadFastArrayString(Char_t *c, Int_t /* n */)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(UChar_t *uc, Int_t n)
+void TBufferSQL::ReadFastArray(UChar_t *uc, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       uc[i] = (UChar_t)atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -765,9 +765,9 @@ void TBufferSQL::ReadFastArray(UChar_t *uc, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(Short_t *s, Int_t n)
+void TBufferSQL::ReadFastArray(Short_t *s, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       s[i] = (Short_t)atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -776,9 +776,9 @@ void TBufferSQL::ReadFastArray(Short_t *s, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(UShort_t *us, Int_t n)
+void TBufferSQL::ReadFastArray(UShort_t *us, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       us[i] = (UShort_t)atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -787,9 +787,9 @@ void TBufferSQL::ReadFastArray(UShort_t *us, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(Int_t *in, Int_t n)
+void     TBufferSQL::ReadFastArray(Int_t *in, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       in[i] = atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -798,9 +798,9 @@ void     TBufferSQL::ReadFastArray(Int_t *in, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(UInt_t *ui, Int_t n)
+void     TBufferSQL::ReadFastArray(UInt_t *ui, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       ui[i] = atoi((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -809,9 +809,9 @@ void     TBufferSQL::ReadFastArray(UInt_t *ui, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(Long_t *l, Int_t n)
+void TBufferSQL::ReadFastArray(Long_t *l, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       l[i] = atol((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -820,9 +820,9 @@ void TBufferSQL::ReadFastArray(Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(ULong_t   *ul, Int_t n)
+void TBufferSQL::ReadFastArray(ULong_t   *ul, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       (*this) >> ul[i];
    }
 }
@@ -830,9 +830,9 @@ void TBufferSQL::ReadFastArray(ULong_t   *ul, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(Long64_t  *ll, Int_t n)
+void TBufferSQL::ReadFastArray(Long64_t  *ll, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       (*this) >> ll[i];
    }
 }
@@ -840,9 +840,9 @@ void TBufferSQL::ReadFastArray(Long64_t  *ll, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(ULong64_t *ull, Int_t n)
+void TBufferSQL::ReadFastArray(ULong64_t *ull, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       (*this) >> ull[i];
    }
 }
@@ -861,9 +861,9 @@ void TBufferSQL::ReadFastArray(Float_t   *f, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArray(Double_t *d, Int_t n)
+void TBufferSQL::ReadFastArray(Double_t *d, Long64_t n)
 {
-   for(int i=0; i<n; ++i) {
+   for(Long64_t i=0; i<n; ++i) {
       d[i] = atof((*fRowPtr)->GetField(*fIter));
       ++fIter;
    }
@@ -872,65 +872,65 @@ void TBufferSQL::ReadFastArray(Double_t *d, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArrayFloat16(Float_t  *, Int_t , TStreamerElement *)
+void     TBufferSQL::ReadFastArrayFloat16(Float_t  *, Long64_t , TStreamerElement *)
 {
-   Fatal("ReadFastArrayFloat16(Float_t  *, Int_t , TStreamerElement *)","Not implemented yet");
+   Fatal("ReadFastArrayFloat16(Float_t  *, Long64_t , TStreamerElement *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float16_t from buffer
 
-void TBufferSQL::ReadFastArrayWithFactor(Float_t  *, Int_t , Double_t /* factor */, Double_t /* minvalue */)
+void TBufferSQL::ReadFastArrayWithFactor(Float_t  *, Long64_t , Double_t /* factor */, Double_t /* minvalue */)
 {
-   Fatal("ReadFastArrayWithFactor(Float_t  *, Int_t, Double_t, Double_t)","Not implemented yet");
+   Fatal("ReadFastArrayWithFactor(Float_t  *, Long64_t, Double_t, Double_t)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float16_t from buffer
 
-void TBufferSQL::ReadFastArrayWithNbits(Float_t  *, Int_t , Int_t /*nbits*/)
+void TBufferSQL::ReadFastArrayWithNbits(Float_t  *, Long64_t , Int_t /*nbits*/)
 {
-   Fatal("ReadFastArrayWithNbits(Float_t  *, Int_t , Int_t )","Not implemented yet");
+   Fatal("ReadFastArrayWithNbits(Float_t  *, Long64_t , Int_t )","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double32_t from buffer
 
-void TBufferSQL::ReadFastArrayWithFactor(Double_t  *, Int_t , Double_t /* factor */, Double_t /* minvalue */)
+void TBufferSQL::ReadFastArrayWithFactor(Double_t  *, Long64_t , Double_t /* factor */, Double_t /* minvalue */)
 {
-   Fatal("ReadFastArrayWithFactor(Double_t  *, Int_t, Double_t, Double_t)","Not implemented yet");
+   Fatal("ReadFastArrayWithFactor(Double_t  *, Long64_t, Double_t, Double_t)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double32_t from buffer
 
-void TBufferSQL::ReadFastArrayWithNbits(Double_t  *, Int_t , Int_t /*nbits*/)
+void TBufferSQL::ReadFastArrayWithNbits(Double_t  *, Long64_t , Int_t /*nbits*/)
 {
-   Fatal("ReadFastArrayWithNbits(Double_t  *, Int_t , Int_t )","Not implemented yet");
+   Fatal("ReadFastArrayWithNbits(Double_t  *, Long64_t , Int_t )","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArrayDouble32(Double_t  *, Int_t , TStreamerElement *)
+void     TBufferSQL::ReadFastArrayDouble32(Double_t  *, Long64_t , TStreamerElement *)
 {
-   Fatal("ReadFastArrayDouble32(Double_t  *, Int_t , TStreamerElement *)","Not implemented yet");
+   Fatal("ReadFastArrayDouble32(Double_t  *, Long64_t , TStreamerElement *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(void  *, const TClass *, Int_t, TMemberStreamer *, const TClass *)
+void     TBufferSQL::ReadFastArray(void  *, const TClass *, Long64_t, TMemberStreamer *, const TClass *)
 {
-   Fatal("ReadFastArray(void  *, const TClass *, Int_t, TMemberStreamer *, const TClass *)","Not implemented yet");
+   Fatal("ReadFastArray(void  *, const TClass *, Long64_t, TMemberStreamer *, const TClass *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void     TBufferSQL::ReadFastArray(void **, const TClass *, Int_t, bool, TMemberStreamer *, const TClass *)
+void     TBufferSQL::ReadFastArray(void **, const TClass *, Long64_t, bool, TMemberStreamer *, const TClass *)
 {
-   Fatal("ReadFastArray(void **, const TClass *, Int_t, bool, TMemberStreamer *, const TClass *)","Not implemented yet");
+   Fatal("ReadFastArray(void **, const TClass *, Long64_t, bool, TMemberStreamer *, const TClass *)","Not implemented yet");
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -44,6 +44,7 @@ For usage examples see `$ROOTSYS/test/stressLinear.cxx`
 
 #include <cstdarg>
 #include <type_traits>
+#include <limits>
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2344,7 +2345,15 @@ void TVectorT<Element>::Streamer(TBuffer &R__b)
       } else { //====process old versions before automatic schema evolution
          TObject::Streamer(R__b);
          R__b >> fRowLwb;
-         fNrows = R__b.ReadArray(fElements);
+         Long64_t nrows = R__b.ReadArray(fElements);
+         if (nrows > std::numeric_limits<Int_t>::max()) {
+            Error("Streamer", "fElements has %lld elements (larger than 2^31), which is not supported for version %d",
+                  nrows, R__v);
+            delete[] fElements;
+            fElements = nullptr;
+            nrows = 0;
+         }
+         fNrows = static_cast<Int_t>(nrows);
          R__b.CheckByteCount(R__s, R__c, TVectorT<Element>::IsA());
       }
       if (fNrows > 0 && fNrows <= kSizeMax) {

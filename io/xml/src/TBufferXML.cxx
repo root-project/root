@@ -983,7 +983,7 @@ void TBufferXML::ClassMember(const char *name, const char *typeName, Int_t arrsi
    Int_t typ_id(-1), comp_type(-1);
 
    if (strcmp(typeName, "raw:data") == 0)
-      typ_id = TStreamerInfo::kMissing;
+      typ_id = TStreamerInfo::kRawData;
 
    if (typ_id < 0) {
       TDataType *dt = gROOT->GetType(typeName);
@@ -1023,7 +1023,7 @@ void TBufferXML::ClassMember(const char *name, const char *typeName, Int_t arrsi
 
    TStreamerElement *elem = nullptr;
 
-   if (typ_id == TStreamerInfo::kMissing) {
+   if (typ_id == TStreamerInfo::kRawData) {
       elem = new TStreamerElement(name, "title", 0, typ_id, "raw:data");
    } else if (typ_id == TStreamerInfo::kBase) {
       TClass *cl = TClass::GetClass(tname.Data());
@@ -1402,9 +1402,10 @@ void TBufferXML::WriteObjectClass(const void *actualObjStart, const TClass *actu
 /// Template method to read array content
 
 template <typename T>
-R__ALWAYS_INLINE void TBufferXML::XmlReadArrayContent(T *arr, Int_t arrsize)
+R__ALWAYS_INLINE void TBufferXML::XmlReadArrayContent(T *arr, Long64_t arrsize)
 {
-   Int_t indx = 0, cnt, curr;
+   Long64_t indx = 0, curr;
+   Int_t cnt;
    while (indx < arrsize) {
       cnt = 1;
       if (fXML->HasAttr(StackNode(), xmlio::cnt))
@@ -1421,7 +1422,7 @@ R__ALWAYS_INLINE void TBufferXML::XmlReadArrayContent(T *arr, Int_t arrsize)
 /// If necessary, array is created
 
 template <typename T>
-R__ALWAYS_INLINE Int_t TBufferXML::XmlReadArray(T *&arr, bool is_static)
+R__ALWAYS_INLINE Long64_t TBufferXML::XmlReadArray(T *&arr, bool is_static)
 {
    BeforeIOoperation();
    if (!VerifyItemNode(xmlio::Array, is_static ? "ReadStaticArray" : "ReadArray"))
@@ -1444,7 +1445,7 @@ R__ALWAYS_INLINE Int_t TBufferXML::XmlReadArray(T *&arr, bool is_static)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Bool_t from buffer
 
-Int_t TBufferXML::ReadArray(Bool_t *&b)
+Long64_t TBufferXML::ReadArray(Bool_t *&b)
 {
    return XmlReadArray(b);
 }
@@ -1452,7 +1453,7 @@ Int_t TBufferXML::ReadArray(Bool_t *&b)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Char_t from buffer
 
-Int_t TBufferXML::ReadArray(Char_t *&c)
+Long64_t TBufferXML::ReadArray(Char_t *&c)
 {
    return XmlReadArray(c);
 }
@@ -1460,7 +1461,7 @@ Int_t TBufferXML::ReadArray(Char_t *&c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UChar_t from buffer
 
-Int_t TBufferXML::ReadArray(UChar_t *&c)
+Long64_t TBufferXML::ReadArray(UChar_t *&c)
 {
    return XmlReadArray(c);
 }
@@ -1468,7 +1469,7 @@ Int_t TBufferXML::ReadArray(UChar_t *&c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Short_t from buffer
 
-Int_t TBufferXML::ReadArray(Short_t *&h)
+Long64_t TBufferXML::ReadArray(Short_t *&h)
 {
    return XmlReadArray(h);
 }
@@ -1476,7 +1477,7 @@ Int_t TBufferXML::ReadArray(Short_t *&h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UShort_t from buffer
 
-Int_t TBufferXML::ReadArray(UShort_t *&h)
+Long64_t TBufferXML::ReadArray(UShort_t *&h)
 {
    return XmlReadArray(h);
 }
@@ -1484,7 +1485,7 @@ Int_t TBufferXML::ReadArray(UShort_t *&h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Int_t from buffer
 
-Int_t TBufferXML::ReadArray(Int_t *&i)
+Long64_t TBufferXML::ReadArray(Int_t *&i)
 {
    return XmlReadArray(i);
 }
@@ -1492,7 +1493,7 @@ Int_t TBufferXML::ReadArray(Int_t *&i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UInt_t from buffer
 
-Int_t TBufferXML::ReadArray(UInt_t *&i)
+Long64_t TBufferXML::ReadArray(UInt_t *&i)
 {
    return XmlReadArray(i);
 }
@@ -1500,7 +1501,7 @@ Int_t TBufferXML::ReadArray(UInt_t *&i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long_t from buffer
 
-Int_t TBufferXML::ReadArray(Long_t *&l)
+Long64_t TBufferXML::ReadArray(Long_t *&l)
 {
    return XmlReadArray(l);
 }
@@ -1508,7 +1509,7 @@ Int_t TBufferXML::ReadArray(Long_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong_t from buffer
 
-Int_t TBufferXML::ReadArray(ULong_t *&l)
+Long64_t TBufferXML::ReadArray(ULong_t *&l)
 {
    return XmlReadArray(l);
 }
@@ -1516,7 +1517,7 @@ Int_t TBufferXML::ReadArray(ULong_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long64_t from buffer
 
-Int_t TBufferXML::ReadArray(Long64_t *&l)
+Long64_t TBufferXML::ReadArray(Long64_t *&l)
 {
    return XmlReadArray(l);
 }
@@ -1524,7 +1525,7 @@ Int_t TBufferXML::ReadArray(Long64_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong64_t from buffer
 
-Int_t TBufferXML::ReadArray(ULong64_t *&l)
+Long64_t TBufferXML::ReadArray(ULong64_t *&l)
 {
    return XmlReadArray(l);
 }
@@ -1532,7 +1533,7 @@ Int_t TBufferXML::ReadArray(ULong64_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float_t from buffer
 
-Int_t TBufferXML::ReadArray(Float_t *&f)
+Long64_t TBufferXML::ReadArray(Float_t *&f)
 {
    return XmlReadArray(f);
 }
@@ -1540,7 +1541,7 @@ Int_t TBufferXML::ReadArray(Float_t *&f)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double_t from buffer
 
-Int_t TBufferXML::ReadArray(Double_t *&d)
+Long64_t TBufferXML::ReadArray(Double_t *&d)
 {
    return XmlReadArray(d);
 }
@@ -1548,7 +1549,7 @@ Int_t TBufferXML::ReadArray(Double_t *&d)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Bool_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Bool_t *b)
+Long64_t TBufferXML::ReadStaticArray(Bool_t *b)
 {
    return XmlReadArray(b, true);
 }
@@ -1556,7 +1557,7 @@ Int_t TBufferXML::ReadStaticArray(Bool_t *b)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Char_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Char_t *c)
+Long64_t TBufferXML::ReadStaticArray(Char_t *c)
 {
    return XmlReadArray(c, true);
 }
@@ -1564,7 +1565,7 @@ Int_t TBufferXML::ReadStaticArray(Char_t *c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UChar_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(UChar_t *c)
+Long64_t TBufferXML::ReadStaticArray(UChar_t *c)
 {
    return XmlReadArray(c, true);
 }
@@ -1572,7 +1573,7 @@ Int_t TBufferXML::ReadStaticArray(UChar_t *c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Short_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Short_t *h)
+Long64_t TBufferXML::ReadStaticArray(Short_t *h)
 {
    return XmlReadArray(h, true);
 }
@@ -1580,7 +1581,7 @@ Int_t TBufferXML::ReadStaticArray(Short_t *h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UShort_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(UShort_t *h)
+Long64_t TBufferXML::ReadStaticArray(UShort_t *h)
 {
    return XmlReadArray(h, true);
 }
@@ -1588,7 +1589,7 @@ Int_t TBufferXML::ReadStaticArray(UShort_t *h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Int_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Int_t *i)
+Long64_t TBufferXML::ReadStaticArray(Int_t *i)
 {
    return XmlReadArray(i, true);
 }
@@ -1596,7 +1597,7 @@ Int_t TBufferXML::ReadStaticArray(Int_t *i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UInt_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(UInt_t *i)
+Long64_t TBufferXML::ReadStaticArray(UInt_t *i)
 {
    return XmlReadArray(i, true);
 }
@@ -1604,7 +1605,7 @@ Int_t TBufferXML::ReadStaticArray(UInt_t *i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Long_t *l)
+Long64_t TBufferXML::ReadStaticArray(Long_t *l)
 {
    return XmlReadArray(l, true);
 }
@@ -1612,7 +1613,7 @@ Int_t TBufferXML::ReadStaticArray(Long_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(ULong_t *l)
+Long64_t TBufferXML::ReadStaticArray(ULong_t *l)
 {
    return XmlReadArray(l, true);
 }
@@ -1620,7 +1621,7 @@ Int_t TBufferXML::ReadStaticArray(ULong_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long64_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Long64_t *l)
+Long64_t TBufferXML::ReadStaticArray(Long64_t *l)
 {
    return XmlReadArray(l, true);
 }
@@ -1628,7 +1629,7 @@ Int_t TBufferXML::ReadStaticArray(Long64_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong64_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(ULong64_t *l)
+Long64_t TBufferXML::ReadStaticArray(ULong64_t *l)
 {
    return XmlReadArray(l, true);
 }
@@ -1636,7 +1637,7 @@ Int_t TBufferXML::ReadStaticArray(ULong64_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Float_t *f)
+Long64_t TBufferXML::ReadStaticArray(Float_t *f)
 {
    return XmlReadArray(f, true);
 }
@@ -1644,7 +1645,7 @@ Int_t TBufferXML::ReadStaticArray(Float_t *f)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double_t from buffer
 
-Int_t TBufferXML::ReadStaticArray(Double_t *d)
+Long64_t TBufferXML::ReadStaticArray(Double_t *d)
 {
    return XmlReadArray(d, true);
 }
@@ -1655,7 +1656,7 @@ Int_t TBufferXML::ReadStaticArray(Double_t *d)
 /// of several elements should be produced
 
 template <typename T>
-R__ALWAYS_INLINE void TBufferXML::XmlReadFastArray(T *arr, Int_t n)
+R__ALWAYS_INLINE void TBufferXML::XmlReadFastArray(T *arr, Long64_t n)
 {
    BeforeIOoperation();
    if (n <= 0)
@@ -1671,7 +1672,7 @@ R__ALWAYS_INLINE void TBufferXML::XmlReadFastArray(T *arr, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Bool_t from buffer
 
-void TBufferXML::ReadFastArray(Bool_t *b, Int_t n)
+void TBufferXML::ReadFastArray(Bool_t *b, Long64_t n)
 {
    XmlReadFastArray(b, n);
 }
@@ -1680,13 +1681,13 @@ void TBufferXML::ReadFastArray(Bool_t *b, Int_t n)
 /// Read array of Char_t from buffer
 /// if nodename==CharStar, read all array as string
 
-void TBufferXML::ReadFastArray(Char_t *c, Int_t n)
+void TBufferXML::ReadFastArray(Char_t *c, Long64_t n)
 {
    if ((n > 0) && VerifyItemNode(xmlio::CharStar)) {
       const char *buf;
       if ((buf = XmlReadValue(xmlio::CharStar))) {
-         Int_t size = strlen(buf);
-         if (size < n)
+         size_t size = strlen(buf);
+         if (size < static_cast<size_t>(n))
             size = n;
          memcpy(c, buf, size);
       }
@@ -1699,7 +1700,7 @@ void TBufferXML::ReadFastArray(Char_t *c, Int_t n)
 /// Read array of n characters from the I/O buffer.
 /// Used only from TLeafC, dummy implementation here
 
-void TBufferXML::ReadFastArrayString(Char_t *c, Int_t n)
+void TBufferXML::ReadFastArrayString(Char_t *c, Long64_t n)
 {
    ReadFastArray(c, n);
 }
@@ -1707,7 +1708,7 @@ void TBufferXML::ReadFastArrayString(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UChar_t from buffer
 
-void TBufferXML::ReadFastArray(UChar_t *c, Int_t n)
+void TBufferXML::ReadFastArray(UChar_t *c, Long64_t n)
 {
    XmlReadFastArray(c, n);
 }
@@ -1715,7 +1716,7 @@ void TBufferXML::ReadFastArray(UChar_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Short_t from buffer
 
-void TBufferXML::ReadFastArray(Short_t *h, Int_t n)
+void TBufferXML::ReadFastArray(Short_t *h, Long64_t n)
 {
    XmlReadFastArray(h, n);
 }
@@ -1723,7 +1724,7 @@ void TBufferXML::ReadFastArray(Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UShort_t from buffer
 
-void TBufferXML::ReadFastArray(UShort_t *h, Int_t n)
+void TBufferXML::ReadFastArray(UShort_t *h, Long64_t n)
 {
    XmlReadFastArray(h, n);
 }
@@ -1731,7 +1732,7 @@ void TBufferXML::ReadFastArray(UShort_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Int_t from buffer
 
-void TBufferXML::ReadFastArray(Int_t *i, Int_t n)
+void TBufferXML::ReadFastArray(Int_t *i, Long64_t n)
 {
    XmlReadFastArray(i, n);
 }
@@ -1739,7 +1740,7 @@ void TBufferXML::ReadFastArray(Int_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UInt_t from buffer
 
-void TBufferXML::ReadFastArray(UInt_t *i, Int_t n)
+void TBufferXML::ReadFastArray(UInt_t *i, Long64_t n)
 {
    XmlReadFastArray(i, n);
 }
@@ -1747,7 +1748,7 @@ void TBufferXML::ReadFastArray(UInt_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long_t from buffer
 
-void TBufferXML::ReadFastArray(Long_t *l, Int_t n)
+void TBufferXML::ReadFastArray(Long_t *l, Long64_t n)
 {
    XmlReadFastArray(l, n);
 }
@@ -1755,7 +1756,7 @@ void TBufferXML::ReadFastArray(Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong_t from buffer
 
-void TBufferXML::ReadFastArray(ULong_t *l, Int_t n)
+void TBufferXML::ReadFastArray(ULong_t *l, Long64_t n)
 {
    XmlReadFastArray(l, n);
 }
@@ -1763,7 +1764,7 @@ void TBufferXML::ReadFastArray(ULong_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long64_t from buffer
 
-void TBufferXML::ReadFastArray(Long64_t *l, Int_t n)
+void TBufferXML::ReadFastArray(Long64_t *l, Long64_t n)
 {
    XmlReadFastArray(l, n);
 }
@@ -1771,7 +1772,7 @@ void TBufferXML::ReadFastArray(Long64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong64_t from buffer
 
-void TBufferXML::ReadFastArray(ULong64_t *l, Int_t n)
+void TBufferXML::ReadFastArray(ULong64_t *l, Long64_t n)
 {
    XmlReadFastArray(l, n);
 }
@@ -1787,7 +1788,7 @@ void TBufferXML::ReadFastArray(Float_t *f, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double_t from buffer
 
-void TBufferXML::ReadFastArray(Double_t *d, Int_t n)
+void TBufferXML::ReadFastArray(Double_t *d, Long64_t n)
 {
    XmlReadFastArray(d, n);
 }
@@ -1797,7 +1798,7 @@ void TBufferXML::ReadFastArray(Double_t *d, Int_t n)
 /// Stores the objects read starting at the address 'start'.
 /// The objects in the array are assume to be of class 'cl'.
 
-void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberStreamer *streamer,
+void TBufferXML::ReadFastArray(void *start, const TClass *cl, Long64_t n, TMemberStreamer *streamer,
                                const TClass *onFileClass)
 {
    if (streamer) {
@@ -1806,7 +1807,7 @@ void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberSt
       return;
    }
 
-   int objectSize = cl->Size();
+   auto objectSize = cl->Size();
    char *obj = (char *)start;
    char *end = obj + n * objectSize;
 
@@ -1821,7 +1822,7 @@ void TBufferXML::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberSt
 /// The objects in the array are assumed to be of class 'cl' or a derived class.
 /// 'mode' indicates whether the data member is marked with '->'
 
-void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t isPreAlloc, TMemberStreamer *streamer,
+void TBufferXML::ReadFastArray(void **start, const TClass *cl, Long64_t n, Bool_t isPreAlloc, TMemberStreamer *streamer,
                                const TClass *onFileClass)
 {
 
@@ -1840,7 +1841,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
          return; // In case the user re-routes the error handler to not die when Fatal is called
       }
       if (isPreAlloc) {
-         for (Int_t j = 0; j < n; j++) {
+         for (Long64_t j = 0; j < n; j++) {
             if (!start[j])
                start[j] = cl->New();
          }
@@ -1852,7 +1853,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
 
    if (!isPreAlloc) {
 
-      for (Int_t j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (oldStyle) {
             if (!start[j])
                start[j] = ((TClass *)cl)->New();
@@ -1886,7 +1887,7 @@ void TBufferXML::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t i
    } else {
       // case //-> in comment
 
-      for (Int_t j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j])
             start[j] = ((TClass *)cl)->New();
          ((TClass *)cl)->Streamer(start[j], *this, onFileClass);
@@ -1918,20 +1919,24 @@ R__ALWAYS_INLINE void TBufferXML::XmlWriteArrayContent(const T *arr, Int_t arrsi
 /// Content may be compressed
 
 template <typename T>
-R__ALWAYS_INLINE void TBufferXML::XmlWriteArray(const T *arr, Int_t arrsize)
+R__ALWAYS_INLINE void TBufferXML::XmlWriteArray(const T *arr, Long64_t arrsize)
 {
    BeforeIOoperation();
+   if (arrsize > std::numeric_limits<Int_t>::max()) {
+      Fatal("XmlWriteArray", "Array of %lld elements (larger than 2^31) cannot be stored in XML", arrsize);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
    XMLNodePointer_t arrnode = CreateItemNode(xmlio::Array);
-   fXML->NewIntAttr(arrnode, xmlio::Size, arrsize);
+   fXML->NewIntAttr(arrnode, xmlio::Size, static_cast<Int_t>(arrsize));
    PushStack(arrnode);
-   XmlWriteArrayContent(arr, arrsize);
+   XmlWriteArrayContent(arr, static_cast<Int_t>(arrsize));
    PopStack();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Bool_t to buffer
 
-void TBufferXML::WriteArray(const Bool_t *b, Int_t n)
+void TBufferXML::WriteArray(const Bool_t *b, Long64_t n)
 {
    XmlWriteArray(b, n);
 }
@@ -1939,7 +1944,7 @@ void TBufferXML::WriteArray(const Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Char_t to buffer
 
-void TBufferXML::WriteArray(const Char_t *c, Int_t n)
+void TBufferXML::WriteArray(const Char_t *c, Long64_t n)
 {
    XmlWriteArray(c, n);
 }
@@ -1947,7 +1952,7 @@ void TBufferXML::WriteArray(const Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UChar_t to buffer
 
-void TBufferXML::WriteArray(const UChar_t *c, Int_t n)
+void TBufferXML::WriteArray(const UChar_t *c, Long64_t n)
 {
    XmlWriteArray(c, n);
 }
@@ -1955,7 +1960,7 @@ void TBufferXML::WriteArray(const UChar_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Short_t to buffer
 
-void TBufferXML::WriteArray(const Short_t *h, Int_t n)
+void TBufferXML::WriteArray(const Short_t *h, Long64_t n)
 {
    XmlWriteArray(h, n);
 }
@@ -1963,7 +1968,7 @@ void TBufferXML::WriteArray(const Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UShort_t to buffer
 
-void TBufferXML::WriteArray(const UShort_t *h, Int_t n)
+void TBufferXML::WriteArray(const UShort_t *h, Long64_t n)
 {
    XmlWriteArray(h, n);
 }
@@ -1971,7 +1976,7 @@ void TBufferXML::WriteArray(const UShort_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Int_ to buffer
 
-void TBufferXML::WriteArray(const Int_t *i, Int_t n)
+void TBufferXML::WriteArray(const Int_t *i, Long64_t n)
 {
    XmlWriteArray(i, n);
 }
@@ -1979,7 +1984,7 @@ void TBufferXML::WriteArray(const Int_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UInt_t to buffer
 
-void TBufferXML::WriteArray(const UInt_t *i, Int_t n)
+void TBufferXML::WriteArray(const UInt_t *i, Long64_t n)
 {
    XmlWriteArray(i, n);
 }
@@ -1987,7 +1992,7 @@ void TBufferXML::WriteArray(const UInt_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Long_t to buffer
 
-void TBufferXML::WriteArray(const Long_t *l, Int_t n)
+void TBufferXML::WriteArray(const Long_t *l, Long64_t n)
 {
    XmlWriteArray(l, n);
 }
@@ -1995,7 +2000,7 @@ void TBufferXML::WriteArray(const Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of ULong_t to buffer
 
-void TBufferXML::WriteArray(const ULong_t *l, Int_t n)
+void TBufferXML::WriteArray(const ULong_t *l, Long64_t n)
 {
    XmlWriteArray(l, n);
 }
@@ -2003,7 +2008,7 @@ void TBufferXML::WriteArray(const ULong_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Long64_t to buffer
 
-void TBufferXML::WriteArray(const Long64_t *l, Int_t n)
+void TBufferXML::WriteArray(const Long64_t *l, Long64_t n)
 {
    XmlWriteArray(l, n);
 }
@@ -2011,7 +2016,7 @@ void TBufferXML::WriteArray(const Long64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of ULong64_t to buffer
 
-void TBufferXML::WriteArray(const ULong64_t *l, Int_t n)
+void TBufferXML::WriteArray(const ULong64_t *l, Long64_t n)
 {
    XmlWriteArray(l, n);
 }
@@ -2019,7 +2024,7 @@ void TBufferXML::WriteArray(const ULong64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Float_t to buffer
 
-void TBufferXML::WriteArray(const Float_t *f, Int_t n)
+void TBufferXML::WriteArray(const Float_t *f, Long64_t n)
 {
    XmlWriteArray(f, n);
 }
@@ -2027,7 +2032,7 @@ void TBufferXML::WriteArray(const Float_t *f, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Double_t to buffer
 
-void TBufferXML::WriteArray(const Double_t *d, Int_t n)
+void TBufferXML::WriteArray(const Double_t *d, Long64_t n)
 {
    XmlWriteArray(d, n);
 }
@@ -2045,7 +2050,7 @@ R__ALWAYS_INLINE void TBufferXML::XmlWriteFastArray(const T *arr, Long64_t n)
    if (n <= 0)
       return;
    if (n > std::numeric_limits<Int_t>::max()) {
-      Fatal("XmlWriteFastArray", "Array larger than 2^31 elements cannot be stored in XML");
+      Fatal("XmlWriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in XML", n);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
    XMLNodePointer_t arrnode = CreateItemNode(xmlio::Array);
@@ -2201,7 +2206,7 @@ void TBufferXML::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMemb
    char *obj = (char *)start;
    if (!n)
       n = 1;
-   int size = cl->Size();
+   auto size = cl->Size();
 
    for (Long64_t j = 0; j < n; j++, obj += size) {
       ((TClass *)cl)->Streamer(obj, *this);

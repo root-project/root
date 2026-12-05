@@ -68,7 +68,7 @@ namespace TStreamerInfoActions
       typedef UInt_t Value_t;
    };
 
-   void TConfiguration::AddToOffset(Int_t delta)
+   void TConfiguration::AddToOffset(Long64_t delta)
    {
       // Add the (potentially negative) delta to all the configuration's offset.  This is used by
       // TBranchElement in the case of split sub-object.
@@ -103,7 +103,7 @@ namespace TStreamerInfoActions
       aElement->GetSequenceType(sequenceType);
 
       printf("StreamerInfoAction, class:%s, name=%s, fType[%d]=%d,"
-             " %s, offset=%d (%s), elemnId=%d \n",
+             " %s, offset=%lld (%s), elemnId=%d \n",
              info->GetClass()->GetName(), aElement->GetName(), fElemId, fCompInfo->fType,
              aElement->ClassName(), fOffset, sequenceType.Data(), fElemId);
    }
@@ -120,7 +120,7 @@ namespace TStreamerInfoActions
          aElement->GetSequenceType(sequenceType);
 
          printf("StreamerInfoAction, class:%s, name=%s, fType[%d]=%d,"
-                " %s, bufpos=%zu, arr=%p, offset=%d (%s)\n",
+                " %s, bufpos=%zu, arr=%p, offset=%lld (%s)\n",
                 info->GetClass()->GetName(), aElement->GetName(), fElemId, fCompInfo->fType,
                 aElement->ClassName(), buf.Length(), addr, fOffset, sequenceType.Data());
       }
@@ -138,7 +138,7 @@ namespace TStreamerInfoActions
       // Configuration of action using the legacy code.
       // Mostly to cancel out the PrintDebug.
    public:
-      TGenericConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset = 0) : TConfiguration(info,id,compinfo,offset) {};
+      TGenericConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset = 0) : TConfiguration(info,id,compinfo,offset) {};
       void PrintDebug(TBuffer &, void *) const override {
          // Since we call the old code, it will print the debug statement.
       }
@@ -152,9 +152,9 @@ namespace TStreamerInfoActions
       // of the member (fBits) and the start of the object
       // (its TObject part to be exact).
 
-      Int_t  fObjectOffset;  // Offset of the TObject part within the object
+      Long64_t fObjectOffset;  // Offset of the TObject part within the object
 
-      TBitsConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset = 0) : TConfiguration(info,id,compinfo,offset),fObjectOffset(0) {};
+      TBitsConfiguration(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset = 0) : TConfiguration(info,id,compinfo,offset),fObjectOffset(0) {};
       void PrintDebug(TBuffer &, void *) const override
       {
          TStreamerInfo *info = (TStreamerInfo*)fInfo;
@@ -163,12 +163,12 @@ namespace TStreamerInfoActions
          aElement->GetSequenceType(sequenceType);
 
          printf("StreamerInfoAction, class:%s, name=%s, fType[%d]=%d,"
-                " %s, offset=%d (%s)\n",
+                " %s, offset=%lld (%s)\n",
                 info->GetClass()->GetName(), aElement->GetName(), fElemId, fCompInfo->fType,
                 aElement->ClassName(), fOffset, sequenceType.Data());
       }
 
-      void AddToOffset(Int_t delta) override
+      void AddToOffset(Long64_t delta) override
       {
          // Add the (potentially negative) delta to all the configuration's offset.  This is used by
          // TBranchElement in the case of split sub-object.
@@ -193,7 +193,7 @@ namespace TStreamerInfoActions
       TClassRef fOnfileClass;
       TClassRef fInMemoryClass;
 
-      TConfObject(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset,
+      TConfObject(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset,
                   TClass *onfileClass, TClass *inMemoryClass) :
                   TConfiguration(info, id, compinfo, offset),
                   fOnfileClass(onfileClass),
@@ -205,7 +205,7 @@ namespace TStreamerInfoActions
    {
       std::unique_ptr<TStreamerInfoActions::TActionSequence> fActions;
 
-      TConfSubSequence(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset,
+      TConfSubSequence(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset,
                        std::unique_ptr<TStreamerInfoActions::TActionSequence> actions) :
                        TConfiguration(info, id, compinfo, offset),
                        fActions(std::move(actions))
@@ -215,7 +215,7 @@ namespace TStreamerInfoActions
          fActions(input.fActions->CreateCopy())
       {}
 
-      void AddToOffset(Int_t delta) override
+      void AddToOffset(Long64_t delta) override
       {
          // Add the (potentially negative) delta to all the configuration's offset.  This is used by
          // TBranchElement in the case of split sub-object.
@@ -232,16 +232,16 @@ namespace TStreamerInfoActions
 
    struct TConfStreamerLoop : public TConfiguration {
       bool fIsPtrPtr = false; // Which are we, an array of objects or an array of pointers to objects?
-      Int_t fCounterOffset = 0; // Offset of the '//[n]' counter, relative to the streamed object.
+      Long64_t fCounterOffset = 0; // Offset of the '//[n]' counter, relative to the streamed object.
 
-      TConfStreamerLoop(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, bool isPtrPtr)
+      TConfStreamerLoop(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, bool isPtrPtr)
          : TConfiguration(info, id, compinfo, offset),
            fIsPtrPtr(isPtrPtr),
-           fCounterOffset(static_cast<Int_t>(compinfo->fMethod))
+           fCounterOffset(static_cast<Long64_t>(compinfo->fMethod))
       {
       }
 
-      void AddToOffset(Int_t delta) override
+      void AddToOffset(Long64_t delta) override
       {
          // Add the (potentially negative) delta to the configuration's offsets. This is used by
          // TBranchElement in the case of a split sub-object and by the member-wise streaming of a
@@ -488,7 +488,7 @@ namespace TStreamerInfoActions
    {
       TClass *cl = config->fCompInfo->fClass;
       TMemberStreamer *pstreamer = config->fCompInfo->fStreamer;
-      UInt_t ioffset = config->fOffset;
+      Long64_t ioffset = config->fOffset;
 
       UInt_t pos = buf.WriteVersion(config->fInfo->IsA(), kTRUE);
 
@@ -504,7 +504,7 @@ namespace TStreamerInfoActions
       TClass *cle = config->fCompInfo->fClass;
       TMemberStreamer *pstreamer = config->fCompInfo->fStreamer;
       TStreamerElement *aElement = (TStreamerElement *)config->fCompInfo->fElem;
-      UInt_t ioffset = config->fOffset;
+      Long64_t ioffset = config->fOffset;
       UInt_t start, count;
       /* Version_t vers = */ buf.ReadVersion(&start, &count, cle);
 
@@ -519,7 +519,7 @@ namespace TStreamerInfoActions
    public:
       Double_t fFactor;
       Double_t fXmin;
-      TConfWithFactor(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, Double_t factor, Double_t xmin) : TConfiguration(info,id,compinfo,offset),fFactor(factor),fXmin(xmin) {};
+      TConfWithFactor(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, Double_t factor, Double_t xmin) : TConfiguration(info,id,compinfo,offset),fFactor(factor),fXmin(xmin) {};
       TConfiguration *Copy() override { return new TConfWithFactor(*this); }
    };
 
@@ -538,7 +538,7 @@ namespace TStreamerInfoActions
       // Configuration object for the Float16/Double32 where a factor has been specified.
    public:
       Int_t fNbits;
-      TConfNoFactor(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, Int_t nbits) : TConfiguration(info,id,compinfo,offset),fNbits(nbits) {};
+      TConfNoFactor(TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, Int_t nbits) : TConfiguration(info,id,compinfo,offset),fNbits(nbits) {};
       TConfiguration *Copy() override { return new TConfNoFactor(*this); }
    };
 
@@ -650,19 +650,19 @@ namespace TStreamerInfoActions
       TVirtualCollectionProxy::Next_t               fNext;
 
 
-      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, UInt_t length, TClass *oldClass, const char *type_name, Bool_t isbase) :
+      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, UInt_t length, TClass *oldClass, const char *type_name, Bool_t isbase) :
          TConfiguration(info,id,compinfo,offset,length), fOldClass(oldClass), fNewClass(oldClass), fStreamer(0), fTypeName(type_name), fIsSTLBase(isbase),
          fCreateIterators(0), fCopyIterator(0), fDeleteIterator(0), fDeleteTwoIterators(0) { Init(read); }
 
-      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, UInt_t length, TClass *oldClass, TClass *newClass, const char *type_name, Bool_t isbase) :
+      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, UInt_t length, TClass *oldClass, TClass *newClass, const char *type_name, Bool_t isbase) :
          TConfiguration(info,id,compinfo,offset,length), fOldClass(oldClass), fNewClass(newClass), fStreamer(0), fTypeName(type_name), fIsSTLBase(isbase),
          fCreateIterators(0), fCopyIterator(0), fDeleteIterator(0), fDeleteTwoIterators(0) { Init(read); }
 
-      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, UInt_t length, TClass *oldClass, TMemberStreamer* streamer, const char *type_name, Bool_t isbase) :
+      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, UInt_t length, TClass *oldClass, TMemberStreamer* streamer, const char *type_name, Bool_t isbase) :
          TConfiguration(info,id,compinfo,offset,length), fOldClass(oldClass), fNewClass(oldClass), fStreamer(streamer), fTypeName(type_name), fIsSTLBase(isbase),
          fCreateIterators(0), fCopyIterator(0), fDeleteIterator(0), fDeleteTwoIterators(0) { Init(read); }
 
-      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Int_t offset, UInt_t length, TClass *oldClass, TClass *newClass, TMemberStreamer* streamer, const char *type_name, Bool_t isbase) :
+      TConfigSTL(Bool_t read, TVirtualStreamerInfo *info, UInt_t id, TCompInfo_t *compinfo, Long64_t offset, UInt_t length, TClass *oldClass, TClass *newClass, TMemberStreamer* streamer, const char *type_name, Bool_t isbase) :
          TConfiguration(info,id,compinfo,offset,length), fOldClass(oldClass), fNewClass(newClass), fStreamer(streamer), fTypeName(type_name), fIsSTLBase(isbase),
          fCreateIterators(0), fCopyIterator(0), fDeleteIterator(0), fDeleteTwoIterators(0) { Init(read); }
 
@@ -690,14 +690,14 @@ namespace TStreamerInfoActions
       // Base class of the Configurations used in member wise streaming.
    protected:
    public:
-      Long_t fIncrement; // Either a value to increase the cursor by and
+      ULong64_t fIncrement; ///< Byte stride between consecutive collection elements.
    public:
-      TVectorLoopConfig(TVirtualCollectionProxy *proxy, Long_t increment, Bool_t /* read */) : TLoopConfiguration(proxy), fIncrement(increment) {};
+      TVectorLoopConfig(TVirtualCollectionProxy *proxy, ULong64_t increment, Bool_t /* read */) : TLoopConfiguration(proxy), fIncrement(increment) {};
       //virtual void PrintDebug(TBuffer &buffer, void *);
       ~TVectorLoopConfig() override {};
       void Print() const override
       {
-         printf("TVectorLoopConfig: increment=%ld\n",fIncrement);
+         printf("TVectorLoopConfig: increment=%llu\n",fIncrement);
       }
 
       void* GetFirstAddress(void *start, const void * /* end */) const override
@@ -803,8 +803,7 @@ namespace TStreamerInfoActions
          Version_t vClVersion = buf.ReadVersionForMemberWise( valueClass );
 
          TVirtualCollectionProxy::TPushPop helper( oldProxy, (char*)addr );
-         Int_t nobjects;
-         buf.ReadInt(nobjects);
+         ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          void* alternative = oldProxy->Allocate(nobjects,true);
          if (nobjects) {
             TActionSequence *actions = oldProxy->GetReadMemberWiseActions( vClVersion );
@@ -835,8 +834,7 @@ namespace TStreamerInfoActions
          }
 
          TVirtualCollectionProxy::TPushPop helper( oldProxy, (char*)addr );
-         Int_t nobjects;
-         buf.ReadInt(nobjects);
+         ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          void* env = oldProxy->Allocate(nobjects,true);
 
          if (nobjects || vers < 7 ) {
@@ -870,13 +868,12 @@ namespace TStreamerInfoActions
 
          TActionSequence *actions = oldProxy->GetReadMemberWiseActions( vClVersion );
 
-         int objectSize = oldClass->Size();
+         Long64_t objectSize = oldClass->Size();
          char *obj = (char*)addr;
          char *endobj = obj + conf->fLength*objectSize;
 
          for(; obj<endobj; obj+=objectSize) {
-            Int_t nobjects;
-            buf.ReadInt(nobjects);
+            ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
             TVirtualCollectionProxy::TPushPop helper( oldProxy, (char*)obj );
             void* alternative = oldProxy->Allocate(nobjects,true);
             if (nobjects) {
@@ -906,14 +903,13 @@ namespace TStreamerInfoActions
             return;
          }
 
-         int objectSize = oldClass->Size();
+         Long64_t objectSize = oldClass->Size();
          char *obj = (char*)addr;
          char *endobj = obj + conf->fLength*objectSize;
 
          for(; obj<endobj; obj+=objectSize) {
             TVirtualCollectionProxy::TPushPop helper( oldProxy, (char*)obj );
-            Int_t nobjects;
-            buf.ReadInt(nobjects);
+            ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
             void* env = oldProxy->Allocate(nobjects,true);
 
             if (nobjects || vers < 7 ) {
@@ -949,8 +945,7 @@ namespace TStreamerInfoActions
          TVirtualCollectionProxy *oldProxy = oldClass->GetCollectionProxy();
 
          TVirtualCollectionProxy::TPushPop helper( newProxy, (char*)addr );
-         Int_t nobjects;
-         buf.ReadInt(nobjects);
+         ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          void* alternative = newProxy->Allocate(nobjects,true);
          if (nobjects) {
             TActionSequence *actions = newProxy->GetConversionReadMemberWiseActions( oldProxy->GetValueClass(), vClVersion );
@@ -992,14 +987,13 @@ namespace TStreamerInfoActions
          TVirtualCollectionProxy *newProxy = newClass->GetCollectionProxy();
          TVirtualCollectionProxy *oldProxy = oldClass->GetCollectionProxy();
 
-         int objectSize = newClass->Size();
+         Long64_t objectSize = newClass->Size();
          char *obj = (char*)addr;
          char *endobj = obj + conf->fLength*objectSize;
 
          for(; obj<endobj; obj+=objectSize) {
             TVirtualCollectionProxy::TPushPop helper( newProxy, (char*)obj );
-            Int_t nobjects;
-            buf.ReadInt(nobjects);
+            ULong64_t nobjects = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
             void* alternative = newProxy->Allocate(nobjects,true);
             if (nobjects) {
                TActionSequence *actions = newProxy->GetConversionReadMemberWiseActions( oldProxy->GetValueClass(), vClVersion );
@@ -1082,8 +1076,8 @@ namespace TStreamerInfoActions
          TVirtualCollectionProxy *onfileProxy = onfileClass->GetCollectionProxy();
 
          TVirtualCollectionProxy::TPushPop helper( newProxy, (char*)addr );
-         Int_t nobjects = newProxy->Size();
-         buf.WriteInt(nobjects);
+         ULong64_t nobjects = newProxy->Size();
+         TStreamerInfoUtils::WriteCollectionSize(buf, nobjects);
          if (nobjects) {
             TActionSequence *actions = onfileProxy->GetWriteMemberWiseActions();
             char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -1127,14 +1121,14 @@ namespace TStreamerInfoActions
          TVirtualCollectionProxy *newProxy = newClass->GetCollectionProxy();
          TVirtualCollectionProxy *onfileProxy = onfileClass->GetCollectionProxy();
 
-         int objectSize = newClass->Size();
+         Long64_t objectSize = newClass->Size();
          char *obj = (char*)addr;
          char *endobj = obj + conf->fLength * objectSize;
 
          for (; obj < endobj; obj += objectSize) {
             TVirtualCollectionProxy::TPushPop helper( newProxy, (char*)obj );
-            Int_t nobjects = newProxy->Size();
-            buf.WriteInt(nobjects);
+            ULong64_t nobjects = newProxy->Size();
+            TStreamerInfoUtils::WriteCollectionSize(buf, nobjects);
             if (nobjects) {
                TActionSequence *actions = onfileProxy->GetWriteMemberWiseActions();
                char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -1270,7 +1264,7 @@ namespace TStreamerInfoActions
    public:
       TVirtualArray *fOnfileObject;
 
-      TConfigurationPushDataCache(TVirtualStreamerInfo *info, TVirtualArray *onfileObject, Int_t offset) :
+      TConfigurationPushDataCache(TVirtualStreamerInfo *info, TVirtualArray *onfileObject, Long64_t offset) :
          TConfiguration(info, -1, nullptr, offset), fOnfileObject(onfileObject)
       {}
 
@@ -1278,17 +1272,17 @@ namespace TStreamerInfoActions
       {
          TStreamerInfo *info = (TStreamerInfo*)fInfo;
          if (fOnfileObject)
-            printf("StreamerInfoAction, class:%s, PushDataCache offset=%d\n",
+            printf("StreamerInfoAction, class:%s, PushDataCache offset=%lld\n",
                    info->GetClass()->GetName(), fOffset);
          else
-            printf("StreamerInfoAction, class:%s, PopDataCache offset=%d\n",
+            printf("StreamerInfoAction, class:%s, PopDataCache offset=%lld\n",
                    info->GetClass()->GetName(), fOffset);
       }
       void PrintDebug(TBuffer &buffer, void *object) const override
       {
          if (gDebug > 1) {
             TStreamerInfo *info = (TStreamerInfo*)fInfo;
-            printf("StreamerInfoAction, class:%s, %sDataCache, bufpos=%zu, arr=%p, offset=%d, onfileObject=%p\n",
+            printf("StreamerInfoAction, class:%s, %sDataCache, bufpos=%zu, arr=%p, offset=%lld, onfileObject=%p\n",
                   info->GetClass()->GetName(), fOnfileObject ? "Push" : "Pop", buffer.Length(), object, fOffset, fOnfileObject);
 
          }
@@ -1323,7 +1317,7 @@ namespace TStreamerInfoActions
       auto onfileObject = config->fOnfileObject;
 
       TVirtualCollectionProxy *proxy = ((TGenericLoopConfig*)loopconfig)->fProxy;
-      UInt_t n = proxy->Size();
+      ULong64_t n = proxy->Size();
 
       onfileObject->SetSize(n);
       b.PushDataCache( onfileObject );
@@ -1383,7 +1377,7 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      Int_t bufpos = b.Length();
+      auto bufpos = b.Length();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = conf->fCompInfo->fElem;
@@ -1404,7 +1398,7 @@ namespace TStreamerInfoActions
    inline Int_t UseCacheVectorPtrLoop(TBuffer &b, void *start, const void *end, const TConfiguration *conf)
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
-      Int_t bufpos = b.Length();
+      auto bufpos = b.Length();
 
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
@@ -1412,7 +1406,7 @@ namespace TStreamerInfoActions
          TStreamerInfo *info = (TStreamerInfo*)config->fInfo;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
          char *ptr = (char*)start;
-         UInt_t n = (((void**)end)-((void**)start));
+         ULong64_t n = ((void**)end)-((void**)start);
          info->ReadBufferSkip(b,&ptr,config->fCompInfo,conf->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -1431,14 +1425,14 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      Int_t bufpos = b.Length();
+      auto bufpos = b.Length();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = config->fCompInfo->fElem;
          TStreamerInfo *info = (TStreamerInfo*)config->fInfo;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
          char *ptr = (char*)start;
-         UInt_t n = (((char*)end)-((char*)start))/((TVectorLoopConfig*)loopconf)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/((TVectorLoopConfig*)loopconf)->fIncrement;
          info->ReadBufferSkip(b,&ptr,config->fCompInfo,config->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -1457,7 +1451,7 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      Int_t bufpos = b.Length();
+      auto bufpos = b.Length();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = config->fCompInfo->fElem;
@@ -1465,7 +1459,7 @@ namespace TStreamerInfoActions
 
          TVirtualCollectionProxy *proxy = ((TGenericLoopConfig*)loopconfig)->fProxy;
          Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",info->GetName(),aElement->GetName());
-         UInt_t n = proxy->Size();
+         ULong64_t n = proxy->Size();
          info->ReadBufferSkip(b, *proxy,config->fCompInfo,config->fCompInfo->fType+TStreamerInfo::kSkip,aElement,n,0);
       } else {
          TVectorLoopConfig cached_config( nullptr, cached->fClass->Size(), /* read */ kTRUE );
@@ -1583,7 +1577,7 @@ namespace TStreamerInfoActions
       }
 
       static inline Int_t StreamerLoopExternal(TBuffer &buf, void *addr, const TConfiguration *actionConfig) {
-         UInt_t ioffset = actionConfig->fOffset;
+         Long64_t ioffset = actionConfig->fOffset;
          // Get any private streamer which was set for the data member.
          TMemberStreamer* pstreamer = actionConfig->fCompInfo->fStreamer;
          Int_t *counter = (Int_t *)((char *)addr /*entry pointer*/ +
@@ -1597,7 +1591,7 @@ namespace TStreamerInfoActions
       static Int_t WriteStreamerLoopPoly(TBuffer &buf, void *addr, const TConfiguration *config) {
          // Get the class of the data member.
          TClass* cl = config->fCompInfo->fClass;
-         UInt_t ioffset = config->fOffset;
+         Long64_t ioffset = config->fOffset;
          bool isPtrPtr = ((TConfStreamerLoop*)config)->fIsPtrPtr;
 
          // Get the counter for the varying length array.
@@ -1641,7 +1635,7 @@ namespace TStreamerInfoActions
       static Int_t WriteStreamerLoopStatic(TBuffer &buf, void *addr, const TConfiguration *config) {
          // Get the class of the data member.
          TClass* cl = config->fCompInfo->fClass;
-         UInt_t ioffset = config->fOffset;
+         Long64_t ioffset = config->fOffset;
          bool isPtrPtr = ((TConfStreamerLoop*)config)->fIsPtrPtr;
 
          // Get the counter for the varying length array.
@@ -1734,7 +1728,7 @@ namespace TStreamerInfoActions
       static Int_t ReadStreamerLoopPoly(TBuffer &buf, void *addr, const TConfiguration *config) {
          // Get the class of the data member.
          TClass* cl = config->fCompInfo->fClass;
-         UInt_t ioffset = config->fOffset;
+         Long64_t ioffset = config->fOffset;
          // Which are we, an array of objects or an array of pointers to objects?
          bool isPtrPtr = ((TConfStreamerLoop*)config)->fIsPtrPtr;
 
@@ -1832,7 +1826,7 @@ namespace TStreamerInfoActions
       static Int_t ReadStreamerLoopStatic(TBuffer &buf, void *addr, const TConfiguration *config) {
          // Get the class of the data member.
          TClass* cl = config->fCompInfo->fClass;
-         UInt_t ioffset = config->fOffset;
+         Long64_t ioffset = config->fOffset;
          // Which are we, an array of objects or an array of pointers to objects?
          bool isPtrPtr = ((TConfStreamerLoop*)config)->fIsPtrPtr;
 
@@ -2018,7 +2012,7 @@ namespace TStreamerInfoActions
       template <Int_t (*iter_action)(TBuffer&,void *,const TConfiguration*)>
       static inline Int_t LoopOverCollection(TBuffer &buf, void *start, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          //Idea: can we factor out the addition of fOffset
          //  iter = (char*)iter + config->fOffset;
          for(void *iter = start; iter != end; iter = (char*)iter + incr ) {
@@ -2030,7 +2024,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t ReadBasicType(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          iter = (char*)iter + config->fOffset;
          end = (char*)end + config->fOffset;
          for(; iter != end; iter = (char*)iter + incr ) {
@@ -2046,7 +2040,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2063,7 +2057,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             UInt_t temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2086,7 +2080,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfWithFactor *conf = (TConfWithFactor *)config;
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2104,7 +2098,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfNoFactor *conf = (TConfNoFactor *)config;
             From temp;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2118,7 +2112,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t WriteBasicType(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
       {
-         const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
          iter = (char*)iter + config->fOffset;
          end = (char*)end + config->fOffset;
          for(; iter != end; iter = (char*)iter + incr ) {
@@ -2132,7 +2126,7 @@ namespace TStreamerInfoActions
       struct WriteConvertBasicType {
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2149,7 +2143,7 @@ namespace TStreamerInfoActions
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
             const TStreamerElement *elem = config->fCompInfo->fElem;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2166,7 +2160,7 @@ namespace TStreamerInfoActions
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TLoopConfiguration *loopconfig, const TConfiguration *config)
          {
             const TStreamerElement *elem = config->fCompInfo->fElem;
-            const Int_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+            const ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
             iter = (char*)iter + config->fOffset;
             end = (char*)end + config->fOffset;
             for(; iter != end; iter = (char*)iter + incr ) {
@@ -2183,10 +2177,10 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial since we do not have a proxy for the container of _only_ the base class.  For now
          // punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2200,10 +2194,10 @@ namespace TStreamerInfoActions
          // Well the implementation is non trivial since we do not have a proxy for the container of _only_ the base class.  For now
          // punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2216,10 +2210,10 @@ namespace TStreamerInfoActions
       {
          // Well the implementation is non trivial. For now punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2232,10 +2226,10 @@ namespace TStreamerInfoActions
       {
          // Well the implementation is non trivial. For now punt.
 
-         UInt_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
-         UInt_t n = (((char*)end)-((char*)start))/incr;
+         ULong64_t incr = ((TVectorLoopConfig*)loopconfig)->fIncrement;
+         ULong64_t n = (((char*)end)-((char*)start))/incr;
          char **arrptr = new char*[n];
-         UInt_t i = 0;
+         ULong64_t i = 0;
          for(void *iter = start; iter != end; iter = (char*)iter + incr, ++i ) {
             arrptr[i] = (char*)iter;
          }
@@ -2295,11 +2289,10 @@ namespace TStreamerInfoActions
 
          TConfigSTL *config = (TConfigSTL*)conf;
          UInt_t start, count;
-         /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+         Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
          std::vector<float> *const vec = (std::vector<float>*)(((char*)addr)+config->fOffset);
-         Int_t nvalues;
-         buf.ReadInt(nvalues);
+         ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          vec->resize(nvalues);
 
 #ifdef R__VISUAL_CPLUSPLUS
@@ -2323,8 +2316,8 @@ namespace TStreamerInfoActions
          UInt_t start = buf.WriteVersion(config->fInfo->IsA(), kTRUE);
 
          std::vector<float> *const vec = (std::vector<float>*)(((char*)addr)+config->fOffset);
-         Int_t nvalues = vec->size();
-         buf.WriteInt(nvalues);
+         ULong64_t nvalues = vec->size();
+         TStreamerInfoUtils::WriteCollectionSize(buf, nvalues);
 
          float *begin = vec->data();
          buf.WriteFastArrayFloat16(begin, nvalues);
@@ -2339,11 +2332,10 @@ namespace TStreamerInfoActions
 
          TConfigSTL *config = (TConfigSTL*)conf;
          UInt_t start, count;
-         /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+         Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
          std::vector<double> *const vec = (std::vector<double>*)(((char*)addr)+config->fOffset);
-         Int_t nvalues;
-         buf.ReadInt(nvalues);
+         ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          vec->resize(nvalues);
 
 #ifdef R__VISUAL_CPLUSPLUS
@@ -2367,8 +2359,8 @@ namespace TStreamerInfoActions
          UInt_t start = buf.WriteVersion(config->fInfo->IsA(), kTRUE);
 
          std::vector<double> *const vec = (std::vector<double>*)(((char*)addr)+config->fOffset);
-         Int_t nvalues = vec->size();
-         buf.WriteInt(nvalues);
+         ULong64_t nvalues = vec->size();
+         TStreamerInfoUtils::WriteCollectionSize(buf, nvalues);
 
          double *begin = vec->data();
          buf.WriteFastArrayDouble32(begin, nvalues);
@@ -2385,16 +2377,15 @@ namespace TStreamerInfoActions
 
             TConfigSTL *config = (TConfigSTL*)conf;
             UInt_t start, count;
-            /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+            Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
             std::vector<To> *const vec = (std::vector<To>*)(((char*)addr)+config->fOffset);
-            Int_t nvalues;
-            buf.ReadInt(nvalues);
+            ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
             vec->resize(nvalues);
 
             From *temp = new From[nvalues];
             buf.ReadFastArray(temp, nvalues);
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                (*vec)[ind] = (To)temp[ind];
             }
             delete [] temp;
@@ -2412,16 +2403,15 @@ namespace TStreamerInfoActions
 
             TConfigSTL *config = (TConfigSTL*)conf;
             UInt_t start, count;
-            /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+            Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
             std::vector<To> *const vec = (std::vector<To>*)(((char*)addr)+config->fOffset);
-            Int_t nvalues;
-            buf.ReadInt(nvalues);
+            ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
             vec->resize(nvalues);
 
             From *temp = new From[nvalues];
             buf.ReadFastArrayWithNbits(temp, nvalues, 0);
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                (*vec)[ind] = (To)temp[ind];
             }
             delete [] temp;
@@ -2438,16 +2428,15 @@ namespace TStreamerInfoActions
 
          TConfigSTL *config = (TConfigSTL*)conf;
          UInt_t start, count;
-         /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+         Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
          std::vector<To> *const vec = (std::vector<To>*)(((char*)addr)+config->fOffset);
-         Int_t nvalues;
-         buf.ReadInt(nvalues);
+         ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          vec->resize(nvalues);
 
          Double32_t *temp = new Double32_t[nvalues];
          buf.ReadFastArrayDouble32(temp, nvalues);
-         for(Int_t ind = 0; ind < nvalues; ++ind) {
+         for(ULong64_t ind = 0; ind < nvalues; ++ind) {
             (*vec)[ind] = (To)temp[ind];
          }
          delete [] temp;
@@ -2466,13 +2455,13 @@ namespace TStreamerInfoActions
             UInt_t start = buf.WriteVersion( config->fInfo->IsA(), kTRUE );
 
             std::vector<Memory> *const vec = (std::vector<Memory>*)(((char*)addr)+config->fOffset);
-            Int_t nvalues = vec->size();
-            buf.WriteInt(nvalues);
+            ULong64_t nvalues = vec->size();
+            TStreamerInfoUtils::WriteCollectionSize(buf, nvalues);
 
             // We have to call WriteFastArray for proper JSON writing
             // So we need to convert before hand :(
             Onfile *temp = new Onfile[nvalues];
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                temp[ind] = (Onfile)((*vec)[ind]);
             }
             buf.WriteFastArray(temp, nvalues);
@@ -2530,7 +2519,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t ReadBasicType(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         const Int_t offset = config->fOffset;
+         const Long64_t offset = config->fOffset;
 
          for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
             T *x = (T*)( ((char*) (*(void**)iter) ) + offset );
@@ -2545,7 +2534,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             From temp;
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
                buf >> temp;
                To *x = (To*)( ((char*) (*(void**)iter) ) + offset );
@@ -2561,7 +2550,7 @@ namespace TStreamerInfoActions
          {
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             UInt_t temp;
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
                buf >> temp;
 
@@ -2583,7 +2572,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfWithFactor *conf = (TConfWithFactor *)config;
             From temp;
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
                buf.ReadWithFactor(&temp, conf->fFactor, conf->fXmin);
                To *x = (To*)( ((char*) (*(void**)iter) ) + offset );
@@ -2600,7 +2589,7 @@ namespace TStreamerInfoActions
             // Simple conversion from a 'From' on disk to a 'To' in memory.
             TConfNoFactor *conf = (TConfNoFactor *)config;
             From temp;
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
                buf.ReadWithNbits(&temp, conf->fNbits);
                To *x = (To*)( ((char*) (*(void**)iter) ) + offset );
@@ -2613,7 +2602,7 @@ namespace TStreamerInfoActions
       template <typename T>
       static inline Int_t WriteBasicType(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         const Int_t offset = config->fOffset;
+         const Long64_t offset = config->fOffset;
 
          for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
             T *x = (T*)( ((char*) (*(void**)iter) ) + offset );
@@ -2626,7 +2615,7 @@ namespace TStreamerInfoActions
       struct WriteConvertBasicType {
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
          {
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
 
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
                From *from = (From*)( ((char*) (*(void**)iter) ) + offset );
@@ -2641,7 +2630,7 @@ namespace TStreamerInfoActions
       struct WriteConvertBasicType<WithFactorMarker<To>, From> {
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
          {
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             const TStreamerElement *elem = config->fCompInfo->fElem;
 
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
@@ -2656,7 +2645,7 @@ namespace TStreamerInfoActions
       struct WriteConvertBasicType<NoFactorMarker<To>, From> {
          static inline Int_t Action(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
          {
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             const TStreamerElement *elem = config->fCompInfo->fElem;
 
             for(; iter != end; iter = (char*)iter + sizeof(void*) ) {
@@ -2707,14 +2696,14 @@ namespace TStreamerInfoActions
 
       static inline Int_t GenericRead(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         Int_t n = ( ((void**)end) - ((void**)iter) );
+         ULong64_t n = ((void**)end) - ((void**)iter);
          char **arr = (char**)iter;
          return ((TStreamerInfo*)config->fInfo)->ReadBuffer(buf, arr, &(config->fCompInfo), /*first*/ 0, /*last*/ 1, /*narr*/ n, config->fOffset, 1|2 );
       }
 
       static inline Int_t GenericWrite(TBuffer &buf, void *iter, const void *end, const TConfiguration *config)
       {
-         Int_t n = ( ((void**)end) - ((void**)iter) );
+         ULong64_t n = ((void**)end) - ((void**)iter);
          char **arr = (char**)iter;
          return ((TStreamerInfo*)config->fInfo)->WriteBufferAux(buf, arr, &(config->fCompInfo), /*first*/ 0, /*last*/ 1, n, config->fOffset, 1|2 );
       }
@@ -2722,22 +2711,22 @@ namespace TStreamerInfoActions
    };
 
    struct AssociativeLooper {
-      using LoopAction_t = void (*)(TBuffer&, void *, const void *, Next_t, Int_t, const TStreamerElement *elem);
+      using LoopAction_t = void (*)(TBuffer&, void *, const void *, Next_t, ULong64_t, const TStreamerElement *elem);
 
 protected:
 
       template <typename T>
-      static inline void SimpleRead(TBuffer &buf, void *addr, Int_t nvalues)
+      static inline void SimpleRead(TBuffer &buf, void *addr, ULong64_t nvalues)
       {
          buf.ReadFastArray((T*)addr, nvalues);
       }
 
-      static inline void SimpleReadFloat16(TBuffer &buf, void *addr, Int_t nvalues)
+      static inline void SimpleReadFloat16(TBuffer &buf, void *addr, ULong64_t nvalues)
       {
          buf.ReadFastArrayFloat16((float*)addr, nvalues);
       }
 
-      static inline void SimpleReadDouble32(TBuffer &buf, void *addr, Int_t nvalues)
+      static inline void SimpleReadDouble32(TBuffer &buf, void *addr, ULong64_t nvalues)
       {
          buf.ReadFastArrayDouble32((double*)addr, nvalues);
       }
@@ -2759,36 +2748,35 @@ protected:
       }
 
       template <typename T>
-      static inline void ArrayWrite(TBuffer &buf, void *addr, Int_t nvalues, const TStreamerElement *)
+      static inline void ArrayWrite(TBuffer &buf, void *addr, ULong64_t nvalues, const TStreamerElement *)
       {
          buf.WriteFastArray((T*)addr, nvalues);
       }
 
-      static inline void ArrayWriteCompressed(TBuffer &buf, float *addr, Int_t nvalues, const TStreamerElement *elem)
+      static inline void ArrayWriteCompressed(TBuffer &buf, float *addr, ULong64_t nvalues, const TStreamerElement *elem)
       {
          buf.WriteFastArrayFloat16((float*)addr, nvalues, const_cast<TStreamerElement*>(elem));
       }
 
-      static inline void ArrayWriteCompressed(TBuffer &buf, double *addr, Int_t nvalues, const TStreamerElement *elem)
+      static inline void ArrayWriteCompressed(TBuffer &buf, double *addr, ULong64_t nvalues, const TStreamerElement *elem)
       {
          buf.WriteFastArrayDouble32((double*)addr, nvalues, const_cast<TStreamerElement*>(elem));
       }
 
-      template <typename T,void (*action)(TBuffer&,void *,Int_t)>
+      template <typename T,void (*action)(TBuffer&,void *,ULong64_t)>
       static inline Int_t ReadNumericalCollection(TBuffer &buf, void *addr, const TConfiguration *conf)
       {
          // Collection of numbers.  Memberwise or not, it is all the same.
 
          TConfigSTL *config = (TConfigSTL*)conf;
          UInt_t start, count;
-         /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+         Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
          TClass *newClass = config->fNewClass;
          TVirtualCollectionProxy *newProxy = newClass->GetCollectionProxy();
          TVirtualCollectionProxy::TPushPop helper( newProxy, ((char*)addr)+config->fOffset );
 
-         Int_t nvalues;
-         buf.ReadInt(nvalues);
+         ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          void* alternative = newProxy->Allocate(nvalues,true);
          if (nvalues) {
             char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -2813,7 +2801,7 @@ protected:
       }
 
       template <void (*action)(TBuffer&, void*, const TStreamerElement*)>
-      static inline void LoopOverCollection(TBuffer &buf, void *iter, const void *end, Next_t next, Int_t /* nvalues */, const TStreamerElement *elem)
+      static inline void LoopOverCollection(TBuffer &buf, void *iter, const void *end, Next_t next, ULong64_t /* nvalues */, const TStreamerElement *elem)
       {
          void *addr;
          while( (addr = next(iter, end)) )
@@ -2822,11 +2810,11 @@ protected:
          }
       }
 
-      template <typename Memory, typename Onfile, void (*action)(TBuffer&, void*, Int_t, const TStreamerElement *elem)>
-      static inline void ConvertLoopOverCollection(TBuffer &buf, void *iter, const void *end, Next_t next, Int_t nvalues, const TStreamerElement *elem)
+      template <typename Memory, typename Onfile, void (*action)(TBuffer&, void*, ULong64_t, const TStreamerElement *elem)>
+      static inline void ConvertLoopOverCollection(TBuffer &buf, void *iter, const void *end, Next_t next, ULong64_t nvalues, const TStreamerElement *elem)
       {
          Onfile *temp = new Onfile[nvalues];
-         Int_t ind = 0;
+         ULong64_t ind = 0;
          void *addr;
          while( (addr = next(iter, end)) )
          {
@@ -2837,7 +2825,7 @@ protected:
          delete [] temp;
       }
 
-      template <typename T, void (*action)(TBuffer&, void *, const void *, Next_t, Int_t, const TStreamerElement *elem)>
+      template <typename T, void (*action)(TBuffer&, void *, const void *, Next_t, ULong64_t, const TStreamerElement *elem)>
       static inline Int_t WriteNumericalCollection(TBuffer &buf, void *addr, const TConfiguration *conf)
       {
          // Collection of numbers.  Memberwise or not, it is all the same.
@@ -2850,8 +2838,8 @@ protected:
          void *collection = ((char*)addr)+config->fOffset;
          TVirtualCollectionProxy::TPushPop helper( newProxy, collection);
 
-         Int_t nvalues = newProxy->Size();
-         buf.WriteInt(nvalues);
+         ULong64_t nvalues = newProxy->Size();
+         TStreamerInfoUtils::WriteCollectionSize(buf, nvalues);
          if (nvalues) {
             char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
             char endbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -2905,12 +2893,12 @@ public:
 
       template <typename From, typename To>
       struct ConvertRead {
-         static inline void Action(TBuffer &buf, void *addr, Int_t nvalues)
+         static inline void Action(TBuffer &buf, void *addr, ULong64_t nvalues)
          {
             From *temp = new From[nvalues];
             buf.ReadFastArray(temp, nvalues);
             To *vec = (To*)addr;
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                vec[ind] = (To)temp[ind];
             }
             delete [] temp;
@@ -2919,12 +2907,12 @@ public:
 
       template <typename From, typename To>
       struct ConvertRead<NoFactorMarker<From>,To> {
-         static inline void Action(TBuffer &buf, void *addr, Int_t nvalues)
+         static inline void Action(TBuffer &buf, void *addr, ULong64_t nvalues)
          {
             From *temp = new From[nvalues];
             buf.ReadFastArrayWithNbits(temp, nvalues,0);
             To *vec = (To*)addr;
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                vec[ind] = (To)temp[ind];
             }
             delete [] temp;
@@ -2933,13 +2921,13 @@ public:
 
       template <typename From, typename To>
       struct ConvertRead<WithFactorMarker<From>,To> {
-         static inline void Action(TBuffer &buf, void *addr, Int_t nvalues)
+         static inline void Action(TBuffer &buf, void *addr, ULong64_t nvalues)
          {
             From *temp = new From[nvalues];
             double factor,min; // needs to be initialized.
             buf.ReadFastArrayWithFactor(temp, nvalues, factor, min);
             To *vec = (To*)addr;
-            for(Int_t ind = 0; ind < nvalues; ++ind) {
+            for(ULong64_t ind = 0; ind < nvalues; ++ind) {
                vec[ind] = (To)temp[ind];
             }
             delete [] temp;
@@ -2992,7 +2980,7 @@ public:
          TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
          Next_t next = loopconfig->fNext;
-         const Int_t offset = config->fOffset;
+         const Long64_t offset = config->fOffset;
 
          char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
          void *iter = loopconfig->fCopyIterator(iterator,start);
@@ -3013,7 +3001,7 @@ public:
          TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
          Next_t next = loopconfig->fNext;
-         const Int_t offset = config->fOffset;
+         const Long64_t offset = config->fOffset;
 
          char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
          void *iter = loopconfig->fCopyIterator(iterator,start);
@@ -3035,7 +3023,7 @@ public:
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
             Next_t next = loopconfig->fNext;
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
 
             char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
             void *iter = loopconfig->fCopyIterator(iterator,start);
@@ -3057,7 +3045,7 @@ public:
       {
          TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
-         // const Int_t offset = config->fOffset;
+         // const Long64_t offset = config->fOffset;
          Next_t next = loopconfig->fNext;
 
          char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3078,7 +3066,7 @@ public:
          {
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             Next_t next = loopconfig->fNext;
 
             char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3098,7 +3086,7 @@ public:
          {
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
 
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             Next_t next = loopconfig->fNext;
 
             char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3162,7 +3150,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             From *items = new From[nvalues];
             buf.ReadFastArray(items, nvalues);
@@ -3180,12 +3168,12 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             UInt_t *items_storage = new UInt_t[nvalues];
             UInt_t *items = items_storage;
 
-            const Int_t offset = config->fOffset;
+            const Long64_t offset = config->fOffset;
             Next_t next = loopconfig->fNext;
 
             char iterator[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3217,7 +3205,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             TConfSTLWithFactor *conf = (TConfSTLWithFactor *)config;
 
@@ -3237,7 +3225,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             TConfSTLNoFactor *conf = (TConfSTLNoFactor *)config;
 
@@ -3257,7 +3245,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             Onfile *items = new Onfile[nvalues];
             Converter<Memory,Onfile>::WriteConvertAction(start, end, loopconfig, config, items);
@@ -3275,7 +3263,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             TConfSTLNoFactor *conf = (TConfSTLNoFactor *)config;
 
@@ -3297,7 +3285,7 @@ public:
 
             TGenericLoopConfig *loopconfig = (TGenericLoopConfig*)loopconf;
             TVirtualCollectionProxy *proxy = loopconfig->fProxy;
-            Int_t nvalues = proxy->Size();
+            ULong64_t nvalues = proxy->Size();
 
             TConfSTLNoFactor *conf = (TConfSTLNoFactor *)config;
 
@@ -3379,14 +3367,13 @@ public:
 
          TConfigSTL *config = (TConfigSTL*)conf;
          UInt_t start, count;
-         /* Version_t vers = */ buf.ReadVersion(&start, &count, config->fOldClass);
+         Version_t vers = buf.ReadVersion(&start, &count, config->fOldClass);
 
          TClass *newClass = config->fNewClass;
          TVirtualCollectionProxy *newProxy = newClass->GetCollectionProxy();
          TVirtualCollectionProxy::TPushPop helper( newProxy, ((char*)addr)+config->fOffset );
 
-         Int_t nvalues;
-         buf.ReadInt(nvalues);
+         ULong64_t nvalues = TStreamerInfoUtils::ReadCollectionSize(buf, vers);
          void* alternative = newProxy->Allocate(nvalues,true);
          if (nvalues) {
             char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3424,8 +3411,8 @@ public:
          void *collection = ((char*)addr)+config->fOffset;
          TVirtualCollectionProxy::TPushPop helper( newProxy, collection );
 
-         Int_t nvalues = newProxy->Size();
-         buf.WriteInt(nvalues);
+         ULong64_t nvalues = newProxy->Size();
+         TStreamerInfoUtils::WriteCollectionSize(buf, nvalues);
          if (nvalues) {
             char startbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
             char endbuf[TVirtualCollectionProxy::fgIteratorArenaSize];
@@ -3672,7 +3659,7 @@ static TConfiguredAction GetConvertCollectionReadAction(Int_t oldtype, Int_t new
 template <class Looper>
 static TConfiguredAction
 GetCollectionReadAction(TVirtualStreamerInfo *info, TLoopConfiguration *loopConfig, TStreamerElement *element,
-                        Int_t type, UInt_t i, TStreamerInfo::TCompInfo_t *compinfo, Int_t offset)
+                        Int_t type, UInt_t i, TStreamerInfo::TCompInfo_t *compinfo, Long64_t offset)
 {
    switch (type) {
       // Read basic types.
@@ -3935,7 +3922,7 @@ static TConfiguredAction GetCollectionWriteConvertAction(Int_t newtype, TConfigu
 template <class Looper>
 static TConfiguredAction
 GetCollectionWriteAction(TVirtualStreamerInfo *info, TLoopConfiguration *loopConfig, TStreamerElement *element,
-                         Int_t type, UInt_t i, TStreamerInfo::TCompInfo_t *compinfo, Int_t offset)
+                         Int_t type, UInt_t i, TStreamerInfo::TCompInfo_t *compinfo, Long64_t offset)
 {
    switch (type) {
       // write basic types
@@ -4247,7 +4234,7 @@ void TStreamerInfo::Compile()
          break;
       }
 
-      Int_t asize = element->GetSize();
+      auto asize = element->GetSize();
       if (element->GetArrayLength()) {
          asize /= element->GetArrayLength();
       }
@@ -4261,6 +4248,14 @@ void TStreamerInfo::Compile()
       fComp[fNdata].fNewClass = element->GetNewClass();
       fComp[fNdata].fClassName = TString(element->GetTypeName()).Strip(TString::kTrailing, '*');
       fComp[fNdata].fStreamer = element->GetStreamer();
+
+      if (fComp[fNdata].fOffset == kMissing && fComp[fNdata].fNewType >= 0 && element->GetType() >= 0 &&
+          element->GetType() < kArtificial && !element->TestBit(TStreamerElement::kWrite)) {
+         // The member has no storage in the object, so it must not be read into memory.
+         Error("Compile", "Element %s of class %s has the offset kMissing but is not marked as missing (type %d)",
+               element->GetName(), GetName(), fComp[fNdata].fNewType);
+         fComp[fNdata].fNewType = kNoType;
+      }
 
       // try to group consecutive members of the same type
       if (!TestBit(kCannotOptimize)
@@ -5198,14 +5193,14 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
       }
 
       // We can speed up the iteration in case of vector.  We also know that all emulated collection are stored internally as a vector.
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kTRUE);
    } else if (proxy.GetCollectionType() == ROOT::kSTLset || proxy.GetCollectionType() == ROOT::kSTLunorderedset
               || proxy.GetCollectionType() == ROOT::kSTLmultiset || proxy.GetCollectionType() == ROOT::kSTLunorderedmultiset
               || proxy.GetCollectionType() == ROOT::kSTLmap || proxy.GetCollectionType() == ROOT::kSTLmultimap
               || proxy.GetCollectionType() == ROOT::kSTLunorderedmap || proxy.GetCollectionType() == ROOT::kSTLunorderedmultimap)
    {
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kTRUE);
       // sequence->fLoopConfig = new TAssocLoopConfig(proxy);
    } else {
@@ -5261,7 +5256,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
       Int_t oldType = element->GetType();
       Int_t newType = element->GetNewType();
 
-      Int_t offset = element->GetOffset();
+      Long64_t offset = element->GetOffset();
       if (newType != oldType) {
          // This 'prevents' the switch from base class (kBase (0)) to
          // anything else.
@@ -5322,7 +5317,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
       }
 
       // We can speed up the iteration in case of vector.  We also know that all emulated collection are stored internally as a vector.
-      Long_t increment = proxy.GetIncrement();
+      ULong64_t increment = proxy.GetIncrement();
       loopConfig = std::make_unique<TVectorLoopConfig>(&proxy, increment, /* read */ kFALSE);
    } else {
       loopConfig = std::make_unique<TGenericLoopConfig>(&proxy, /* read */ kFALSE);
@@ -5395,7 +5390,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
          }
       }
 
-      Int_t offset = element->GetOffset();
+      Long64_t offset = element->GetOffset();
       switch (SelectLooper(loopConfig ? loopConfig->fProxy : nullptr)) {
       case kAssociativeLooper:
          sequence->AddAction( GetCollectionWriteAction<GenericLooper>(&info,loopConfig,element,onfileType,i,compinfo,offset) );
@@ -5415,7 +5410,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
    return sequence;
 }
 
-void TStreamerInfoActions::TActionSequence::AddToOffset(Int_t delta)
+void TStreamerInfoActions::TActionSequence::AddToOffset(Long64_t delta)
 {
    // Add the (potentially negative) delta to all the configuration's offset.  This is used by
    // TBranchElement in the case of split sub-object.
@@ -5468,7 +5463,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
 
 void TStreamerInfoActions::TActionSequence::AddToSubSequence(TStreamerInfoActions::TActionSequence *sequence,
       const TStreamerInfoActions::TIDs &element_ids,
-      Int_t offset,
+      Long64_t offset,
       TStreamerInfoActions::TActionSequence::SequenceGetter_t create)
 {
    for(UInt_t id = 0; id < element_ids.size(); ++id) {
@@ -5527,7 +5522,7 @@ void TStreamerInfoActions::TActionSequence::AddToSubSequence(TStreamerInfoAction
    }
 }
 
-TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::CreateSubSequence(const TIDs &element_ids, size_t offset,
+TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::CreateSubSequence(const TIDs &element_ids, Long64_t offset,
       TStreamerInfoActions::TActionSequence::SequenceGetter_t create)
 {
    // Create a sequence containing the subset of the action corresponding to the SteamerElement whose ids is contained in the vector.
@@ -5542,7 +5537,7 @@ TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::Cr
    return sequence;
 }
 
-TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::CreateSubSequence(const std::vector<Int_t> &element_ids, size_t offset)
+TStreamerInfoActions::TActionSequence *TStreamerInfoActions::TActionSequence::CreateSubSequence(const std::vector<Int_t> &element_ids, Long64_t offset)
 {
    // Create a sequence containing the subset of the action corresponding to the SteamerElement whose ids is contained in the vector.
    // 'offset' is the location of this 'class' within the object (address) that will be passed to ReadBuffer when using this sequence.
@@ -5639,5 +5634,3 @@ void TStreamerInfoActions::TActionSequence::Print(Option_t *opt) const
       }
    }
 }
-
-

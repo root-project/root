@@ -245,6 +245,10 @@ Int_t TBasket::GetEntryPointer(Int_t entry)
 
 Int_t TBasket::LoadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file, TTree *tree)
 {
+   if (len > gMaxInt_t) {
+      Error("LoadBasketBuffers", "Basket length %llu exceeds maximum size %d", len, gMaxInt_t);
+      return 1;
+   }
    if (fBufferRef) {
       // Reuse the buffer if it exist.
       fBufferRef->Reset();
@@ -266,7 +270,7 @@ Int_t TBasket::LoadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file, TTre
    if (pf) {
       TVirtualPerfStats* temp = gPerfStats;
       if (tree->GetPerfStats()) gPerfStats = tree->GetPerfStats();
-      Int_t st = pf->ReadBuffer(buffer,pos,len);
+      Int_t st = pf->ReadBuffer(buffer, pos, static_cast<Int_t>(len));
       if (st < 0) {
          return 1;
       } else if (st == 0) {
@@ -276,7 +280,7 @@ Int_t TBasket::LoadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file, TTre
          // temporarily, to force reading directly from file
          TTreeCache *fc = dynamic_cast<TTreeCache*>(file->GetCacheRead());
          if (fc) fc->Disable();
-         Int_t ret = file->ReadBuffer(buffer,len);
+         Int_t ret = file->ReadBuffer(buffer,static_cast<Int_t>(len));
          if (fc) fc->Enable();
          pf->AddNoCacheBytesRead(len);
          pf->AddNoCacheReadCalls(1);
@@ -290,7 +294,7 @@ Int_t TBasket::LoadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file, TTre
    } else {
       TVirtualPerfStats* temp = gPerfStats;
       if (tree->GetPerfStats() != nullptr) gPerfStats = tree->GetPerfStats();
-      if (file->ReadBuffer(buffer,len)) {
+      if (file->ReadBuffer(buffer,static_cast<Int_t>(len))) {
          gPerfStats = temp;
          return 1; //error while reading
       }
@@ -471,6 +475,10 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
    if(!fBranch->GetDirectory()) {
       return -1;
    }
+   if (R__unlikely(len > gMaxInt_t)) {
+      Error("ReadBasketBuffers", "Basket length %llu exceeds maximum size %d", len, gMaxInt_t);
+      return 1;
+   }
 
    bool oldCase;
    char *rawUncompressedBuffer, *rawCompressedBuffer;
@@ -486,7 +494,7 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
       Int_t res = -1;
       bool free = true;
       char *buffer = nullptr;
-      res = pf->GetUnzipBuffer(&buffer, pos, len, &free);
+      res = pf->GetUnzipBuffer(&buffer, pos, static_cast<Int_t>(len), &free);
       if (R__unlikely(res >= 0)) {
          len = ReadBasketBuffersUnzip(buffer, res, free, file);
          // Note that in the kNotDecompressed case, the above function will return 0;
@@ -524,7 +532,7 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
       Int_t st = 0;
       {
          R__LOCKGUARD_IMT(gROOTMutex); // Lock for parallel TTree I/O
-         st = pf->ReadBuffer(readBufferRef->Buffer(),pos,len);
+         st = pf->ReadBuffer(readBufferRef->Buffer(), pos, static_cast<Int_t>(len));
       }
       if (st < 0) {
          return 1;
@@ -535,7 +543,7 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
          R__LOCKGUARD_IMT(gROOTMutex);  // Lock for parallel TTree I/O
          TTreeCache *fc = dynamic_cast<TTreeCache*>(file->GetCacheRead());
          if (fc) fc->Disable();
-         Int_t ret = file->ReadBuffer(readBufferRef->Buffer(),pos,len);
+         Int_t ret = file->ReadBuffer(readBufferRef->Buffer(), pos, static_cast<Int_t>(len));
          if (fc) fc->Enable();
          pf->AddNoCacheBytesRead(len);
          pf->AddNoCacheReadCalls(1);
@@ -549,11 +557,11 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
       TVirtualPerfStats* temp = gPerfStats;
       if (fBranch->GetTree()->GetPerfStats() != nullptr) gPerfStats = fBranch->GetTree()->GetPerfStats();
       R__LOCKGUARD_IMT(gROOTMutex);  // Lock for parallel TTree I/O
-      if (file->ReadBuffer(readBufferRef->Buffer(),pos,len)) {
+      if (file->ReadBuffer(readBufferRef->Buffer(), pos, static_cast<Int_t>(len))) {
          gPerfStats = temp;
          return 1;
-      }
-      else gPerfStats = temp;
+      } else
+         gPerfStats = temp;
    }
    Streamer(*readBufferRef);
    if (IsZombie()) {
@@ -611,7 +619,7 @@ Int_t TBasket::ReadBasketBuffers(ULong64_t pos, ULong64_t len, TFile *file)
    // Note that in previous versions we didn't allocate buffers until we verified
    // the zip headers; this is no longer beforehand as the buffer lifetime is scoped
    // to the TBranch.
-   uncompressedBufferLen = len > static_cast<ULong64_t>(fObjlen+fKeylen) ? len : fObjlen+fKeylen;
+   uncompressedBufferLen = len > static_cast<ULong64_t>(fObjlen+fKeylen) ? static_cast<Int_t>(len) : fObjlen+fKeylen;
    fBufferRef = R__InitializeReadBasketBuffer(fBufferRef, uncompressedBufferLen, file);
    rawUncompressedBuffer = fBufferRef->Buffer();
    fBuffer = rawUncompressedBuffer;
@@ -787,7 +795,7 @@ void TBasket::ReadResetBuffer(Int_t basketnumber)
    if (!fBufferRef || basketnumber >= maxbaskets)
       return;
 
-   Int_t curSize = fBufferRef->BufferSize();
+   Long64_t curSize = fBufferRef->BufferSize();
 
    const Float_t target_mem_ratio = fBranch->GetTree()->GetTargetMemoryRatio();
    const auto basketbytes = fBranch->GetBasketBytes();
@@ -801,18 +809,18 @@ void TBasket::ReadResetBuffer(Int_t basketnumber)
    if (fBranch->GetZipBytes())
       cx = (Float_t)fBranch->GetTotBytes()/fBranch->GetZipBytes();
 
-   Int_t target_size = static_cast<Int_t>(cx * target_mem_ratio * Float_t(max_size));
+   Long64_t target_size = static_cast<Long64_t>(cx * target_mem_ratio * Float_t(max_size));
 
    if (target_size && (curSize > target_size)) {
       /// Only reduce the size if significant enough?
-      Int_t newSize = max_size + 512 - max_size % 512; // Wiggle room and alignment, as above.
+      Long64_t newSize = max_size + 512 - max_size % 512; // Wiggle room and alignment, as above.
       // We only bother with a resize if it saves 8KB (two normal memory pages).
       if ((newSize <= curSize - 8 * 1024) &&
           (static_cast<Float_t>(curSize) / static_cast<Float_t>(newSize) > target_mem_ratio))
       {
          if (gDebug > 0) {
             Info("ReadResetBuffer",
-                 "Resizing %d to %d bytes (was %d); next 10 sizes are [%d, %d, %d, %d, %d, %d, %d, %d, %d, %d]. cx=%f ratio=%f max_size = %d ",
+                 "Resizing %d to %lld bytes (was %lld); next 10 sizes are [%d, %d, %d, %d, %d, %d, %d, %d, %d, %d]. cx=%f ratio=%f max_size = %d ",
                  basketnumber, newSize, curSize,
                  basketbytes[basketnumber],
                  (basketnumber + 1) < maxbaskets ? basketbytes[basketnumber + 1] : 0,
@@ -861,15 +869,15 @@ void TBasket::WriteReset()
    // See if our current buffer size is significantly larger (>2x) than the historical average.
    // If so, try decreasing it at this flush boundary to closer to the size from OptimizeBaskets
    // (or this historical average).
-   Int_t curSize = fBufferRef->BufferSize();
+   Long64_t curSize = fBufferRef->BufferSize();
    // fBufferLen at this point is already reset, so use indirect measurements
-   Int_t curLen = (GetObjlen() + GetKeylen());
-   Longptr_t newSize = -1;
+   Long64_t curLen = (GetObjlen() + GetKeylen());
+   Long64_t newSize = -1;
    if (curSize > 2*curLen)
    {
-      Longptr_t curBsize = fBranch->GetBasketSize();
+      Long64_t curBsize = fBranch->GetBasketSize();
       if (curSize > 2*curBsize ) {
-         Longptr_t avgSize = (Longptr_t)(fBranch->GetTotBytes() / (1+fBranch->GetWriteBasket())); // Average number of bytes per basket so far
+         Long64_t avgSize = (Longptr_t)(fBranch->GetTotBytes() / (1+fBranch->GetWriteBasket())); // Average number of bytes per basket so far
          if (curSize > 2*avgSize) {
             newSize = curBsize;
             if (curLen > newSize) {
@@ -891,8 +899,8 @@ void TBasket::WriteReset()
    // The above code block is meant to protect against extremely large events.
 
    Float_t target_mem_ratio = fBranch->GetTree()->GetTargetMemoryRatio();
-   Int_t max_size = TMath::Max(fLastWriteBufferSize[0], std::max(fLastWriteBufferSize[1], fLastWriteBufferSize[2]));
-   Int_t target_size = static_cast<Int_t>(target_mem_ratio * Float_t(max_size));
+   Long64_t max_size = TMath::Max(fLastWriteBufferSize[0], std::max(fLastWriteBufferSize[1], fLastWriteBufferSize[2]));
+   Long64_t target_size = static_cast<Long64_t>(target_mem_ratio * Float_t(max_size));
    if (max_size && (curSize > target_size) && (newSize == -1)) {
       newSize = target_size;
       newSize = newSize + 512 - newSize % 512; // Wiggle room and alignment, as above.
@@ -901,7 +909,7 @@ void TBasket::WriteReset()
           (static_cast<Float_t>(curSize) / static_cast<Float_t>(newSize) < target_mem_ratio)) {
          newSize = -1;
       } else if (gDebug > 0) {
-         Info("Reset", "Resizing to %ld bytes (was %d); last three sizes were [%d, %d, %d].", newSize, curSize,
+         Info("Reset", "Resizing to %lld bytes (was %lld); last three sizes were [%d, %d, %d].", newSize, curSize,
               fLastWriteBufferSize[0], fLastWriteBufferSize[1], fLastWriteBufferSize[2]);
       }
    }
@@ -919,9 +927,14 @@ void TBasket::WriteReset()
       fResetAllocationTime = us.count();
 #endif
    }
+   if (R__unlikely(curLen) > gMaxInt_t) {
+      Error("TBasket::WriteReset", "Basket length %lld exceeds maximum size %d", curLen, gMaxInt_t);
+      MakeZombie();
+      return;
+   }
 
    // Record the actual occupied size of the buffer.
-   fLastWriteBufferSize[fNextBufferSizeRecord] = curLen;
+   fLastWriteBufferSize[fNextBufferSizeRecord] = static_cast<Int_t>(curLen);
    fNextBufferSizeRecord = (fNextBufferSizeRecord + 1) % 3;
 
    TKey::Reset();
@@ -967,7 +980,12 @@ void TBasket::WriteReset()
 
 void TBasket::SetReadMode()
 {
-   fLast = fBufferRef->Length();
+   if (fBufferRef->Length() > gMaxInt_t) {
+      Error("TBasket::SetReadMode", "Basket length %zu exceeds maximum size %d", fBufferRef->Length(), gMaxInt_t);
+      MakeZombie();
+      return;
+   }
+   fLast = static_cast<Int_t>(fBufferRef->Length());
    fBufferRef->SetReadMode();
 }
 
@@ -1088,7 +1106,7 @@ void TBasket::Streamer(TBuffer &b)
             auto nElemsRead = b.ReadArray(fDisplacement);
             if (nElemsRead != fNevBuf) {
                Error("Streamer",
-                     "Inconsistent length for the displacement buffer (expected %d elements, read %d). The basket is "
+                     "Inconsistent length for the displacement buffer (expected %d elements, read %lld). The basket is "
                      "corrupted and not usable.",
                      fNevBufSize, nElemsRead);
                MakeZombie();
@@ -1118,8 +1136,14 @@ void TBasket::Streamer(TBuffer &b)
       TKey::Streamer(b);   //this must be first
       b.WriteVersion(TBasket::IsA());
       if (fBufferRef) {
-         Int_t curLast = fBufferRef->Length();
-         if (!fHeaderOnly && !fSeekKey && curLast > fLast) fLast = curLast;
+         Long64_t curLast = fBufferRef->Length();
+         if (curLast > gMaxInt_t) {
+            Error("TBasket::Streamer", "Basket length %lld exceeds maximum size %d", curLast, gMaxInt_t);
+            MakeZombie();
+            return;
+         }
+         if (!fHeaderOnly && !fSeekKey && curLast > fLast)
+            fLast = static_cast<Int_t>(curLast);
       }
       if (fLast > fBufferSize) fBufferSize = fLast;
 
@@ -1259,7 +1283,12 @@ Int_t TBasket::WriteBuffer()
    }
 
    // Transfer fEntryOffset table at the end of fBuffer.
-   fLast = fBufferRef->Length();
+   if (R__unlikely(fBufferRef->Length() > gMaxInt_t)) {
+      Error("TBasket::WriteBuffer", "Basket length %zu exceeds maximum size %d", fBufferRef->Length(), gMaxInt_t);
+      MakeZombie();
+      return -1;
+   }
+   fLast = static_cast<Int_t>(fBufferRef->Length());
    Int_t *entryOffset = GetEntryOffset();
    if (entryOffset) {
       bool hasOffsetBit = fIOBits & static_cast<UChar_t>(TBasket::EIOBits::kGenerateOffsetMap);
@@ -1294,7 +1323,7 @@ Int_t TBasket::WriteBuffer()
 
    Int_t nout, noutot, bufmax, nzip;
 
-   fObjlen = fBufferRef->Length() - fKeylen;
+   fObjlen = static_cast<Int_t>(fBufferRef->Length() - fKeylen);
 
    fHeaderOnly = true;
    fCycle = fBranch->GetWriteBasket();

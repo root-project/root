@@ -123,10 +123,21 @@ endif()
 #---Copy files to current direcotory----------------------------------------------------------------
 if(COPY)
   foreach(copyfile ${_copy_files})
-    execute_process(COMMAND ${CMAKE_COMMAND} -E copy ${copyfile} ${CMAKE_CURRENT_BINARY_DIR}
+    if(CWD)
+      set(_copy_dir "${CWD}")
+    else()
+      set(_copy_dir "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+    file(LOCK "${_copy_dir}/.copy-to-builddir.lock" GUARD PROCESS
+         RESULT_VARIABLE _lock_result TIMEOUT 30)
+    if(_lock_result)
+      message(FATAL_ERROR "Could not lock ${_copy_dir} to copy test files: ${_lock_result}")
+    endif()
+    execute_process(COMMAND ${CMAKE_COMMAND} -E copy_if_different ${copyfile} ${_copy_dir}
                     RESULT_VARIABLE _rc)
+    file(LOCK "${_copy_dir}/.copy-to-builddir.lock" RELEASE)
     if(_rc)
-      message(FATAL_ERROR "Copying file ${copyfile} to ${CMAKE_CURRENT_BINARY_DIR} failed! Error code : ${_rc}")
+      message(FATAL_ERROR "Copying file ${copyfile} to ${_copy_dir} failed! Error code : ${_rc}")
     endif()
   endforeach()
 endif()

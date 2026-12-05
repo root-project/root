@@ -17,10 +17,10 @@ class TEmulatedMapProxy : public TEmulatedCollectionProxy  {
 
 protected:
    // Map input streamer
-   void ReadMap(UInt_t nElements, TBuffer &b);
+   void ReadMap(ULong64_t nElements, TBuffer &b);
 
    // Map output streamer
-   void WriteMap(UInt_t nElements, TBuffer &b);
+   void WriteMap(ULong64_t nElements, TBuffer &b);
 private:
    TEmulatedMapProxy &operator=(const TEmulatedMapProxy &rhs); // Not implemented.
 

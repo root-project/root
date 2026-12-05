@@ -3,6 +3,18 @@ ROOTTEST_ADD_TEST(execROOT8804
                   COPY_TO_BUILDDIR lariat-si.root
                   OUTREF execROOT8804.ref)
 
+ROOTTEST_ADD_TEST(writeObjectArrays
+                  MACRO writeObjectArrays.C
+                  FIXTURES_SETUP root-io-emulated-objectArrays-fixture)
+
+foreach(n 1 3)
+  ROOTTEST_ADD_TEST(destructObjectArray${n}
+                    MACRO destructObjectArray.C
+                    MACROARG ${n}
+                    TIMEOUT 30
+                    FIXTURES_REQUIRED root-io-emulated-objectArrays-fixture)
+endforeach()
+
 ROOTTEST_COMPILE_MACRO(classes.h
                        FIXTURES_SETUP root-io-emulated-classes-fixtures)
 

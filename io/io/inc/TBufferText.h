@@ -50,21 +50,21 @@ public:
    void ReadWithFactor(Double_t *ptr, Double_t factor, Double_t minvalue) final;
    void ReadWithNbits(Double_t *ptr, Int_t nbits) final;
 
-   Int_t ReadArrayFloat16(Float_t *&f, TStreamerElement *ele = nullptr) override;
-   Int_t ReadArrayDouble32(Double_t *&d, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadArrayFloat16(Float_t *&f, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadArrayDouble32(Double_t *&d, TStreamerElement *ele = nullptr) override;
 
-   Int_t ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele = nullptr) final;
-   Int_t ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele = nullptr) final;
+   Long64_t ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele = nullptr) final;
+   Long64_t ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele = nullptr) final;
 
-   void ReadFastArrayFloat16(Float_t *f, Int_t n, TStreamerElement *ele = nullptr) final;
-   void ReadFastArrayDouble32(Double_t *d, Int_t n, TStreamerElement *ele = nullptr) final;
-   void ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue) final;
-   void ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits) final;
-   void ReadFastArrayWithFactor(Double_t *ptr, Int_t n, Double_t factor, Double_t minvalue) final;
-   void ReadFastArrayWithNbits(Double_t *ptr, Int_t n, Int_t nbits) final;
+   void ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement *ele = nullptr) final;
+   void ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElement *ele = nullptr) final;
+   void ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) final;
+   void ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) final;
+   void ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) final;
+   void ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits) final;
 
-   void WriteArrayFloat16(const Float_t *f, Int_t n, TStreamerElement *ele = nullptr) final;
-   void WriteArrayDouble32(const Double_t *d, Int_t n, TStreamerElement *ele = nullptr) final;
+   void WriteArrayFloat16(const Float_t *f, Long64_t n, TStreamerElement *ele = nullptr) final;
+   void WriteArrayDouble32(const Double_t *d, Long64_t n, TStreamerElement *ele = nullptr) final;
 
    void WriteFastArrayFloat16(const Float_t *d, Long64_t n, TStreamerElement *ele = nullptr) final;
    void WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreamerElement *ele = nullptr) final;

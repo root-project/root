@@ -51,7 +51,7 @@ TStreamerElement *TStreamerInfo::GetCurrentElement()
 
 //==========CPP macros
 
-#define DOLOOP for(Int_t k=0; k<narr; ++k)
+#define DOLOOP for(Long64_t k=0; k<narr; ++k)
 
 #define ReadBasicTypeElem(name,index)           \
    {                                            \
@@ -66,7 +66,7 @@ TStreamerElement *TStreamerInfo::GetCurrentElement()
 
 #define ReadBasicTypeLoop(name)                                \
    {                                                           \
-      for(Int_t k=0; k<narr; ++k) ReadBasicTypeElem(name,k);   \
+      for(Long64_t k=0; k<narr; ++k) ReadBasicTypeElem(name,k);   \
    }
 
 #define ReadBasicArrayElem(name,index)          \
@@ -82,7 +82,7 @@ TStreamerElement *TStreamerInfo::GetCurrentElement()
 
 #define ReadBasicArrayLoop(name)                               \
    {                                                           \
-      for(Int_t k=0; k<narr; ++k) ReadBasicArrayElem(name,k)   \
+      for(Long64_t k=0; k<narr; ++k) ReadBasicArrayElem(name,k)   \
    }
 
 #define ReadBasicPointerElem(name,index)        \
@@ -105,18 +105,18 @@ TStreamerElement *TStreamerInfo::GetCurrentElement()
      }                                         \
    }
 
-#define ReadBasicPointer(name)                  \
-   {                                            \
-      const int imethod = compinfo[i]->fMethod+eoffset;   \
-      ReadBasicPointerElem(name,0);             \
+#define ReadBasicPointer(name)                                 \
+   {                                                           \
+      const Long64_t imethod = compinfo[i]->fMethod + eoffset; \
+      ReadBasicPointerElem(name, 0);                           \
    }
 
-#define ReadBasicPointerLoop(name)              \
-   {                                            \
-      int imethod = compinfo[i]->fMethod+eoffset;         \
-      for(int k=0; k<narr; ++k) {               \
-         ReadBasicPointerElem(name,k);          \
-      }                                         \
+#define ReadBasicPointerLoop(name)                             \
+   {                                                           \
+      const Long64_t imethod = compinfo[i]->fMethod + eoffset; \
+      for (Long64_t k = 0; k < narr; ++k) {                    \
+         ReadBasicPointerElem(name, k);                        \
+      }                                                        \
    }
 
 #define SkipCBasicType(name)                    \
@@ -181,8 +181,8 @@ TStreamerElement *TStreamerInfo::GetCurrentElement()
 
 template <class T>
 Int_t TStreamerInfo::ReadBufferSkip(TBuffer &b, const T &arr, const TCompInfo *compinfo, Int_t kase,
-                                    TStreamerElement *aElement, Int_t narr,
-                                    Int_t eoffset)
+                                    TStreamerElement *aElement, Long64_t narr,
+                                    Long64_t eoffset)
 {
    TStreamerInfo* thisVar = this;
 
@@ -190,7 +190,7 @@ Int_t TStreamerInfo::ReadBufferSkip(TBuffer &b, const T &arr, const TCompInfo *c
 
    TClass* cle = compinfo->fClass;
 
-   Int_t imethod = compinfo->fMethod+eoffset;
+   Long64_t imethod = compinfo->fMethod + eoffset;
 
    switch (kase) {
 
@@ -482,8 +482,8 @@ Int_t TStreamerInfo::ReadBufferSkip(TBuffer &b, const T &arr, const TCompInfo *c
       Char_t isArray;                                                     \
       int j, jj, len = aElement->GetArrayDim()?aElement->GetArrayLength():1; \
       name* readbuf = 0;                                                  \
-      int newtype = compinfo->fNewType %20;                                      \
-      Int_t imethod = compinfo->fMethod+eoffset;                                 \
+      int newtype = compinfo->fNewType %20;                               \
+      Long64_t imethod = compinfo->fMethod + eoffset;                     \
       DOLOOP {                                                            \
          b >> isArray;                                                    \
          Int_t *l = (Int_t*)(arr[k]+imethod);                             \
@@ -535,14 +535,14 @@ Int_t TStreamerInfo::ReadBufferSkip(TBuffer &b, const T &arr, const TCompInfo *c
 
 template <class T>
 Int_t TStreamerInfo::ReadBufferArtificial(TBuffer &b, const T &arr,
-                                          TStreamerElement *aElement, Int_t narr,
-                                          Int_t eoffset)
+                                          TStreamerElement *aElement, Long64_t narr,
+                                          Long64_t eoffset)
 {
    TStreamerArtificial *artElement = (TStreamerArtificial*)aElement;
    ROOT::TSchemaRule::ReadRawFuncPtr_t rawfunc = artElement->GetReadRawFunc();
 
    if (rawfunc) {
-      for(Int_t k=0; k<narr; ++k) {
+      for(Long64_t k=0; k<narr; ++k) {
          rawfunc( arr[k], b ); // Intentionally pass the object, so that the member can be set from other members.
       }
       return 0;
@@ -556,13 +556,13 @@ Int_t TStreamerInfo::ReadBufferArtificial(TBuffer &b, const T &arr,
       if (objarr) {
          obj.fClass = objarr->fClass;
 
-         for(Int_t k=0; k<narr; ++k) {
+         for(Long64_t k=0; k<narr; ++k) {
             obj.fObject = objarr->GetObjectAt(k);
             readfunc(arr[k]+eoffset, &obj);
          }
          obj.fObject = 0; // Prevent auto deletion
       } else {
-         for(Int_t k=0; k<narr; ++k) {
+         for(Long64_t k=0; k<narr; ++k) {
             readfunc(arr[k]+eoffset, &obj);
          }
       }
@@ -577,10 +577,10 @@ Int_t TStreamerInfo::ReadBufferArtificial(TBuffer &b, const T &arr,
 
 template <class T>
 Int_t TStreamerInfo::ReadBufferConv(TBuffer &b, const T &arr,  const TCompInfo *compinfo, Int_t kase,
-                                    TStreamerElement *aElement, Int_t narr,
-                                    Int_t eoffset)
+                                    TStreamerElement *aElement, Long64_t narr,
+                                    Long64_t eoffset)
 {
-   Int_t ioffset = eoffset+compinfo->fOffset;
+   Long64_t ioffset = eoffset+compinfo->fOffset;
 
    switch (kase) {
 
@@ -763,7 +763,7 @@ namespace {
 template <class T>
 Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
                                 TCompInfo *const*const compinfo, Int_t first, Int_t last,
-                                Int_t narr, Int_t eoffset, Int_t arrayMode)
+                                Long64_t narr, Long64_t eoffset, Int_t arrayMode)
 {
    TStreamerInfo *thisVar = this;
    Bool_t needIncrement = !( arrayMode & 2 );
@@ -792,14 +792,14 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
       if (aElement->TestBit(TStreamerElement::kWrite)) continue;
 
       if (R__TestUseCache<T>(aElement)) {
-         Int_t bufpos = b.Length();
+         auto bufpos = b.Length();
          if (b.PeekDataCache() == 0) {
             Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",thisVar->GetName(),aElement->GetName());
             thisVar->ReadBufferSkip(b,arr,compinfo[i],compinfo[i]->fType+TStreamerInfo::kSkip,aElement,narr,eoffset);
          } else {
             if (gDebug > 1) {
                printf("ReadBuffer, class:%s, name=%s, fType[%d]=%d,"
-                      " %s, bufpos=%zu, arr=%p, eoffset=%d, Redirect=%p\n",
+                      " %s, bufpos=%zu, arr=%p, eoffset=%lld, Redirect=%p\n",
                       fClass->GetName(), aElement->GetName(), i, compinfo[i]->fType, aElement->ClassName(), b.Length(),
                       arr[0], eoffset, b.PeekDataCache()->GetObjectAt(0));
             }
@@ -808,11 +808,11 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          if (aElement->TestBit(TStreamerElement::kRepeat)) { b.SetBufferOffset(bufpos); }
          continue;
       }
-      const Int_t ioffset = compinfo[i]->fOffset+eoffset;
+      const Long64_t ioffset = compinfo[i]->fOffset + eoffset;
 
       if (gDebug > 1) {
          printf("ReadBuffer, class:%s, name=%s, fType[%d]=%d,"
-                " %s, bufpos=%zu, arr=%p, offset=%d\n",
+                " %s, bufpos=%zu, arr=%p, offset=%lld\n",
                 fClass->GetName(),aElement->GetName(),i,compinfo[i]->fType,
                 aElement->ClassName(),b.Length(),arr[0], ioffset);
       }
@@ -860,14 +860,14 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          case TStreamerInfo::kULong  + kHaveLoop: ReadBasicTypeLoop(ULong_t);   continue;
          case TStreamerInfo::kULong64+ kHaveLoop: ReadBasicTypeLoop(ULong64_t); continue;
          case TStreamerInfo::kFloat16 + kHaveLoop: {
-            for(Int_t k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Float_t *x=(Float_t*)(arr[k]+ioffset);
                b.ReadFloat16(x,aElement);
             }
             continue;
          }
          case TStreamerInfo::kDouble32 + kHaveLoop: {
-            for(Int_t k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                Double_t *x=(Double_t*)(arr[k]+ioffset);
                b.ReadDouble32(x,aElement);
             }
@@ -911,13 +911,13 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetL + TStreamerInfo::kULong   + kHaveLoop: ReadBasicArrayLoop(ULong_t);   continue;
          case TStreamerInfo::kOffsetL + TStreamerInfo::kULong64 + kHaveLoop: ReadBasicArrayLoop(ULong64_t); continue;
          case TStreamerInfo::kOffsetL + TStreamerInfo::kFloat16 + kHaveLoop: {
-            for(Int_t k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                b.ReadFastArrayFloat16((Float_t*)(arr[k]+ioffset),compinfo[i]->fLength,aElement);
             }
             continue;
          }
          case TStreamerInfo::kOffsetL + TStreamerInfo::kDouble32+ kHaveLoop: {
-            for(Int_t k=0; k<narr; ++k) {
+            for(Long64_t k=0; k<narr; ++k) {
                b.ReadFastArrayDouble32((Double_t*)(arr[k]+ioffset),compinfo[i]->fLength,aElement);
             }
             continue;
@@ -940,7 +940,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetP + TStreamerInfo::kFloat16: {
             Char_t isArray;
             b >> isArray;
-            const int imethod = compinfo[i]->fMethod+eoffset;
+            const Long64_t imethod = compinfo[i]->fMethod + eoffset;
             Int_t *l = (Int_t*)(arr[0]+imethod);
             Float_t **f = (Float_t**)(arr[0]+ioffset);
             int j;
@@ -955,7 +955,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetP + TStreamerInfo::kDouble32: {
             Char_t isArray;
             b >> isArray;
-            const int imethod = compinfo[i]->fMethod+eoffset;
+            const Long64_t imethod = compinfo[i]->fMethod + eoffset;
             Int_t *l = (Int_t*)(arr[0]+imethod);
             Double_t **f = (Double_t**)(arr[0]+ioffset);
             int j;
@@ -982,8 +982,8 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          case TStreamerInfo::kOffsetP + TStreamerInfo::kULong   + kHaveLoop: ReadBasicPointerLoop(ULong_t);   continue;
          case TStreamerInfo::kOffsetP + TStreamerInfo::kULong64 + kHaveLoop: ReadBasicPointerLoop(ULong64_t); continue;
          case TStreamerInfo::kOffsetP + TStreamerInfo::kFloat16 + kHaveLoop: {
-            const int imethod = compinfo[i]->fMethod+eoffset;
-            for(Int_t k=0; k<narr; ++k) {
+            const Long64_t imethod = compinfo[i]->fMethod + eoffset;
+            for(Long64_t k=0; k<narr; ++k) {
                Char_t isArray;
                b >> isArray;
                Int_t *l = (Int_t*)(arr[k]+imethod);
@@ -999,8 +999,8 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
             continue;
          }
          case TStreamerInfo::kOffsetP + TStreamerInfo::kDouble32+ kHaveLoop: {
-            const int imethod = compinfo[i]->fMethod+eoffset;
-            for(Int_t k=0; k<narr; ++k) {
+            const Long64_t imethod = compinfo[i]->fMethod + eoffset;
+            for(Long64_t k=0; k<narr; ++k) {
                Char_t isArray;
                b >> isArray;
                Int_t *l = (Int_t*)(arr[k]+imethod);
@@ -1110,7 +1110,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
 //                b.ReadVersion(&start, &count, cle);
 //                if (pstreamer == 0) {
 //                   Int_t size = cl->Size();
-//                   Int_t imethod = compinfo[i]->fMethod+eoffset;
+//                   Long64_t imethod = compinfo[i]->fMethod + eoffset;
 //                   DOLOOP {
 //                      char **contp = (char**)(arr[k]+ioffset);
 //                      const Int_t *counter = (Int_t*)(arr[k]+imethod);
@@ -1483,7 +1483,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
                UInt_t count = 0;
                b.ReadVersion(&start, &count, cl);
                // Loop over the entries in the clones array or the STL container.
-               for (Int_t k = 0; k < narr; ++k) {
+               for (Long64_t k = 0; k < narr; ++k) {
                   Int_t* counter = (Int_t*) (arr[k] /*entry pointer*/ + eoffset /*entry offset*/ + compinfo[i]->fMethod /*counter offset*/);
                   // And call the private streamer, passing it the buffer, the object, and the counter.
                   (*pstreamer)(b, arr[k] /*entry pointer*/ + ioffset /*object offset*/, *counter);
@@ -1507,7 +1507,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
             if (fileVersion > 51508) {
                // -- Newer versions allow polymorphic pointers.
                // Loop over the entries in the clones array or the STL container.
-               for (Int_t k = 0; k < narr; ++k) {
+               for (Long64_t k = 0; k < narr; ++k) {
                   // Get the counter for the varying length array.
                   Int_t vlen = *((Int_t*) (arr[k] /*entry pointer*/ + eoffset /*entry offset*/ + compinfo[i]->fMethod /*counter offset*/));
                   //Int_t realLen;
@@ -1593,7 +1593,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
             else {
                // -- Older versions do *not* allow polymorphic pointers.
                // Loop over the entries in the clones array or the STL container.
-               for (Int_t k = 0; k < narr; ++k) {
+               for (Long64_t k = 0; k < narr; ++k) {
                   // Get the counter for the varying length array.
                   Int_t vlen = *((Int_t*) (arr[k] /*entry pointer*/ + eoffset /*entry offset*/ + compinfo[i]->fMethod /*counter offset*/));
                   //Int_t realLen;
@@ -1745,50 +1745,50 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
 }
 
 template Int_t TStreamerInfo::ReadBufferSkip<char**>(TBuffer &b, char** const &arr, const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferSkip<TVirtualCollectionProxy>(TBuffer &b, const TVirtualCollectionProxy &arr, const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferSkip<TVirtualArray>(TBuffer &b, const TVirtualArray &arr, const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 
 template Int_t TStreamerInfo::ReadBufferConv<char**>(TBuffer &b, char** const &arr,  const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferConv<TVirtualCollectionProxy>(TBuffer &b, const TVirtualCollectionProxy &arr,  const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferConv<TVirtualArray>(TBuffer &b, const TVirtualArray &arr, const TCompInfo *compinfo, Int_t kase,
-                                       TStreamerElement *aElement, Int_t narr,
-                                       Int_t eoffset);
+                                       TStreamerElement *aElement, Long64_t narr,
+                                       Long64_t eoffset);
 
 template Int_t TStreamerInfo::ReadBufferArtificial<char**>(TBuffer &b, char** const &arr,
-                                             TStreamerElement *aElement, Int_t narr,
-                                             Int_t eoffset);
+                                             TStreamerElement *aElement, Long64_t narr,
+                                             Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferArtificial<TVirtualCollectionProxy>(TBuffer &b, const TVirtualCollectionProxy &arr,
-                                             TStreamerElement *aElement, Int_t narr,
-                                             Int_t eoffset);
+                                             TStreamerElement *aElement, Long64_t narr,
+                                             Long64_t eoffset);
 template Int_t TStreamerInfo::ReadBufferArtificial<TVirtualArray>(TBuffer &b, const TVirtualArray &arr,
-                                             TStreamerElement *aElement, Int_t narr,
-                                             Int_t eoffset);
+                                             TStreamerElement *aElement, Long64_t narr,
+                                             Long64_t eoffset);
 
 template Int_t TStreamerInfo::ReadBuffer<char**>(TBuffer &b, char** const &arr,
                                                  TCompInfo *const*const compinfo, Int_t first, Int_t last,
-                                                 Int_t narr, Int_t eoffset, Int_t arrayMode);
+                                                 Long64_t narr, Long64_t eoffset, Int_t arrayMode);
 template Int_t TStreamerInfo::ReadBuffer<TVirtualCollectionProxy>(TBuffer &b, const TVirtualCollectionProxy &arr,
                                                                   TCompInfo *const*const compinfo, Int_t first, Int_t last,
-                                                                  Int_t narr, Int_t eoffset, Int_t arrayMode);
+                                                                  Long64_t narr, Long64_t eoffset, Int_t arrayMode);
 template Int_t TStreamerInfo::ReadBuffer<TVirtualArray>(TBuffer &b, const TVirtualArray &arr,
                                                         TCompInfo *const*const compinfo, Int_t first, Int_t last,
-                                                        Int_t narr, Int_t eoffset, Int_t arrayMode);
+                                                        Long64_t narr, Long64_t eoffset, Int_t arrayMode);
 
 ////////////////////////////////////////////////////////////////////////////////
 ///  The STL vector/list is deserialized from the buffer b
 
 Int_t TStreamerInfo::ReadBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont,
-                                   Int_t nc, Int_t eoffset, Bool_t v7 /* = kTRUE */)
+                                   Long64_t nc, Long64_t eoffset, Bool_t v7 /* = kTRUE */)
 {
    if (!nc && v7) return 0; // in version 6 of TStreamerInfo and below, we were calling ReadBuffer for empty collection.
    int ret = ReadBuffer(b, *cont,fCompFull,0,fNfulldata,nc,eoffset,1);
@@ -1800,7 +1800,7 @@ Int_t TStreamerInfo::ReadBufferSTL(TBuffer &b, TVirtualCollectionProxy *cont,
 /// Note: This is no longer used.
 
 Int_t TStreamerInfo::ReadBufferClones(TBuffer &b, TClonesArray *clones,
-                                      Int_t nc, Int_t first, Int_t eoffset)
+                                      Long64_t nc, Int_t first, Long64_t eoffset)
 {
    char **arr = (char **)clones->GetObjectRef(0);
    return ReadBuffer(b,arr,fCompFull,first==-1?0:first,first==-1?fNfulldata:first+1,nc,eoffset,1);

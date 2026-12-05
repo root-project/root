@@ -106,6 +106,7 @@ class Container {
 #include <cmath>
 #include <memory>
 #include <cstdlib>
+#include <limits>
 #include <fstream>
 
 #include "Compression.h"
@@ -384,6 +385,7 @@ public:
    }
 
    void PushIntValue(Int_t v) { fValues.emplace_back(std::to_string(v)); }
+   void PushIntValue(Long64_t v) { fValues.emplace_back(std::to_string(v)); }
 
    ////////////////////////////////////////////////////////////////////////
    /// returns separator for data members
@@ -397,14 +399,14 @@ public:
    ////////////////////////////////////////////////////////////////////////
    /// checks if specified JSON node is array (compressed or not compressed)
    /// returns length of array (or -1 if failure)
-   Int_t IsJsonArray(nlohmann::json *json = nullptr, const char *map_convert_type = nullptr)
+   Long64_t IsJsonArray(nlohmann::json *json = nullptr, const char *map_convert_type = nullptr)
    {
       if (!json)
          json = fNode;
 
       if (map_convert_type) {
          if (!json->is_object()) return -1;
-         int sz = 0;
+         Long64_t sz = 0;
          // count size of object, excluding _typename tag
          for (auto it = json->begin(); it != json->end(); ++it) {
             if ((strlen(map_convert_type)==0) || (it.key().compare(map_convert_type) != 0)) sz++;
@@ -418,7 +420,7 @@ public:
 
       // compressed array, full array length in "len" attribute, only ReadFastArray
       if (json->is_object() && (json->count("$arr") == 1))
-         return json->at("len").get<int>();
+         return json->at("len").get<Long64_t>();
 
       return -1;
    }
@@ -426,6 +428,13 @@ public:
    Int_t PopIntValue()
    {
       auto res = std::stoi(fValues.back());
+      fValues.pop_back();
+      return res;
+   }
+
+   Long64_t PopLongLongValue()
+   {
+      auto res = std::stoll(fValues.back());
       fValues.pop_back();
       return res;
    }
@@ -557,11 +566,18 @@ TString TBufferJSON::zipJSON(const char *json)
 {
    std::string buf;
 
-   int srcsize = (int) strlen(json);
+   auto slen = strlen(json);
+   if (slen > std::numeric_limits<int>::max()) {
+      ::Error("TBufferJSON::zipJSON", "Input length %zu exceeds maximum supported length %d", slen, std::numeric_limits<int>::max());
+      return TString();
+   }
+   int srcsize = static_cast<int>(slen);
 
    buf.resize(srcsize + 500);
 
-   int tgtsize = buf.length();
+   // We need an int here because of R__zipMultipleAlgorithm() signature,
+   // but we check for overflow above
+   int tgtsize = static_cast<int>(buf.length());
 
    int nout = 0;
 
@@ -810,7 +826,7 @@ Int_t TBufferJSON::ExportToFile(const char *filename, const TObject *obj, const 
 
    if (strstr(filename, ".json.gz")) {
       const char *objbuf = json.Data();
-      Long_t objlen = json.Length();
+      auto objlen = json.Length();
 
       unsigned long objcrc = R__crc32(0, nullptr, 0);
       objcrc = R__crc32(objcrc, (const unsigned char *)objbuf, objlen);
@@ -894,7 +910,7 @@ Int_t TBufferJSON::ExportToFile(const char *filename, const void *obj, const TCl
 
    if (strstr(filename, ".json.gz")) {
       const char *objbuf = json.Data();
-      Long_t objlen = json.Length();
+      auto objlen = json.Length();
 
       unsigned long objcrc = R__crc32(0, nullptr, 0);
       objcrc = R__crc32(objcrc, (const unsigned char *)objbuf, objlen);
@@ -1313,7 +1329,7 @@ void TBufferJSON::JsonStartElement(const TStreamerElement *elem, const TClass *b
       } else {
          Stack()->fNode = &((*json)[elem_name]);
          if (special_kind == json_TArray) {
-            Int_t len = Stack()->IsJsonArray();
+            Long64_t len = Stack()->IsJsonArray();
             Stack()->PushIntValue(len > 0 ? len : 0);
             if (len < 0)
                Error("JsonStartElement", "Missing array when reading TArray class for element %s", elem->GetName());
@@ -1776,9 +1792,11 @@ void TBufferJSON::JsonReadCollection(TCollection *col, const TClass *)
    col->SetName(name.c_str());
 
    nlohmann::json &arr = json->at("arr");
-   int size = arr.size();
 
-   for (int n = 0; n < size; ++n) {
+
+   Long64_t size = arr.size();
+
+   for (Long64_t n = 0; n < size; ++n) {
       nlohmann::json *subelem = &arr.at(n);
 
       if (map)
@@ -1793,19 +1811,24 @@ void TBufferJSON::JsonReadCollection(TCollection *col, const TClass *)
          if (n == 0) {
             if (!clones->GetClass() || (clones->GetSize() == 0)) {
                if (fTypeNameTag.Length() > 0) {
-                  clones->SetClass(subelem->at(fTypeNameTag.Data()).get<std::string>().c_str(), size);
+                  if (size > std::numeric_limits<Int_t>::max()) {
+                     Error("JsonReadCollection", "TClonesArray size %lld exceeds maximum %d", size,
+                           std::numeric_limits<Int_t>::max());
+                     return;
+                  }
+                  clones->SetClass(subelem->at(fTypeNameTag.Data()).get<std::string>().c_str(), static_cast<Int_t>(size));
                } else {
                   Error("JsonReadCollection",
                         "Cannot detect class name for TClonesArray - typename tag not configured");
                   return;
                }
             } else if (size > clones->GetSize()) {
-               Error("JsonReadCollection", "TClonesArray size %d smaller than required %d", clones->GetSize(), size);
+               Error("JsonReadCollection", "TClonesArray size %d smaller than required %lld", clones->GetSize(), size);
                return;
             }
          }
          objClass = clones->GetClass();
-         subobj = clones->ConstructedAt(n);
+         subobj = clones->ConstructedAt(static_cast<Int_t>(n)); // Boundary already checked at n==0
       }
 
       subobj = JsonReadObject(subobj, objClass, &readClass);
@@ -1948,7 +1971,7 @@ void *TBufferJSON::JsonReadObject(void *obj, const TClass *objClass, TClass **re
       if (!obj)
          obj = jsonClass->New();
 
-      Int_t len = stack->IsJsonArray(json, map_convert == 2 ? fTypeNameTag.Data() : nullptr);
+      Long64_t len = stack->IsJsonArray(json, map_convert == 2 ? fTypeNameTag.Data() : nullptr);
 
       stack->PushIntValue(len > 0 ? len : 0);
 
@@ -2339,7 +2362,7 @@ void TBufferJSON::ClassMember(const char *name, const char *typeName, Int_t arrs
    Int_t typ_id = -1;
 
    if (strcmp(typeName, "raw:data") == 0)
-      typ_id = TStreamerInfo::kMissing;
+      typ_id = TStreamerInfo::kRawData;
 
    if (typ_id < 0) {
       TDataType *dt = gROOT->GetType(typeName);
@@ -2377,7 +2400,7 @@ void TBufferJSON::ClassMember(const char *name, const char *typeName, Int_t arrs
 
    TStreamerElement *elem = nullptr;
 
-   if (typ_id == TStreamerInfo::kMissing) {
+   if (typ_id == TStreamerInfo::kRawData) {
       elem = new TStreamerElement(name, "title", 0, typ_id, "raw:data");
    } else if (typ_id == TStreamerInfo::kBase) {
       TClass *cl = TClass::GetClass(tname.Data());
@@ -2481,13 +2504,13 @@ void TBufferJSON::PerformPostProcessing(TJSONStackObj *stack, const TClass *obj_
       // would be nice if other solution can be found
       // Here is not supported TRef on TRef (double reference)
 
-      Int_t cnt = stack->fValues.size();
+      Long64_t cnt = stack->fValues.size();
       if (fValue.Length() > 0)
          cnt++;
 
       if (cnt < 2 || cnt > 3) {
          if (gDebug > 0)
-            Error("PerformPostProcessing", "When storing TObject/TRef, strange number of items %d", cnt);
+            Error("PerformPostProcessing", "When storing TObject/TRef, strange number of items %lld", cnt);
          AppendOutput(stack->NextMemberSeparator(), "\"dummy\"");
          AppendOutput(fSemicolon.Data());
       } else {
@@ -2623,7 +2646,7 @@ void TBufferJSON::JsonPushValue()
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Bool_t from buffer
 
-Int_t TBufferJSON::ReadArray(Bool_t *&b)
+Long64_t TBufferJSON::ReadArray(Bool_t *&b)
 {
    return JsonReadArray(b);
 }
@@ -2631,7 +2654,7 @@ Int_t TBufferJSON::ReadArray(Bool_t *&b)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Char_t from buffer
 
-Int_t TBufferJSON::ReadArray(Char_t *&c)
+Long64_t TBufferJSON::ReadArray(Char_t *&c)
 {
    return JsonReadArray(c);
 }
@@ -2639,7 +2662,7 @@ Int_t TBufferJSON::ReadArray(Char_t *&c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UChar_t from buffer
 
-Int_t TBufferJSON::ReadArray(UChar_t *&c)
+Long64_t TBufferJSON::ReadArray(UChar_t *&c)
 {
    return JsonReadArray(c);
 }
@@ -2647,7 +2670,7 @@ Int_t TBufferJSON::ReadArray(UChar_t *&c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Short_t from buffer
 
-Int_t TBufferJSON::ReadArray(Short_t *&h)
+Long64_t TBufferJSON::ReadArray(Short_t *&h)
 {
    return JsonReadArray(h);
 }
@@ -2655,7 +2678,7 @@ Int_t TBufferJSON::ReadArray(Short_t *&h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UShort_t from buffer
 
-Int_t TBufferJSON::ReadArray(UShort_t *&h)
+Long64_t TBufferJSON::ReadArray(UShort_t *&h)
 {
    return JsonReadArray(h);
 }
@@ -2663,7 +2686,7 @@ Int_t TBufferJSON::ReadArray(UShort_t *&h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Int_t from buffer
 
-Int_t TBufferJSON::ReadArray(Int_t *&i)
+Long64_t TBufferJSON::ReadArray(Int_t *&i)
 {
    return JsonReadArray(i);
 }
@@ -2671,7 +2694,7 @@ Int_t TBufferJSON::ReadArray(Int_t *&i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UInt_t from buffer
 
-Int_t TBufferJSON::ReadArray(UInt_t *&i)
+Long64_t TBufferJSON::ReadArray(UInt_t *&i)
 {
    return JsonReadArray(i);
 }
@@ -2679,7 +2702,7 @@ Int_t TBufferJSON::ReadArray(UInt_t *&i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long_t from buffer
 
-Int_t TBufferJSON::ReadArray(Long_t *&l)
+Long64_t TBufferJSON::ReadArray(Long_t *&l)
 {
    return JsonReadArray(l);
 }
@@ -2687,7 +2710,7 @@ Int_t TBufferJSON::ReadArray(Long_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong_t from buffer
 
-Int_t TBufferJSON::ReadArray(ULong_t *&l)
+Long64_t TBufferJSON::ReadArray(ULong_t *&l)
 {
    return JsonReadArray(l);
 }
@@ -2695,7 +2718,7 @@ Int_t TBufferJSON::ReadArray(ULong_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long64_t from buffer
 
-Int_t TBufferJSON::ReadArray(Long64_t *&l)
+Long64_t TBufferJSON::ReadArray(Long64_t *&l)
 {
    return JsonReadArray(l);
 }
@@ -2703,7 +2726,7 @@ Int_t TBufferJSON::ReadArray(Long64_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong64_t from buffer
 
-Int_t TBufferJSON::ReadArray(ULong64_t *&l)
+Long64_t TBufferJSON::ReadArray(ULong64_t *&l)
 {
    return JsonReadArray(l);
 }
@@ -2711,7 +2734,7 @@ Int_t TBufferJSON::ReadArray(ULong64_t *&l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float_t from buffer
 
-Int_t TBufferJSON::ReadArray(Float_t *&f)
+Long64_t TBufferJSON::ReadArray(Float_t *&f)
 {
    return JsonReadArray(f);
 }
@@ -2719,7 +2742,7 @@ Int_t TBufferJSON::ReadArray(Float_t *&f)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double_t from buffer
 
-Int_t TBufferJSON::ReadArray(Double_t *&d)
+Long64_t TBufferJSON::ReadArray(Double_t *&d)
 {
    return JsonReadArray(d);
 }
@@ -2728,7 +2751,7 @@ Int_t TBufferJSON::ReadArray(Double_t *&d)
 /// Read static array from JSON - not used
 
 template <typename T>
-Int_t TBufferJSON::JsonReadArray(T *value)
+Long64_t TBufferJSON::JsonReadArray(T *value)
 {
    Info("ReadArray", "Not implemented");
    return value ? 1 : 0;
@@ -2737,7 +2760,7 @@ Int_t TBufferJSON::JsonReadArray(T *value)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Bool_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Bool_t *b)
+Long64_t TBufferJSON::ReadStaticArray(Bool_t *b)
 {
    return JsonReadArray(b);
 }
@@ -2745,7 +2768,7 @@ Int_t TBufferJSON::ReadStaticArray(Bool_t *b)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Char_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Char_t *c)
+Long64_t TBufferJSON::ReadStaticArray(Char_t *c)
 {
    return JsonReadArray(c);
 }
@@ -2753,7 +2776,7 @@ Int_t TBufferJSON::ReadStaticArray(Char_t *c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UChar_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(UChar_t *c)
+Long64_t TBufferJSON::ReadStaticArray(UChar_t *c)
 {
    return JsonReadArray(c);
 }
@@ -2761,7 +2784,7 @@ Int_t TBufferJSON::ReadStaticArray(UChar_t *c)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Short_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Short_t *h)
+Long64_t TBufferJSON::ReadStaticArray(Short_t *h)
 {
    return JsonReadArray(h);
 }
@@ -2769,7 +2792,7 @@ Int_t TBufferJSON::ReadStaticArray(Short_t *h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UShort_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(UShort_t *h)
+Long64_t TBufferJSON::ReadStaticArray(UShort_t *h)
 {
    return JsonReadArray(h);
 }
@@ -2777,7 +2800,7 @@ Int_t TBufferJSON::ReadStaticArray(UShort_t *h)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Int_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Int_t *i)
+Long64_t TBufferJSON::ReadStaticArray(Int_t *i)
 {
    return JsonReadArray(i);
 }
@@ -2785,7 +2808,7 @@ Int_t TBufferJSON::ReadStaticArray(Int_t *i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of UInt_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(UInt_t *i)
+Long64_t TBufferJSON::ReadStaticArray(UInt_t *i)
 {
    return JsonReadArray(i);
 }
@@ -2793,7 +2816,7 @@ Int_t TBufferJSON::ReadStaticArray(UInt_t *i)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Long_t *l)
+Long64_t TBufferJSON::ReadStaticArray(Long_t *l)
 {
    return JsonReadArray(l);
 }
@@ -2801,7 +2824,7 @@ Int_t TBufferJSON::ReadStaticArray(Long_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(ULong_t *l)
+Long64_t TBufferJSON::ReadStaticArray(ULong_t *l)
 {
    return JsonReadArray(l);
 }
@@ -2809,7 +2832,7 @@ Int_t TBufferJSON::ReadStaticArray(ULong_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Long64_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Long64_t *l)
+Long64_t TBufferJSON::ReadStaticArray(Long64_t *l)
 {
    return JsonReadArray(l);
 }
@@ -2817,7 +2840,7 @@ Int_t TBufferJSON::ReadStaticArray(Long64_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of ULong64_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(ULong64_t *l)
+Long64_t TBufferJSON::ReadStaticArray(ULong64_t *l)
 {
    return JsonReadArray(l);
 }
@@ -2825,7 +2848,7 @@ Int_t TBufferJSON::ReadStaticArray(ULong64_t *l)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Float_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Float_t *f)
+Long64_t TBufferJSON::ReadStaticArray(Float_t *f)
 {
    return JsonReadArray(f);
 }
@@ -2833,7 +2856,7 @@ Int_t TBufferJSON::ReadStaticArray(Float_t *f)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of Double_t from buffer
 
-Int_t TBufferJSON::ReadStaticArray(Double_t *d)
+Long64_t TBufferJSON::ReadStaticArray(Double_t *d)
 {
    return JsonReadArray(d);
 }
@@ -2842,20 +2865,20 @@ Int_t TBufferJSON::ReadStaticArray(Double_t *d)
 /// Template method to read array from the JSON
 
 template <typename T>
-void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
+void TBufferJSON::JsonReadFastArray(T *arr, Long64_t arrsize, bool asstring)
 {
    if (!arr || (arrsize <= 0))
       return;
    nlohmann::json *json = Stack()->fNode;
    if (gDebug > 2)
-      Info("ReadFastArray", "Reading array sz %d from JSON %s", arrsize, json->dump().substr(0, 30).c_str());
+      Info("ReadFastArray", "Reading array sz %lld from JSON %s", arrsize, json->dump().substr(0, 30).c_str());
    auto indexes = Stack()->MakeReadIndexes();
    if (indexes) { /* at least two dims */
       TArrayI &indx = indexes->GetIndices();
       Int_t lastdim = indx.GetSize() - 1;
       if (indexes->TotalLength() != arrsize)
-         Error("ReadFastArray", "Mismatch %d-dim array sizes %d %d", lastdim + 1, arrsize, (int)indexes->TotalLength());
-      for (int cnt = 0; cnt < arrsize; ++cnt) {
+         Error("ReadFastArray", "Mismatch %d-dim array sizes %lld %lld", lastdim + 1, arrsize, (Long64_t)indexes->TotalLength());
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt) {
          nlohmann::json *elem = &(json->at(indx[0]));
          for (int k = 1; k < lastdim; ++k)
             elem = &((*elem)[indx[k]]);
@@ -2864,13 +2887,13 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
       }
    } else if (asstring && json->is_string()) {
       std::string str = json->get<std::string>();
-      for (int cnt = 0; cnt < arrsize; ++cnt)
-         arr[cnt] = (cnt < (int)str.length()) ? str[cnt] : 0;
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
+         arr[cnt] = (cnt < (Long64_t)str.length()) ? str[cnt] : 0;
    } else if (json->is_object() && (json->count("$arr") == 1)) {
       if (json->at("len").get<int>() != arrsize)
-         Error("ReadFastArray", "Mismatch compressed array size %d %d", arrsize, json->at("len").get<int>());
+         Error("ReadFastArray", "Mismatch compressed array size %lld %d", arrsize, json->at("len").get<int>());
 
-      for (int cnt = 0; cnt < arrsize; ++cnt)
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
          arr[cnt] = 0;
 
       if (json->count("b") == 1) {
@@ -2891,7 +2914,8 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
          return;
       }
 
-      int p = 0, id = 0;
+      Long64_t p = 0;
+      int id = 0;
       std::string idname = "", pname, vname, nname;
       while (p < arrsize) {
          pname = std::string("p") + idname;
@@ -2913,9 +2937,9 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
          idname = std::to_string(++id);
       }
    } else {
-      if ((int)json->size() != arrsize)
-         Error("ReadFastArray", "Mismatch array sizes %d %d", arrsize, (int)json->size());
-      for (int cnt = 0; cnt < arrsize; ++cnt)
+      if ((Long64_t)json->size() != arrsize)
+         Error("ReadFastArray", "Mismatch array sizes %lld %lld", arrsize, (Long64_t)json->size());
+      for (Long64_t cnt = 0; cnt < arrsize; ++cnt)
          arr[cnt] = json->at(cnt).get<T>();
    }
 }
@@ -2923,7 +2947,7 @@ void TBufferJSON::JsonReadFastArray(T *arr, Int_t arrsize, bool asstring)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Bool_t from buffer
 
-void TBufferJSON::ReadFastArray(Bool_t *b, Int_t n)
+void TBufferJSON::ReadFastArray(Bool_t *b, Long64_t n)
 {
    JsonReadFastArray(b, n);
 }
@@ -2931,7 +2955,7 @@ void TBufferJSON::ReadFastArray(Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Char_t from buffer
 
-void TBufferJSON::ReadFastArray(Char_t *c, Int_t n)
+void TBufferJSON::ReadFastArray(Char_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n, true);
 }
@@ -2939,7 +2963,7 @@ void TBufferJSON::ReadFastArray(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Char_t from buffer
 
-void TBufferJSON::ReadFastArrayString(Char_t *c, Int_t n)
+void TBufferJSON::ReadFastArrayString(Char_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n, true);
 }
@@ -2947,7 +2971,7 @@ void TBufferJSON::ReadFastArrayString(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UChar_t from buffer
 
-void TBufferJSON::ReadFastArray(UChar_t *c, Int_t n)
+void TBufferJSON::ReadFastArray(UChar_t *c, Long64_t n)
 {
    JsonReadFastArray(c, n);
 }
@@ -2955,7 +2979,7 @@ void TBufferJSON::ReadFastArray(UChar_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Short_t from buffer
 
-void TBufferJSON::ReadFastArray(Short_t *h, Int_t n)
+void TBufferJSON::ReadFastArray(Short_t *h, Long64_t n)
 {
    JsonReadFastArray(h, n);
 }
@@ -2963,7 +2987,7 @@ void TBufferJSON::ReadFastArray(Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UShort_t from buffer
 
-void TBufferJSON::ReadFastArray(UShort_t *h, Int_t n)
+void TBufferJSON::ReadFastArray(UShort_t *h, Long64_t n)
 {
    JsonReadFastArray(h, n);
 }
@@ -2971,7 +2995,7 @@ void TBufferJSON::ReadFastArray(UShort_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Int_t from buffer
 
-void TBufferJSON::ReadFastArray(Int_t *i, Int_t n)
+void TBufferJSON::ReadFastArray(Int_t *i, Long64_t n)
 {
    JsonReadFastArray(i, n);
 }
@@ -2979,7 +3003,7 @@ void TBufferJSON::ReadFastArray(Int_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of UInt_t from buffer
 
-void TBufferJSON::ReadFastArray(UInt_t *i, Int_t n)
+void TBufferJSON::ReadFastArray(UInt_t *i, Long64_t n)
 {
    JsonReadFastArray(i, n);
 }
@@ -2987,7 +3011,7 @@ void TBufferJSON::ReadFastArray(UInt_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Long_t from buffer
 
-void TBufferJSON::ReadFastArray(Long_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(Long_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -2995,7 +3019,7 @@ void TBufferJSON::ReadFastArray(Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of ULong_t from buffer
 
-void TBufferJSON::ReadFastArray(ULong_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(ULong_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3003,7 +3027,7 @@ void TBufferJSON::ReadFastArray(ULong_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Long64_t from buffer
 
-void TBufferJSON::ReadFastArray(Long64_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(Long64_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3011,7 +3035,7 @@ void TBufferJSON::ReadFastArray(Long64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of ULong64_t from buffer
 
-void TBufferJSON::ReadFastArray(ULong64_t *l, Int_t n)
+void TBufferJSON::ReadFastArray(ULong64_t *l, Long64_t n)
 {
    JsonReadFastArray(l, n);
 }
@@ -3027,7 +3051,7 @@ void TBufferJSON::ReadFastArray(Float_t *f, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// read array of Double_t from buffer
 
-void TBufferJSON::ReadFastArray(Double_t *d, Int_t n)
+void TBufferJSON::ReadFastArray(Double_t *d, Long64_t n)
 {
    JsonReadFastArray(d, n);
 }
@@ -3038,11 +3062,11 @@ void TBufferJSON::ReadFastArray(Double_t *d, Int_t n)
 /// The objects in the array are assume to be of class 'cl'.
 /// Copied code from TBufferFile
 
-void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberStreamer * /* streamer */,
+void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Long64_t n, TMemberStreamer * /* streamer */,
                                 const TClass * /* onFileClass */)
 {
    if (gDebug > 1)
-      Info("ReadFastArray", "void* n:%d cl:%s", n, cl->GetName());
+      Info("ReadFastArray", "void* n:%lld cl:%s", n, cl->GetName());
 
    //   if (streamer) {
    //      Info("ReadFastArray", "(void*) Calling streamer - not handled correctly");
@@ -3051,7 +3075,12 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
    //      return;
    //   }
 
-   int objectSize = cl->Size();
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("ReadFastArray", "Array of %lld elements (larger than 2^31) cannot be read from JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
+   Long64_t objectSize = cl->Size();
    char *obj = (char *)start;
 
    TJSONStackObj *stack = Stack();
@@ -3059,12 +3088,12 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
    if (stack->fIndx)
       subnode = stack->fIndx->ExtractNode(topnode);
 
-   TArrayIndexProducer indexes(stack->fElem, n, "");
+   TArrayIndexProducer indexes(stack->fElem, static_cast<Int_t>(n), "");
 
    if (gDebug > 1)
       Info("ReadFastArray", "Indexes ndim:%d totallen:%d", indexes.NumDimensions(), indexes.TotalLength());
 
-   for (Int_t j = 0; j < n; j++, obj += objectSize) {
+   for (Long64_t j = 0; j < n; j++, obj += objectSize) {
 
       stack->fNode = indexes.ExtractNode(subnode);
 
@@ -3078,11 +3107,11 @@ void TBufferJSON::ReadFastArray(void *start, const TClass *cl, Int_t n, TMemberS
 ////////////////////////////////////////////////////////////////////////////////
 /// redefined here to avoid warning message from gcc
 
-void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t isPreAlloc,
+void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Long64_t n, Bool_t isPreAlloc,
                                 TMemberStreamer * /* streamer */, const TClass * /* onFileClass */)
 {
    if (gDebug > 1)
-      Info("ReadFastArray", "void** n:%d cl:%s prealloc:%s", n, cl->GetName(), (isPreAlloc ? "true" : "false"));
+      Info("ReadFastArray", "void** n:%lld cl:%s prealloc:%s", n, cl->GetName(), (isPreAlloc ? "true" : "false"));
 
    //   if (streamer) {
    //      Info("ReadFastArray", "(void**) Calling streamer - not handled correctly");
@@ -3097,14 +3126,19 @@ void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t 
    //      return;
    //   }
 
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("ReadFastArray", "Array of %lld elements (larger than 2^31) cannot be read from JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
    TJSONStackObj *stack = Stack();
    nlohmann::json *topnode = stack->fNode, *subnode = topnode;
    if (stack->fIndx)
       subnode = stack->fIndx->ExtractNode(topnode);
 
-   TArrayIndexProducer indexes(stack->fElem, n, "");
+   TArrayIndexProducer indexes(stack->fElem, static_cast<Int_t>(n), "");
 
-   for (Int_t j = 0; j < n; j++) {
+   for (Long64_t j = 0; j < n; j++) {
 
       stack->fNode = indexes.ExtractNode(subnode);
 
@@ -3124,8 +3158,13 @@ void TBufferJSON::ReadFastArray(void **start, const TClass *cl, Int_t n, Bool_t 
 }
 
 template <typename T>
-void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const char *typname)
+void TBufferJSON::JsonWriteArrayCompress(const T *vname, Long64_t arrsize, const char *typname)
 {
+   if (arrsize > std::numeric_limits<Int_t>::max()) {
+      Fatal("WriteArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", arrsize);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
    bool is_base64 = Stack()->fBase64 || (fArrayCompact == kBase64);
 
    if (!is_base64 && ((fArrayCompact == 0) || (arrsize < 6))) {
@@ -3140,8 +3179,8 @@ void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const ch
       fValue.Append("[]");
    } else {
       fValue.Append("{");
-      fValue.Append(TString::Format("\"$arr\":\"%s\"%s\"len\":%d", typname, fArraySepar.Data(), arrsize));
-      Int_t aindx(0), bindx(arrsize);
+      fValue.Append(TString::Format("\"$arr\":\"%s\"%s\"len\":%lld", typname, fArraySepar.Data(), arrsize));
+      Long64_t aindx(0), bindx(arrsize);
       while ((aindx < arrsize) && (vname[aindx] == 0))
          aindx++;
       while ((aindx < bindx) && (vname[bindx - 1] == 0))
@@ -3153,7 +3192,7 @@ void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const ch
             aindx = 0;
 
          if ((aindx > 0) && (aindx < bindx))
-            fValue.Append(TString::Format("%s\"o\":%ld", fArraySepar.Data(), (long) (aindx * (int) sizeof(T))));
+            fValue.Append(TString::Format("%s\"o\":%lld", fArraySepar.Data(), (long long) (aindx * (int) sizeof(T))));
 
          fValue.Append(fArraySepar);
          fValue.Append("\"b\":\"");
@@ -3164,13 +3203,13 @@ void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const ch
          fValue.Append("\"");
       } else if (aindx < bindx) {
          TString suffix("");
-         Int_t p(aindx), suffixcnt(-1), lastp(0);
+         Long64_t p(aindx), suffixcnt(-1), lastp(0);
          while (p < bindx) {
             if (vname[p] == 0) {
                p++;
                continue;
             }
-            Int_t p0(p++), pp(0), nsame(1);
+            Long64_t p0(p++), pp(0), nsame(1);
             if (fArrayCompact != kSameSuppression) {
                pp = bindx;
                p = bindx + 1;
@@ -3200,18 +3239,18 @@ void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const ch
             if (pp <= p0)
                continue;
             if (++suffixcnt > 0)
-               suffix.Form("%d", suffixcnt);
+               suffix.Form("%lld", suffixcnt);
             if (p0 != lastp)
-               fValue.Append(TString::Format("%s\"p%s\":%d", fArraySepar.Data(), suffix.Data(), p0));
+               fValue.Append(TString::Format("%s\"p%s\":%lld", fArraySepar.Data(), suffix.Data(), p0));
             lastp = pp; /* remember cursor, it may be the same */
             fValue.Append(TString::Format("%s\"v%s\":", fArraySepar.Data(), suffix.Data()));
             if ((nsame > 1) || (pp - p0 == 1)) {
                JsonWriteBasic(vname[p0]);
                if (nsame > 1)
-                  fValue.Append(TString::Format("%s\"n%s\":%d", fArraySepar.Data(), suffix.Data(), nsame));
+                  fValue.Append(TString::Format("%s\"n%s\":%lld", fArraySepar.Data(), suffix.Data(), nsame));
             } else {
                fValue.Append("[");
-               for (Int_t indx = p0; indx < pp; indx++) {
+               for (Long64_t indx = p0; indx < pp; indx++) {
                   if (indx > p0)
                      fValue.Append(fArraySepar.Data());
                   JsonWriteBasic(vname[indx]);
@@ -3227,7 +3266,7 @@ void TBufferJSON::JsonWriteArrayCompress(const T *vname, Int_t arrsize, const ch
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Bool_t to buffer
 
-void TBufferJSON::WriteArray(const Bool_t *b, Int_t n)
+void TBufferJSON::WriteArray(const Bool_t *b, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(b, n, "Bool");
@@ -3236,7 +3275,7 @@ void TBufferJSON::WriteArray(const Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Char_t to buffer
 
-void TBufferJSON::WriteArray(const Char_t *c, Int_t n)
+void TBufferJSON::WriteArray(const Char_t *c, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(c, n, "Int8");
@@ -3245,7 +3284,7 @@ void TBufferJSON::WriteArray(const Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UChar_t to buffer
 
-void TBufferJSON::WriteArray(const UChar_t *c, Int_t n)
+void TBufferJSON::WriteArray(const UChar_t *c, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(c, n, "Uint8");
@@ -3254,7 +3293,7 @@ void TBufferJSON::WriteArray(const UChar_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Short_t to buffer
 
-void TBufferJSON::WriteArray(const Short_t *h, Int_t n)
+void TBufferJSON::WriteArray(const Short_t *h, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(h, n, "Int16");
@@ -3263,7 +3302,7 @@ void TBufferJSON::WriteArray(const Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UShort_t to buffer
 
-void TBufferJSON::WriteArray(const UShort_t *h, Int_t n)
+void TBufferJSON::WriteArray(const UShort_t *h, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(h, n, "Uint16");
@@ -3272,7 +3311,7 @@ void TBufferJSON::WriteArray(const UShort_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Int_ to buffer
 
-void TBufferJSON::WriteArray(const Int_t *i, Int_t n)
+void TBufferJSON::WriteArray(const Int_t *i, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(i, n, "Int32");
@@ -3281,7 +3320,7 @@ void TBufferJSON::WriteArray(const Int_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of UInt_t to buffer
 
-void TBufferJSON::WriteArray(const UInt_t *i, Int_t n)
+void TBufferJSON::WriteArray(const UInt_t *i, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(i, n, "Uint32");
@@ -3290,7 +3329,7 @@ void TBufferJSON::WriteArray(const UInt_t *i, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Long_t to buffer
 
-void TBufferJSON::WriteArray(const Long_t *l, Int_t n)
+void TBufferJSON::WriteArray(const Long_t *l, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(l, n, "Int64");
@@ -3299,7 +3338,7 @@ void TBufferJSON::WriteArray(const Long_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of ULong_t to buffer
 
-void TBufferJSON::WriteArray(const ULong_t *l, Int_t n)
+void TBufferJSON::WriteArray(const ULong_t *l, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(l, n, "Uint64");
@@ -3308,7 +3347,7 @@ void TBufferJSON::WriteArray(const ULong_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Long64_t to buffer
 
-void TBufferJSON::WriteArray(const Long64_t *l, Int_t n)
+void TBufferJSON::WriteArray(const Long64_t *l, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(l, n, "Int64");
@@ -3317,7 +3356,7 @@ void TBufferJSON::WriteArray(const Long64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of ULong64_t to buffer
 
-void TBufferJSON::WriteArray(const ULong64_t *l, Int_t n)
+void TBufferJSON::WriteArray(const ULong64_t *l, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(l, n, "Uint64");
@@ -3326,7 +3365,7 @@ void TBufferJSON::WriteArray(const ULong64_t *l, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Float_t to buffer
 
-void TBufferJSON::WriteArray(const Float_t *f, Int_t n)
+void TBufferJSON::WriteArray(const Float_t *f, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(f, n, "Float32");
@@ -3335,7 +3374,7 @@ void TBufferJSON::WriteArray(const Float_t *f, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of Double_t to buffer
 
-void TBufferJSON::WriteArray(const Double_t *d, Int_t n)
+void TBufferJSON::WriteArray(const Double_t *d, Long64_t n)
 {
    JsonPushValue();
    JsonWriteArrayCompress(d, n, "Float64");
@@ -3349,7 +3388,7 @@ void TBufferJSON::WriteArray(const Double_t *d, Int_t n)
 ///
 template <typename T>
 void TBufferJSON::JsonWriteFastArray(const T *arr, Long64_t arrsize, const char *typname,
-                                                      void (TBufferJSON::*method)(const T *, Int_t, const char *))
+                                     void (TBufferJSON::*method)(const T *, Long64_t, const char *))
 {
    JsonPushValue();
    if (arrsize <= 0) { /*fJsonrCnt++;*/
@@ -3358,7 +3397,7 @@ void TBufferJSON::JsonWriteFastArray(const T *arr, Long64_t arrsize, const char 
    }
    const Int_t maxElements = std::numeric_limits<Int_t>::max();
    if (arrsize > maxElements) {
-      Fatal("JsonWriteFastArray", "Array larger than 2^31 elements cannot be stored in JSON");
+      Fatal("JsonWriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", arrsize);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
@@ -3531,6 +3570,11 @@ void TBufferJSON::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMem
    //      return;
    //   }
 
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("WriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", n);
+      return; // In case the user re-routes the error handler to not die when Fatal is called
+   }
+
    if (n < 0) {
       // special handling of empty StreamLoop
       AppendOutput("null");
@@ -3540,9 +3584,9 @@ void TBufferJSON::WriteFastArray(void *start, const TClass *cl, Long64_t n, TMem
       char *obj = (char *)start;
       if (!n)
          n = 1;
-      int size = cl->Size();
+      auto size = cl->Size();
 
-      TArrayIndexProducer indexes(Stack()->fElem, n, fArraySepar.Data());
+      TArrayIndexProducer indexes(Stack()->fElem, static_cast<Int_t>(n), fArraySepar.Data());
 
       if (indexes.IsArray()) {
          JsonDisablePostprocessing();
@@ -3587,10 +3631,14 @@ Int_t TBufferJSON::WriteFastArray(void **start, const TClass *cl, Long64_t n, Bo
 
    if (n <= 0)
       return 0;
+   if (n > std::numeric_limits<Int_t>::max()) {
+      Fatal("WriteFastArray", "Array of %lld elements (larger than 2^31) cannot be stored in JSON", n);
+      return 0; // In case the user re-routes the error handler to not die when Fatal is called
+   }
 
    Int_t res = 0;
 
-   TArrayIndexProducer indexes(Stack()->fElem, n, fArraySepar.Data());
+   TArrayIndexProducer indexes(Stack()->fElem, static_cast<Int_t>(n), fArraySepar.Data());
 
    if (indexes.IsArray()) {
       JsonDisablePostprocessing();
@@ -4153,7 +4201,7 @@ void TBufferJSON::JsonWriteBasic(ULong64_t value)
 ////////////////////////////////////////////////////////////////////////////////
 /// writes string value, processing all kind of special characters
 
-void TBufferJSON::JsonWriteConstChar(const char *value, Int_t len, const char * /* typname */)
+void TBufferJSON::JsonWriteConstChar(const char *value, Long64_t len, const char * /* typname */)
 {
    if (!value) {
 
@@ -4166,7 +4214,7 @@ void TBufferJSON::JsonWriteConstChar(const char *value, Int_t len, const char * 
       if (len < 0)
          len = strlen(value);
 
-      for (Int_t n = 0; n < len; n++) {
+      for (Long64_t n = 0; n < len; n++) {
          unsigned char c = value[n];
          switch (c) {
          case 0: n = len; break;

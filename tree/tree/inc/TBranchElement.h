@@ -204,8 +204,8 @@ public:
            Int_t            GetStreamerType() const { return fStreamerType; }
    virtual TClass          *GetTargetClass() { return fTargetClass; }
    virtual const char      *GetTypeName() const;
-           Double_t         GetValue(Int_t i, Int_t len, bool subarr = false) const { return GetTypedValue<Double_t>(i, len, subarr); }
-   template<typename T > T  GetTypedValue(Int_t i, Int_t len, bool subarr = false) const;
+           Double_t         GetValue(Long64_t i, Int_t len, bool subarr = false) const { return GetTypedValue<Double_t>(i, len, subarr); }
+   template<typename T > T  GetTypedValue(Long64_t i, Int_t len, bool subarr = false) const;
    virtual void            *GetValuePointer() const;
            Int_t            GetClassVersion() { return fClassVersion; }
            bool             IsBranchFolder() const { return TestBit(kBranchFolder); }

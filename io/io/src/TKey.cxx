@@ -91,6 +91,16 @@ bool CheckKeyObjLenOverflow(const char *methodName, Int_t keyLen, Int_t objLen)
    }
    return false;
 }
+
+Int_t GetKeyBufferLength(const TBuffer &buffer)
+{
+   const auto length = buffer.Length();
+   if (length > static_cast<decltype(buffer.Length())>(std::numeric_limits<Int_t>::max())) {
+      Fatal("TKey", "Uncompressed key buffer length %zu exceeds the maximum supported length (%d).", length,
+            std::numeric_limits<Int_t>::max());
+   }
+   return static_cast<Int_t>(length);
+}
 } // namespace
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -271,7 +281,7 @@ TKey::TKey(const TObject *obj, const char *name, Long64_t bufsize, TDirectory* m
    fKeylen    = fBufferRef->Length();
    fBufferRef->MapObject(obj);    //register obj in map in case of self reference
    ((TObject*)obj)->Streamer(*fBufferRef);    //write object
-   lbuf       = fBufferRef->Length();
+   lbuf       = GetKeyBufferLength(*fBufferRef);
    fObjlen    = lbuf - fKeylen;
 
    Int_t cxlevel = GetFile() ? GetFile()->GetCompressionLevel() : 0;
@@ -366,7 +376,7 @@ TKey::TKey(const void *obj, const TClass *cl, const char *name, Long64_t bufsize
 
    fBufferRef->MapObject(actualStart,clActual);         //register obj in map in case of self reference
    clActual->Streamer((void*)actualStart, *fBufferRef); //write object
-   lbuf       = fBufferRef->Length();
+   lbuf       = GetKeyBufferLength(*fBufferRef);
    fObjlen    = lbuf - fKeylen;
 
    // Append to mother directory only after the call to Streamer() was

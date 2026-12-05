@@ -26,6 +26,7 @@
 
 #include <cstdio>
 #include <cmath>
+#include <limits>
 
 #ifdef WIN32
 #pragma optimize("",off)
@@ -3545,10 +3546,21 @@ void TFormula::Streamer(TBuffer &b, Int_t v, UInt_t R__s, UInt_t R__c, const TCl
    b >> fNumber;
    if (v > 1) b >> fNval;
    if (v > 2) b >> fNstring;
-   fNpar   = b.ReadArray(fParams);
+   auto readOldArray = [&b, v, this](auto *&arr, const char *name) -> Int_t {
+      Long64_t n = b.ReadArray(arr);
+      if (n > std::numeric_limits<Int_t>::max()) {
+         Error("Streamer", "%s has %lld elements (larger than 2^31), which is not supported for version %d", name, n,
+               v);
+         delete[] arr;
+         arr = nullptr;
+         return 0;
+      }
+      return static_cast<Int_t>(n);
+   };
+   fNpar   = readOldArray(fParams, "fParams");
    fOper = new Int_t[gMAXOP];
-   fNoper  = b.ReadArray(fOper);
-   fNconst = b.ReadArray(fConst);
+   fNoper  = readOldArray(fOper, "fOper");
+   fNconst = readOldArray(fConst, "fConst");
    if (fNoper) {
       fExpr   = new TString[fNoper];
    }

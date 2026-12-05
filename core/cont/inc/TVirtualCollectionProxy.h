@@ -104,7 +104,7 @@ public:
 
    /// Return the offset between two consecutive in-memory values (which depends on the `sizeof()` and alignment of the
    /// value type).
-   virtual ULong_t GetIncrement() const = 0;
+   virtual size_type GetIncrement() const = 0;
 
    /// Return miscallenous properties of the proxy (see TVirtualCollectionProxy::EProperty)
    virtual Int_t GetProperties() const { return fProperties; }
@@ -206,7 +206,7 @@ public:
    virtual TStreamerInfoActions::TActionSequence *GetWriteMemberWiseActions() = 0;
 
    /// The size of a small buffer that can be allocated on the stack to store iterator-specific information
-   static const Int_t fgIteratorArenaSize = 16; // greater than sizeof(void*) + sizeof(UInt_t)
+   static const Int_t fgIteratorArenaSize = 24; // accommodates a pointer and a size_type
 
    /// `*begin_arena` and `*end_arena` should contain the location of a memory arena of size `fgIteratorArenaSize`.
    /// If iterator-specific information is of that size or less, the iterators will be constructed in place in the given

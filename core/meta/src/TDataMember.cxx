@@ -519,7 +519,7 @@ Longptr_t TDataMember::GetOffsetCint() const
 /// Get the sizeof the underlying type of the data member
 /// (i.e. if the member is an array sizeof(member)/length)
 
-Int_t TDataMember::GetUnitSize() const
+Long64_t TDataMember::GetUnitSize() const
 {
    if (IsaPointer()) return sizeof(void*);
    if (IsEnum()) {

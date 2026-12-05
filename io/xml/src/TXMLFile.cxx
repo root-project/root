@@ -784,7 +784,7 @@ void TXMLFile::StoreStreamerElement(XMLNodePointer_t infonode, TStreamerElement 
    if (strlen(elem->GetTypeName()) > 0)
       fXML->NewAttr(node, nullptr, "typename", elem->GetTypeName());
 
-   fXML->NewIntAttr(node, "size", elem->GetSize());
+   fXML->NewIntAttr(node, "size", static_cast<Int_t>(elem->GetSize()));
 
    if (elem->GetArrayDim() > 0) {
       fXML->NewIntAttr(node, "numdim", elem->GetArrayDim());

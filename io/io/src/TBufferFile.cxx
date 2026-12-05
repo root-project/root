@@ -51,6 +51,7 @@ Byte Count values:
 #include "TStreamerInfoActions.h"
 #include "TInterpreter.h"
 #include "TVirtualMutex.h"
+#include "TStreamerInfoCollectionUtils.h"
 
 #if (defined(__linux) || defined(__APPLE__)) && defined(__i386__) && \
      defined(__GNUC__)
@@ -60,6 +61,8 @@ Byte Count values:
 #ifdef USE_BSWAPCPY
 #include "Bswapcpy.h"
 #endif
+
+using namespace TStreamerInfoUtils;
 
 constexpr UInt_t kOverflowPosition   = 0xFFFFFFFF;
 constexpr UInt_t kOverflowCount      = 0xFFFFFFFF;
@@ -852,26 +855,46 @@ void TBufferFile::WriteDouble32(Double_t *d, TStreamerElement *elem)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Read the number of elements of an array written by WriteArray.
+///
+/// Counts up to 2^31-1 are stored as a single Int_t. Larger counts are stored
+/// as an Int_t with the high bit set (carrying bits 32-62 of the count)
+/// followed by a UInt_t carrying the low 32 bits.
+
+Long64_t TBufferFile::ReadArrayLength()
+{
+   return TStreamerInfoUtils::ReadCollectionSize(*this);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Write the number of elements of an array, see ReadArrayLength for the
+/// encoding. Negative counts are written as 0.
+
+void TBufferFile::WriteArrayLength(Long64_t n)
+{
+   TStreamerInfoUtils::WriteCollectionSize(*this, n < 0 ? 0 : n);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Read array of bools from the I/O buffer. Returns the number of
 /// bools read. If argument is a 0 pointer then space will be
 /// allocated for the array.
 
-Int_t TBufferFile::ReadArray(Bool_t *&b)
+Long64_t TBufferFile::ReadArray(Bool_t *&b)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(n)) return 0;
 
    if (!b) b = new Bool_t[n];
 
    if (sizeof(Bool_t) > 1) {
-      for (int i = 0; i < n; i++)
+      for (Long64_t i = 0; i < n; i++)
          frombuf(fBufCur, &b[i]);
    } else {
-      Int_t l = sizeof(Bool_t)*n;
+      Long64_t l = sizeof(Bool_t)*n;
       memcpy(b, fBufCur, l);
       fBufCur += l;
    }
@@ -884,13 +907,12 @@ Int_t TBufferFile::ReadArray(Bool_t *&b)
 /// characters read. If argument is a 0 pointer then space will be
 /// allocated for the array.
 
-Int_t TBufferFile::ReadArray(Char_t *&c)
+Long64_t TBufferFile::ReadArray(Char_t *&c)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Char_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Char_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -907,13 +929,12 @@ Int_t TBufferFile::ReadArray(Char_t *&c)
 /// read. If argument is a 0 pointer then space will be allocated for the
 /// array.
 
-Int_t TBufferFile::ReadArray(Short_t *&h)
+Long64_t TBufferFile::ReadArray(Short_t *&h)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Short_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Short_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -924,7 +945,7 @@ Int_t TBufferFile::ReadArray(Short_t *&h)
    bswapcpy16(h, fBufCur, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
@@ -940,13 +961,12 @@ Int_t TBufferFile::ReadArray(Short_t *&h)
 /// read. If argument is a 0 pointer then space will be allocated for the
 /// array.
 
-Int_t TBufferFile::ReadArray(Int_t *&ii)
+Long64_t TBufferFile::ReadArray(Int_t *&ii)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Int_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Int_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -957,7 +977,7 @@ Int_t TBufferFile::ReadArray(Int_t *&ii)
    bswapcpy32(ii, fBufCur, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
@@ -973,13 +993,12 @@ Int_t TBufferFile::ReadArray(Int_t *&ii)
 /// read. If argument is a 0 pointer then space will be allocated for the
 /// array.
 
-Int_t TBufferFile::ReadArray(Long_t *&ll)
+Long64_t TBufferFile::ReadArray(Long_t *&ll)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Long_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Long_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -987,9 +1006,9 @@ Int_t TBufferFile::ReadArray(Long_t *&ll)
 
    TFile *file = (TFile*)fParent;
    if (file && file->GetVersion() < 30006) {
-      for (int i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
    } else {
-      for (int i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
    }
    return n;
 }
@@ -999,20 +1018,19 @@ Int_t TBufferFile::ReadArray(Long_t *&ll)
 /// long longs read. If argument is a 0 pointer then space will be
 /// allocated for the array.
 
-Int_t TBufferFile::ReadArray(Long64_t *&ll)
+Long64_t TBufferFile::ReadArray(Long64_t *&ll)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Long64_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Long64_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
    if (!ll) ll = new Long64_t[n];
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
    memcpy(ll, fBufCur, l);
@@ -1027,13 +1045,12 @@ Int_t TBufferFile::ReadArray(Long64_t *&ll)
 /// read. If argument is a 0 pointer then space will be allocated for the
 /// array.
 
-Int_t TBufferFile::ReadArray(Float_t *&f)
+Long64_t TBufferFile::ReadArray(Float_t *&f)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Float_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1044,7 +1061,7 @@ Int_t TBufferFile::ReadArray(Float_t *&f)
    bswapcpy32(f, fBufCur, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &f[i]);
 # endif
 #else
@@ -1060,20 +1077,19 @@ Int_t TBufferFile::ReadArray(Float_t *&f)
 /// read. If argument is a 0 pointer then space will be allocated for the
 /// array.
 
-Int_t TBufferFile::ReadArray(Double_t *&d)
+Long64_t TBufferFile::ReadArray(Double_t *&d)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Double_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Double_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
    if (!d) d = new Double_t[n];
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
    memcpy(d, fBufCur, l);
@@ -1089,12 +1105,11 @@ Int_t TBufferFile::ReadArray(Double_t *&d)
 /// If argument is a 0 pointer then space will be allocated for the array.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-Int_t TBufferFile::ReadArrayFloat16(Float_t *&f, TStreamerElement *ele)
+Long64_t TBufferFile::ReadArrayFloat16(Float_t *&f, TStreamerElement *ele)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(3*n, n)) return 0;
 
@@ -1111,12 +1126,11 @@ Int_t TBufferFile::ReadArrayFloat16(Float_t *&f, TStreamerElement *ele)
 /// If argument is a 0 pointer then space will be allocated for the array.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-Int_t TBufferFile::ReadArrayDouble32(Double_t *&d, TStreamerElement *ele)
+Long64_t TBufferFile::ReadArrayDouble32(Double_t *&d, TStreamerElement *ele)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(3*n, n)) return 0;
 
@@ -1131,22 +1145,21 @@ Int_t TBufferFile::ReadArrayDouble32(Double_t *&d, TStreamerElement *ele)
 /// Read array of bools from the I/O buffer. Returns the number of bools
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Bool_t *b)
+Long64_t TBufferFile::ReadStaticArray(Bool_t *b)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(n)) return 0;
 
    if (!b) return 0;
 
    if (sizeof(Bool_t) > 1) {
-      for (int i = 0; i < n; i++)
+      for (Long64_t i = 0; i < n; i++)
          frombuf(fBufCur, &b[i]);
    } else {
-      Int_t l = sizeof(Bool_t)*n;
+      Long64_t l = sizeof(Bool_t)*n;
       memcpy(b, fBufCur, l);
       fBufCur += l;
    }
@@ -1158,13 +1171,12 @@ Int_t TBufferFile::ReadStaticArray(Bool_t *b)
 /// Read array of characters from the I/O buffer. Returns the number of
 /// characters read.
 
-Int_t TBufferFile::ReadStaticArray(Char_t *c)
+Long64_t TBufferFile::ReadStaticArray(Char_t *c)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Char_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Char_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1180,13 +1192,12 @@ Int_t TBufferFile::ReadStaticArray(Char_t *c)
 /// Read array of shorts from the I/O buffer. Returns the number of shorts
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Short_t *h)
+Long64_t TBufferFile::ReadStaticArray(Short_t *h)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Short_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Short_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1197,7 +1208,7 @@ Int_t TBufferFile::ReadStaticArray(Short_t *h)
    bswapcpy16(h, fBufCur, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
@@ -1212,13 +1223,12 @@ Int_t TBufferFile::ReadStaticArray(Short_t *h)
 /// Read array of ints from the I/O buffer. Returns the number of ints
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Int_t *ii)
+Long64_t TBufferFile::ReadStaticArray(Int_t *ii)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Int_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Int_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1229,7 +1239,7 @@ Int_t TBufferFile::ReadStaticArray(Int_t *ii)
    bswapcpy32(ii, fBufCur, n);
    fBufCur += sizeof(Int_t)*n;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
@@ -1244,13 +1254,12 @@ Int_t TBufferFile::ReadStaticArray(Int_t *ii)
 /// Read array of longs from the I/O buffer. Returns the number of longs
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Long_t *ll)
+Long64_t TBufferFile::ReadStaticArray(Long_t *ll)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Long_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Long_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1258,9 +1267,9 @@ Int_t TBufferFile::ReadStaticArray(Long_t *ll)
 
    TFile *file = (TFile*)fParent;
    if (file && file->GetVersion() < 30006) {
-      for (int i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
    } else {
-      for (int i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
    }
    return n;
 }
@@ -1269,20 +1278,19 @@ Int_t TBufferFile::ReadStaticArray(Long_t *ll)
 /// Read array of long longs from the I/O buffer. Returns the number of
 /// long longs read.
 
-Int_t TBufferFile::ReadStaticArray(Long64_t *ll)
+Long64_t TBufferFile::ReadStaticArray(Long64_t *ll)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Long64_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Long64_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
    if (!ll) return 0;
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
    memcpy(ll, fBufCur, l);
@@ -1296,13 +1304,12 @@ Int_t TBufferFile::ReadStaticArray(Long64_t *ll)
 /// Read array of floats from the I/O buffer. Returns the number of floats
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Float_t *f)
+Long64_t TBufferFile::ReadStaticArray(Float_t *f)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Float_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
@@ -1313,7 +1320,7 @@ Int_t TBufferFile::ReadStaticArray(Float_t *f)
    bswapcpy32(f, fBufCur, n);
    fBufCur += sizeof(Float_t)*n;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &f[i]);
 # endif
 #else
@@ -1328,20 +1335,19 @@ Int_t TBufferFile::ReadStaticArray(Float_t *f)
 /// Read array of doubles from the I/O buffer. Returns the number of doubles
 /// read.
 
-Int_t TBufferFile::ReadStaticArray(Double_t *d)
+Long64_t TBufferFile::ReadStaticArray(Double_t *d)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
-   Int_t l = sizeof(Double_t)*n;
+   Long64_t n = ReadArrayLength();
+   Long64_t l = sizeof(Double_t)*n;
 
    if (ShouldNotReadCollection(l, n)) return 0;
 
    if (!d) return 0;
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
    memcpy(d, fBufCur, l);
@@ -1356,12 +1362,11 @@ Int_t TBufferFile::ReadStaticArray(Double_t *d)
 /// Returns the number of floats read.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-Int_t TBufferFile::ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele)
+Long64_t TBufferFile::ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(3*n, n)) return 0;
 
@@ -1377,12 +1382,11 @@ Int_t TBufferFile::ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele)
 /// Returns the number of doubles read.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-Int_t TBufferFile::ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele)
+Long64_t TBufferFile::ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele)
 {
    R__ASSERT(IsReading());
 
-   Int_t n;
-   *this >> n;
+   Long64_t n = ReadArrayLength();
 
    if (ShouldNotReadCollection(3*n, n)) return 0;
 
@@ -1396,15 +1400,15 @@ Int_t TBufferFile::ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n bools from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Bool_t *b, Int_t n)
+void TBufferFile::ReadFastArray(Bool_t *b, Long64_t n)
 {
    if (ShouldNotReadCollection(n)) return;
 
    if (sizeof(Bool_t) > 1) {
-      for (int i = 0; i < n; i++)
+      for (Long64_t i = 0; i < n; i++)
          frombuf(fBufCur, &b[i]);
    } else {
-      Int_t l = sizeof(Bool_t)*n;
+      auto l = sizeof(Bool_t)*n;
       memcpy(b, fBufCur, l);
       fBufCur += l;
    }
@@ -1413,11 +1417,11 @@ void TBufferFile::ReadFastArray(Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n characters from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Char_t *c, Int_t n)
+void TBufferFile::ReadFastArray(Char_t *c, Long64_t n)
 {
    if (ShouldNotReadCollection(n)) return;
 
-   Int_t l = sizeof(Char_t)*n;
+   auto l = sizeof(Char_t)*n;
    memcpy(c, fBufCur, l);
    fBufCur += l;
 }
@@ -1425,22 +1429,22 @@ void TBufferFile::ReadFastArray(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n characters from the I/O buffer.
 
-void TBufferFile::ReadFastArrayString(Char_t *c, Int_t n)
+void TBufferFile::ReadFastArrayString(Char_t *c, Long64_t n)
 {
-   Int_t len;
+   Long64_t len;
    UChar_t lenchar;
    *this >> lenchar;
    if (lenchar < 255) {
       len = lenchar;
    } else {
-      *this >> len;
+      len = ReadCollectionSize(*this, 12);
    }
    if (len) {
       if (ShouldNotReadCollection(len)) return;
-      Int_t blen = len;
+      Long64_t blen = len;
       if (len >= n) len = n-1;
 
-      Int_t l = sizeof(Char_t)*len;
+      Long64_t l = sizeof(Char_t)*len;
       memcpy(c, fBufCur, l);
       fBufCur += blen;
 
@@ -1453,9 +1457,9 @@ void TBufferFile::ReadFastArrayString(Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n shorts from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Short_t *h, Int_t n)
+void TBufferFile::ReadFastArray(Short_t *h, Long64_t n)
 {
-   Int_t l = sizeof(Short_t)*n;
+   auto l = sizeof(Short_t)*n;
    if (ShouldNotReadCollection(l, n)) return;
 
 #ifdef R__BYTESWAP
@@ -1463,7 +1467,7 @@ void TBufferFile::ReadFastArray(Short_t *h, Int_t n)
    bswapcpy16(h, fBufCur, n);
    fBufCur += sizeof(Short_t)*n;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
@@ -1475,9 +1479,9 @@ void TBufferFile::ReadFastArray(Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n ints from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Int_t *ii, Int_t n)
+void TBufferFile::ReadFastArray(Int_t *ii, Long64_t n)
 {
-   Int_t l = sizeof(Int_t)*n;
+   auto l = sizeof(Int_t)*n;
    if (ShouldNotReadCollection(l, n)) return;
 
 #ifdef R__BYTESWAP
@@ -1485,7 +1489,7 @@ void TBufferFile::ReadFastArray(Int_t *ii, Int_t n)
    bswapcpy32(ii, fBufCur, n);
    fBufCur += sizeof(Int_t)*n;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
@@ -1497,29 +1501,29 @@ void TBufferFile::ReadFastArray(Int_t *ii, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n longs from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Long_t *ll, Int_t n)
+void TBufferFile::ReadFastArray(Long_t *ll, Long64_t n)
 {
-   Int_t l = sizeof(Long_t)*n;
+   auto l = sizeof(Long_t)*n;
    if (ShouldNotReadCollection(l, n)) return;
 
    TFile *file = (TFile*)fParent;
    if (file && file->GetVersion() < 30006) {
-      for (int i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombufOld(fBufCur, &ll[i]);
    } else {
-      for (int i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
+      for (Long64_t i = 0; i < n; i++) frombuf(fBufCur, &ll[i]);
    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n long longs from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Long64_t *ll, Int_t n)
+void TBufferFile::ReadFastArray(Long64_t *ll, Long64_t n)
 {
-   Int_t l = sizeof(Long64_t)*n;
+   auto l = sizeof(Long64_t)*n;
    if (ShouldNotReadCollection(l, n)) return;
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
    memcpy(ll, fBufCur, l);
@@ -1552,13 +1556,13 @@ void TBufferFile::ReadFastArray(Float_t *f, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Read array of n doubles from the I/O buffer.
 
-void TBufferFile::ReadFastArray(Double_t *d, Int_t n)
+void TBufferFile::ReadFastArray(Double_t *d, Long64_t n)
 {
-   Int_t l = sizeof(Double_t)*n;
+   auto l = sizeof(Double_t)*n;
    if (ShouldNotReadCollection(l, n)) return;
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
    memcpy(d, fBufCur, l);
@@ -1570,7 +1574,7 @@ void TBufferFile::ReadFastArray(Double_t *d, Int_t n)
 /// Read array of n floats (written as truncated float) from the I/O buffer.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-void TBufferFile::ReadFastArrayFloat16(Float_t *f, Int_t n, TStreamerElement *elem)
+void TBufferFile::ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement *elem)
 {
    if (ShouldNotReadCollection(3*n, n)) return;
 
@@ -1584,11 +1588,11 @@ void TBufferFile::ReadFastArrayFloat16(Float_t *f, Int_t n, TStreamerElement *el
       //a range was specified. We read an integer and convert it back to a float
       Double_t xmin = ele->GetXmin();
       Double_t factor = ele->GetFactor();
-      for (int j=0;j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          UInt_t aint; *this >> aint; f[j] = (Float_t)(aint/factor + xmin);
       }
    } else {
-      Int_t i;
+      Long64_t i;
       Int_t nbits = 0;
       if (ele) nbits = (Int_t)ele->GetXmin();
       if (!nbits) nbits = 12;
@@ -1616,12 +1620,12 @@ void TBufferFile::ReadFastArrayFloat16(Float_t *f, Int_t n, TStreamerElement *el
 /// Read array of n floats (written as truncated float) from the I/O buffer.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue)
+void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)
 {
    if (ShouldNotReadCollection(3*n, n)) return;
 
    //a range was specified. We read an integer and convert it back to a float
-   for (int j=0;j < n; j++) {
+   for (Long64_t j = 0; j < n; j++) {
       UInt_t aint; *this >> aint; ptr[j] = (Float_t)(aint/factor + minvalue);
    }
 }
@@ -1630,7 +1634,7 @@ void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor
 /// Read array of n floats (written as truncated float) from the I/O buffer.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits)
+void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits)
 {
    if (ShouldNotReadCollection(3*n, n)) return;
 
@@ -1643,7 +1647,7 @@ void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits)
    };
    UChar_t  theExp;
    UShort_t theMan;
-   for (Int_t i = 0; i < n; i++) {
+   for (Long64_t i = 0; i < n; i++) {
       *this >> theExp;
       *this >> theMan;
       fIntValue = theExp;
@@ -1658,7 +1662,7 @@ void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits)
 /// Read array of n doubles (written as float) from the I/O buffer.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-void TBufferFile::ReadFastArrayDouble32(Double_t *d, Int_t n, TStreamerElement *elem)
+void TBufferFile::ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElement *elem)
 {
    // The parameter should be const, however we have not yet decided how to
    // transition the signature since the function is virtual.  This ensures
@@ -1671,11 +1675,11 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Int_t n, TStreamerElement *
       //a range was specified. We read an integer and convert it back to a double.
       Double_t xmin = ele->GetXmin();
       Double_t factor = ele->GetFactor();
-      for (int j=0;j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          UInt_t aint; *this >> aint; d[j] = (Double_t)(aint/factor + xmin);
       }
    } else {
-      Int_t i;
+      Long64_t i;
       Int_t nbits = 0;
       if (ele) nbits = (Int_t)ele->GetXmin();
       if (!nbits) {
@@ -1711,12 +1715,12 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Int_t n, TStreamerElement *
 /// Read array of n doubles (written as float) from the I/O buffer.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Int_t n, Double_t factor, Double_t minvalue)
+void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Long64_t n, Double_t factor, Double_t minvalue)
 {
    if (ShouldNotReadCollection(3*n, n)) return;
 
    //a range was specified. We read an integer and convert it back to a double.
-   for (int j=0;j < n; j++) {
+   for (Long64_t j = 0; j < n; j++) {
       UInt_t aint; *this >> aint; d[j] = (Double_t)(aint/factor + minvalue);
    }
 }
@@ -1725,14 +1729,14 @@ void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Int_t n, Double_t factor,
 /// Read array of n doubles (written as float) from the I/O buffer.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Int_t n, Int_t nbits)
+void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Long64_t n, Int_t nbits)
 {
    if (ShouldNotReadCollection(3*n, n)) return;
 
    if (!nbits) {
       //we read a float and convert it to double
       Float_t afloat;
-      for (Int_t i = 0; i < n; i++) {
+      for (Long64_t i = 0; i < n; i++) {
          *this >> afloat;
          d[i] = (Double_t)afloat;
       }
@@ -1745,7 +1749,7 @@ void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Int_t n, Int_t nbits)
       };
       UChar_t  theExp;
       UShort_t theMan;
-      for (Int_t i = 0; i < n; i++) {
+      for (Long64_t i = 0; i < n; i++) {
          *this >> theExp;
          *this >> theMan;
          fIntValue = theExp;
@@ -1762,7 +1766,7 @@ void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Int_t n, Int_t nbits)
 /// Stores the objects read starting at the address 'start'.
 /// The objects in the array are assume to be of class 'cl'.
 
-void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Int_t n,
+void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Long64_t n,
                                 TMemberStreamer *streamer, const TClass* onFileClass )
 {
    if (streamer) {
@@ -1771,7 +1775,7 @@ void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Int_t n,
       return;
    }
 
-   int objectSize = cl->Size();
+   auto objectSize = cl->Size();
    char *obj = (char*)start;
    char *end = obj + n*objectSize;
 
@@ -1785,7 +1789,7 @@ void TBufferFile::ReadFastArray(void  *start, const TClass *cl, Int_t n,
 /// The objects in the array are assumed to be of class 'cl' or a derived class.
 /// 'mode' indicates whether the data member is marked with '->'
 
-void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
+void TBufferFile::ReadFastArray(void **start, const TClass *cl, Long64_t n,
                                 Bool_t isPreAlloc, TMemberStreamer *streamer, const TClass* onFileClass)
 {
    // if isPreAlloc is true (data member has a ->) we can assume that the pointer (*start)
@@ -1793,7 +1797,7 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
 
    if (streamer) {
       if (isPreAlloc) {
-         for (Int_t j=0;j<n;j++) {
+         for (Long64_t j = 0; j < n; j++) {
             if (!start[j]) start[j] = cl->New();
          }
       }
@@ -1804,7 +1808,7 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
 
    if (!isPreAlloc) {
 
-      for (Int_t j=0; j<n; j++){
+      for (Long64_t j = 0; j < n; j++) {
          //delete the object or collection
          void *old = start[j];
          start[j] = ReadObjectAny(cl);
@@ -1833,32 +1837,31 @@ void TBufferFile::ReadFastArray(void **start, const TClass *cl, Int_t n,
    } else {
       //case //-> in comment
 
-      for (Int_t j=0; j<n; j++){
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j]) start[j] = ((TClass*)cl)->New();
          ((TClass*)cl)->Streamer(start[j],*this,onFileClass);
       }
-
    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n bools into the I/O buffer.
 
-void TBufferFile::WriteArray(const Bool_t *b, Int_t n)
+void TBufferFile::WriteArray(const Bool_t *b, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(b);
 
-   Int_t l = sizeof(UChar_t)*n;
+   Long64_t l = sizeof(UChar_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (sizeof(Bool_t) > 1) {
-      for (int i = 0; i < n; i++)
+      for (Long64_t i = 0; i < n; i++)
          tobuf(fBufCur, b[i]);
    } else {
       memcpy(fBufCur, b, l);
@@ -1869,17 +1872,17 @@ void TBufferFile::WriteArray(const Bool_t *b, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n characters into the I/O buffer.
 
-void TBufferFile::WriteArray(const Char_t *c, Int_t n)
+void TBufferFile::WriteArray(const Char_t *c, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(c);
 
-   Int_t l = sizeof(Char_t)*n;
+   Long64_t l = sizeof(Char_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    memcpy(fBufCur, c, l);
@@ -1889,17 +1892,17 @@ void TBufferFile::WriteArray(const Char_t *c, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n shorts into the I/O buffer.
 
-void TBufferFile::WriteArray(const Short_t *h, Int_t n)
+void TBufferFile::WriteArray(const Short_t *h, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(h);
 
-   Int_t l = sizeof(Short_t)*n;
+   Long64_t l = sizeof(Short_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
@@ -1907,7 +1910,7 @@ void TBufferFile::WriteArray(const Short_t *h, Int_t n)
    bswapcpy16(fBufCur, h, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, h[i]);
 # endif
 #else
@@ -1919,17 +1922,17 @@ void TBufferFile::WriteArray(const Short_t *h, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n ints into the I/O buffer.
 
-void TBufferFile::WriteArray(const Int_t *ii, Int_t n)
+void TBufferFile::WriteArray(const Int_t *ii, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(ii);
 
-   Int_t l = sizeof(Int_t)*n;
+   Long64_t l = sizeof(Int_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
@@ -1937,7 +1940,7 @@ void TBufferFile::WriteArray(const Int_t *ii, Int_t n)
    bswapcpy32(fBufCur, ii, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, ii[i]);
 # endif
 #else
@@ -1949,19 +1952,19 @@ void TBufferFile::WriteArray(const Int_t *ii, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n longs into the I/O buffer.
 
-void TBufferFile::WriteArray(const Long_t *ll, Int_t n)
+void TBufferFile::WriteArray(const Long_t *ll, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(ll);
 
-   Int_t l = 8*n;
+   Long64_t l = 8*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
-   for (int i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
+   for (Long64_t i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1969,39 +1972,39 @@ void TBufferFile::WriteArray(const Long_t *ll, Int_t n)
 /// This is an explicit case for unsigned longs since signed longs
 /// have a special tobuf().
 
-void TBufferFile::WriteArray(const ULong_t *ll, Int_t n)
+void TBufferFile::WriteArray(const ULong_t *ll, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(ll);
 
-   Int_t l = 8*n;
+   Long64_t l = 8*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
-   for (int i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
+   for (Long64_t i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n long longs into the I/O buffer.
 
-void TBufferFile::WriteArray(const Long64_t *ll, Int_t n)
+void TBufferFile::WriteArray(const Long64_t *ll, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(ll);
 
-   Int_t l = sizeof(Long64_t)*n;
+   Long64_t l = sizeof(Long64_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, ll[i]);
 #else
    memcpy(fBufCur, ll, l);
@@ -2012,17 +2015,17 @@ void TBufferFile::WriteArray(const Long64_t *ll, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n floats into the I/O buffer.
 
-void TBufferFile::WriteArray(const Float_t *f, Int_t n)
+void TBufferFile::WriteArray(const Float_t *f, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(f);
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
@@ -2030,7 +2033,7 @@ void TBufferFile::WriteArray(const Float_t *f, Int_t n)
    bswapcpy32(fBufCur, f, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, f[i]);
 # endif
 #else
@@ -2042,21 +2045,21 @@ void TBufferFile::WriteArray(const Float_t *f, Int_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// Write array of n doubles into the I/O buffer.
 
-void TBufferFile::WriteArray(const Double_t *d, Int_t n)
+void TBufferFile::WriteArray(const Double_t *d, Long64_t n)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(d);
 
-   Int_t l = sizeof(Double_t)*n;
+   Long64_t l = sizeof(Double_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, d[i]);
 #else
    memcpy(fBufCur, d, l);
@@ -2068,17 +2071,17 @@ void TBufferFile::WriteArray(const Double_t *d, Int_t n)
 /// Write array of n floats (as truncated float) into the I/O buffer.
 /// see comments about Float16_t encoding at TBufferFile::WriteFloat16
 
-void TBufferFile::WriteArrayFloat16(const Float_t *f, Int_t n, TStreamerElement *ele)
+void TBufferFile::WriteArrayFloat16(const Float_t *f, Long64_t n, TStreamerElement *ele)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(f);
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    WriteFastArrayFloat16(f,n,ele);
@@ -2088,17 +2091,17 @@ void TBufferFile::WriteArrayFloat16(const Float_t *f, Int_t n, TStreamerElement 
 /// Write array of n doubles (as float) into the I/O buffer.
 /// see comments about Double32_t encoding at TBufferFile::WriteDouble32
 
-void TBufferFile::WriteArrayDouble32(const Double_t *d, Int_t n, TStreamerElement *ele)
+void TBufferFile::WriteArrayDouble32(const Double_t *d, Long64_t n, TStreamerElement *ele)
 {
    R__ASSERT(IsWriting());
 
-   *this << n;
+   WriteArrayLength(n);
 
    if (n <= 0) return;
 
    R__ASSERT(d);
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    WriteFastArrayDouble32(d,n,ele);
@@ -2112,19 +2115,19 @@ void TBufferFile::WriteFastArray(const Bool_t *b, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(UChar_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(UChar_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(UChar_t)*n;
+   auto l = sizeof(UChar_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (sizeof(Bool_t) > 1) {
-      for (int i = 0; i < n; i++)
+      for (Long64_t i = 0; i < n; i++)
          tobuf(fBufCur, b[i]);
    } else {
       memcpy(fBufCur, b, l);
@@ -2140,15 +2143,15 @@ void TBufferFile::WriteFastArray(const Char_t *c, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Char_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Char_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Char_t)*n;
+   auto l = sizeof(Char_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    memcpy(fBufCur, c, l);
@@ -2163,11 +2166,11 @@ void TBufferFile::WriteFastArrayString(const Char_t *c, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Char_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Char_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
@@ -2175,10 +2178,12 @@ void TBufferFile::WriteFastArrayString(const Char_t *c, Long64_t n)
       *this << (UChar_t)n;
    } else {
       *this << (UChar_t)255;
-      *this << (Int_t)n;
+      // Write the size as a 32-bit integer or a 63-bit integer depending
+      // on the actual size.
+      WriteCollectionSize(*this, n);
    }
 
-   Int_t l = sizeof(Char_t)*n;
+   auto l = sizeof(Char_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    memcpy(fBufCur, c, l);
@@ -2193,15 +2198,15 @@ void TBufferFile::WriteFastArray(const Short_t *h, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Short_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Short_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Short_t)*n;
+   auto l = sizeof(Short_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
@@ -2209,7 +2214,7 @@ void TBufferFile::WriteFastArray(const Short_t *h, Long64_t n)
    bswapcpy16(fBufCur, h, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, h[i]);
 # endif
 #else
@@ -2226,15 +2231,15 @@ void TBufferFile::WriteFastArray(const Int_t *ii, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = 4;
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = 4;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Int_t)*n;
+   auto l = sizeof(Int_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
@@ -2242,7 +2247,7 @@ void TBufferFile::WriteFastArray(const Int_t *ii, Long64_t n)
    bswapcpy32(fBufCur, ii, n);
    fBufCur += l;
 # else
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, ii[i]);
 # endif
 #else
@@ -2259,18 +2264,18 @@ void TBufferFile::WriteFastArray(const Long_t *ll, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = 8;
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = 8;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = 8*n;
+   auto l = 8*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
-   for (int i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
+   for (Long64_t i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2283,18 +2288,18 @@ void TBufferFile::WriteFastArray(const ULong_t *ll, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = 8;
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = 8;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = 8*n;
+   auto l = 8*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
-   for (int i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
+   for (Long64_t i = 0; i < n; i++) tobuf(fBufCur, ll[i]);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2305,19 +2310,19 @@ void TBufferFile::WriteFastArray(const Long64_t *ll, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Long64_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Long64_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Long64_t)*n;
+   auto l = sizeof(Long64_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, ll[i]);
 #else
    memcpy(fBufCur, ll, l);
@@ -2366,19 +2371,19 @@ void TBufferFile::WriteFastArray(const Double_t *d, Long64_t n)
 {
    if (n == 0) return;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Double_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Double_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Double_t)*n;
+   auto l = sizeof(Double_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
 #ifdef R__BYTESWAP
-   for (int i = 0; i < n; i++)
+   for (Long64_t i = 0; i < n; i++)
       tobuf(fBufCur, d[i]);
 #else
    memcpy(fBufCur, d, l);
@@ -2401,15 +2406,15 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
    // TStreamerElement.
    const TStreamerElement *ele = elem;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Float_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (ele && ele->GetFactor()) {
@@ -2419,7 +2424,7 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
       Double_t factor = ele->GetFactor();
       Double_t xmin = ele->GetXmin();
       Double_t xmax = ele->GetXmax();
-      for (int j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          Float_t x = f[j];
          if (x < xmin) x = xmin;
          if (x > xmax) x = xmax;
@@ -2430,7 +2435,7 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
       //number of bits stored in fXmin (see TStreamerElement::GetRange)
       if (ele) nbits = (Int_t)ele->GetXmin();
       if (!nbits) nbits = 12;
-      Int_t i;
+      Long64_t i;
       //a range is not specified, but nbits is.
       //In this case we truncate the mantissa to nbits and we stream
       //the exponent as a UChar_t and the mantissa as a UShort_t.
@@ -2467,15 +2472,15 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
    // TStreamerElement.
    const TStreamerElement *ele = elem;
 
-   constexpr Int_t dataWidth = static_cast<Int_t>(sizeof(Float_t));
-   const Int_t maxElements = (std::numeric_limits<Int_t>::max() - Length())/dataWidth;
+   constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
    if (n < 0 || n > maxElements)
    {
-      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %d", n, maxElements);
+      Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
 
-   Int_t l = sizeof(Float_t)*n;
+   Long64_t l = sizeof(Float_t)*n;
    if (fBufCur + l > fBufMax) AutoExpand(fBufSize+l);
 
    if (ele && ele->GetFactor()) {
@@ -2485,7 +2490,7 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
       Double_t factor = ele->GetFactor();
       Double_t xmin = ele->GetXmin();
       Double_t xmax = ele->GetXmax();
-      for (int j = 0; j < n; j++) {
+      for (Long64_t j = 0; j < n; j++) {
          Double_t x = d[j];
          if (x < xmin) x = xmin;
          if (x > xmax) x = xmax;
@@ -2495,7 +2500,7 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
       Int_t nbits = 0;
       //number of bits stored in fXmin (see TStreamerElement::GetRange)
       if (ele) nbits = (Int_t)ele->GetXmin();
-      Int_t i;
+      Long64_t i;
       if (!nbits) {
          //if no range and no bits specified, we convert from double to float
          for (i = 0; i < n; i++) {
@@ -2545,9 +2550,9 @@ void TBufferFile::WriteFastArray(void  *start, const TClass *cl, Long64_t n,
       Fatal("WriteFastArray", "Negative number of elements %lld", n);
       return; // In case the user re-routes the error handler to not die when Fatal is called
    }
-   int size = cl->Size();
+   auto size = cl->Size();
 
-   for(Int_t j=0; j<n; j++,obj+=size) {
+   for(Long64_t j=0; j<n; j++,obj+=size) {
       ((TClass*)cl)->Streamer(obj,*this);
    }
 }
@@ -2578,7 +2583,7 @@ Int_t TBufferFile::WriteFastArray(void **start, const TClass *cl, Long64_t n,
 
    if (!isPreAlloc) {
 
-      for (Int_t j=0;j<n;j++) {
+      for (Long64_t j = 0; j < n; j++) {
          //must write StreamerInfo if pointer is null
          if (!strInfo && !start[j]) {
             if (cl->Property() & kIsAbstract) {
@@ -2595,7 +2600,7 @@ Int_t TBufferFile::WriteFastArray(void **start, const TClass *cl, Long64_t n,
    } else {
       //case //-> in comment
 
-      for (Int_t j=0;j<n;j++) {
+      for (Long64_t j = 0; j < n; j++) {
          if (!start[j]) start[j] = ((TClass*)cl)->New();
          ((TClass*)cl)->Streamer(start[j],*this);
       }
@@ -3548,7 +3553,7 @@ void TBufferFile::StreamObject(TObject *obj)
 ////////////////////////////////////////////////////////////////////////////////
 /// Check if offset is not too large (< kMaxMapCount) when writing.
 
-void TBufferFile::CheckCount(UInt_t offset)
+void TBufferFile::CheckCount(ULong64_t offset)
 {
    // FIXME:
    // We could continue to issue the error for cases where we don't want to
@@ -3568,7 +3573,7 @@ void TBufferFile::CheckCount(UInt_t offset)
 /// object is -1 then it really does not exist and we return 0. If the object
 /// exists just return the offset.
 
-UInt_t TBufferFile::CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass)
+ULong64_t TBufferFile::CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass)
 {
    // in position 0 we always have the reference to the null object
    if (!offset) return offset;
@@ -3653,7 +3658,7 @@ UInt_t TBufferFile::ReserveByteCount(const TClass *cl)
    size_t full_cntpos = fBufCur - fBuffer;
    fByteCountStack.push_back({full_cntpos, cl, nullptr});
    *this << (UInt_t)kByteCountMask; // placeholder for byte count
-   return full_cntpos <= kMaxCountPosition ? full_cntpos : kOverflowPosition;
+   return static_cast<UInt_t>(full_cntpos <= kMaxCountPosition ? full_cntpos : kOverflowPosition);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -1123,7 +1123,7 @@ void *TClingClassInfo::New(const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) co
    return obj;
 }
 
-void *TClingClassInfo::New(int n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
+void *TClingClassInfo::New(Long64_t n, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
 {
    // Invoke a new expression to use the class constructor
    // that takes no arguments to create an array object
@@ -1173,7 +1173,7 @@ void *TClingClassInfo::New(int n, const ROOT::TMetaUtils::TNormalizedCtxt &normC
    return obj;
 }
 
-void *TClingClassInfo::New(int n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
+void *TClingClassInfo::New(Long64_t n, void *arena, const ROOT::TMetaUtils::TNormalizedCtxt &normCtxt) const
 {
    // Invoke a placement new expression to use the class
    // constructor that takes no arguments to create an
@@ -1335,7 +1335,7 @@ int TClingClassInfo::RootFlag() const
 /// an enum, or a class with no definition, and 1 for a namespace (a special
 /// value inherited from CINT).  For all other cases the actual byte size
 /// obtained from the clang ASTRecordLayout is returned.
-int TClingClassInfo::Size() const
+Long64_t TClingClassInfo::Size() const
 {
    if (!IsValid()) {
       return -1;
@@ -1368,9 +1368,7 @@ int TClingClassInfo::Size() const
    ASTContext &Context = GetDecl()->getASTContext();
    cling::Interpreter::PushTransactionRAII RAII(fInterp);
    const ASTRecordLayout &Layout = Context.getASTRecordLayout(RD);
-   int64_t size = Layout.getSize().getQuantity();
-   int clang_size = static_cast<int>(size);
-   return clang_size;
+   return Layout.getSize().getQuantity();
 }
 
 /// Return the alignment of the class in bytes as reported by clang.

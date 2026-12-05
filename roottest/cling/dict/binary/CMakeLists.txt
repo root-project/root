@@ -12,6 +12,7 @@ set_target_properties(clingDictInBinary PROPERTIES
                       RUNTIME_OUTPUT_DIRECTORY $<1:${CMAKE_CURRENT_BINARY_DIR}/libsubdir>)
 
 add_custom_command(OUTPUT libsubdir/bindict_dict.cxx
+                   BYPRODUCTS libsubdir/bindict_dict_rdict.pcm
                    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/libsubdir
                    COMMAND ${ROOT_genreflex_CMD} ${CMAKE_CURRENT_SOURCE_DIR}/classes.h -s ${CMAKE_CURRENT_SOURCE_DIR}/selection.xml -o bindict_dict.cxx
                    )

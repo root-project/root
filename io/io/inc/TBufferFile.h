@@ -82,13 +82,15 @@ protected:
    TBufferFile(const TBufferFile &) = delete;       ///<  not implemented
    void operator=(const TBufferFile &) = delete;    ///<  not implemented
 
-   Long64_t CheckByteCount(ULong64_t startpos, ULong64_t bcnt, const TClass *clss, const char* classname);
-   void     CheckCount(UInt_t offset) override;
-   UInt_t   CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass = kFALSE);
-   UInt_t   ReserveByteCount(const TClass *cl) override;
+   Long64_t  CheckByteCount(ULong64_t startpos, ULong64_t bcnt, const TClass *clss, const char* classname);
+   void      CheckCount(ULong64_t offset) override;
+   ULong64_t CheckObject(ULong64_t offset, const TClass *cl, Bool_t readClass = kFALSE);
+   UInt_t    ReserveByteCount(const TClass *cl) override;
 
    void  WriteObjectClass(const void *actualObjStart, const TClass *actualClass, Bool_t cacheReuse) override;
    bool ShouldNotReadCollection(Long64_t lengthInBytes, Long64_t nElements=1) const;
+   Long64_t ReadArrayLength();
+   void     WriteArrayLength(Long64_t n);
 
 public:
    using TBuffer::ReadClass;
@@ -151,80 +153,80 @@ public:
    void     ReadWithFactor(Double_t *ptr, Double_t factor, Double_t minvalue) override;
    void     ReadWithNbits(Double_t *ptr, Int_t nbits) override;
 
-   Int_t    ReadArray(Bool_t    *&b) override;
-   Int_t    ReadArray(Char_t    *&c) override;
-   Int_t    ReadArray(UChar_t   *&c) override;
-   Int_t    ReadArray(Short_t   *&h) override;
-   Int_t    ReadArray(UShort_t  *&h) override;
-   Int_t    ReadArray(Int_t     *&i) override;
-   Int_t    ReadArray(UInt_t    *&i) override;
-   Int_t    ReadArray(Long_t    *&l) override;
-   Int_t    ReadArray(ULong_t   *&l) override;
-   Int_t    ReadArray(Long64_t  *&l) override;
-   Int_t    ReadArray(ULong64_t *&l) override;
-   Int_t    ReadArray(Float_t   *&f) override;
-   Int_t    ReadArray(Double_t  *&d) override;
-   Int_t    ReadArrayFloat16(Float_t  *&f, TStreamerElement *ele = nullptr) override;
-   Int_t    ReadArrayDouble32(Double_t  *&d, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadArray(Bool_t    *&b) override;
+   Long64_t ReadArray(Char_t    *&c) override;
+   Long64_t ReadArray(UChar_t   *&c) override;
+   Long64_t ReadArray(Short_t   *&h) override;
+   Long64_t ReadArray(UShort_t  *&h) override;
+   Long64_t ReadArray(Int_t     *&i) override;
+   Long64_t ReadArray(UInt_t    *&i) override;
+   Long64_t ReadArray(Long_t    *&l) override;
+   Long64_t ReadArray(ULong_t   *&l) override;
+   Long64_t ReadArray(Long64_t  *&l) override;
+   Long64_t ReadArray(ULong64_t *&l) override;
+   Long64_t ReadArray(Float_t   *&f) override;
+   Long64_t ReadArray(Double_t  *&d) override;
+   Long64_t ReadArrayFloat16(Float_t  *&f, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadArrayDouble32(Double_t  *&d, TStreamerElement *ele = nullptr) override;
 
-   Int_t    ReadStaticArray(Bool_t    *b) override;
-   Int_t    ReadStaticArray(Char_t    *c) override;
-   Int_t    ReadStaticArray(UChar_t   *c) override;
-   Int_t    ReadStaticArray(Short_t   *h) override;
-   Int_t    ReadStaticArray(UShort_t  *h) override;
-   Int_t    ReadStaticArray(Int_t     *i) override;
-   Int_t    ReadStaticArray(UInt_t    *i) override;
-   Int_t    ReadStaticArray(Long_t    *l) override;
-   Int_t    ReadStaticArray(ULong_t   *l) override;
-   Int_t    ReadStaticArray(Long64_t  *l) override;
-   Int_t    ReadStaticArray(ULong64_t *l) override;
-   Int_t    ReadStaticArray(Float_t   *f) override;
-   Int_t    ReadStaticArray(Double_t  *d) override;
-   Int_t    ReadStaticArrayFloat16(Float_t  *f, TStreamerElement *ele = nullptr) override;
-   Int_t    ReadStaticArrayDouble32(Double_t  *d, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadStaticArray(Bool_t    *b) override;
+   Long64_t ReadStaticArray(Char_t    *c) override;
+   Long64_t ReadStaticArray(UChar_t   *c) override;
+   Long64_t ReadStaticArray(Short_t   *h) override;
+   Long64_t ReadStaticArray(UShort_t  *h) override;
+   Long64_t ReadStaticArray(Int_t     *i) override;
+   Long64_t ReadStaticArray(UInt_t    *i) override;
+   Long64_t ReadStaticArray(Long_t    *l) override;
+   Long64_t ReadStaticArray(ULong_t   *l) override;
+   Long64_t ReadStaticArray(Long64_t  *l) override;
+   Long64_t ReadStaticArray(ULong64_t *l) override;
+   Long64_t ReadStaticArray(Float_t   *f) override;
+   Long64_t ReadStaticArray(Double_t  *d) override;
+   Long64_t ReadStaticArrayFloat16(Float_t  *f, TStreamerElement *ele = nullptr) override;
+   Long64_t ReadStaticArrayDouble32(Double_t  *d, TStreamerElement *ele = nullptr) override;
 
-   void     ReadFastArray(Bool_t    *b, Int_t n) override;
-   void     ReadFastArray(Char_t    *c, Int_t n) override;
-   void     ReadFastArrayString(Char_t    *c, Int_t n) override;
-   void     ReadFastArray(UChar_t   *c, Int_t n) override;
-   void     ReadFastArray(Short_t   *h, Int_t n) override;
-   void     ReadFastArray(UShort_t  *h, Int_t n) override;
-   void     ReadFastArray(Int_t     *i, Int_t n) override;
-   void     ReadFastArray(UInt_t    *i, Int_t n) override;
-   void     ReadFastArray(Long_t    *l, Int_t n) override;
-   void     ReadFastArray(ULong_t   *l, Int_t n) override;
-   void     ReadFastArray(Long64_t  *l, Int_t n) override;
-   void     ReadFastArray(ULong64_t *l, Int_t n) override;
+   void     ReadFastArray(Bool_t    *b, Long64_t n) override;
+   void     ReadFastArray(Char_t    *c, Long64_t n) override;
+   void     ReadFastArrayString(Char_t *c, Long64_t n) override;
+   void     ReadFastArray(UChar_t   *c, Long64_t n) override;
+   void     ReadFastArray(Short_t   *h, Long64_t n) override;
+   void     ReadFastArray(UShort_t  *h, Long64_t n) override;
+   void     ReadFastArray(Int_t     *i, Long64_t n) override;
+   void     ReadFastArray(UInt_t    *i, Long64_t n) override;
+   void     ReadFastArray(Long_t    *l, Long64_t n) override;
+   void     ReadFastArray(ULong_t   *l, Long64_t n) override;
+   void     ReadFastArray(Long64_t  *l, Long64_t n) override;
+   void     ReadFastArray(ULong64_t *l, Long64_t n) override;
    void     ReadFastArray(Float_t   *f, Long64_t n) override;
-   void     ReadFastArray(Double_t  *d, Int_t n) override;
-   void     ReadFastArrayFloat16(Float_t  *f, Int_t n, TStreamerElement *ele = nullptr) override;
-   void     ReadFastArrayDouble32(Double_t  *d, Int_t n, TStreamerElement *ele = nullptr) override;
-   void     ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue)  override;
-   void     ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits) override;
-   void     ReadFastArrayWithFactor(Double_t *ptr, Int_t n, Double_t factor, Double_t minvalue) override;
-   void     ReadFastArrayWithNbits(Double_t *ptr, Int_t n, Int_t nbits)  override;
-   void     ReadFastArray(void  *start , const TClass *cl, Int_t n=1, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
-   void     ReadFastArray(void **startp, const TClass *cl, Int_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
+   void     ReadFastArray(Double_t  *d, Long64_t n) override;
+   void     ReadFastArrayFloat16(Float_t  *f, Long64_t n, TStreamerElement *ele = nullptr) override;
+   void     ReadFastArrayDouble32(Double_t  *d, Long64_t n, TStreamerElement *ele = nullptr) override;
+   void     ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)  override;
+   void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) override;
+   void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) override;
+   void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits)  override;
+   void     ReadFastArray(void  *start , const TClass *cl, Long64_t n=1, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
+   void     ReadFastArray(void **startp, const TClass *cl, Long64_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass* onFileClass = nullptr) override;
 
-   void     WriteArray(const Bool_t    *b, Int_t n) override;
-   void     WriteArray(const Char_t    *c, Int_t n) override;
-   void     WriteArray(const UChar_t   *c, Int_t n) override;
-   void     WriteArray(const Short_t   *h, Int_t n) override;
-   void     WriteArray(const UShort_t  *h, Int_t n) override;
-   void     WriteArray(const Int_t     *i, Int_t n) override;
-   void     WriteArray(const UInt_t    *i, Int_t n) override;
-   void     WriteArray(const Long_t    *l, Int_t n) override;
-   void     WriteArray(const ULong_t   *l, Int_t n) override;
-   void     WriteArray(const Long64_t  *l, Int_t n) override;
-   void     WriteArray(const ULong64_t *l, Int_t n) override;
-   void     WriteArray(const Float_t   *f, Int_t n) override;
-   void     WriteArray(const Double_t  *d, Int_t n) override;
-   void     WriteArrayFloat16(const Float_t  *f, Int_t n, TStreamerElement *ele = nullptr) override;
-   void     WriteArrayDouble32(const Double_t  *d, Int_t n, TStreamerElement *ele = nullptr) override;
+   void     WriteArray(const Bool_t    *b, Long64_t n) override;
+   void     WriteArray(const Char_t    *c, Long64_t n) override;
+   void     WriteArray(const UChar_t   *c, Long64_t n) override;
+   void     WriteArray(const Short_t   *h, Long64_t n) override;
+   void     WriteArray(const UShort_t  *h, Long64_t n) override;
+   void     WriteArray(const Int_t     *i, Long64_t n) override;
+   void     WriteArray(const UInt_t    *i, Long64_t n) override;
+   void     WriteArray(const Long_t    *l, Long64_t n) override;
+   void     WriteArray(const ULong_t   *l, Long64_t n) override;
+   void     WriteArray(const Long64_t  *l, Long64_t n) override;
+   void     WriteArray(const ULong64_t *l, Long64_t n) override;
+   void     WriteArray(const Float_t   *f, Long64_t n) override;
+   void     WriteArray(const Double_t  *d, Long64_t n) override;
+   void     WriteArrayFloat16(const Float_t  *f, Long64_t n, TStreamerElement *ele = nullptr) override;
+   void     WriteArrayDouble32(const Double_t  *d, Long64_t n, TStreamerElement *ele = nullptr) override;
 
    void     WriteFastArray(const Bool_t    *b, Long64_t n) override;
    void     WriteFastArray(const Char_t    *c, Long64_t n) override;
-   void     WriteFastArrayString(const Char_t    *c, Long64_t n) override;
+   void     WriteFastArrayString(const Char_t *c, Long64_t n) override;
    void     WriteFastArray(const UChar_t   *c, Long64_t n) override;
    void     WriteFastArray(const Short_t   *h, Long64_t n) override;
    void     WriteFastArray(const UShort_t  *h, Long64_t n) override;
@@ -304,11 +306,15 @@ public:
 //______________________________________________________________________________
 inline bool TBufferFile::ShouldNotReadCollection(Long64_t lengthInBytes, Long64_t nElements) const
 {
-   // Three cases here in which we should not read the collection:
+   // Four cases here in which we should not read the collection:
    // 1. The collection has zero or a negative number of elements or
    // 2. The length in bytes of the collection is zero or negative
    // 3. The remaining part of the buffer is too short to read the collection
-   return nElements <= 0 || lengthInBytes <= 0 || (size_t)lengthInBytes > (size_t)(fBufMax - fBufCur);
+   // 4. The remaining part of the buffer is too short to hold nElements of
+   //    at least one byte each (protects against lengthInBytes wrapping around)
+   const size_t remaining = (size_t)(fBufMax - fBufCur);
+   return nElements <= 0 || lengthInBytes <= 0 || static_cast<ULong64_t>(nElements) > remaining ||
+          static_cast<ULong64_t>(lengthInBytes) > remaining;
 }
 
 //______________________________________________________________________________
@@ -496,64 +502,64 @@ inline void TBufferFile::ReadCharP(Char_t *c)
 }
 
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadArray(UChar_t *&c)
+inline Long64_t TBufferFile::ReadArray(UChar_t *&c)
    {  return TBufferFile::ReadArray((Char_t *&)c); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadArray(UShort_t *&h)
+inline Long64_t TBufferFile::ReadArray(UShort_t *&h)
    {  return TBufferFile::ReadArray((Short_t *&)h); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadArray(UInt_t *&i)
+inline Long64_t TBufferFile::ReadArray(UInt_t *&i)
    {  return TBufferFile::ReadArray((Int_t *&)i); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadArray(ULong_t *&l)
+inline Long64_t TBufferFile::ReadArray(ULong_t *&l)
    {  return TBufferFile::ReadArray((Long_t *&)l); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadArray(ULong64_t *&ll)
+inline Long64_t TBufferFile::ReadArray(ULong64_t *&ll)
    {  return TBufferFile::ReadArray((Long64_t *&)ll); }
 
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadStaticArray(UChar_t *c)
+inline Long64_t TBufferFile::ReadStaticArray(UChar_t *c)
    {  return TBufferFile::ReadStaticArray((Char_t *)c); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadStaticArray(UShort_t *h)
+inline Long64_t TBufferFile::ReadStaticArray(UShort_t *h)
    {  return TBufferFile::ReadStaticArray((Short_t *)h); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadStaticArray(UInt_t *i)
+inline Long64_t TBufferFile::ReadStaticArray(UInt_t *i)
    {  return TBufferFile::ReadStaticArray((Int_t *)i); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadStaticArray(ULong_t *l)
+inline Long64_t TBufferFile::ReadStaticArray(ULong_t *l)
    {  return TBufferFile::ReadStaticArray((Long_t *)l); }
 //______________________________________________________________________________
-inline Int_t TBufferFile::ReadStaticArray(ULong64_t *ll)
+inline Long64_t TBufferFile::ReadStaticArray(ULong64_t *ll)
    {  return TBufferFile::ReadStaticArray((Long64_t *)ll); }
 
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UChar_t *c, Int_t n)
+inline void TBufferFile::ReadFastArray(UChar_t *c, Long64_t n)
    {        TBufferFile::ReadFastArray((Char_t *)c, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UShort_t *h, Int_t n)
+inline void TBufferFile::ReadFastArray(UShort_t *h, Long64_t n)
    {        TBufferFile::ReadFastArray((Short_t *)h, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(UInt_t *i, Int_t n)
+inline void TBufferFile::ReadFastArray(UInt_t *i, Long64_t n)
    {        TBufferFile::ReadFastArray((Int_t *)i, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(ULong_t *l, Int_t n)
+inline void TBufferFile::ReadFastArray(ULong_t *l, Long64_t n)
    {        TBufferFile::ReadFastArray((Long_t *)l, n); }
 //______________________________________________________________________________
-inline void TBufferFile::ReadFastArray(ULong64_t *ll, Int_t n)
+inline void TBufferFile::ReadFastArray(ULong64_t *ll, Long64_t n)
    {        TBufferFile::ReadFastArray((Long64_t *)ll, n); }
 
 //______________________________________________________________________________
-inline void TBufferFile::WriteArray(const UChar_t *c, Int_t n)
+inline void TBufferFile::WriteArray(const UChar_t *c, Long64_t n)
    {        TBufferFile::WriteArray((const Char_t *)c, n); }
 //______________________________________________________________________________
-inline void TBufferFile::WriteArray(const UShort_t *h, Int_t n)
+inline void TBufferFile::WriteArray(const UShort_t *h, Long64_t n)
    {        TBufferFile::WriteArray((const Short_t *)h, n); }
 //______________________________________________________________________________
-inline void TBufferFile::WriteArray(const UInt_t *i, Int_t n)
+inline void TBufferFile::WriteArray(const UInt_t *i, Long64_t n)
    {        TBufferFile::WriteArray((const Int_t *)i, n); }
 //______________________________________________________________________________
-inline void TBufferFile::WriteArray(const ULong64_t *ll, Int_t n)
+inline void TBufferFile::WriteArray(const ULong64_t *ll, Long64_t n)
    {        TBufferFile::WriteArray((const Long64_t *)ll, n); }
 
 //______________________________________________________________________________

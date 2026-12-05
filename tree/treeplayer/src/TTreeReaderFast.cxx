@@ -9,6 +9,7 @@
  *************************************************************************/
 
 #include <climits>
+#include <limits>
 
 #include "TTreeReader.h"
 #include "ROOT/TTreeReaderFast.hxx"
@@ -149,17 +150,16 @@ void TTreeReaderFast::DeregisterValueReader(ROOT::Experimental::Internal::TTreeR
 /// Returned number is the number of events we can process before one of the Value
 /// objects will hit the end of its buffer.
 
-Int_t
-TTreeReaderFast::GetNextRange(Int_t eventNum)
+Long64_t
+TTreeReaderFast::GetNextRange(Long64_t eventNum)
 {
-   Int_t remaining = INT_MAX;
+   Long64_t remaining = std::numeric_limits<Long64_t>::max();
    for (auto &value : fValues) {
-      Int_t valueRemaining = value->GetEvents(eventNum);
+      Long64_t valueRemaining = value->GetEvents(eventNum);
       if (valueRemaining < remaining) {
           remaining = valueRemaining;
       }
    }
-   //printf("TTreeReaderFast::GetNextRange: Starting at %d, remaining events %d.\n", eventNum, remaining);
+   //printf("TTreeReaderFast::GetNextRange: Starting at %lld, remaining events %lld.\n", eventNum, remaining);
    return remaining;
 }
-

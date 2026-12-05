@@ -475,6 +475,13 @@ Int_t TUDPSocket::Send(const TMessage &mess)
    // send the process id's so TRefs work
    SendProcessIDs(mess);
 
+   const auto messageLength = mess.Length();
+   if (messageLength > static_cast<decltype(messageLength)>(std::numeric_limits<Int_t>::max())) {
+      Error("Send", "Message length %zu exceeds the maximum supported size %d.",
+            static_cast<size_t>(messageLength), std::numeric_limits<Int_t>::max());
+      return -1;
+   }
+
    mess.SetLength();   //write length in first word of buffer
 
    if (GetCompressionLevel() > 0 && mess.GetCompressionLevel() == 0)
@@ -484,7 +491,7 @@ Int_t TUDPSocket::Send(const TMessage &mess)
       const_cast<TMessage&>(mess).Compress();
 
    char *mbuf = mess.Buffer();
-   Int_t mlen = mess.Length();
+   Int_t mlen = static_cast<Int_t>(messageLength);
    if (mess.CompBuffer()) {
       mbuf = mess.CompBuffer();
       mlen = mess.CompLength();
