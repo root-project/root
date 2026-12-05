@@ -123,13 +123,14 @@ double RooJeffreysPrior::evaluate() const
     auto& pdf = _nominal.arg();
     RooAbsPdf* clonePdf = static_cast<RooAbsPdf*>(pdf.cloneTree());
     std::unique_ptr<RooArgSet> vars{clonePdf->getParameters(_obsSet)};
+    cacheElm = new CacheElem;
     for (auto* var : static_range_cast<RooRealVar*>(*vars)) {
       auto range = var->getRange();
       double span = range.second - range.first;
       var->setRange(range.first - 0.1*span, range.second + 0.1 * span);
+      cacheElm->_startValues.emplace_back(var, var->getVal(), var->getError());
     }
 
-    cacheElm = new CacheElem;
     cacheElm->_pdf.reset(clonePdf);
     cacheElm->_pdfVariables = std::move(vars);
 
@@ -138,6 +139,14 @@ double RooJeffreysPrior::evaluate() const
 
   auto& cachedPdf = *cacheElm->_pdf;
   auto& pdfVars = *cacheElm->_pdfVariables;
+  // Start each fit from the same point, so that the result doesn't depend on earlier
+  // evaluations. The minimizer takes its initial step sizes from the errors.
+  // clang-format off
+  for (auto &[var, val, err] : cacheElm->_startValues) {
+    var->setVal(val);
+    var->setError(err);
+  }
+  // clang-format on
   pdfVars.assign(_paramSet);
 
   std::unique_ptr<RooDataHist> data( cachedPdf.generateBinned(_obsSet,ExpectedData()) );

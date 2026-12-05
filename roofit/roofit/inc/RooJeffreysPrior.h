@@ -11,6 +11,9 @@
 #include "RooRealProxy.h"
 #include "RooListProxy.h"
 
+#include <tuple>
+#include <vector>
+
 class RooRealVar;
 class RooArgList ;
 
@@ -43,6 +46,7 @@ private:
       // Payload
       std::unique_ptr<RooAbsPdf> _pdf;
       std::unique_ptr<RooArgSet> _pdfVariables;
+      std::vector<std::tuple<RooRealVar *, double, double>> _startValues; ///< Value and error to start each fit from
   };
   mutable RooObjCacheManager _cacheMgr; ///<!
 

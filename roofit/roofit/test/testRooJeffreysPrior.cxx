@@ -40,3 +40,25 @@ TEST(RooJeffreysPrior, CompileForNormSet)
       EXPECT_NEAR(compiledPrior.getVal(), prior.getVal(), 1e-6 * prior.getVal()) << "mu = " << muVal;
    }
 }
+
+// The prior fits a clone of its model, which is kept between evaluations. The
+// result must not depend on where the previous fit ended.
+TEST(RooJeffreysPrior, IndependentOfEarlierEvaluations)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooWorkspace ws;
+   ws.factory("Gaussian::gauss(x[0, -5, 5], mu[0, -3, 3], sigma[1, 0.5, 2])");
+   ws.factory("ExtendPdf::model(gauss, n[100])");
+   RooRealVar &mu = *ws.var("mu");
+
+   RooJeffreysPrior fresh("fresh", "fresh", *ws.pdf("model"), {mu}, {*ws.var("x")});
+   RooJeffreysPrior used("used", "used", *ws.pdf("model"), {mu}, {*ws.var("x")});
+
+   used.getVal();
+   mu.setVal(2.5);
+   const double reference = fresh.getVal();
+   EXPECT_DOUBLE_EQ(used.getVal(), reference);
+   EXPECT_DOUBLE_EQ(used.getVal(), reference);
+   EXPECT_DOUBLE_EQ(fresh.getVal(), reference);
+}
