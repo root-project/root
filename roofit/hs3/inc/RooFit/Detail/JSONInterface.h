@@ -149,13 +149,13 @@ private:
    friend class JSONTree;
    friend class JSONReadRecorder;
 
-   // Owns the values and the nodes of a tree. It is defined in the only source file that knows the JSON library.
+   // Owns the values and the nodes of a tree. It is defined in JSONInterface.cxx, like the values.
    class Storage;
 
    JSONNode(Storage &storage, void *value, std::string key);
 
    Storage *_storage;
-   void *_value; // of the value type of the JSON library
+   void *_value; // of the value type in JSONInterface.cxx
    std::string _key;
 };
 
