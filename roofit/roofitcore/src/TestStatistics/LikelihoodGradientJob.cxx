@@ -273,13 +273,9 @@ void LikelihoodGradientJob::fillGradientWithPrevResult(double *grad, double *pre
       fval_at_x_ = fValAtX;
 
       if (!calculation_is_clean_->gradient) {
-         if (RooFit::MultiProcess::Config::getTimingAnalysis()) {
-            RooFit::MultiProcess::ProcessTimer::start_timer("master:gradient");
-         }
+         RooFit::MultiProcess::ProcessTimer::Section timer{"gradient",
+                                                           RooFit::MultiProcess::Config::getTimingAnalysis()};
          calculate_all();
-         if (RooFit::MultiProcess::Config::getTimingAnalysis()) {
-            RooFit::MultiProcess::ProcessTimer::end_timer("master:gradient");
-         }
       }
 
       // put the results from _grad into *grad

@@ -204,9 +204,33 @@ In this case, a lower number sets the task ahead in the queue.
 Note that in both cases a strict execution order cannot be guaranteed.
 This is because the workers are separate processes that may get unpredictably delayed because of operating system controlled scheduling.
 
-To measure the runtime of tasks, the `TimingAnalysis` option can be switched on by setting the `timingAnalysis` member of the `RooMinimizer::Config` object to `true`.
+### Timing analysis
+To measure the runtime of tasks, the `TimingAnalysis` option can be switched on by setting the `timingAnalysis` member of the `RooMinimizer::Config` object to `true`, or by passing `RooFit::TimingAnalysis(true)` to `RooAbsPdf::fitTo`.
 Note that this is an experimental feature.
-The resulting timing JSON output can be analyzed visually with the `RooFit::MultiProcess::HeatmapAnalyzer` class.
+
+Each time the worker processes shut down, which happens when the last `MultiProcess` job (for example the parallel gradient of a `RooMinimizer`) is destroyed, the master process writes all timings recorded since the program started to `roofit_multiprocess_trace.json` in the working directory.
+Programs that run at the same time need different working directories, or they overwrite each other's trace.
+The file uses the JSON object format of the [Trace Event Format](https://docs.google.com/document/d/1CvAClvFfyA5R-PhYUmn5OOQtYMH4h6I0nSsKchNAySU), so it can be opened in [Perfetto](https://ui.perfetto.dev) or `chrome://tracing`.
+It has one event per line:
+
+```json
+{"traceEvents":[
+{"name":"process_name","ph":"M","pid":4242,"tid":4242,"args":{"name":"master"}},
+{"name":"minimize","ph":"i","pid":4242,"tid":4242,"ts":81.220,"args":{"parameters":["mu","sigma"]}},
+{"name":"gradient","ph":"X","pid":4242,"tid":4242,"ts":2003.512,"dur":916.024},
+{"name":"process_name","ph":"M","pid":4243,"tid":4243,"args":{"name":"worker 0"}},
+{"name":"eval_task:1:0","ph":"X","pid":4243,"tid":4243,"ts":2010.007,"dur":420.250},
+{"name":"eval_partition:RooBinnedL:model_channel1","ph":"X","pid":4243,"tid":4243,"ts":2011.300,"dur":200.040}
+]}
+```
+
+- Each process is one track. It is identified by its process ID in `pid` and `tid`, and named `master` or `worker <i>` by a `process_name` metadata event. New workers are forked after each shutdown, so a program with several parallel fits has several tracks per worker index.
+- `ts` and `dur` are microseconds on `std::chrono::steady_clock`, relative to a time origin shared by all processes.
+- Timed sections are complete events (`"ph":"X"`):
+  - `gradient`: the master computes one gradient with the `LikelihoodGradientJob`.
+  - `eval_task:<job>:<task>`: a worker evaluates a task of a `RooFit::MultiProcess::Job`. Job IDs are unique within the program. The tasks that run during a `gradient` section of the master belong to the gradient job, and for it, task `i` is the partial derivative with respect to parameter `i` of the preceding `minimize` marker.
+  - `eval_partition:<class>:<name>`: one component of a `RooSumL` likelihood is evaluated, on a worker or on the master.
+- `minimize` instant events (`"ph":"i"`) mark each call to `RooMinimizer::minimize()`, which `RooAbsPdf::fitTo` uses, and list the floating parameters in `args.parameters`. Calling `RooMinimizer::migrad()` or the other algorithms directly records no marker.
 
 
 ## Caveats

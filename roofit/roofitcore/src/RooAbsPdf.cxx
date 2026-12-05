@@ -1021,8 +1021,10 @@ std::unique_ptr<RooAbsReal> RooAbsPdf::createNLLImpl(RooAbsData &data, const Roo
  *                                                                                                      determines into how many tasks to split the likelihood, where the default of
  *                                                                                                      zero keeps the automatic task-splitting settings of `RooFit::MultiProcess`.
  * <tr><td> `TimingAnalysis(bool flag)`   <td> **Experimental** - Log timings. This feature logs timings with NewStyle likelihoods on multiple processes simultaneously
- *                                         and outputs the timings at the end of a run to json log files, which can be analyzed with the
- *                                         `RooFit::MultiProcess::HeatmapAnalyzer`. Only works with simultaneous likelihoods.
+ *                                         and writes them to `roofit_multiprocess_trace.json` in the Chrome Trace Event Format, which can be opened in
+ *                                         [Perfetto](https://ui.perfetto.dev). The content is documented in the
+ *                                         [developer notes](https://github.com/root-project/root/blob/master/roofit/doc/developers/test_statistics.md).
+ *                                         Only works with simultaneous likelihoods.
  * </table>
  */
 

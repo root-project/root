@@ -16,18 +16,14 @@ ROOT_LINKER_LIBRARY(RooFitMultiProcess
         src/Job.cxx
         src/Config.cxx
         src/ProcessTimer.cxx
-        src/HeatmapAnalyzer.cxx
     LIBRARIES
         Core
 )
 
-target_link_libraries(RooFitMultiProcess PUBLIC Hist)
 set(RooFitMultiProcess_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/res")
 target_include_directories(RooFitMultiProcess
         PRIVATE ${RooFitMultiProcess_INCLUDE_DIR}
         INTERFACE $<BUILD_INTERFACE:${RooFitMultiProcess_INCLUDE_DIR}>)
-
-target_link_libraries(RooFitMultiProcess PRIVATE nlohmann_json::nlohmann_json)
 
 target_sources(
     RooFitMultiProcess
@@ -37,7 +33,6 @@ target_sources(
     BASE_DIRS inc/ res/ src/
     FILES
       inc/RooFit/MultiProcess/Config.h
-      inc/RooFit/MultiProcess/HeatmapAnalyzer.h
       inc/RooFit/MultiProcess/types.h
       res/RooFit/MultiProcess/Channel.h
       res/RooFit/MultiProcess/JobManager.h
