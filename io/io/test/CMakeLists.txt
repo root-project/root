@@ -7,6 +7,12 @@
 ROOT_ADD_GTEST(RRawFile RRawFile.cxx LIBRARIES RIO)
 ROOT_ADD_GTEST(TFile TFileTests.cxx LIBRARIES RIO)
 ROOT_ADD_GTEST(TBufferFile TBufferFileTests.cxx LIBRARIES RIO)
+ROOT_ADD_GTEST(TStreamerInfoSchemaEvolution TStreamerInfoSchemaEvolution.cxx LIBRARIES RIO)
+ROOT_GENERATE_DICTIONARY(SoAEvolvDict ${CMAKE_CURRENT_SOURCE_DIR}/SoAEvolv.hxx
+                         MODULE TStreamerInfoSchemaEvolution
+                         LINKDEF SoAEvolvLinkDef.h
+                         OPTIONS -inlineInputHeader
+                         DEPENDENCIES RIO)
 ROOT_ADD_GTEST(TBufferMerger TBufferMerger.cxx LIBRARIES RIO Imt Tree)
 ROOT_ADD_GTEST(TBufferJSON TBufferJSONTests.cxx LIBRARIES RIO)
 ROOT_ADD_GTEST(TFileMerger TFileMergerTests.cxx LIBRARIES RIO Tree Hist)
