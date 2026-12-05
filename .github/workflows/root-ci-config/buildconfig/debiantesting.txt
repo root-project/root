@@ -1,4 +1,6 @@
 CMAKE_CXX_STANDARD=23
+builtin_bvh=OFF
+builtin_cdt=OFF
 builtin_llvm=OFF
 builtin_mathtext=OFF
 test_distrdf_pyspark=OFF
