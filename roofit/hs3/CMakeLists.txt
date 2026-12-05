@@ -21,7 +21,14 @@ add_library(hs3cpp OBJECT
   src/JSONInterface.cxx
 )
 set_target_properties(hs3cpp PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_link_libraries(hs3cpp PRIVATE nlohmann_json::nlohmann_json)
+
+# JSONInterface.cxx writes doubles with std::to_chars where the standard library
+# has it for them: GCC 11 and later, libc++ for macOS 13.3 and later.
+CHECK_CXX_SOURCE_COMPILES("#include <charconv>
+int main() { char buf[32]; std::to_chars(buf, buf + 32, 1.5, std::chars_format::scientific); return 0; }" found_double_to_chars)
+if(found_double_to_chars)
+  target_compile_definitions(hs3cpp PRIVATE R__HS3_HAS_DOUBLE_TO_CHARS)
+endif()
 
 set (ROOFITHS3_HEADERS
   RooFit/Detail/JSONInterface.h

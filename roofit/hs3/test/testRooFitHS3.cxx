@@ -338,6 +338,92 @@ TEST(HS3TestUtils, SameValues)
    EXPECT_FALSE(sameNumbers({1.0, 2.0}, {1.0}, 1e-10));
 }
 
+// JSON is written without whitespace, with sorted keys, and with numbers spelled by the shortest digits that read back
+// as the same number. A floating-point number always has a decimal point or an exponent.
+TEST(JSONInterface, WriteAndRead)
+{
+   using RooFit::Detail::JSONNode;
+   using RooFit::Detail::JSONTree;
+   auto text = [](JSONNode const &node) {
+      std::stringstream ss;
+      node.writeJSON(ss);
+      return ss.str();
+   };
+
+   const std::string str = "\"\\/\b\f\n\r\t\x01\x7f \xc3\xa9\xf0\x9f\x98\x80";
+   auto tree = JSONTree::create();
+   JSONNode &root = tree->rootnode().set_map();
+   root["z"] << -3;
+   root["s"] << str;
+   root["b"] << true;
+   root["n"].set_null();
+   root["d"].fill_seq(std::vector<double>{1.0, 0.1, -0.0, 1e-4, 1e-5, 1e14, 1e15, 0.1 + 0.2, 2.5e-300,
+                                          std::numeric_limits<double>::infinity()});
+   const std::string expected = R"({"b":true,"d":[1.0,0.1,-0.0,0.0001,1e-05,100000000000000.0,1e+15,)"
+                                R"(0.30000000000000004,2.5e-300,null],"n":null,"s":"\"\\/\b\f\n\r\t\u0001)"
+                                "\x7f \xc3\xa9\xf0\x9f\x98\x80\",\"z\":-3}";
+   EXPECT_EQ(text(root), expected);
+
+   auto read = JSONTree::create(text(root));
+   EXPECT_EQ(text(read->rootnode()), expected);
+   EXPECT_EQ(read->rootnode()["s"].val(), str);
+   EXPECT_EQ(read->rootnode()["d"].child(7).val_double(), 0.1 + 0.2);
+   EXPECT_EQ(read->rootnode()["z"].val_int(), -3);
+
+   // Escaped characters, also outside of the basic multilingual plane, a byte order mark, an integer zero with a sign,
+   // and integers that don't fit into 64 bits. Nesting as deep as the parser allows.
+   read = JSONTree::create(
+      "\xef\xbb\xbf [\"\\u00e9\\ud83d\\ude00\\/\", 1E2, -0, 18446744073709551615, 18446744073709551616]");
+   EXPECT_EQ(read->rootnode().child(0).val(), "\xc3\xa9\xf0\x9f\x98\x80/");
+   EXPECT_EQ(read->rootnode().child(1).val_double(), 100.);
+   EXPECT_EQ(read->rootnode().child(2).val(), "0");
+   EXPECT_EQ(read->rootnode().child(3).val(), "18446744073709551615");
+   EXPECT_EQ(read->rootnode().child(4).val_double(), 18446744073709551616.);
+   EXPECT_NO_THROW(JSONTree::create(std::string(128, '[') + std::string(128, ']')));
+
+   // A string that is not UTF-8 can't be written.
+   root["s"] << std::string{"\xb5"};
+   EXPECT_THROW(text(root), std::runtime_error);
+}
+
+// Text that is not JSON as RFC 8259 defines it, or that exceeds the limits of the parser (a number too large for a
+// double, too deep nesting), is an std::runtime_error, with the position of the problem.
+TEST(JSONInterface, InvalidText)
+{
+   const std::vector<std::string> invalid{"",
+                                          "{",
+                                          "[1,]",
+                                          R"({"a": 1,})",
+                                          "[01]",
+                                          "[1.]",
+                                          "[.5]",
+                                          "[+1]",
+                                          "[1e400]",
+                                          "[NaN]",
+                                          "[tru]",
+                                          R"(["\x"])",
+                                          R"(["\ud800"])",
+                                          R"(["\udc00"])",
+                                          "[\"a\nb\"]",
+                                          "[\"\xff\"]",
+                                          "[\"\xed\xa0\x80\"]",
+                                          "[1] // comment",
+                                          "[1] 2",
+                                          "{'a': 1}",
+                                          "{a: 1}",
+                                          std::string(129, '[') + std::string(129, ']')};
+   for (std::string const &json : invalid) {
+      EXPECT_THROW(RooFit::Detail::JSONTree::create(json), std::runtime_error) << json;
+   }
+
+   try {
+      RooFit::Detail::JSONTree::create("{\n  \"a\": [1, 2,]\n}");
+      ADD_FAILURE() << "no error";
+   } catch (std::runtime_error const &err) {
+      EXPECT_STREQ(err.what(), "parse error at line 2, column 14: expected a value, but found ']'");
+   }
+}
+
 // Pdfs and functions made with the workspace factory.
 INSTANTIATE_TEST_SUITE_P(
    Factory, RoundTrip,
