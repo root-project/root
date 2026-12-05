@@ -9,6 +9,7 @@
 
 #include "ClingUtils.h"
 #include <cling-compiledata.h>
+#include "cling-targets.h"
 
 #include "cling/Interpreter/CIFactory.h"
 #include "cling/Interpreter/InvocationOptions.h"
@@ -1334,11 +1335,20 @@ namespace {
     if (COpts.Verbose)
       cling::log() << "cling version " << ClingStringify(CLING_VERSION) << '\n';
 
-    llvm::InitializeAllTargetInfos();
-    llvm::InitializeAllTargets();
-    llvm::InitializeAllAsmParsers();
-    llvm::InitializeAllAsmPrinters();
-    llvm::InitializeAllTargetMCs();
+    // Initialize only the LLVM targets cling links against: unlike
+    // llvm::InitializeAll*(), this does not pull in all backends of the LLVM.
+#define CLING_INIT_TARGET(T)                                                   \
+  LLVMInitialize##T##TargetInfo();                                             \
+  LLVMInitialize##T##Target();                                                 \
+  LLVMInitialize##T##TargetMC();
+#define CLING_INIT_ASM_PRINTER(T) LLVMInitialize##T##AsmPrinter();
+#define CLING_INIT_ASM_PARSER(T) LLVMInitialize##T##AsmParser();
+    CLING_FOR_EACH_TARGET(CLING_INIT_TARGET)
+    CLING_FOR_EACH_ASM_PRINTER(CLING_INIT_ASM_PRINTER)
+    CLING_FOR_EACH_ASM_PARSER(CLING_INIT_ASM_PARSER)
+#undef CLING_INIT_TARGET
+#undef CLING_INIT_ASM_PRINTER
+#undef CLING_INIT_ASM_PARSER
 
     // Create an instance builder, passing the LLVMDir and arguments.
     //

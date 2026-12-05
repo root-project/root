@@ -207,6 +207,33 @@ struct InterpreterShutdown {
   }
 };
 
+// Initialize all linked targets (required for device offloading). The list
+// comes from LLVM_TARGETS_TO_BUILD (see BakedArgs.h): unlike
+// llvm::InitializeAll*(), it does not reference the backends of the LLVM that
+// are not linked.
+static void InitializeLinkedTargets() {
+#ifdef CPPINTEROP_FOR_EACH_LLVM_TARGET
+#define CPPINTEROP_INIT_TARGET(T)                                              \
+  LLVMInitialize##T##TargetInfo();                                             \
+  LLVMInitialize##T##Target();                                                 \
+  LLVMInitialize##T##TargetMC();
+#define CPPINTEROP_INIT_ASM_PARSER(T) LLVMInitialize##T##AsmParser();
+#define CPPINTEROP_INIT_ASM_PRINTER(T) LLVMInitialize##T##AsmPrinter();
+  CPPINTEROP_FOR_EACH_LLVM_TARGET(CPPINTEROP_INIT_TARGET)
+  CPPINTEROP_FOR_EACH_LLVM_ASM_PARSER(CPPINTEROP_INIT_ASM_PARSER)
+  CPPINTEROP_FOR_EACH_LLVM_ASM_PRINTER(CPPINTEROP_INIT_ASM_PRINTER)
+#undef CPPINTEROP_INIT_TARGET
+#undef CPPINTEROP_INIT_ASM_PARSER
+#undef CPPINTEROP_INIT_ASM_PRINTER
+#else
+  llvm::InitializeAllTargetInfos();
+  llvm::InitializeAllTargets();
+  llvm::InitializeAllTargetMCs();
+  llvm::InitializeAllAsmParsers();
+  llvm::InitializeAllAsmPrinters();
+#endif
+}
+
 // Function-static storage for interpreters
 static std::deque<InterpreterInfo>&
 GetInterpreters(bool SetCrashHandler = true) {
@@ -219,12 +246,7 @@ GetInterpreters(bool SetCrashHandler = true) {
     if (getenv("CPPINTEROP_LOG") != nullptr)
       CppInterOp::Tracing::InitTracing();
 
-    // Initialize all targets (required for device offloading)
-    llvm::InitializeAllTargetInfos();
-    llvm::InitializeAllTargets();
-    llvm::InitializeAllTargetMCs();
-    llvm::InitializeAllAsmParsers();
-    llvm::InitializeAllAsmPrinters();
+    InitializeLinkedTargets();
 
     // Pipe / OOM / crash handlers replicate what InitLLVM did before it was
     // dropped. Skipped when the host owns LLVM -- they're its decision.

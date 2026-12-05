@@ -364,4 +364,44 @@ if(_clang_resource_dir)
   _baked_string_define(_baked_defines CPPINTEROP_CLANG_RESOURCE_DIR
     "${_clang_resource_dir}")
 endif()
+# Initialize only the LLVM targets CppInterOp links (LLVM_TARGETS_TO_BUILD, see
+# LLVM_LINK_COMPONENTS): llvm::InitializeAll*() references every backend the
+# LLVM was built with, pulling all of them into the link even when an embedding
+# project restricts LLVM_TARGETS_TO_BUILD. AsmParsers.def and AsmPrinters.def
+# tell which targets have an asm parser/printer. Without these defines (e.g. if
+# the .def files cannot be found), CppInterOp.cpp uses llvm::InitializeAll*().
+set(_llvm_config_dir)
+foreach(_dir ${LLVM_INCLUDE_DIRS} ${LLVM_INCLUDE_DIR})
+  if(EXISTS "${_dir}/llvm/Config/AsmPrinters.def")
+    set(_llvm_config_dir "${_dir}/llvm/Config")
+    break()
+  endif()
+endforeach()
+if(_llvm_config_dir AND LLVM_TARGETS_TO_BUILD)
+  file(STRINGS "${_llvm_config_dir}/AsmPrinters.def" _llvm_asm_printers
+       REGEX "^LLVM_ASM_PRINTER\\(")
+  file(STRINGS "${_llvm_config_dir}/AsmParsers.def" _llvm_asm_parsers
+       REGEX "^LLVM_ASM_PARSER\\(")
+  set(_targets "")
+  set(_asm_printers "")
+  set(_asm_parsers "")
+  foreach(_target ${LLVM_TARGETS_TO_BUILD})
+    string(APPEND _targets " X(${_target})")
+    if("LLVM_ASM_PRINTER(${_target})" IN_LIST _llvm_asm_printers)
+      string(APPEND _asm_printers " X(${_target})")
+    endif()
+    if("LLVM_ASM_PARSER(${_target})" IN_LIST _llvm_asm_parsers)
+      string(APPEND _asm_parsers " X(${_target})")
+    endif()
+  endforeach()
+  string(APPEND _baked_defines
+    "#define CPPINTEROP_FOR_EACH_LLVM_TARGET(X)${_targets}\n"
+    "#define CPPINTEROP_FOR_EACH_LLVM_ASM_PRINTER(X)${_asm_printers}\n"
+    "#define CPPINTEROP_FOR_EACH_LLVM_ASM_PARSER(X)${_asm_parsers}\n")
+  message(STATUS "LLVM targets to initialize: ${LLVM_TARGETS_TO_BUILD}")
+else()
+  message(WARNING "llvm/Config/AsmPrinters.def not found in "
+    "${LLVM_INCLUDE_DIRS}, CppInterOp will initialize all LLVM targets")
+endif()
+
 configure_file(BakedArgs.h.in ${CMAKE_CURRENT_BINARY_DIR}/BakedArgs.h @ONLY)
