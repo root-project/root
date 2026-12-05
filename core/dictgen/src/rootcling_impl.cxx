@@ -12,6 +12,7 @@
 #include "rootclingCommandLineOptionsHelp.h"
 
 #include "RConfigure.h"
+#include "clingExtraArgs.h"
 #include "RConversionRuleParser.h"
 #include <ROOT/RConfig.hxx>
 #include <ROOT/FoundationUtils.hxx>
@@ -32,6 +33,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <numeric>
+#include <initializer_list>
 
 
 #ifdef _WIN32
@@ -4149,6 +4151,11 @@ int RootClingMain(int argc,
    // we have to copy it now.
    auto clingArgsInterpreter = clingArgs;
 
+   // ROOT_CLING_EXTRA_ARGS, which TCling also passes at runtime. Inserted first
+   // so that rootcling's own arguments take precedence.
+   const std::initializer_list<const char *> clingExtraArgs{R__CLING_EXTRA_ARGS};
+   clingArgs.insert(clingArgs.begin() + 1, clingExtraArgs.begin(), clingExtraArgs.end());
+
    if (gOptSharedLibFileName.empty()) {
       gOptSharedLibFileName = gOptDictionaryFileName.getValue();
    }
@@ -4235,6 +4242,7 @@ int RootClingMain(int argc,
       }
       clingArgsC.push_back(clingArg.c_str());
    }
+   clingArgsC.insert(clingArgsC.begin() + 1, clingExtraArgs.begin(), clingExtraArgs.end());
 
 
    std::unique_ptr<cling::Interpreter> owningInterpPtr;

@@ -828,6 +828,12 @@ function(ROOT_GENERATE_DICTIONARY dictionary)
         ${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${dictionary_target}.dir/compiler_depend.internal)
   endif()
 
+  # Regenerate ROOT's dictionaries when ROOT_CLING_EXTRA_ARGS changes.
+  set(cling_extra_args_dependency)
+  if(CMAKE_PROJECT_NAME STREQUAL ROOT)
+    set(cling_extra_args_dependency ${CMAKE_BINARY_DIR}/ginclude/clingExtraArgs.h)
+  endif()
+
   #---call rootcling------------------------------------------
   add_custom_command(
     OUTPUT ${dictionary}.cxx ${pcm_name} ${rootmap_name} ${cpp_module_file}
@@ -851,6 +857,7 @@ function(ROOT_GENERATE_DICTIONARY dictionary)
             ${MODULE_LIB_DEPENDENCY} ${ARG_EXTRA_DEPENDENCIES}
             ${runtime_cxxmodule_dependencies}
             ${cxx_std_stamp}
+            ${cling_extra_args_dependency}
     COMMAND_EXPAND_LISTS
   )
 

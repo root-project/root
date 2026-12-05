@@ -203,6 +203,12 @@ option(_wheel_build "ROOT is being packaged as a wheel, do not install .dist-inf
 
 set(gcctoolchain "" CACHE PATH "Set path to GCC toolchain used to build llvm/clang")
 
+# Arguments for the interpreter, both in rootcling and in TCling at runtime, e.g.
+# -D_LIBCPP_DISABLE_AVAILABILITY when libc++ is newer than the macOS deployment
+# target.
+set(ROOT_CLING_EXTRA_ARGS "" CACHE STRING
+    "Semicolon-separated list of arguments that rootcling and the runtime interpreter pass to cling")
+
 # The source archives of the builtin_* options are downloaded during the build,
 # into ROOT_DOWNLOAD_DIR: it is passed as DOWNLOAD_DIR to the ExternalProject_Add
 # call of each archive builtin. An archive that is already there, named as on
