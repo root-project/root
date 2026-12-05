@@ -1003,25 +1003,18 @@ static int cpycppjitmodule_clear(PyObject* m) {
   return 0;
 }
 
-static struct PyModuleDef moduledef = {
-    PyModuleDef_HEAD_INIT,       "libcppjit",           nullptr,
-    sizeof(struct module_state), gcpyrtMethods,         nullptr,
-    cpycppjitmodule_traverse,    cpycppjitmodule_clear, nullptr};
-
 namespace cppjit::cpyrt {
 
 //----------------------------------------------------------------------------
-PyObject* Init() {
-  // Initialization of extension module libcppjit.
+static int Exec(PyObject* module) {
+  // Execution of extension module libcppjit.
 
   // load commonly used python strings
   if (!cpyrt::CreatePyStrings())
-    return nullptr;
+    return -1;
 
   // setup this module
-  gThisModule = PyModule_Create(&moduledef);
-  if (!gThisModule)
-    return nullptr;
+  gThisModule = module;
 
   // keep gThisModule, but do not increase its reference count even as it is
   // borrowed, or a self-referencing cycle would be created
@@ -1035,50 +1028,50 @@ PyObject* Init() {
 
   // inject meta type
   if (!Utility::InitProxy(gThisModule, &CPPScope_Type, "CPPScope"))
-    return nullptr;
+    return -1;
 
   // inject object proxy type
   if (!Utility::InitProxy(gThisModule, &CPPInstance_Type, "CPPInstance"))
-    return nullptr;
+    return -1;
 
   // inject exception object proxy type
   if (!Utility::InitProxy(gThisModule, &CPPExcInstance_Type, "CPPExcInstance"))
-    return nullptr;
+    return -1;
 
   // inject method proxy type
   if (!Utility::InitProxy(gThisModule, &CPPOverload_Type, "CPPOverload"))
-    return nullptr;
+    return -1;
 
   // inject template proxy type
   if (!Utility::InitProxy(gThisModule, &TemplateProxy_Type, "TemplateProxy"))
-    return nullptr;
+    return -1;
 
   // inject property proxy type
   if (!Utility::InitProxy(gThisModule, &CPPDataMember_Type, "CPPDataMember"))
-    return nullptr;
+    return -1;
 
   if (!Utility::InitProxy(gThisModule, &CustomInstanceMethod_Type,
                           "InstanceMethod"))
-    return nullptr;
+    return -1;
 
   if (!Utility::InitProxy(gThisModule, &TupleOfInstances_Type, "InstanceArray"))
-    return nullptr;
+    return -1;
 
   if (!Utility::InitProxy(gThisModule, &LowLevelView_Type, "LowLevelView"))
-    return nullptr;
+    return -1;
 
   if (!Utility::InitProxy(gThisModule, &PyNullPtr_t_Type, "nullptr_t"))
-    return nullptr;
+    return -1;
 
   // custom iterators
   if (PyType_Ready(&InstanceArrayIter_Type) < 0)
-    return nullptr;
+    return -1;
 
   if (PyType_Ready(&IndexIter_Type) < 0)
-    return nullptr;
+    return -1;
 
   if (PyType_Ready(&VectorIter_Type) < 0)
-    return nullptr;
+    return -1;
 
   // inject identifiable nullptr and default
   gNullPtrObject = (PyObject*)&_cpyrt_NullPtrStruct;
@@ -1114,7 +1107,30 @@ PyObject* Init() {
   static MemoryRegulator s_memory_regulator;
 
   Py_INCREF(gThisModule);
-  return gThisModule;
+  return 0;
 }
+
+} // namespace cppjit::cpyrt
+
+// Multi-phase initialization, so that the module can declare that it doesn't
+// need the GIL and importing it doesn't re-enable it on free-threaded Python.
+// There is no Py_mod_create slot: Python then creates a plain module object
+// from moduledef (including its module_state), and Exec fills it in.
+static PyModuleDef_Slot gcpyrtSlots[] = {
+    {Py_mod_exec, (void*)cppjit::cpyrt::Exec},
+#ifdef Py_GIL_DISABLED
+    {Py_mod_gil, Py_MOD_GIL_NOT_USED},
+#endif
+    {0, nullptr}};
+
+static struct PyModuleDef moduledef = {
+    PyModuleDef_HEAD_INIT,       "libcppjit",           nullptr,
+    sizeof(struct module_state), gcpyrtMethods,         gcpyrtSlots,
+    cpycppjitmodule_traverse,    cpycppjitmodule_clear, nullptr};
+
+namespace cppjit::cpyrt {
+
+//----------------------------------------------------------------------------
+PyObject* Init() { return PyModuleDef_Init(&moduledef); }
 
 } // namespace cppjit::cpyrt
