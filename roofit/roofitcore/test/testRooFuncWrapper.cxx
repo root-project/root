@@ -666,15 +666,7 @@ auto testValues = testing::Values(
                    "expr::gauss_func('std::exp(-0.5*(x - mean) * (x - mean) / (sigma * sigma))', {x, mean, sigma})",
                    "WrapperPdf::model(gauss_func)"},
                   6e-3, true),
-   param12
-// The following test for RooFunctorBinding and friends fails on Windows with the following error:
-//   CMake Error at C:/ROOT-CI/src/cmake/modules/RootTestDriver.cmake:253 (message):
-//     error code: Access violation
-#if !defined(_MSC_VER) || defined(R__ENABLE_BROKEN_WIN_TESTS)
-   ,
-   param13
-#endif
-);
+   param12, param13);
 
 INSTANTIATE_TEST_SUITE_P(RooFuncWrapper, FactoryTest, testValues,
                          [](testing::TestParamInfo<FactoryTest::ParamType> const &paramInfo) {
