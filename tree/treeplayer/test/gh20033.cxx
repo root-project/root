@@ -442,13 +442,13 @@ struct GH20033SameBranchName
    : public ::testing::TestWithParam<std::tuple<bool, bool, bool, bool, std::string, std::string, std::string,
                                                 std::string, std::string, std::string>> {
 
-   constexpr static std::array<const char *, 2> fStepZeroFileNames{"tree_gh20033_samebranchname_stepzero_0.root",
-                                                                   "tree_gh20033_samebranchname_stepzero_1.root"};
+   constexpr static std::array<const char *, 2> fStepZeroFilePrefixes{"tree_gh20033_samebranchname_stepzero_0",
+                                                                      "tree_gh20033_samebranchname_stepzero_1"};
 
-   constexpr static auto fStepOneFileName{"tree_gh20033_samebranchname_stepone.root"};
-   constexpr static auto fStepTwoFileName{"tree_gh20033_samebranchname_steptwo.root"};
-   constexpr static auto fStepThreeFileName{"tree_gh20033_samebranchname_stepthree.root"};
-   constexpr static auto fStepFourFileName{"tree_gh20033_samebranchname_stepfour.root"};
+   constexpr static auto fStepOneFilePrefix{"tree_gh20033_samebranchname_stepone"};
+   constexpr static auto fStepTwoFilePrefix{"tree_gh20033_samebranchname_steptwo"};
+   constexpr static auto fStepThreeFilePrefix{"tree_gh20033_samebranchname_stepthree"};
+   constexpr static auto fStepFourFilePrefix{"tree_gh20033_samebranchname_stepfour"};
 
    constexpr static auto fStepZeroTreeName{"step0tree"};
    constexpr static auto fStepOneTreeName{"step1tree"};
@@ -487,41 +487,44 @@ struct GH20033SameBranchName
       file->Write();
    }
 
-   GH20033SameBranchName()
+   static std::string GetFileName(const char *prefix, const char *treename)
    {
-      auto &&[_1, _2, _3, _4, stepZeroScan, stepOneScan, stepTwoScan, stepThreeScan, stepFourScan, _5] = GetParam();
-
-      // All scan strings are empty, we will skip the test, avoid useless work here
-      if (stepZeroScan.empty() && stepOneScan.empty() && stepTwoScan.empty() && stepThreeScan.empty() &&
-          stepFourScan.empty())
-         return;
-
-      // We want to write out TTrees in files which might have either the same name of the TChain that will
-      // wrap them, or their own different name than the one of the TChain that will wrap them later in the
-      // test.
-      WriteData(fStepZeroFileNames[0], (stepZeroScan.empty() ? fStepZeroTreeName : stepZeroScan.c_str()), 0,
-                fTotalEntries / 2);
-      WriteData(fStepZeroFileNames[1], (stepZeroScan.empty() ? fStepZeroTreeName : stepZeroScan.c_str()),
-                fTotalEntries / 2, fTotalEntries);
-      WriteData(fStepOneFileName, (stepOneScan.empty() ? fStepOneTreeName : stepOneScan.c_str()), 100,
-                100 + fTotalEntries);
-      WriteData(fStepTwoFileName, (stepTwoScan.empty() ? fStepTwoTreeName : stepTwoScan.c_str()), 200,
-                200 + fTotalEntries);
-      WriteData(fStepThreeFileName, (stepThreeScan.empty() ? fStepThreeTreeName : stepThreeScan.c_str()), 300,
-                300 + fTotalEntries);
-      WriteData(fStepFourFileName, (stepFourScan.empty() ? fStepFourTreeName : stepFourScan.c_str()), 400,
-                400 + fTotalEntries);
+      return std::string(prefix) + "_" + treename + ".root";
    }
 
-   ~GH20033SameBranchName()
+   static void SetUpTestSuite()
    {
-      for (const auto &fileName : fStepZeroFileNames)
-         std::remove(fileName);
+      // We want to write out TTrees in files which might have either the same name of the TChain that will
+      // wrap them, or their own different name than the one of the TChain that will wrap them later in the
+      // test. Each tree name gets its own file, so that every file holds a single tree.
+      for (const char *treename : {fStepZeroTreeName, fStepZeroChainName}) {
+         WriteData(GetFileName(fStepZeroFilePrefixes[0], treename).c_str(), treename, 0, fTotalEntries / 2);
+         WriteData(GetFileName(fStepZeroFilePrefixes[1], treename).c_str(), treename, fTotalEntries / 2, fTotalEntries);
+      }
+      for (const char *treename : {fStepOneTreeName, fStepOneChainName})
+         WriteData(GetFileName(fStepOneFilePrefix, treename).c_str(), treename, 100, 100 + fTotalEntries);
+      for (const char *treename : {fStepTwoTreeName, fStepTwoChainName})
+         WriteData(GetFileName(fStepTwoFilePrefix, treename).c_str(), treename, 200, 200 + fTotalEntries);
+      for (const char *treename : {fStepThreeTreeName, fStepThreeChainName})
+         WriteData(GetFileName(fStepThreeFilePrefix, treename).c_str(), treename, 300, 300 + fTotalEntries);
+      for (const char *treename : {fStepFourTreeName, fStepFourChainName})
+         WriteData(GetFileName(fStepFourFilePrefix, treename).c_str(), treename, 400, 400 + fTotalEntries);
+   }
 
-      std::remove(fStepOneFileName);
-      std::remove(fStepTwoFileName);
-      std::remove(fStepThreeFileName);
-      std::remove(fStepFourFileName);
+   static void TearDownTestSuite()
+   {
+      for (const char *treename : {fStepZeroTreeName, fStepZeroChainName})
+         for (const auto &prefix : fStepZeroFilePrefixes)
+            std::remove(GetFileName(prefix, treename).c_str());
+
+      for (const char *treename : {fStepOneTreeName, fStepOneChainName})
+         std::remove(GetFileName(fStepOneFilePrefix, treename).c_str());
+      for (const char *treename : {fStepTwoTreeName, fStepTwoChainName})
+         std::remove(GetFileName(fStepTwoFilePrefix, treename).c_str());
+      for (const char *treename : {fStepThreeTreeName, fStepThreeChainName})
+         std::remove(GetFileName(fStepThreeFilePrefix, treename).c_str());
+      for (const char *treename : {fStepFourTreeName, fStepFourChainName})
+         std::remove(GetFileName(fStepFourFilePrefix, treename).c_str());
    }
 };
 
@@ -549,8 +552,8 @@ TEST_P(GH20033SameBranchName, Test)
    // to recreate the scenarios when one component of the friendship chain
    // is a TChain switching to a new TTree and thus triggering the update
    auto stepZeroDataset = std::make_unique<TChain>(fStepZeroChainName);
-   for (const auto &fileName : fStepZeroFileNames)
-      stepZeroDataset->Add((std::string(fileName) + "?#" + stepZeroToDiskName).c_str());
+   for (const auto &prefix : fStepZeroFilePrefixes)
+      stepZeroDataset->Add((GetFileName(prefix, stepZeroToDiskName) + "?#" + stepZeroToDiskName).c_str());
 
    // Step one dataset, can be a TChain or a standalone TTree.
    // In the former case, the first tree of the TChain is used
@@ -559,12 +562,12 @@ TEST_P(GH20033SameBranchName, Test)
    std::unique_ptr<TTree> stepOneDataset{};
    if (stepOneTChain) {
       auto chain = std::make_unique<TChain>(fStepOneChainName);
-      chain->Add((std::string(fStepOneFileName) + "?#" + stepOneToDiskName).c_str());
+      chain->Add((GetFileName(fStepOneFilePrefix, stepOneToDiskName) + "?#" + stepOneToDiskName).c_str());
       chain->GetEntry(0);
       chain->GetTree()->AddFriend(stepZeroDataset.get());
       stepOneDataset = std::move(chain);
    } else {
-      stepOneFileLifeLine = std::make_unique<TFile>(fStepOneFileName);
+      stepOneFileLifeLine = std::make_unique<TFile>(GetFileName(fStepOneFilePrefix, stepOneToDiskName).c_str());
       stepOneDataset = std::unique_ptr<TTree>{stepOneFileLifeLine->Get<TTree>(stepOneToDiskName)};
       stepOneDataset->AddFriend(stepZeroDataset.get());
    }
@@ -576,12 +579,12 @@ TEST_P(GH20033SameBranchName, Test)
    std::unique_ptr<TTree> stepTwoDataset{};
    if (stepTwoTChain) {
       auto chain = std::make_unique<TChain>(fStepTwoChainName);
-      chain->Add((std::string(fStepTwoFileName) + "?#" + stepTwoToDiskName).c_str());
+      chain->Add((GetFileName(fStepTwoFilePrefix, stepTwoToDiskName) + "?#" + stepTwoToDiskName).c_str());
       chain->GetEntry(0);
       chain->GetTree()->AddFriend(stepOneDataset.get());
       stepTwoDataset = std::move(chain);
    } else {
-      stepTwoFileLifeLine = std::make_unique<TFile>(fStepTwoFileName);
+      stepTwoFileLifeLine = std::make_unique<TFile>(GetFileName(fStepTwoFilePrefix, stepTwoToDiskName).c_str());
       stepTwoDataset = std::unique_ptr<TTree>{stepTwoFileLifeLine->Get<TTree>(stepTwoToDiskName)};
       stepTwoDataset->AddFriend(stepOneDataset.get());
    }
@@ -593,12 +596,12 @@ TEST_P(GH20033SameBranchName, Test)
    std::unique_ptr<TTree> stepThreeDataset{};
    if (stepThreeTChain) {
       auto chain = std::make_unique<TChain>(fStepThreeChainName);
-      chain->Add((std::string(fStepThreeFileName) + "?#" + stepThreeToDiskName).c_str());
+      chain->Add((GetFileName(fStepThreeFilePrefix, stepThreeToDiskName) + "?#" + stepThreeToDiskName).c_str());
       chain->GetEntry(0);
       chain->GetTree()->AddFriend(stepTwoDataset.get());
       stepThreeDataset = std::move(chain);
    } else {
-      stepThreeFileLifeLine = std::make_unique<TFile>(fStepThreeFileName);
+      stepThreeFileLifeLine = std::make_unique<TFile>(GetFileName(fStepThreeFilePrefix, stepThreeToDiskName).c_str());
       stepThreeDataset = std::unique_ptr<TTree>{stepThreeFileLifeLine->Get<TTree>(stepThreeToDiskName)};
       stepThreeDataset->AddFriend(stepTwoDataset.get());
    }
@@ -610,12 +613,12 @@ TEST_P(GH20033SameBranchName, Test)
    std::unique_ptr<TTree> stepFourDataset{};
    if (stepFourTChain) {
       auto chain = std::make_unique<TChain>(fStepFourChainName);
-      chain->Add((std::string(fStepFourFileName) + "?#" + stepFourToDiskName).c_str());
+      chain->Add((GetFileName(fStepFourFilePrefix, stepFourToDiskName) + "?#" + stepFourToDiskName).c_str());
       chain->GetEntry(0);
       chain->GetTree()->AddFriend(stepThreeDataset.get());
       stepFourDataset = std::move(chain);
    } else {
-      stepFourFileLifeLine = std::make_unique<TFile>(fStepFourFileName);
+      stepFourFileLifeLine = std::make_unique<TFile>(GetFileName(fStepFourFilePrefix, stepFourToDiskName).c_str());
       stepFourDataset = std::unique_ptr<TTree>{stepFourFileLifeLine->Get<TTree>(stepFourToDiskName)};
       stepFourDataset->AddFriend(stepThreeDataset.get());
    }
