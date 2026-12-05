@@ -16,6 +16,7 @@
 
 #include "RooAbsProxy.h"
 #include "RooArgSet.h"
+#include "RooListProxy.h"
 
 #include <ostream>
 
@@ -61,3 +62,6 @@ void RooAbsProxy::print(std::ostream& os, bool /*addContents*/) const
 {
   os << name() << std::endl;
 }
+
+template class RooCollectionProxy<RooArgList>;
+template class RooCollectionProxy<RooArgSet>;
