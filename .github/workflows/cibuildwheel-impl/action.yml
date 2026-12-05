@@ -15,6 +15,13 @@ runs:
       uses: pypa/cibuildwheel@v4.3.0
       env:
         CIBW_BUILD: ${{ inputs.build-tag }}
+        # All Python versions share one CMake build directory (the runner is mounted at /host on Linux)
+        CIBW_CONFIG_SETTINGS_LINUX: build-dir=/host${{ runner.temp }}/rootbuild
+        CIBW_CONFIG_SETTINGS_MACOS: build-dir=${{ runner.temp }}/rootbuild
+
+    - name: Merge the wheels of all Python versions into one wheel
+      shell: bash
+      run: python3 "${{ github.action_path }}/merge_wheels.py" wheelhouse
 
     - name: Upload wheel
       uses: actions/upload-artifact@v6
