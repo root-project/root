@@ -6,16 +6,12 @@ ROOTTEST_ADD_TEST(V5Formula
 ROOTTEST_GENERATE_DICTIONARY(libRtObjDict
                              RtObj.h
                              LINKDEF RtObjLinkDef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-io-clones-RtObjDict-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_GENERATE_EXECUTABLE(tester
                              tester.C
-                             LIBRARIES Core RIO libRtObjDictlibgen
-                             FIXTURES_REQUIRED root-io-clones-RtObjDict-fixture
-                             FIXTURES_SETUP root-io-clones-tester-fixture)
+                             LIBRARIES Core RIO libRtObjDictlibgen)
 
 ROOTTEST_ADD_TEST(clone
                   EXEC ./tester
-                  OUTREF clone.ref
-                  FIXTURES_REQUIRED root-io-clones-tester-fixture)
+                  OUTREF clone.ref)

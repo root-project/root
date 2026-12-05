@@ -8,16 +8,14 @@ ROOTTEST_GENERATE_DICTIONARY(libDataModelCond
                   libcond/libcondProjectInstances.h
                   LINKDEF libcond/libcondLinkDef.h
                   SOURCES libcond/libcondProjectSource.cxx
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_SETUP root-io-datamodelevolution-stl-libDataModelCond-fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
 
 
 ROOTTEST_ADD_TEST(MapContent
                   MACRO execMapContent.C+
                   OUTREF execMapContent.ref
                   COPY_TO_BUILDDIR cond09_mc.000029.gen.COND._0002.pool.root
-                  LABELS longtest
-                  FIXTURES_REQUIRED root-io-datamodelevolution-stl-libDataModelCond-fixture)
+                  LABELS longtest)
 
 ROOTTEST_COMPILE_MACRO(writeFile.C
                   FIXTURES_SETUP root-io-datamodelevolution-stl-writeFile-compile-fixture)

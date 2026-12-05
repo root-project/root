@@ -10,11 +10,9 @@ endif()
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(fwdDeclarations
                                     fwdDeclarations.h
                                     SELECTION fwdDeclarations_selection.xml
-                                    NO_ROOTMAP
-                                    FIXTURES_SETUP root-meta-fwdDecls-fwdDeclarations-fixture)
+                                    NO_ROOTMAP)
 
 ROOTTEST_ADD_TEST(fwdDeclarations
                   MACRO execfwdDeclarations.C
                   OUTREF execfwdDeclarations.ref
-                  ${WILLFAIL_ON_WIN32}
-                  FIXTURES_REQUIRED root-meta-fwdDecls-fwdDeclarations-fixture)
+                  ${WILLFAIL_ON_WIN32})

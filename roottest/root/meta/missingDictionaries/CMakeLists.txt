@@ -81,18 +81,17 @@ foreach(_mask IN LISTS _masks)
   endforeach()
   string(APPEND _selection "</lcgdict>\n")
   set(_selection_file "${CMAKE_CURRENT_BINARY_DIR}/partial${_mask}.xml")
-  file(WRITE "${_selection_file}" "${_selection}")
-  set(_fixture "root-meta-missingDictionaries-${_mask}-fixture")
+  # Unlike file(WRITE), this keeps the timestamp if the content is unchanged,
+  # so that rerunning CMake does not regenerate the dictionaries.
+  file(CONFIGURE OUTPUT "${_selection_file}" CONTENT "${_selection}" @ONLY)
 
   ROOTTEST_GENERATE_REFLEX_DICTIONARY(missingDictionaries${_mask}
                                       header.h
                                       SELECTION "${_selection_file}"
-                                      NO_ROOTMAP
-                                      FIXTURES_SETUP ${_fixture})
+                                      NO_ROOTMAP)
 
   ROOTTEST_ADD_TEST(missingDictionaries${_mask}
                     MACRO checkMissingDictionaries.C
                     MACROARG
-                      "${_mask},\"$<TARGET_FILE:${targetname_libgen}>\""
-                    FIXTURES_REQUIRED ${_fixture})
+                      "${_mask},\"$<TARGET_FILE:${targetname_libgen}>\"")
 endforeach()

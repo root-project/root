@@ -22,8 +22,7 @@ endif()
 ROOTTEST_GENERATE_DICTIONARY(masterDict       master.h       NO_CXXMODULE LINKDEF masterLinkDef.h)
 ROOTTEST_GENERATE_DICTIONARY(forwardDict      forward.C      NO_CXXMODULE LINKDEF linkdef.h)
 ROOTTEST_GENERATE_DICTIONARY(constructorDict  constructor.hh NO_CXXMODULE LINKDEF linkdef.h)
-ROOTTEST_GENERATE_DICTIONARY(typenameTestDict typenameTest.C NO_CXXMODULE LINKDEF linkdef.h
-                             FIXTURES_SETUP cling-template-typenameTestDict-fixture)
+ROOTTEST_GENERATE_DICTIONARY(typenameTestDict typenameTest.C NO_CXXMODULE LINKDEF linkdef.h)
 
 ROOTTEST_COMPILE_MACRO(usingtemplate.C
                        FIXTURES_SETUP cling-template-usingtemplate-fixture)
@@ -40,7 +39,7 @@ ROOTTEST_COMPILE_MACRO(templatefriend.cxx
 ROOTTEST_ADD_TEST(runtemplatefriend
                   MACRO runtemplatefriend.C
                   OUTREF templatefriend.ref
-                  FIXTURES_REQUIRED cling-template-templatefriend-fixture cling-template-typenameTestDict-fixture
+                  FIXTURES_REQUIRED cling-template-templatefriend-fixture
                   LABELS roottest regression cling)
 
 ROOTTEST_ADD_TEST(interpreted

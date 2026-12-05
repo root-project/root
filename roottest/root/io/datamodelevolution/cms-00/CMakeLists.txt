@@ -19,30 +19,26 @@ ROOTTEST_ADD_TEST(ReadRename2
 ROOTTEST_GENERATE_DICTIONARY(libDataModelV1_dictcint
                   DataModelV1.h
                   LINKDEF DataModelV1LinkDef.h
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_SETUP root-io-datamodelevolution-cms-00-libDataModelV1_dictcint-fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(libDataModelV1_dictrflx
                   DataModelV1.h
                   SELECTION DataModelV1_selection.xml
                   LIBNAME libDataModelV1_dictrflx
                   NO_ROOTMAP
-                  LIBRARIES Smatrix
-                  FIXTURES_SETUP root-io-datamodelevolution-cms-00-libDataModelV1_dictrflx-fixture)
+                  LIBRARIES Smatrix)
 
 ROOTTEST_GENERATE_DICTIONARY(libDataModelV2_dictcint
                   DataModelV2.h
                   LINKDEF DataModelV2LinkDef.h
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_SETUP root-io-datamodelevolution-cms-00-libDataModelV2_dictcint-fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(libDataModelV2_dictrflx
                   DataModelV2.h
                   SELECTION DataModelV2_selection.xml
                   LIBNAME libDataModelV2_dictrflx
                   NO_ROOTMAP
-                  LIBRARIES Smatrix
-                  FIXTURES_SETUP root-io-datamodelevolution-cms-00-libDataModelV2_dictrflx-fixture)
+                  LIBRARIES Smatrix)
 
 ROOTTEST_COMPILE_MACRO(test1.cxx
                        FIXTURES_SETUP root-io-datamodelevolution-cms-00-test1-compile-fixture)
@@ -54,8 +50,7 @@ ROOTTEST_ADD_TEST(test1
                   MACRO test1.cxx+
                   OUTREF test1.ref
                   LABELS longtest
-                  FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV1_dictcint-fixture
-                                    root-io-datamodelevolution-cms-00-test1-compile-fixture
+                  FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-test1-compile-fixture
                   FIXTURES_SETUP root-io-datamodelevolution-cms-00-test1-fixture)
 
 ROOTTEST_ADD_TEST(reflex_test1
@@ -63,8 +58,7 @@ ROOTTEST_ADD_TEST(reflex_test1
                   MACROARG "\"r\""
                   OUTREF reflex_test1.ref
                   LABELS longtest
-                  FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV1_dictrflx-fixture
-                                    root-io-datamodelevolution-cms-00-test1-compile-fixture
+                  FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-test1-compile-fixture
                   FIXTURES_SETUP root-io-datamodelevolution-cms-00-reflex-test1-fixture)
 
 ROOTTEST_ADD_TEST(read_test1
@@ -94,8 +88,7 @@ if(NOT ClingWorkAroundNoPrivateClassIO)
                      OUTREF test2.ref
                      WILLFAIL
                      LABELS longtest
-                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV2_dictcint-fixture
-                                       root-io-datamodelevolution-cms-00-test1-fixture
+                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-test1-fixture
                                        root-io-datamodelevolution-cms-00-test2-compile-fixture)
 
    ROOTTEST_ADD_TEST(reflex_test2
@@ -104,8 +97,7 @@ if(NOT ClingWorkAroundNoPrivateClassIO)
                      OUTREF reflex_test2.ref
                      WILLFAIL
                      LABELS longtest
-                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV2_dictrflx-fixture
-                                       root-io-datamodelevolution-cms-00-reflex-test1-fixture
+                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-reflex-test1-fixture
                                        root-io-datamodelevolution-cms-00-test2-compile-fixture)
 
    ROOTTEST_ADD_TEST(test3
@@ -113,8 +105,7 @@ if(NOT ClingWorkAroundNoPrivateClassIO)
                      OUTREF test3.ref
                      WILLFAIL
                      LABELS longtest
-                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV2_dictcint-fixture
-                                       root-io-datamodelevolution-cms-00-test1-fixture
+                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-test1-fixture
                                        root-io-datamodelevolution-cms-00-test3-compile-fixture)
 
    ROOTTEST_ADD_TEST(reflex_test3
@@ -123,7 +114,6 @@ if(NOT ClingWorkAroundNoPrivateClassIO)
                      OUTREF reflex_test3.ref
                      WILLFAIL
                      LABELS longtest
-                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-libDataModelV2_dictrflx-fixture
-                                       root-io-datamodelevolution-cms-00-reflex-test1-fixture
+                     FIXTURES_REQUIRED root-io-datamodelevolution-cms-00-reflex-test1-fixture
                                        root-io-datamodelevolution-cms-00-test3-compile-fixture)
 endif()

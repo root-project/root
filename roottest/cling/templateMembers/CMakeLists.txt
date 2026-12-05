@@ -32,11 +32,9 @@ ROOTTEST_GENERATE_DICTIONARY(opdict operator.C NO_CXXMODULE LINKDEF linkdef.h)
 ROOTTEST_GENERATE_DICTIONARY(libtemplateMembersDict
                              templateMembersClasses.h
                              LINKDEF templateMembersLinkdef.h
-                             NO_CXXMODULE
-                             FIXTURES_SETUP cling-templateMembers-libtemplateMembersDict-fixture)
+                             NO_CXXMODULE)
 
 ROOTTEST_COMPILE_MACRO(templateMembers.C
-                       FIXTURES_REQUIRED cling-templateMembers-libtemplateMembersDict-fixture
                        FIXTURES_SETUP cling-templateMembers-templateMembers-fixture)
 
 ROOTTEST_ADD_TEST(runtemplateMembers-interprter
@@ -45,13 +43,11 @@ ROOTTEST_ADD_TEST(runtemplateMembers-interprter
                   OUTCNVCMD grep -v -e "Processing" -e "Mem"
                   PRECMD ${CMAKE_COMMAND} -E remove -f ${CMAKE_CURRENT_BINARY_DIR}/templateMembersCode_C${CMAKE_SHARED_LIBRARY_SUFFIX} ${CMAKE_CURRENT_BINARY_DIR}/templateMembersCode_C_ACLiC_dict_rdict.pcm
                   FIXTURES_REQUIRED cling-templateMembers-templateMembers-fixture
-                                    cling-templateMembers-libtemplateMembersDict-fixture
                   FIXTURES_SETUP cling-templateMembers-runtemplateMembers-interprter-fixture
                   LABELS roottest regression cling)
 
 ROOTTEST_COMPILE_MACRO(templateMembersCode.C
                         FIXTURES_REQUIRED cling-templateMembers-runtemplateMembers-interprter-fixture
-                                          cling-templateMembers-libtemplateMembersDict-fixture
                         FIXTURES_SETUP cling-templateMembers-templateMembersCode-fixture)
 
 ROOTTEST_ADD_TEST(runtemplateMemberscompiled
@@ -59,6 +55,5 @@ ROOTTEST_ADD_TEST(runtemplateMemberscompiled
                   MACROARG true
                   OUTCNVCMD grep -v -e "Processing" -e "Mem"
                   FIXTURES_REQUIRED cling-templateMembers-templateMembers-fixture
-                                    cling-templateMembers-libtemplateMembersDict-fixture
                                     cling-templateMembers-templateMembersCode-fixture
                   LABELS roottest regression cling)

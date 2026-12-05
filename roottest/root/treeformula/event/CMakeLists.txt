@@ -20,7 +20,6 @@ foreach(split 0 1 9 -2 -1)
   set(_file_name  Event.${_smode}.split${_sname}.root)
   ROOTTEST_ADD_TEST(write-${_smode}-${_sname}
                     COMMAND ${CMAKE_BINARY_DIR}/roottest/root/io/event/TestIoEvent ${_size} ${_comp} ${split} ${_action} ${_tracks} ${_file_name}
-                    FIXTURES_REQUIRED root-io-event-TestIoEvent-fixture
                     FIXTURES_SETUP root-treeformula-event-write-${_sname}-fixture)
 
   if(${split} EQUAL 0)
@@ -30,8 +29,7 @@ foreach(split 0 1 9 -2 -1)
                     ROOTEXE_OPTS -e "gSystem->AddIncludePath(\"-I${CMAKE_SOURCE_DIR}/roottest/root/io/event\")"
                                  -e "gSystem->AddDynamicPath(\"${CMAKE_BINARY_DIR}/roottest/root/io/event\")"
                                  -e "gSystem->Load(\"libTestIoEvent\")"
-                    FIXTURES_REQUIRED root-io-event-libTestIoEvent-fixture
-                                      root-treeformula-event-write-${_sname}-fixture
+                    FIXTURES_REQUIRED root-treeformula-event-write-${_sname}-fixture
                     FIXTURES_SETUP root-treeformula-event-reference-fixture)
   endif()
 
@@ -40,8 +38,7 @@ foreach(split 0 1 9 -2 -1)
                     MACRO dt_RunDrawTest.C+
                     MACROARG "\"${_file_name}\",${mode}"
                     ROOTEXE_OPTS -e "gSystem->AddDynamicPath(\"${CMAKE_BINARY_DIR}/roottest/root/io/event\")"
-                    FIXTURES_REQUIRED root-io-event-libTestIoEvent-fixture
-                                      root-treeformula-event-RunDrawTest-fixture
+                    FIXTURES_REQUIRED root-treeformula-event-RunDrawTest-fixture
                                       root-treeformula-event-reference-fixture
                                       root-treeformula-event-write-${_sname}-fixture)
 

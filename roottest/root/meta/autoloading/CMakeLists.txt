@@ -3,23 +3,19 @@ ROOTTEST_ADD_TESTDIRS()
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(classes
                                     classes.h
                                     SELECTION classes_selection.xml
-                                    NO_ROOTMAP
-                                    FIXTURES_SETUP root-meta-autoloading-classes-fixture)
+                                    NO_ROOTMAP)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(ROOT7114classes
                                     ROOT7114classes.h
-                                    SELECTION ROOT7114classes_selection.xml
-                                    FIXTURES_SETUP root-meta-autoloading-ROOT7114classes-fixture)
+                                    SELECTION ROOT7114classes_selection.xml)
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(TriggerTypeDefs
                                     TriggerTypeDefs.h
-                                    SELECTION TriggerTypeDefs_selection.xml
-                                    FIXTURES_SETUP root-meta-autoloading-TriggerTypeDefs-fixture)
+                                    SELECTION TriggerTypeDefs_selection.xml)
 
 ROOTTEST_ADD_TEST(ROOT7114
                   MACRO assertROOT7114.C
-                  OUTREF assertROOT7114.ref
-                  FIXTURES_REQUIRED root-meta-autoloading-ROOT7114classes-fixture)
+                  OUTREF assertROOT7114.ref)
 
 ROOTTEST_ADD_TEST(AutoLoadEntriesAsSelected
                   MACRO execAutoLoadEntriesAsSelected.C
@@ -32,14 +28,12 @@ ROOTTEST_ADD_TEST(AutoloadOnInclusion
 
 ROOTTEST_ADD_TEST(execTriggerTypedefs
                   MACRO execTriggerTypedefs.C
-                  OUTREF execTriggerTypedefs.ref
-                  FIXTURES_REQUIRED root-meta-autoloading-TriggerTypeDefs-fixture)
+                  OUTREF execTriggerTypedefs.ref)
 
 ROOTTEST_ADD_TEST(typeDefAutoloading
                   MACRO exectypeDefAutoloading.C
                   COPY_TO_BUILDDIR exectypeDefAutoloading.rootmap
-                  OUTREF exectypeDefAutoloading.ref
-                  FIXTURES_REQUIRED root-meta-autoloading-classes-fixture)
+                  OUTREF exectypeDefAutoloading.ref)
 
 ROOTTEST_ADD_TEST(Typeinfo
                   MACRO execTypeinfo.cxx+

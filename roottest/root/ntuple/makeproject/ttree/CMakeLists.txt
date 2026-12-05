@@ -5,7 +5,6 @@ ROOTTEST_GENERATE_DICTIONARY(
   LINKDEF ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_makeproject_header_LinkDef.h
   # Otherwise TFile::MakeProject will find the dictionary module and will not generate the corresponding class header
   NO_ROOTMAP NO_CXXMODULE
-  FIXTURES_SETUP generated_event_dictionary_ttree
 )
 
 # MakeProject with TTree data
@@ -14,12 +13,10 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_ttree
   write_ttree.cxx ttree_event_dict.cxx
   LIBRARIES Core RIO Tree
-  FIXTURES_REQUIRED generated_event_dictionary_ttree
-  FIXTURES_SETUP write_ttree_executable)
+  DEPENDS ttree_event_dict)
 
 ROOTTEST_ADD_TEST(write_ttree
                   EXEC ./write_ttree
-                  FIXTURES_REQUIRED write_ttree_executable
                   FIXTURES_SETUP makeproject_written_ttree)
 
 # Call MakeProject on the output file

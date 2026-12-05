@@ -3,11 +3,9 @@ if(NOT MSVC)
                                       User.hpp
                                       SELECTION User.xml
                                       LIBNAME libUser
-                                      NO_ROOTMAP
-                                      FIXTURES_SETUP root-meta-race-12552-fixture)
+                                      NO_ROOTMAP)
 
   ROOTTEST_ADD_TEST(dlopenrace
-                    MACRO exec_dlopenrace.C
-                    FIXTURES_REQUIRED root-meta-race-12552-fixture)
+                    MACRO exec_dlopenrace.C)
 endif()
 

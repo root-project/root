@@ -1,11 +1,10 @@
 if(broken_tests)
   ROOTTEST_GENERATE_DICTIONARY(normal
     TFileInfo.h
-    LINKDEF LinkDef.h
-    FIXTURES_SETUP io-constmembers-normal)
+    LINKDEF LinkDef.h)
 
   ROOTTEST_GENERATE_DICTIONARY(old
     TFileInfo.h
-    LINKDEF oldLinkDef.h
-    FIXTURES_REQUIRED io-constmembers-normal)
+    LINKDEF oldLinkDef.h)
+  add_dependencies(old normal)
 endif()

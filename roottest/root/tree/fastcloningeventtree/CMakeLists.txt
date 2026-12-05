@@ -33,7 +33,6 @@ foreach(split ${testsplit})
 
   ROOTTEST_ADD_TEST(write-${_sname}
                     COMMAND ${CMAKE_BINARY_DIR}/roottest/root/io/event/TestIoEvent ${_size} 0 ${split} 1 ${_tracks} ${_file_name}
-                    FIXTURES_REQUIRED root-io-event-TestIoEvent-fixture
                     FIXTURES_SETUP root-tree-fastcloningeventtree-write-${_sname}-fixture)
 
   ROOTTEST_ADD_TEST(clone-${_sname}
@@ -52,8 +51,7 @@ foreach(split ${testsplit})
                     ROOTEXE_OPTS -e "gSystem->AddIncludePath(\"-I${CMAKE_SOURCE_DIR}/roottest/root/io/event\")"
                                  -e "gSystem->AddDynamicPath(\"${CMAKE_BINARY_DIR}/roottest/root/io/event\")"
                                  -e "gSystem->Load(\"libTestIoEvent\")"
-                    FIXTURES_REQUIRED root-io-event-libTestIoEvent-fixture
-                                      root-tree-fastcloningeventtree-clone-${_sname}-fixture
+                    FIXTURES_REQUIRED root-tree-fastcloningeventtree-clone-${_sname}-fixture
                     FIXTURES_SETUP root-tree-fastcloningeventtree-reference-fixture)
   endif()
 
@@ -64,8 +62,7 @@ foreach(split ${testsplit})
                        ${_drawwillfail}
                        MACROARG "\"${_file_name_clone}\",${mode}"
                        ROOTEXE_OPTS -e "gSystem->AddDynamicPath(\"${CMAKE_BINARY_DIR}/roottest/root/io/event\")"
-                       FIXTURES_REQUIRED root-io-event-libTestIoEvent-fixture
-                                         root-tree-fastcloningeventtree-RunDrawTest-fixture
+                       FIXTURES_REQUIRED root-tree-fastcloningeventtree-RunDrawTest-fixture
                                          root-tree-fastcloningeventtree-reference-fixture
                                          root-tree-fastcloningeventtree-clone-${_sname}-fixture)
     endforeach()

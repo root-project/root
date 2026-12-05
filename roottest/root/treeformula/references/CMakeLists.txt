@@ -3,14 +3,11 @@ ROOTTEST_GENERATE_DICTIONARY(libTreeFormulaReferencesGeneration
                              LINKDEF EventLinkDef.h
                              SOURCES Event.cxx
                              NO_ROOTMAP
-                             NO_CXXMODULE
-                             FIXTURES_SETUP root-treeformula-references-dict-fixture)
+                             NO_CXXMODULE)
 
 ROOTTEST_GENERATE_EXECUTABLE(TreeFormulaReferencesGenerator
                              TreeFormulaReferencesGenerator.cxx
-                             LIBRARIES ROOT::Core ROOT::RIO ROOT::Net ROOT::Tree ROOT::Hist ROOT::MathCore libTreeFormulaReferencesGenerationlibgen
-                             FIXTURES_REQUIRED root-treeformula-references-dict-fixture
-                             FIXTURES_SETUP root-treeformula-references-generator-fixture)
+                             LIBRARIES ROOT::Core ROOT::RIO ROOT::Net ROOT::Tree ROOT::Hist ROOT::MathCore libTreeFormulaReferencesGenerationlibgen)
 
 set(size 6)
 set(comp 0)
@@ -20,7 +17,6 @@ set(tracks 30)
 function(TREEFORMULA_REFERENCES_GENERATION name opt)
   ROOTTEST_ADD_TEST("${name}"
     COMMAND ./TreeFormulaReferencesGenerator ${size} ${comp} "${opt}" ${action} ${tracks} "TreeFormulaReferences.${name}.root"
-    FIXTURES_REQUIRED root-treeformula-references-generator-fixture
     FIXTURES_SETUP root-treeformula-references-generation-fixture)
 endfunction()
 

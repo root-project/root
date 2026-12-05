@@ -5,7 +5,6 @@ ROOTTEST_GENERATE_DICTIONARY(
   LINKDEF ${CMAKE_CURRENT_SOURCE_DIR}/ntuple_makeproject_header_LinkDef.h
   # Otherwise TFile::MakeProject will find the dictionary module and will not generate the corresponding class header
   NO_ROOTMAP NO_CXXMODULE
-  FIXTURES_SETUP generated_event_dictionary_rntuple
 )
 
 # Write the RNTuple with the custom class field
@@ -13,12 +12,10 @@ ROOTTEST_GENERATE_EXECUTABLE(
   write_rntuple
   write_rntuple.cxx rntuple_event_dict.cxx
   LIBRARIES Core RIO ROOTNTuple
-  FIXTURES_REQUIRED generated_event_dictionary_rntuple
-  FIXTURES_SETUP write_rntuple_executable)
+  DEPENDS rntuple_event_dict)
 
 ROOTTEST_ADD_TEST(write_rntuple
                   EXEC ./write_rntuple
-                  FIXTURES_REQUIRED write_rntuple_executable
                   FIXTURES_SETUP written_rntuple)
 
 # Call MakeProject on the output file

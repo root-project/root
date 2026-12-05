@@ -27,7 +27,6 @@ ROOTTEST_GENERATE_DICTIONARY(TTestClass_h TTestClass.h)
 ROOTTEST_ADD_TEST(runTTestClass
                   MACRO runTTestClass.C
                   OUTREF TTestClass.ref
-                  DEPENDS ${GENERATE_DICTIONARY_TEST}
                   LABELS roottest regression cling)
 
 if(NOT MSVC) # See #20738

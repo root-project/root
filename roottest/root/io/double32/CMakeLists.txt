@@ -10,13 +10,12 @@ ROOTTEST_ADD_TEST(template32
 ROOTTEST_GENERATE_DICTIONARY(Dict32
                   runtemplate32.h
                   LINKDEF linkdef32.h
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_SETUP root-io-double32-Dict32-fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
 
 # test building of library with two dictionaries
 ROOTTEST_GENERATE_DICTIONARY(libTwoInOne
                   runtemplate32.h
                   LINKDEF linkdef.h
                   SOURCES Dict32.cxx
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_REQUIRED root-io-double32-Dict32-fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
+add_dependencies(libTwoInOnelibgen Dict32)

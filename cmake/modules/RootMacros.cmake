@@ -34,21 +34,6 @@ else()
   set(runtimedir ${CMAKE_INSTALL_PYTHONDIR})
 endif()
 
-if(CMAKE_GENERATOR MATCHES "Visual Studio")
-  set(GeneratorNeedsResourecLock False)
-  set(GeneratorNeedsBuildSerialization False)
-  if(winrtdebug)
-    set(build_config "--config Debug")
-  else()
-    set(build_config "--config $<IF:$<CONFIG:Debug,RelWithDebInfo>,RelWithDebInfo,Release>")
-  endif()
-endif()
-
-if(CMAKE_GENERATOR MATCHES Ninja)
-  set(GeneratorNeedsResourecLock True)
-  set(GeneratorNeedsBuildSerialization True)
-endif()
-
 set(ROOT_LIBRARY_PROPERTIES_NO_VERSION ${ROOT_LIBRARY_PROPERTIES_NO_VERSION}
     SUFFIX ${libsuffix}
     PREFIX ${libprefix} )
@@ -680,22 +665,18 @@ function(ROOT_GENERATE_DICTIONARY dictionary)
     set(pcm_name)
   else()
     if(CMAKE_PROJECT_NAME STREQUAL ROOT)
-      if(MSVC AND CMAKE_ROOTTEST_DICT)
-        set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" ${CMAKE_BINARY_DIR}/bin/rootcling.exe -rootbuild)
+      # Modules need RConfigure.h copied into include/.
+      if(file_level_dependencies)
+        set(rootcling_exe ${CMAKE_BINARY_DIR}/bin/rootcling${CMAKE_EXECUTABLE_SUFFIX})
+        set(ROOTCLINGDEP ${ROOTCLING_STAMP} rconfigure)
       else()
-        # Modules need RConfigure.h copied into include/.
-        if(file_level_dependencies)
-          set(rootcling_exe ${CMAKE_BINARY_DIR}/bin/rootcling${CMAKE_EXECUTABLE_SUFFIX})
-          set(ROOTCLINGDEP ${ROOTCLING_STAMP} rconfigure)
-        else()
-          set(rootcling_exe $<TARGET_FILE:rootcling>)
-          set(ROOTCLINGDEP rootcling rconfigure)
-        endif()
-        if(APPLE)
-          set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" SDKROOT=${CMAKE_OSX_SYSROOT} ${rootcling_exe} -rootbuild)
-        else()
-          set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" ${rootcling_exe} -rootbuild)
-        endif()
+        set(rootcling_exe $<TARGET_FILE:rootcling>)
+        set(ROOTCLINGDEP rootcling rconfigure)
+      endif()
+      if(APPLE)
+        set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" "SDKROOT=${CMAKE_OSX_SYSROOT}" ${rootcling_exe} -rootbuild)
+      else()
+        set(command ${CMAKE_COMMAND} -E env "ROOTIGNOREPREFIX=1" ${rootcling_exe} -rootbuild)
       endif()
     elseif(TARGET ROOT::rootcling)
       if(APPLE)
@@ -2521,13 +2502,14 @@ endfunction()
 #
 #-------------------------------------------------------------------------------
 
-if(CMAKE_GENERATOR MATCHES Makefiles)
-  set(fast /fast)
-  set(always-make --always-make)
+# The roottest dictionaries and executables are built after all of ROOT, like
+# hsimple.root: dictionary generation can use any C++ module (or the PCH), and
+# a targeted build of a test executable should leave a tree it can run in.
+set(ROOT_FULLY_BUILT onepcm)
+if(runtime_cxxmodules)
+  list(APPEND ROOT_FULLY_BUILT modules_idx)
 endif()
-if(MSVC AND NOT CMAKE_GENERATOR MATCHES Ninja)
-  set(always-make -v:m -clp:Summary -p:BuildProjectReferences=false)
-endif()
+
 #-------------------------------------------------------------------------------
 #
 #  function ROOTTEST_ADD_TESTDIRS([EXCLUDED_DIRS] dir)
@@ -2768,17 +2750,14 @@ endfunction(ROOTTEST_COMPILE_MACRO)
 #                                    [LINKDEF linkdef]
 #                                    [DEPENDS deps]
 #                                    [OPTIONS opts]
-#                                    [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...]
 #                                    [files ...]      )
 #
-# This macro generates a dictionary <dictname> from the provided <files>.
-# A test that performs the dictionary generation is created.  The target name of
-# the created test is stored in the variable GENERATE_DICTIONARY_TEST which can
-# be accessed by the calling CMakeLists.txt in order to manage dependencies.
+# This macro generates a dictionary <dictname> from the provided <files> and
+# builds a shared library from it, as part of the regular build.
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_DICTIONARY dictname)
-  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP;NO_CXXMODULE" "FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" "LINKDEF;SOURCES;DEPENDS;OPTIONS;COMPILE_OPTIONS" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP;NO_CXXMODULE" "" "LINKDEF;SOURCES;DEPENDS;OPTIONS;COMPILE_OPTIONS" ${ARGN})
 
   set(CMAKE_ROOTTEST_DICT ON)
 
@@ -2806,15 +2785,12 @@ macro(ROOTTEST_GENERATE_DICTIONARY dictname)
                            MODULE ${dictname}
                            LINKDEF ${ARG_LINKDEF}
                            OPTIONS ${ARG_OPTIONS}
-                           DEPENDENCIES ${ARG_DEPENDS})
-
-  ROOTTEST_TARGETNAME_FROM_FILE(GENERATE_DICTIONARY_TEST ${dictname})
-
-  set(GENERATE_DICTIONARY_TEST ${GENERATE_DICTIONARY_TEST}-build)
+                           DEPENDENCIES ${ARG_DEPENDS}
+                           EXTRA_DEPENDENCIES ${ROOT_FULLY_BUILT})
 
   set(targetname_libgen ${dictname}libgen)
 
-  add_library(${targetname_libgen} EXCLUDE_FROM_ALL SHARED ${dictname}.cxx)
+  add_library(${targetname_libgen} SHARED ${dictname}.cxx)
   set_property(TARGET ${targetname_libgen} PROPERTY BUILD_WITH_INSTALL_RPATH OFF) # will never be installed anyway
 
   if(ARG_SOURCES)
@@ -2839,38 +2815,6 @@ macro(ROOTTEST_GENERATE_DICTIONARY dictname)
 
   add_dependencies(${targetname_libgen} ${dictname})
 
-  # We use the /fast variant of targetname_libgen, so we won't automatically
-  # build dependencies. Still, the dictname target is a clear dependency (see
-  # line above), so we have to explicilty build it too.
-  add_test(NAME ${GENERATE_DICTIONARY_TEST}
-           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
-                                    ${build_config}
-                                    --target ${dictname}${fast} ${targetname_libgen}${fast}
-                                    -- ${always-make})
-
-  set_property(TEST ${GENERATE_DICTIONARY_TEST} PROPERTY ENVIRONMENT ${ROOTTEST_ENVIRONMENT})
-  if(GeneratorNeedsBuildSerialization)
-    if(GeneratorNeedsResourecLock)
-      set_property(TEST ${GENERATE_DICTIONARY_TEST} APPEND PROPERTY RESOURCE_LOCK CMAKE_BUILD)
-    endif()
-    set_property(TEST ${GENERATE_DICTIONARY_TEST} APPEND PROPERTY FIXTURES_REQUIRED CMAKE_BUILD_ALL)
-  endif()
-
-  if (ARG_FIXTURES_SETUP)
-    set_property(TEST ${GENERATE_DICTIONARY_TEST} PROPERTY
-      FIXTURES_SETUP ${ARG_FIXTURES_SETUP})
-  endif()
-
-  if (ARG_FIXTURES_CLEANUP)
-    set_property(TEST ${GENERATE_DICTIONARY_TEST} PROPERTY
-      FIXTURES_CLEANUP ${ARG_FIXTURES_CLEANUP})
-  endif()
-
-  if (ARG_FIXTURES_REQUIRED)
-    set_property(TEST ${GENERATE_DICTIONARY_TEST} PROPERTY
-      FIXTURES_REQUIRED ${ARG_FIXTURES_REQUIRED})
-  endif()
-
 endmacro(ROOTTEST_GENERATE_DICTIONARY)
 
 #-------------------------------------------------------------------------------
@@ -2879,18 +2823,15 @@ endmacro(ROOTTEST_GENERATE_DICTIONARY)
 #                                              [SELECTION sel...]
 #                                              [headerfiles...]
 #                                              [LIBNAME lib...]
-#                                              [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...]
 #                                              [LIBRARIES lib1 lib2 ...]
 #                                              [OPTIONS opt1 opt2 ...])
 #
-# This macro generates a reflexion dictionary and creates a shared library.
-# A test that performs the dictionary generation is created.  The target name of
-# the created test is stored in the variable GENERATE_REFLEX_TEST which can
-# be accessed by the calling CMakeLists.txt in order to manage dependencies.
+# This macro generates a reflexion dictionary and builds a shared library from
+# it, as part of the regular build.
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_REFLEX_DICTIONARY dictionary)
-  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP" "SELECTION;LIBNAME;FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" "LIBRARIES;OPTIONS;COMPILE_OPTIONS" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "NO_ROOTMAP" "SELECTION;LIBNAME" "LIBRARIES;OPTIONS;COMPILE_OPTIONS" ${ARGN})
 
   set(CMAKE_ROOTTEST_DICT ON)
 
@@ -2914,9 +2855,10 @@ macro(ROOTTEST_GENERATE_REFLEX_DICTIONARY dictionary)
 
   REFLEX_GENERATE_DICTIONARY(${dictionary} ${ARG_UNPARSED_ARGUMENTS}
                              SELECTION ${ARG_SELECTION}
-                             ${reflex_pass_options})
+                             ${reflex_pass_options}
+                             DEPENDS ${ROOT_FULLY_BUILT})
 
-  add_library(${targetname_libgen} EXCLUDE_FROM_ALL SHARED ${dictionary}.cxx)
+  add_library(${targetname_libgen} SHARED ${dictionary}.cxx)
   set_target_properties(${targetname_libgen} PROPERTIES  ${ROOT_LIBRARY_PROPERTIES} )
   set_property(TARGET ${targetname_libgen} PROPERTY BUILD_WITH_INSTALL_RPATH OFF) # will never be installed anyway
   set_target_properties(${targetname_libgen} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
@@ -2945,41 +2887,6 @@ macro(ROOTTEST_GENERATE_REFLEX_DICTIONARY dictionary)
   set_property(TARGET ${targetname_libgen}
                APPEND PROPERTY INCLUDE_DIRECTORIES ${CMAKE_CURRENT_SOURCE_DIR})
 
-  set(GENERATE_REFLEX_TEST ${targetname_libgen}-build)
-
-  # We use the /fast variant of targetname_libgen, so we won't automatically
-  # build dependencies. Still, the targetname_dictgen is a clear dependency
-  # (see line above), so we have to explicilty build it too.
-  add_test(NAME ${GENERATE_REFLEX_TEST}
-           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
-                                    ${build_config}
-                                    --target ${targetname_dictgen}${fast} ${targetname_libgen}${fast}
-                                    -- ${always-make})
-
-  set_property(TEST ${GENERATE_REFLEX_TEST} PROPERTY ENVIRONMENT ${ROOTTEST_ENVIRONMENT})
-  if(GeneratorNeedsBuildSerialization)
-    if(GeneratorNeedsResourecLock)
-      set_property(TEST ${GENERATE_REFLEX_TEST} APPEND PROPERTY RESOURCE_LOCK CMAKE_BUILD)
-    endif()
-    set_property(TEST ${GENERATE_REFLEX_TEST} APPEND PROPERTY FIXTURES_REQUIRED CMAKE_BUILD_ALL)
-  endif()
-
-  if (ARG_FIXTURES_SETUP)
-    set(more_fixtures ${ARG_FIXTURES_SETUP})
-  endif()
-  set_property(TEST ${GENERATE_REFLEX_TEST} PROPERTY
-    FIXTURES_SETUP ${GENERATE_REFLEX_TEST}-fixture ${more_fixtures})
-
-  if (ARG_FIXTURES_CLEANUP)
-    set_property(TEST ${GENERATE_REFLEX_TEST} PROPERTY
-      FIXTURES_CLEANUP ${ARG_FIXTURES_CLEANUP})
-  endif()
-
-  if (ARG_FIXTURES_REQUIRED)
-    set_property(TEST ${GENERATE_REFLEX_TEST} PROPERTY
-      FIXTURES_REQUIRED ${ARG_FIXTURES_REQUIRED})
-  endif()
-
 endmacro(ROOTTEST_GENERATE_REFLEX_DICTIONARY)
 
 #-------------------------------------------------------------------------------
@@ -2987,16 +2894,15 @@ endmacro(ROOTTEST_GENERATE_REFLEX_DICTIONARY)
 # macro ROOTTEST_GENERATE_EXECUTABLE(<executable>
 #                                    [LIBRARIES lib1 lib2 ...]
 #                                    [COMPILE_FLAGS flag1 flag2 ...]
-#                                    [DEPENDS ...]
-#                                    [RESOURCE_LOCK lock]
-#                                    [FIXTURES_SETUP ...] [FIXTURES_CLEANUP ...] [FIXTURES_REQUIRED ...])
-# This macro generates an executable the the building of it becames a test
+#                                    [DEPENDS ...])
+# This macro builds an executable as part of the regular build.
 #
 #-------------------------------------------------------------------------------
 macro(ROOTTEST_GENERATE_EXECUTABLE executable)
-  CMAKE_PARSE_ARGUMENTS(ARG "" "RESOURCE_LOCK" "LIBRARIES;COMPILE_FLAGS;DEPENDS;FIXTURES_SETUP;FIXTURES_CLEANUP;FIXTURES_REQUIRED" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "" "" "LIBRARIES;COMPILE_FLAGS;DEPENDS" ${ARGN})
 
-  add_executable(${executable} EXCLUDE_FROM_ALL ${ARG_UNPARSED_ARGUMENTS})
+  add_executable(${executable} ${ARG_UNPARSED_ARGUMENTS})
+  add_dependencies(${executable} ${ROOT_FULLY_BUILT})
   set_target_properties(${executable} PROPERTIES
     BUILD_WITH_INSTALL_RPATH OFF # will never be installed anyway
     # The generator expression stops multi-config generators like Visual
@@ -3012,23 +2918,7 @@ macro(ROOTTEST_GENERATE_EXECUTABLE executable)
   endif()
 
   if(ARG_LIBRARIES)
-    if(MSVC AND NOT CMAKE_GENERATOR MATCHES Ninja)
-      foreach(library ${ARG_LIBRARIES})
-        if("${library}" MATCHES "ROOT::")
-          string(REPLACE "ROOT::" "" library ${library})
-        endif()
-        if(${library} MATCHES "[::]")
-          set(libraries ${libraries} ${library})
-        elseif(NOT ${library} MATCHES "^lib" AND NOT ${library} MATCHES "^gtest" AND NOT ${library} MATCHES "^gmock")
-          set(libraries ${libraries} lib${library})
-        else()
-          set(libraries ${libraries} ${library})
-        endif()
-      endforeach()
-      target_link_libraries(${executable} PUBLIC ${libraries})
-    else()
-      target_link_libraries(${executable} PUBLIC ${ARG_LIBRARIES})
-    endif()
+    target_link_libraries(${executable} PUBLIC ${ARG_LIBRARIES})
   endif()
   if(TARGET ROOTStaticSanitizerConfig)
     target_link_libraries(${executable} PRIVATE ROOTStaticSanitizerConfig)
@@ -3036,45 +2926,6 @@ macro(ROOTTEST_GENERATE_EXECUTABLE executable)
 
   if(ARG_COMPILE_FLAGS)
     set_target_properties(${executable} PROPERTIES COMPILE_FLAGS ${ARG_COMPILE_FLAGS})
-  endif()
-
-  ROOTTEST_TARGETNAME_FROM_FILE(GENERATE_EXECUTABLE_TEST ${executable})
-
-  set(GENERATE_EXECUTABLE_TEST ${GENERATE_EXECUTABLE_TEST}-build)
-
-  add_test(NAME ${GENERATE_EXECUTABLE_TEST}
-           COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR}
-                                    ${build_config}
-                                    --target ${executable}${fast}
-                                    -- ${always-make})
-  set_property(TEST ${GENERATE_EXECUTABLE_TEST} PROPERTY ENVIRONMENT ${ROOTTEST_ENVIRONMENT})
-
-  #- provided fixtures and resource lock are set here
-  if (ARG_FIXTURES_SETUP)
-    set_property(TEST ${GENERATE_EXECUTABLE_TEST} PROPERTY
-      FIXTURES_SETUP ${ARG_FIXTURES_SETUP})
-  endif()
-
-  if (ARG_FIXTURES_CLEANUP)
-    set_property(TEST ${GENERATE_EXECUTABLE_TEST} PROPERTY
-      FIXTURES_CLEANUP ${ARG_FIXTURES_CLEANUP})
-  endif()
-
-  if (ARG_FIXTURES_REQUIRED)
-    set_property(TEST ${GENERATE_EXECUTABLE_TEST} PROPERTY
-      FIXTURES_REQUIRED ${ARG_FIXTURES_REQUIRED})
-  endif()
-
-  if (ARG_RESOURCE_LOCK)
-    set_property(TEST ${GENERATE_EXECUTABLE_TEST} PROPERTY
-      RESOURCE_LOCK ${ARG_RESOURCE_LOCK})
-  endif()
-
-  if(GeneratorNeedsBuildSerialization)
-    if(GeneratorNeedsResourecLock)
-      set_property(TEST ${GENERATE_EXECUTABLE_TEST} APPEND PROPERTY RESOURCE_LOCK CMAKE_BUILD)
-    endif()
-    set_property(TEST ${GENERATE_EXECUTABLE_TEST} APPEND PROPERTY FIXTURES_REQUIRED CMAKE_BUILD_ALL)
   endif()
 
 endmacro()

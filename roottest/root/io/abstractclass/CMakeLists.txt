@@ -7,13 +7,11 @@ ROOTTEST_GENERATE_DICTIONARY(libAbstractClasses
                              SOURCES PureAbstractInterface.cxx DataBlockBase.cxx DataBlock1.cxx DataBlock2.cxx
                              COMPILE_OPTIONS ${warnopt}
                              LINKDEF LinkDef.h
-                             NO_ROOTMAP NO_CXXMODULE
-                             FIXTURES_SETUP root-io-abstractclass-dict-fixture)
+                             NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(write_test
                   MACRO write_test.C
                   COPY_TO_BUILDDIR DataBlock1.h DataBlock2.h
-                  FIXTURES_REQUIRED root-io-abstractclass-dict-fixture
                   FIXTURES_SETUP root-io-abstractclass-write-fixture)
 
 ROOTTEST_ADD_TEST(read_test

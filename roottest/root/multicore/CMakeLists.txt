@@ -127,12 +127,10 @@ ROOT_EXECUTABLE(tclass_methods_test tclass_methods_test.cpp LIBRARIES Core Threa
 
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(tclass_methods
                                     tclass_methods.h
-                                    SELECTION tclass_methods_selection.xml
-                                    FIXTURES_SETUP root-multicore-tclass_methods-fixture)
+                                    SELECTION tclass_methods_selection.xml)
 
 ROOTTEST_ADD_TEST(tclass_methods
                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tclass_methods_test
-                  FIXTURES_REQUIRED root-multicore-tclass_methods-fixture
                   FIXTURES_SETUP root-multicore-tclass_methodstest-fixture)
 
 ROOT_EXECUTABLE(ttree_write ttree_write.cpp LIBRARIES Core Hist RIO Thread Tree)
@@ -156,12 +154,10 @@ ROOTTEST_ADD_TEST(th1f_fill
 
 # ROOTTEST_GENERATE_EXECUTABLE(tformula
 #                              tformula.cpp
-#                              LIBRARIES Core Hist Thread
-#                              FIXTURES_SETUP root-multicore-tformula-fixture)
+#                              LIBRARIES Core Hist Thread)
 
 # ROOTTEST_ADD_TEST(tformula
-#                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tformula
-#                   FIXTURES_REQUIRED root-multicore-tformula-fixture)
+#                   EXEC ${CMAKE_CURRENT_BINARY_DIR}/tformula)
 
 ROOT_EXECUTABLE(tprofile tprofile.cpp LIBRARIES Core Hist Thread)
 
@@ -173,13 +169,11 @@ ROOTTEST_ADD_TEST(tprofile
 if(NOT MSVC OR win_broken_tests)
   ROOTTEST_GENERATE_REFLEX_DICTIONARY(tsenums
                                       tsenums.h
-                                      SELECTION tsenums_selection.xml
-                                      FIXTURES_SETUP root-multicore-tsenums-fixture)
+                                      SELECTION tsenums_selection.xml)
 
   ROOTTEST_ADD_TEST(tsenums
                     MACRO  exectsenums.C
                     OUTREF exectsenums.ref
-                    FIXTURES_REQUIRED root-multicore-tsenums-fixture
                     FIXTURES_SETUP root-multicore-tsenumstest-fixture)
 endif()
 
@@ -214,14 +208,12 @@ if(imt)
 ### debug issues that are hard to reproduce locally but can eventually be observed on the test machines.
 #   ROOTTEST_GENERATE_EXECUTABLE(ttree_read_imt_allpar
 #                                ttree_read_imt_allpar.cpp
-#                                LIBRARIES Core Thread Tree
-#                                FIXTURES_SETUP root-multicore-ttree_read_imt_allpar-fixture)
+#                                LIBRARIES Core Thread Tree)
 
 #   ROOTTEST_ADD_TEST(ttree_read_imt_allpar
 #                     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt_allpar.sh
 #                     FAILREGEX "ERROR"
-#                     OUTREF ttree_read_imt_allpar.ref
-#                     FIXTURES_REQUIRED root-multicore-ttree_read_imt_allpar-fixture)
+#                     OUTREF ttree_read_imt_allpar.ref)
 
    ROOT_EXECUTABLE(ttree_write_imt
                    ttree_write_imt.cpp

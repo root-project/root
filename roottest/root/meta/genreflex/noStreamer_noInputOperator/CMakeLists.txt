@@ -9,25 +9,21 @@ ROOTTEST_ADD_TEST(invalidNoStreamerGenreflex
 #   custom streamer
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(customStreamer_rflx
                                     foo_custom_streamer.h
-                                    SELECTION noStreamer_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-noStreamer-customStreamer-fixture)
+                                    SELECTION noStreamer_selection.xml)
 
 ROOTTEST_ADD_TEST(customStreamer
                   MACRO  customStreamer.C
-                  OUTREF customStreamer.ref
-                  FIXTURES_REQUIRED root-meta-genreflex-noStreamer-customStreamer-fixture)
+                  OUTREF customStreamer.ref)
 
 #   generated streamer
 ROOTTEST_GENERATE_REFLEX_DICTIONARY(noStreamer_false_rflx
                                     foo.h
-                                    SELECTION noStreamer_false_selection.xml
-                                    FIXTURES_SETUP root-meta-genreflex-noStreamer-false-fixture)
+                                    SELECTION noStreamer_false_selection.xml)
 
 cmake_path(CONVERT "${CMAKE_CURRENT_BINARY_DIR}/noStreamer_false_rflx.cxx" TO_NATIVE_PATH_LIST NOSTREAMER_FALSE_RFLX)
 ROOTTEST_ADD_TEST(noStreamerFalseDict
                   COMMAND ${grep_cmd} "void Foo::Streamer(TBuffer &R__b)" ${NOSTREAMER_FALSE_RFLX}
-                  WORKING_DIR ${CMAKE_CURRENT_SOURCE_DIR}
-                  FIXTURES_REQUIRED root-meta-genreflex-noStreamer-false-fixture)
+                  WORKING_DIR ${CMAKE_CURRENT_SOURCE_DIR})
 
 # ------------------------------------------------------------------------------
 # noInputOperator tests

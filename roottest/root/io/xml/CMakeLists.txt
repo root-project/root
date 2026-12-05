@@ -32,16 +32,13 @@ ROOTTEST_ADD_TEST(XmlDir
 ROOTTEST_GENERATE_DICTIONARY(libXmlTestDictionaries
                   test_classes.h
                   LINKDEF LinkDef.h
-                  NO_ROOTMAP NO_CXXMODULE
-                  FIXTURES_SETUP xmlTestDict_fixture)
+                  NO_ROOTMAP NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(basicxml
                   MACRO runbasicxml.C
-                  OUTREF basicxml.ref
-                  FIXTURES_REQUIRED xmlTestDict_fixture)
+                  OUTREF basicxml.ref)
 
 ROOTTEST_ADD_TEST(filexml
                   MACRO runfilexml.C
-                  OUTREF filexml.ref
-                  FIXTURES_REQUIRED xmlTestDict_fixture)
+                  OUTREF filexml.ref)
 

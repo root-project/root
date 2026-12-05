@@ -169,16 +169,15 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY() macros, e.g.
     2. ROOTTEST_GENERATE_DICTIONARY(scopeDict scopeProblem.C
                                     LINKDEF linkdef.h)
 
-Invoking these macros also sets the variables GENERATE_REFLEX_TEST and
-GENERATE_DICTIONARY_TEST to the internal CTest test name. They can be
-used to manage dependencies on dictionaries:
+The dictionaries and their shared libraries are built together with ROOT,
+like the executables created with ROOTTEST_GENERATE_EXECUTABLE(). Tests can
+use them without declaring a dependency:
 
     1. ROOTTEST_GENERATE_DICTIONARY(TTestClass_h LINKDEF TTestClass.h)
 
     2. ROOTTEST_ADD_TEST(runTTestClass
                          MACRO runTTestClass.C
                          OUTREF TTestClass.ref
-                         DEPENDS ${GENERATE_DICTIONARY_TEST}
                          LABELS roottest regression cling)
 
 
