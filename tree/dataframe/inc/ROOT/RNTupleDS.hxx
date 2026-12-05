@@ -256,6 +256,10 @@ class RNTupleDS final : public ROOT::RDF::RDataSource {
 
    explicit RNTupleDS(std::string_view ntupleName, const std::vector<std::string> &fileNames,
                       const std::pair<ULong64_t, ULong64_t> &range);
+
+   std::size_t
+   PickBulkSize(std::size_t maxBulkSize, std::uint64_t &bulkBegin, std::uint64_t &rangeEnd, void *extraArg) final;
+
 #ifdef R__USE_IMT
 
    // Helpers for the MT scheduling
