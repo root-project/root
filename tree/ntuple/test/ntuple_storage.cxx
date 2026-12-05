@@ -30,12 +30,28 @@ public:
       size_t fNCommitSealedPageV = 0;
    } fCounters{};
 
+   ROOT::DescriptorId_t fNColumns = 0;
+   ROOT::DescriptorId_t fNFields = 0;
+   ROOT::NTupleSize_t fNCommittedEntries = 0;
+
 protected:
    void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
-   ROOT::Internal::RFieldDescriptorBuilder NewField() final { return ROOT::Internal::RFieldDescriptorBuilder(); }
+   ROOT::Internal::RFieldDescriptorBuilder NewField() final
+   {
+      ROOT::Internal::RFieldDescriptorBuilder fieldBuilder;
+      fieldBuilder.FieldId(fNFields);
+      fNFields++;
+      return fieldBuilder;
+   }
    void CommitField(ROOT::RFieldDescriptor) final {}
    void CommitProjectedField(ROOT::DescriptorId_t, ROOT::RFieldDescriptor) final {}
-   ROOT::Internal::RColumnDescriptorBuilder NewColumn() final { return ROOT::Internal::RColumnDescriptorBuilder(); }
+   ROOT::Internal::RColumnDescriptorBuilder NewColumn() final
+   {
+      ROOT::Internal::RColumnDescriptorBuilder columnBuilder;
+      columnBuilder.LogicalColumnId(fNColumns).PhysicalColumnId(fNColumns);
+      fNColumns++;
+      return columnBuilder;
+   }
    void CommitColumn(ROOT::RColumnDescriptor) final {}
    void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
 
@@ -44,10 +60,10 @@ protected:
       static RNTupleDescriptor descriptor;
       return descriptor;
    }
-   ROOT::NTupleSize_t GetNCommittedEntries() const final { return 0; }
+   ROOT::NTupleSize_t GetNCommittedEntries() const final { return fNCommittedEntries; }
 
    void InitImpl(RNTupleModel &) final {}
-   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &, ROOT::NTupleSize_t) final {}
+   void CommitHeader() final {}
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &) final {}
    void CommitSuppressedColumn(ROOT::DescriptorId_t) final {}
    void
@@ -61,7 +77,12 @@ protected:
    }
    void CommitSealedPageV(std::span<ROOT::Internal::RSealedPageGroup>) override { fCounters.fNCommitSealedPageV++; }
    RStagedCluster StageCluster(ROOT::NTupleSize_t) final { return {}; }
-   void CommitStagedClusters(std::span<RStagedCluster>) final {}
+   void CommitStagedClusters(std::span<RStagedCluster> clusters) final
+   {
+      for (const auto &cluster : clusters) {
+         fNCommittedEntries += cluster.fNEntries;
+      }
+   }
    void CommitClusterGroup() final {}
    ROOT::Internal::RNTupleLink CommitDatasetImpl() final { return {}; }
    void CommitAttributeSet(std::string_view, const ROOT::Internal::RNTupleLink &) final {}

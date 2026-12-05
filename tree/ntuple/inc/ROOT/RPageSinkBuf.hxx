@@ -100,24 +100,22 @@ class RPageSinkBuf : public RPageSink {
    std::unique_ptr<RCounters> fCounters;
    /// The inner sink, responsible for actually performing I/O.
    std::unique_ptr<RPageSink> fInnerSink;
-   /// The buffered page sink maintains a copy of the RNTupleModel for the inner sink.
-   /// For the unbuffered case, the RNTupleModel is instead managed by a RNTupleWriter.
-   std::unique_ptr<ROOT::RNTupleModel> fInnerModel;
+   /// Maximum column ID returned by the inner sink. Used to size fBufferedColumns. We expect column IDs to be
+   /// equal (or almost equal) to the column count.
+   DescriptorId_t fMaxPhysicalColumnId = 0;
    /// The sum of uncompressed bytes in buffered pages. Used to heuristically reduce the memory usage.
    std::atomic<std::size_t> fBufferedUncompressed = 0;
    /// Vector of buffered column pages. Indexed by column id.
    std::vector<RColumnBuf> fBufferedColumns;
    /// Columns committed as suppressed are stored and passed to the inner sink at cluster commit
    std::vector<DescriptorId_t> fSuppressedColumns;
-   ROOT::DescriptorId_t fNFields = 0;
-   ROOT::DescriptorId_t fNColumns = 0;
-   RNTupleTaskScheduler *fTaskScheduler = nullptr; ///< For parallel page compression
+   /// For parallel page compression
+   RNTupleTaskScheduler *fTaskScheduler = nullptr;
 
    void WaitForAllTasks();
-   void ConnectFields(const std::vector<ROOT::RFieldBase *> &fields, ROOT::NTupleSize_t firstEntry);
    void FlushClusterImpl(const std::function<void(void)> &FlushClusterFn);
 
-   void InitImpl(ROOT::RNTupleModel &model) final;
+   void InitImpl(ROOT::RNTupleModel &model) final { CallInitImplOn(*fInnerSink, model); }
    RNTupleLink CommitDatasetImpl() final;
 
 public:
@@ -131,17 +129,21 @@ public:
    void SetTaskScheduler(RNTupleTaskScheduler *taskScheduler) final { fTaskScheduler = taskScheduler; }
 
    void BeginSchemaUpdate(const RNTupleModelChangeset &cs) final { fInnerSink->BeginSchemaUpdate(cs); }
-   RFieldDescriptorBuilder NewField() final;
-   void CommitField(RFieldDescriptor) final {}
-   void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final;
+   RFieldDescriptorBuilder NewField() final { return fInnerSink->NewField(); }
+   void CommitField(RFieldDescriptor fieldDesc) final { fInnerSink->CommitField(std::move(fieldDesc)); }
+   void CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc) final
+   {
+      fInnerSink->CommitProjectedField(sourceFieldId, std::move(fieldDesc));
+   }
    RColumnDescriptorBuilder NewColumn() final;
-   void CommitColumn(RColumnDescriptor) final {}
-   void CommitSchemaUpdate(const RNTupleModelChangeset &cs) final { fInnerSink->CommitSchemaUpdate(cs); }
+   void CommitColumn(RColumnDescriptor columnDesc) final { fInnerSink->CommitColumn(std::move(columnDesc)); }
+   void CommitSchemaUpdate(const RNTupleModelChangeset &cs) final;
 
-   const ROOT::RNTupleDescriptor &GetDescriptor() const final;
+   void CommitHeader() final { fInnerSink->CommitHeader(); }
+
+   const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fInnerSink->GetDescriptor(); }
    ROOT::NTupleSize_t GetNCommittedEntries() const final { return fInnerSink->GetNCommittedEntries(); }
 
-   void UpdateSchema(const RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) final;
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &extraTypeInfo) final;
 
    void CommitSuppressedColumn(DescriptorId_t physicalColumnId) final;
@@ -152,11 +154,20 @@ public:
    RStagedCluster StageCluster(ROOT::NTupleSize_t nNewEntries) final;
    void CommitStagedClusters(std::span<RStagedCluster> clusters) final;
    void CommitClusterGroup() final;
-   void CommitAttributeSet(std::string_view attrSetName, const RNTupleLink &attrAnchorInfo) final;
 
-   RPage ReservePage(RWriteColumn &column, std::size_t nElements) final;
+   RPage ReservePage(RWriteColumn &column, std::size_t nElements) final
+   {
+      return fInnerSink->ReservePage(column, nElements);
+   }
 
-   std::unique_ptr<RPageSink> CloneAsHidden(std::string_view name, const RNTupleWriteOptions &opts) const final;
+   std::unique_ptr<RPageSink> CloneAsHidden(std::string_view name, const RNTupleWriteOptions &opts) const final
+   {
+      return fInnerSink->CloneAsHidden(name, opts);
+   }
+   void CommitAttributeSet(std::string_view attrSetName, const RNTupleLink &attrAnchorInfo) final
+   {
+      fInnerSink->CommitAttributeSet(attrSetName, attrAnchorInfo);
+   }
 }; // RPageSinkBuf
 
 } // namespace Internal

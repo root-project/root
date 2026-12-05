@@ -58,7 +58,7 @@ protected:
    ROOT::NTupleSize_t GetNCommittedEntries() const final { return 0; }
 
    void InitImpl(RNTupleModel &) final {}
-   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &, NTupleSize_t) final {}
+   void CommitHeader() final {}
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &) final {}
    void CommitSuppressedColumn(ROOT::DescriptorId_t) final {}
    void CommitSealedPage(ROOT::DescriptorId_t, const ROOT::Internal::RSealedPage &) final {}

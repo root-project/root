@@ -39,17 +39,15 @@ class RPageNullSink : public ROOT::Internal::RPageSink {
    ROOT::NTupleSize_t fNCommittedEntries = 0;
 
 protected:
-   void InitImpl(ROOT::RNTupleModel &model) final
-   {
-      auto &fieldZero = ROOT::Internal::GetFieldZeroOfModel(model);
-      ConnectFields(fieldZero.GetMutableSubfields(), 0);
-   }
+   void InitImpl(ROOT::RNTupleModel &) final {}
    ROOT::Internal::RNTupleLink CommitDatasetImpl() final { return {}; }
 
 public:
    RPageNullSink(std::string_view ntupleName, const ROOT::RNTupleWriteOptions &options) : RPageSink(ntupleName, options)
    {
    }
+
+   void CommitHeader() final {}
 
    void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &) final {}
    ROOT::Internal::RFieldDescriptorBuilder NewField() final
@@ -78,22 +76,6 @@ public:
    }
    ROOT::NTupleSize_t GetNCommittedEntries() const final { return fNCommittedEntries; }
 
-   void ConnectFields(const std::vector<ROOT::RFieldBase *> &fields, ROOT::NTupleSize_t firstEntry)
-   {
-      auto connectField = [&](ROOT::RFieldBase &f) {
-         ROOT::Internal::CallConnectPageSinkOnField(f, *this, firstEntry);
-      };
-      for (auto *f : fields) {
-         connectField(*f);
-         for (auto &descendant : *f) {
-            connectField(descendant);
-         }
-      }
-   }
-   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) final
-   {
-      ConnectFields(changeset.fAddedFields, firstEntry);
-   }
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &) final {}
 
    void CommitSuppressedColumn(DescriptorId_t) final {}

@@ -65,99 +65,17 @@ ROOT::Internal::RPageSinkBuf::~RPageSinkBuf()
    WaitForAllTasks();
 }
 
-ROOT::Internal::RFieldDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewField()
-{
-   // Field Zero would have id 0.
-   ++fNFields;
-   RFieldDescriptorBuilder fieldBuilder;
-   fieldBuilder.FieldId(fNFields);
-   return fieldBuilder;
-}
-
-void ROOT::Internal::RPageSinkBuf::CommitProjectedField(DescriptorId_t sourceFieldId, RFieldDescriptor fieldDesc)
-{
-   fInnerSink->CommitProjectedField(sourceFieldId, std::move(fieldDesc));
-}
-
 ROOT::Internal::RColumnDescriptorBuilder ROOT::Internal::RPageSinkBuf::NewColumn()
 {
-   RColumnDescriptorBuilder columnBuilder;
-   columnBuilder.LogicalColumnId(fNColumns).PhysicalColumnId(fNColumns);
-   fNColumns++;
-   return columnBuilder;
+   auto result = fInnerSink->NewColumn();
+   fMaxPhysicalColumnId = std::max(fMaxPhysicalColumnId, result.GetPhysicalColumnId());
+   return result;
 }
 
-void ROOT::Internal::RPageSinkBuf::ConnectFields(const std::vector<ROOT::RFieldBase *> &fields,
-                                                 ROOT::NTupleSize_t firstEntry)
+void ROOT::Internal::RPageSinkBuf::CommitSchemaUpdate(const RNTupleModelChangeset &cs)
 {
-   auto connectField = [&](ROOT::RFieldBase &f) {
-      CallConnectPageSinkOnField(f, *this, firstEntry); // issues in turn calls to `AddColumn()`
-   };
-   for (auto *f : fields) {
-      connectField(*f);
-      for (auto &descendant : *f) {
-         connectField(descendant);
-      }
-   }
-   fBufferedColumns.resize(fNColumns);
-}
-
-const ROOT::RNTupleDescriptor &ROOT::Internal::RPageSinkBuf::GetDescriptor() const
-{
-   return fInnerSink->GetDescriptor();
-}
-
-void ROOT::Internal::RPageSinkBuf::InitImpl(ROOT::RNTupleModel &model)
-{
-   ConnectFields(GetFieldZeroOfModel(model).GetMutableSubfields(), 0U);
-
-   fInnerModel = model.Clone();
-   fInnerSink->Init(*fInnerModel);
-}
-
-void ROOT::Internal::RPageSinkBuf::UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset,
-                                                ROOT::NTupleSize_t firstEntry)
-{
-   ConnectFields(changeset.fAddedFields, firstEntry);
-
-   // The buffered page sink maintains a copy of the RNTupleModel for the inner sink; replicate the changes there
-   // TODO(jalopezg): we should be able, in general, to simplify the buffered sink.
-   auto cloneAddField = [&](const ROOT::RFieldBase *field) {
-      auto cloned = field->Clone(field->GetFieldName());
-      auto p = &(*cloned);
-
-      auto parent = field->GetParent();
-      assert(parent);
-      if (typeid(*parent) != typeid(RFieldZero)) {
-         auto &innerParent = fInnerModel->GetMutableField(parent->GetQualifiedFieldName());
-         assert(dynamic_cast<RRecordField *>(&innerParent));
-         AddItemToRecord(static_cast<RRecordField &>(innerParent), std::move(cloned));
-      } else {
-         fInnerModel->AddField(std::move(cloned));
-      }
-      return p;
-   };
-   auto cloneAddProjectedField = [&](ROOT::RFieldBase *field) {
-      auto cloned = field->Clone(field->GetFieldName());
-      auto p = &(*cloned);
-      auto &projectedFields = GetProjectedFieldsOfModel(changeset.fModel);
-      RProjectedFields::FieldMap_t fieldMap;
-      fieldMap[p] = &fInnerModel->GetConstField(projectedFields.GetSourceField(field)->GetQualifiedFieldName());
-      auto targetIt = cloned->begin();
-      for (auto &f : *field)
-         fieldMap[&(*targetIt++)] =
-            &fInnerModel->GetConstField(projectedFields.GetSourceField(&f)->GetQualifiedFieldName());
-      GetProjectedFieldsOfModel(*fInnerModel).Add(std::move(cloned), fieldMap);
-      return p;
-   };
-   RNTupleModelChangeset innerChangeset{*fInnerModel};
-   fInnerModel->Unfreeze();
-   std::transform(changeset.fAddedFields.cbegin(), changeset.fAddedFields.cend(),
-                  std::back_inserter(innerChangeset.fAddedFields), cloneAddField);
-   std::transform(changeset.fAddedProjectedFields.cbegin(), changeset.fAddedProjectedFields.cend(),
-                  std::back_inserter(innerChangeset.fAddedProjectedFields), cloneAddProjectedField);
-   fInnerModel->Freeze();
-   fInnerSink->UpdateSchema(innerChangeset, firstEntry);
+   fInnerSink->CommitSchemaUpdate(cs);
+   fBufferedColumns.resize(fMaxPhysicalColumnId + 1);
 }
 
 void ROOT::Internal::RPageSinkBuf::UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &extraTypeInfo)
@@ -338,20 +256,4 @@ ROOT::Internal::RNTupleLink ROOT::Internal::RPageSinkBuf::CommitDatasetImpl()
    RPageSink::RSinkGuard g(fInnerSink->GetSinkGuard());
    RNTuplePlainTimer timer(fCounters->fTimeWallCriticalSection, fCounters->fTimeCpuCriticalSection);
    return fInnerSink->CommitDataset();
-}
-
-ROOT::Internal::RPage ROOT::Internal::RPageSinkBuf::ReservePage(RWriteColumn &column, std::size_t nElements)
-{
-   return fInnerSink->ReservePage(column, nElements);
-}
-
-std::unique_ptr<ROOT::Internal::RPageSink>
-ROOT::Internal::RPageSinkBuf::CloneAsHidden(std::string_view name, const RNTupleWriteOptions &opts) const
-{
-   return fInnerSink->CloneAsHidden(name, opts);
-}
-
-void ROOT::Internal::RPageSinkBuf::CommitAttributeSet(std::string_view attrSetName, const RNTupleLink &attrAnchorInfo)
-{
-   fInnerSink->CommitAttributeSet(attrSetName, attrAnchorInfo);
 }

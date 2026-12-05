@@ -52,8 +52,11 @@ class RNTupleModel;
 
 namespace Internal {
 
+class RPageSink;
 class RWriteColumn;
 struct RNTupleModelChangeset;
+
+void CallInitImplOn(RPageSink &sink, RNTupleModel &model);
 
 // clang-format off
 /**
@@ -112,6 +115,8 @@ inheriting from RPagePersistentSink.
 */
 // clang-format on
 class RPageSink {
+   friend void CallInitImplOn(RPageSink &sink, RNTupleModel &model);
+
 public:
    using Callback_t = std::function<void(RPageSink &)>;
 
@@ -128,7 +133,7 @@ private:
 protected:
    ROOT::Experimental::Detail::RNTupleMetrics fMetrics;
    RPageAllocatorHeap fPageAllocator;
-   /// Flag if sink was initialized
+   /// Set after the first call to UpdateSchema() or InitFromDescriptor()
    bool fIsInitialized = false;
 
    /// Helper for streaming a page. This is commonly used in derived, concrete page sinks. Note that if
@@ -218,14 +223,11 @@ public:
 
    /// Physically creates the storage container to hold the ntuple (e.g., a keys a TFile or an S3 bucket)
    /// Init() associates column handles to the columns referenced by the model
-   void Init(RNTupleModel &model)
-   {
-      if (fIsInitialized) {
-         throw RException(R__FAIL("already initialized"));
-      }
-      InitImpl(model);
-      fIsInitialized = true;
-   }
+   void Init(RNTupleModel &model);
+   /// Incorporate incremental changes to the model into the ntuple descriptor. This happens, e.g. if new fields were
+   /// added after the initial call to `RPageSink::Init(RNTupleModel &)`.
+   /// `firstEntry` specifies the global index for the first stored element in the added columns.
+   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry);
 
    /// Prepare for new fields and columns to be committed
    virtual void BeginSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) = 0;
@@ -248,10 +250,9 @@ public:
    /// Finish a round of schema updates and adjust the internal data structures
    virtual void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) = 0;
 
-   /// Incorporate incremental changes to the model into the ntuple descriptor. This happens, e.g. if new fields were
-   /// added after the initial call to `RPageSink::Init(RNTupleModel &)`.
-   /// `firstEntry` specifies the global index for the first stored element in the added columns.
-   virtual void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) = 0;
+   /// Called by Init(), writes the header to disk
+   virtual void CommitHeader() = 0;
+
    /// Adds an extra type information record to schema. The extra type information will be written to the
    /// extension header. The information in the record will be merged with the existing information, e.g.
    /// duplicate streamer info records will be removed. This method is called by the "on commit dataset" callback
@@ -371,7 +372,7 @@ protected:
    };
    std::unique_ptr<RCounters> fCounters;
 
-   /// Updates the descriptor and calls InitImpl() that handles the backend-specific details (file, DAOS, etc.)
+   /// Initializes the descriptor
    void InitImpl(RNTupleModel &model) final;
 
    virtual RNTupleLocator
@@ -427,11 +428,12 @@ public:
    void CommitColumn(RColumnDescriptor columnDesc) final;
    void CommitSchemaUpdate(const ROOT::Internal::RNTupleModelChangeset &changeset) override;
 
+   void CommitHeader() final;
+
    const ROOT::RNTupleDescriptor &GetDescriptor() const final { return fDescriptorBuilder.GetDescriptor(); }
 
    ROOT::NTupleSize_t GetNCommittedEntries() const final { return fPrevClusterNEntries; }
 
-   void UpdateSchema(const ROOT::Internal::RNTupleModelChangeset &changeset, ROOT::NTupleSize_t firstEntry) override;
    void UpdateExtraTypeInfo(const ROOT::RExtraTypeInfoDescriptor &extraTypeInfo) final;
 
    /// Initialize sink based on an existing descriptor and fill into the descriptor builder, optionally copying over
