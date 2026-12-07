@@ -1,10 +1,13 @@
 #include "gtest/gtest.h"
 
+#include "ROOT/TestSupport.hxx"
+
 #include "TBufferFile.h"
 #include "TMemFile.h"
 #include "TClass.h"
 #include "TInterpreter.h"
 #include "TKey.h"
+#include "TNamed.h"
 #include <vector>
 #include <iostream>
 
@@ -123,4 +126,101 @@ TEST(TBufferFile, ArrayLength64BitOverflow)
    EXPECT_EQ(rbuf.ReadArray(out), 0);
    EXPECT_EQ(out, nullptr);
    delete[] out;
+}
+
+namespace {
+// Byte counts managed by hand (not registered on the byte count stack) are
+// still supported for buffers below 4GB, but warn once.
+void AllowUnregisteredByteCountWarnings(ROOT::TestSupport::CheckDiagsRAII &diags)
+{
+   diags.optionalDiag(kWarning, "TBufferFile::SetByteCount", "was not registered", /*matchFullMessage*/ false);
+   diags.optionalDiag(kWarning, "TBufferFile::CheckByteCount", "was not registered", /*matchFullMessage*/ false);
+}
+} // namespace
+
+// Legacy streamer reserving the byte count by hand, nested in a registered one.
+TEST(TBufferFile, UnregisteredByteCountWrite)
+{
+   ROOT::TestSupport::CheckDiagsRAII diags;
+   AllowUnregisteredByteCountWarnings(diags);
+
+   TBufferFile wbuf(TBuffer::kWrite);
+   UInt_t      outer = wbuf.WriteVersion(TNamed::Class(), kTRUE);
+   {
+      UInt_t inner = wbuf.Length();
+      wbuf.SetBufferOffset(inner + sizeof(UInt_t));
+      wbuf << Version_t(1);
+      wbuf << Int_t(42);
+      wbuf.SetByteCount(inner, kTRUE);
+   }
+   wbuf << Int_t(43);
+   wbuf.SetByteCount(outer, kTRUE);
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   UInt_t      s1, c1, s2, c2;
+   Int_t       i1 = 0, i2 = 0;
+   rbuf.ReadVersion(&s1, &c1, TNamed::Class());
+   EXPECT_EQ(rbuf.ReadVersion(&s2, &c2), 1);
+   rbuf >> i1;
+   EXPECT_EQ(rbuf.CheckByteCount(s2, c2, (const char *)nullptr), 0);
+   rbuf >> i2;
+   EXPECT_EQ(rbuf.CheckByteCount(s1, c1, TNamed::Class()), 0);
+   EXPECT_EQ(i1, 42);
+   EXPECT_EQ(i2, 43);
+}
+
+// Legacy streamer decoding the byte count by hand before calling ReadClassBuffer.
+TEST(TBufferFile, UnregisteredByteCountRead)
+{
+   ROOT::TestSupport::CheckDiagsRAII diags;
+   AllowUnregisteredByteCountWarnings(diags);
+
+   TNamed      n("name", "title");
+   TBufferFile wbuf(TBuffer::kWrite);
+   n.Streamer(wbuf);
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   UInt_t      start = rbuf.Length();
+   UInt_t      cnt;
+   Version_t   v;
+   rbuf >> cnt;
+   rbuf >> v;
+   TNamed r;
+   static_cast<TBuffer &>(rbuf).ReadClassBuffer(TNamed::Class(), &r, v, start, cnt & ~0x40000000u);
+   EXPECT_STREQ(r.GetName(), "name");
+   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+}
+
+// Legacy streamer peeking at the version and rewinding before ReadClassBuffer.
+TEST(TBufferFile, PeekVersionAndRewind)
+{
+   TNamed      n("name", "title");
+   TBufferFile wbuf(TBuffer::kWrite);
+   UInt_t      outer = wbuf.WriteVersion(TNamed::Class(), kTRUE);
+   n.Streamer(wbuf);
+   wbuf.SetByteCount(outer, kTRUE);
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   UInt_t      s1, c1, s2, c2;
+   rbuf.ReadVersion(&s1, &c1, TNamed::Class());
+   rbuf.ReadVersion(&s2, &c2);
+   rbuf.SetBufferOffset(s2);
+   TNamed r;
+   static_cast<TBuffer &>(rbuf).ReadClassBuffer(TNamed::Class(), &r);
+   EXPECT_EQ(rbuf.CheckByteCount(s1, c1, TNamed::Class()), 0);
+   EXPECT_STREQ(r.GetName(), "name");
+}
+
+// A registered byte count that is never set must still be diagnosed.
+TEST(TBufferFile, UnsetNestedByteCountIsFatal)
+{
+   EXPECT_DEATH(
+      {
+         TBufferFile wbuf(TBuffer::kWrite);
+         UInt_t      outer = wbuf.WriteVersion(TNamed::Class(), kTRUE);
+         wbuf.WriteVersion(TNamed::Class(), kTRUE);
+         wbuf << Int_t(1);
+         wbuf.SetByteCount(outer, kTRUE);
+      },
+      "reserved but never set");
 }
