@@ -231,7 +231,6 @@ def isDirForPCH(dirName):
                            "hist/",
                            "tree/",
                            "graf2d",
-                           "graf3d/ftgl",
                            "graf3d/g3d",
                            "graf3d/gl",
                            "gui/gui",
