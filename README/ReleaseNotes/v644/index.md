@@ -14,6 +14,7 @@ The following people have contributed to this new version:
 
 ## Deprecation and Removal
 
+* The option `fail-on-missing` will no longer be honored, the new default will be to always fail at configure time when a dependency is missing. Before, associated `builtin_option` was automatically turned ON (or the opt-in feature turned to OFF) by forcing the `CACHE`; now, the user has to install the system package or manually set `builtin_option` to `ON` or the opt-in feature to `OFF`. A senseful help message is printed at the end of the CMake configure to quickly fix the CMake build flags on the user side. The build options `CACHE` is now never touched by ROOT's build system. Automatic features `all`, `minimal` and `gminimal` still set some options ON or OFF but do not force the `CACHE`.
 * `TClassEdit::ESTLType`, `TDictionary::ESTLType`, `TStreamerElement::ESTLType` were redundant enums and have been removed. Please use `ROOT::ESTLType` instead.
 * The `ROOT.SetHeuristicMemoryPolicy` method has been removed. This was introduced in 6.40 as a temporary debugging tool to aid users in addressing the changes in memory ownership heuristics.
 * A `RooArgSet` cannot be constructed with an implicit conversion from Python `set` anymore. The problem is that Python sets are unordered while RooArgSets are ordered, and this mismatch can lead to subtle problems later on. Prefer conversion from Python lists or tuples, which are ordered too.

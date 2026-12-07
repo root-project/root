@@ -408,7 +408,7 @@ jobs:
             overrides: ["CMAKE_BUILD_TYPE=Debug"]
           - image: alma10
           - image: ubuntu2404
-            overrides: ["imt=OFF", "CMAKE_BUILD_TYPE=Debug"]
+            overrides: ["imt=OFF", "tmva-cpu=OFF", "CMAKE_BUILD_TYPE=Debug"]
           - image: ubuntu2604
           - image: ubuntu2610
           - image: debian13
