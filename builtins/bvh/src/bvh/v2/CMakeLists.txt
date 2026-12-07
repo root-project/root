@@ -17,7 +17,7 @@ if (CMAKE_CXX_STANDARD LESS 20)
   target_include_directories(bvh INTERFACE ${CMAKE_SOURCE_DIR}/core/foundation/inc) # for ROOT/span.hxx
 endif()
 
-add_library(bvh::bvh ALIAS bvh)
+add_library(bvh::v2::bvh ALIAS bvh)
 
 if (BVH_BUILD_C_API)
     add_subdirectory(c_api)

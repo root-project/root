@@ -144,7 +144,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Geom
     GenVector
     Imt
   LIBRARIES
-    bvh::bvh
+    bvh::v2::bvh
 )
 
 target_include_directories(Geom PRIVATE res)
