@@ -309,15 +309,37 @@ void RFitPanel::SelectFunction(const std::string &funcid)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Assign object for fitting - without ownership
+/// Supported: TH1, TGraph, TMultiGraph, TGraph2D
+
+bool RFitPanel::AssignObject(TObject *obj)
+{
+   if (!obj)
+      return false;
+
+   auto typ = GetFitObjectType(obj);
+   if ((typ != RFitPanelModel::kObjectHisto) &&
+       (typ != RFitPanelModel::kObjectGraph) &&
+       (typ != RFitPanelModel::kObjectMultiGraph) &&
+       (typ != RFitPanelModel::kObjectGraph2D))
+      return false;
+
+   fObjects.emplace_back(obj);
+   SelectObject("panel::"s + obj->GetName());
+   SendModel();
+   return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Assign histogram to use with fit panel - without ownership
 
 void RFitPanel::AssignHistogram(TH1 *hist)
 {
-   fObjects.emplace_back(hist);
-   SelectObject("panel::"s + hist->GetName());
-   SendModel();
+   AssignObject(hist);
 }
 
+////////////////////////////////////////////////////////////////////////////////
 /// Assign histogram name to use with fit panel - it should be available in gDirectory
 
 void RFitPanel::AssignHistogram(const std::string &hname)
