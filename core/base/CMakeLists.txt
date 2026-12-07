@@ -241,7 +241,19 @@ else()
 endif()
 
 # Absolue CMAKE_INSTALL_<dir> paths are discouraged in CMake, but some
-# packagers use them anyway. So we support it.
+# packagers use them anyway. So we support it, as long as they are inside of
+# the install prefix: the directories are found at run time relative to the
+# library directory, so that the installation can be moved. A directory
+# outside of the prefix would not move along.
+
+function(require_install_dir_in_prefix install_dir_absolute)
+  cmake_path(IS_PREFIX CMAKE_INSTALL_PREFIX "${install_dir_absolute}" NORMALIZE _in_prefix)
+  if(NOT _in_prefix)
+    message(FATAL_ERROR "The install directory \"${install_dir_absolute}\" is outside of CMAKE_INSTALL_PREFIX "
+                        "(\"${CMAKE_INSTALL_PREFIX}\"). This is not supported, because ROOT finds its directories "
+                        "relative to the location of its libraries. Please choose a directory inside of the prefix.")
+  endif()
+endfunction()
 
 function(install_path_from_libdir out_var install_dir)
   if(IS_ABSOLUTE "${install_dir}")
@@ -249,6 +261,7 @@ function(install_path_from_libdir out_var install_dir)
   else()
     set(install_dir_absolute "${CMAKE_INSTALL_PREFIX}/${install_dir}")
   endif()
+  require_install_dir_in_prefix("${install_dir_absolute}")
   file(RELATIVE_PATH _rel "${libdir}" "${install_dir_absolute}")
   set("${out_var}" "${_rel}" PARENT_SCOPE)
 endfunction()
@@ -258,6 +271,7 @@ if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
 else()
   set(libdir "${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}")
 endif()
+require_install_dir_in_prefix("${libdir}")
 
 install_path_from_libdir(install_lib_to_bin        "${CMAKE_INSTALL_BINDIR}")
 install_path_from_libdir(install_lib_to_data       "${CMAKE_INSTALL_DATADIR}")
