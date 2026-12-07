@@ -2,7 +2,7 @@
  "language": "c++",
  "display_name": "ROOT C++",
  "argv": [
-  "python@Python3_VERSION_MAJOR@.@Python3_VERSION_MINOR@",
+  "python3",
   "-m",
   "ROOT._jupyroot.kernel.rootkernel",
   "-f",
