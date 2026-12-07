@@ -17,7 +17,7 @@ import sys
 #-------------------------------------------------------------------------------
 def removeFiles(filesList):
    existingFilesList = filter(os.path.exists,filesList)
-   map(os.unlink, existingFilesList)
+   [os.unlink(iFile) for iFile in existingFilesList]
 
 #-------------------------------------------------------------------------------
 def removeLeftOvers(filesToRemove):
