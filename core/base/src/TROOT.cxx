@@ -2204,6 +2204,12 @@ void TROOT::InitSystem()
          fprintf(stderr, "Fix this by defining the HOME shell variable\n");
       }
 
+      // ROOT doesn't need ROOTSYS, but the code of users might: make sure it's
+      // set, unless the installation could not be found. This has to happen
+      // before the rootrc files are read, as they can refer to $(ROOTSYS).
+      if (!std::getenv("ROOTSYS") && !GetSharedLibDir().IsNull())
+         gSystem->Setenv("ROOTSYS", GetRootSys());
+
       // read default files
       gEnv = new TEnv(".rootrc");
 

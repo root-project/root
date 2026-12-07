@@ -1,8 +1,11 @@
 #include "gtest/gtest.h"
 
 #include "TROOT.h"
+#include "TSystem.h"
 
+#include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -50,6 +53,59 @@ TEST(TROOT, GetIncludeDir)
    fs::path includeDirRef = EXPECTED_INCLUDE_DIR;
 
    EXPECT_EQ(includeDir, includeDirRef);
+}
+
+namespace {
+
+// The same directory can be spelled in different ways, e.g. with symbolic links
+std::filesystem::path Canonical(const TString &dir)
+{
+   return std::filesystem::weakly_canonical(dir.Data());
+}
+
+} // namespace
+
+// ROOT doesn't need ROOTSYS, but sets it for the code of users if it's not in
+// the environment.
+TEST(TROOT, RootSysEnvVar)
+{
+   ASSERT_TRUE(gROOT);
+
+   ASSERT_NE(std::getenv("ROOTSYS"), nullptr);
+
+#ifndef _WIN32
+   // The environment of this test might have ROOTSYS: see what a ROOT process
+   // without it gets. The variable has to be there before the rootrc files
+   // are read, because variables in their values are expanded right away. The
+   // value of the last statement of the code is the exit status.
+   const std::string dir = "RootSysEnvVarTest";
+   gSystem->mkdir(dir.c_str());
+   {
+      std::ofstream rootrc{dir + "/.rootrc"};
+      rootrc << "RootSysEnvVarTest.Value: $(ROOTSYSENVVARTEST):$(ROOTSYS)\n";
+   }
+   const std::string rootExe = std::string{"\""} + TROOT::GetBinDir().Data() + "/root.exe\"";
+   const std::string code =
+      R"(const char *env = std::getenv("ROOTSYS"); )"
+      R"(std::cout << "ROOTSYS=" << (env ? env : "") << std::endl; )"
+      R"(std::cout << "rootrc=" << gEnv->GetValue("RootSysEnvVarTest.Value", "") << std::endl; 0;)";
+   const TString out = gSystem->GetFromPipe(
+      ("cd " + dir + " && env -u ROOTSYS ROOTSYSENVVARTEST=x " + rootExe + " -l -b -q -n -e '" + code + "' 2>&1")
+         .c_str());
+   gSystem->Unlink((dir + "/.rootrc").c_str());
+   gSystem->Unlink(dir.c_str());
+
+   std::istringstream lines{out.Data()};
+   std::string envLine;
+   std::string rootrcLine;
+   std::getline(lines, envLine);
+   std::getline(lines, rootrcLine);
+
+   ASSERT_EQ(envLine.rfind("ROOTSYS=", 0), 0u) << out;
+   const std::string rootSys = envLine.substr(8);
+   EXPECT_EQ(Canonical(rootSys.c_str()), Canonical(TROOT::GetRootSys()));
+   EXPECT_EQ(rootrcLine, "rootrc=x:" + rootSys);
+#endif
 }
 
 TEST(TROOT, AutoRegistrationTLS)

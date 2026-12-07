@@ -21,6 +21,8 @@ if(ROOT_NEED_STDCXXFS)
 endif()
 target_compile_options(CoreBaseTests PRIVATE -DEXPECTED_SHARED_LIBRARY_DIR="${localruntimedir}")
 target_compile_options(CoreBaseTests PRIVATE -DEXPECTED_INCLUDE_DIR="${CMAKE_BINARY_DIR}/include")
+# The test starts a ROOT process
+add_dependencies(CoreBaseTests root.exe)
 
 ROOT_ADD_GTEST(CoreEnvTests TEnvTests.cxx LIBRARIES Core)
 
