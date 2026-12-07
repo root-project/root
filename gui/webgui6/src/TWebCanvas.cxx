@@ -2001,16 +2001,16 @@ Bool_t TWebCanvas::ProcessData(unsigned connid, const std::string &arg)
 
       std::string chid = arg.substr(9);
 
-      TH1 *hist = nullptr;
+      TString showcmd, assigncmd;
       TIter iter(Canvas()->GetListOfPrimitives());
       while (auto obj = iter()) {
-         hist = dynamic_cast<TH1 *>(obj);
-         if (hist) break;
+         if (dynamic_cast<TH1 *>(obj) || dynamic_cast<TGraph *>(obj) ||
+             dynamic_cast<TMultiGraph *>(obj) || dynamic_cast<TGraph2D *>(obj)) {
+            assigncmd.Form("panel->AssignObject((TObject *)0x%zx);", (size_t) obj);
+            break;
+         }
       }
-      if (!hist)
-         return kTRUE;
 
-      TString showcmd;
       if (chid == "standalone")
          showcmd = "panel->Show()";
       else
@@ -2020,9 +2020,8 @@ Bool_t TWebCanvas::ProcessData(unsigned connid, const std::string &arg)
 
       auto cmd = TString::Format("auto panel = std::make_shared<ROOT::Experimental::RFitPanel>(\"FitPanel\");"
                                  "panel->AssignCanvas(\"%s\");"
-                                 "panel->AssignHistogram((TH1 *)0x%zx);"
-                                 "%s;panel->ClearOnClose(panel);",
-                                 Canvas()->GetName(), (size_t) hist, showcmd.Data());
+                                 "%s%s;panel->ClearOnClose(panel);",
+                                 Canvas()->GetName(), assigncmd.Data(), showcmd.Data());
       gROOT->ProcessLine(cmd.Data());
    } else if (arg == "START_BROWSER"s) {
 
