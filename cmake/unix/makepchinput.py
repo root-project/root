@@ -39,10 +39,10 @@ def getParams():
    makePCHInput.py WWW XXX YYY ZZZ -- CXXFLAGS
    """
    argv = sys.argv
-   rootSrcDir, modules, legacyPyROOT = argv[1:4]
-   clingetpchList = argv[4:]
+   rootSrcDir, modules = argv[1:3]
+   clingetpchList = argv[3:]
 
-   return rootSrcDir, modules, legacyPyROOT == 'ON', clingetpchList
+   return rootSrcDir, modules, clingetpchList
 
 #-------------------------------------------------------------------------------
 def getGuardedStlInclude(headerName):
@@ -217,12 +217,13 @@ def isAnyPatternInString(patterns, theString):
 
 
 #-------------------------------------------------------------------------------
-def isDirForPCH(dirName, legacyPyROOT):
+def isDirForPCH(dirName):
    """
    Check if the directory corresponds to a module whose headers must belong to
    the PCH
    """
    PCHPatternsWhitelist = ["interpreter/",
+                           "bindings/tpython",
                            "core/",
                            "io/io",
                            "net/net",
@@ -239,10 +240,6 @@ def isDirForPCH(dirName, legacyPyROOT):
                            "roofit/",
                            "tmva",
                            "main"]
-   if legacyPyROOT:
-      PCHPatternsWhitelist.append("bindings/pyroot_legacy")
-   else:
-      PCHPatternsWhitelist.append("bindings/tpython")
 
    PCHPatternsBlacklist = ["gui/guihtml",
                            "gui/guibuilder",
@@ -444,7 +441,7 @@ def makePCHInput():
        * etc/dictpch/allHeaders.h
        * etc/dictpch/allCppflags.txt
     """
-    rootSrcDir, modules, legacyPyROOT, clingetpchList = getParams()
+    rootSrcDir, modules, clingetpchList = getParams()
 
     outdir = os.path.join("etc", "dictpch")
     allHeadersFilename = os.path.join(outdir, "allHeaders.h")
@@ -471,7 +468,7 @@ def makePCHInput():
     allIncPathsList = []
     for dictName in dictNames:
         dirName = getDirName(dictName)
-        if not isDirForPCH(dirName, legacyPyROOT):
+        if not isDirForPCH(dirName):
             continue
 
         selModules.add(dirName)
