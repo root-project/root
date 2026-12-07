@@ -7,7 +7,7 @@ include(CMakeDependentOption)
 include(GNUInstallDirs)
 
 # Check to see if we are inside ROOT and set a smart default
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../rootx/src/rootx.cxx")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../core/foundation/inc/ROOT/RVersion.hxx")
     set(INROOT ON)
 else()
     set(INROOT OFF)
