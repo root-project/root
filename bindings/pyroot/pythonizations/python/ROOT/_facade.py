@@ -570,8 +570,12 @@ class ROOTFacade(types.ModuleType):
     def Experimental(self):
         ns = self._fallback_getattr("Experimental")
 
-        from ._pythonization._ml_dataloader import _inject_dataloader_api
+        try:
+            from ._pythonization._ml_dataloader import _inject_dataloader_api
 
-        _inject_dataloader_api(ns.ML)
+            _inject_dataloader_api(ns.ML)
+        except ImportError:
+            # _ml_dataloader module not available (expected for dataframe=OFF)
+            pass
 
         return ns
