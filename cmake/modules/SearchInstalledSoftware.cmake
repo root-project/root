@@ -358,17 +358,7 @@ else()
 endif()
 
 #---Check for nlohmann/json.hpp---------------------------------------------------------
-if(NOT builtin_nlohmannjson)
-  # ROOTEve wants to know if it comes with json_fwd.hpp:
-  if(TARGET nlohmann_json::nlohmann_json)
-    get_target_property(inc_dirs nlohmann_json::nlohmann_json INTERFACE_INCLUDE_DIRECTORIES)
-    foreach(dir ${inc_dirs})
-      if(EXISTS "${dir}/nlohmann/json_fwd.hpp")
-        target_compile_definitions(nlohmann_json::nlohmann_json INTERFACE NLOHMANN_JSON_PROVIDES_FWD_HPP)
-      endif()
-    endforeach()
-  endif()
-else()
+if(builtin_nlohmannjson)
   add_subdirectory(builtins/nlohmann)
 endif()
 
