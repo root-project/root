@@ -99,6 +99,8 @@ public:
    // method required when any panel want to be inserted into the RCanvas
    std::shared_ptr<ROOT::RWebWindow> GetWindow();
 
+   bool AssignObject(TObject *obj);
+
    void AssignHistogram(TH1 *hist);
 
    void AssignHistogram(const std::string &hname);
