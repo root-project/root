@@ -17,6 +17,8 @@
 #include "TStyle.h"
 #include "TStopwatch.h"
 
+#include <memory>
+
 //#define DEBUG
 
 // Quadratic background function
@@ -177,12 +179,12 @@ int GAMinTutorial()
    }
 
    // perform the fit
-   ROOT::Fit::BinData d;
-   ROOT::Fit::FillData(d,h1);
-   ROOT::Math::WrappedMultiTF1 f(*fitFunc);
+   auto d = std::make_shared<ROOT::Fit::BinData>();
+   ROOT::Fit::FillData(*d, h1);
+   auto f = std::make_shared<ROOT::Math::WrappedMultiTF1>(*fitFunc);
 
    // Create the function for fitting.
-   ROOT::Fit::Chi2FCN<ROOT::Math::IMultiGenFunction> chi2Func(d,f);
+   ROOT::Fit::Chi2FCN<ROOT::Math::IMultiGenFunction> chi2Func(d, f);
 
    // Minimizer a first time with Minuit2
    TStopwatch t;
