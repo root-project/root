@@ -673,8 +673,8 @@ private:
    /// previous clusters are evicted from the page pool. Pinned clusters won't be evicted.
    std::map<ROOT::NTupleSize_t, ROOT::DescriptorId_t> fPreloadedClusters;
 
-   /// Pinned clusters and their $2 * (cluster bunch size) - 1$ successors will not be evicted from the cluster pool.
-   /// Pages of pinned clusters won't be evicted from the page pool.
+   /// Pinned clusters and their \f$2 * (cluster bunch size) - 1\f$ successors will not be evicted from the cluster
+   /// pool. Pages of pinned clusters won't be evicted from the page pool.
    std::unordered_set<ROOT::DescriptorId_t> fPinnedClusters;
    /// Reference counted map of pinned cluster groups. This map is edited by PinCluster() and UnpinCluster()
    /// and stores the number of pinned clusters in a certain cluster group. We use a map because we iterate the sorted
