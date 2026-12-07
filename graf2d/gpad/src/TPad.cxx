@@ -5890,8 +5890,9 @@ void TPad::SavePrimitive(std::ostream &out, Option_t * option /*= ""*/)
       out << "   " << cname << "->SetFrameBorderSize(" << GetFrameBorderSize() << ");\n";
 
    TFrame *frame = fFrame;
-   if (!frame)
-      frame = (TFrame *)GetPrimitive("TFrame");
+   if (!frame && fPrimitives)
+      frame = dynamic_cast<TFrame *>(fPrimitives->FindObject("TFrame"));
+
    if (frame) {
       if (frame->GetFillColor() != GetFillColor())
          out << "   " << cname << "->SetFrameFillColor(" << TColor::SavePrimitiveColor(frame->GetFillColor()) << ");\n";
@@ -6857,22 +6858,24 @@ void TPad::UseCurrentStyle()
       gStyle->SetOptLogz (fLogz);
    }
 
-   if (!fPrimitives) fPrimitives = new TList;
+   if (!fPrimitives)
+      fPrimitives = new TList;
    TIter next(GetListOfPrimitives());
-   TObject *obj;
 
-   while ((obj = next())) {
+   while (auto obj = next())
       obj->UseCurrentStyle();
-   }
 
-   TPaveText *title  = (TPaveText*)FindObject("title");
+   auto title = dynamic_cast<TPaveText *> (FindObject("title"));
    if (title) {
       if (gStyle->IsReading()) {
          title->SetFillColor(gStyle->GetTitleFillColor());
          title->SetTextFont(gStyle->GetTitleFont(""));
          title->SetTextColor(gStyle->GetTitleTextColor());
          title->SetBorderSize(gStyle->GetTitleBorderSize());
-         if (!gStyle->GetOptTitle()) delete title;
+         if (!gStyle->GetOptTitle()) {
+            fPrimitives->Remove(title);
+            delete title;
+         }
       } else {
          gStyle->SetTitleFillColor(title->GetFillColor());
          gStyle->SetTitleFont(title->GetTextFont());
@@ -6880,9 +6883,11 @@ void TPad::UseCurrentStyle()
          gStyle->SetTitleBorderSize(title->GetBorderSize());
       }
    }
-   if (fFrame) fFrame->UseCurrentStyle();
+   if (fFrame)
+      fFrame->UseCurrentStyle();
 
-   if (gStyle->IsReading()) Modified();
+   if (gStyle->IsReading())
+      Modified();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
