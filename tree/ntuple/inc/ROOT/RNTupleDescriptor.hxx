@@ -233,9 +233,9 @@ private:
    std::int64_t fFirstElementIndex = 0U;
    /// Optional value range (used e.g. by quantized real fields)
    std::unique_ptr<RValueRange> fValueRange;
-   /// A field can be serialized into several columns, which are numbered from zero to $n$
+   /// A field can be serialized into several columns, which are numbered from zero to \f$n\f$
    std::uint32_t fIndex = 0;
-   /// A field may use multiple column representations, which are numbered from zero to $m$.
+   /// A field may use multiple column representations, which are numbered from zero to \f$m\f$.
    /// Every representation has the same number of columns.
    std::uint16_t fRepresentationIndex = 0;
    /// The size in bits of elements of this column. Most columns have the size fixed by their type
