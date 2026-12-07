@@ -2725,7 +2725,9 @@ struct RNTupleMergerDeferredZeroPages : public ::testing::TestWithParam<std::tup
 
 TEST_P(RNTupleMergerDeferredZeroPages, SecondSource)
 {
-   const auto [type, twoClusters] = GetParam();
+   const auto &param = GetParam();
+   const auto &type = std::get<0>(param);
+   const auto &twoClusters = std::get<1>(param);
    auto check = [&](auto sample) {
       using T = decltype(sample);
       auto setValue = [](T &value, unsigned int entry) {
