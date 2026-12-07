@@ -2007,6 +2007,8 @@ Bool_t TWebCanvas::ProcessData(unsigned connid, const std::string &arg)
          hist = dynamic_cast<TH1 *>(obj);
          if (hist) break;
       }
+      if (!hist)
+         return kTRUE;
 
       TString showcmd;
       if (chid == "standalone")
