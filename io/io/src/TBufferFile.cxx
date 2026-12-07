@@ -24,6 +24,12 @@ Byte Count positions (refered to as `cntpos` or `startpos` in the code)
    - The positions passed by value are limited to 4GB (kOverflowPosition)
      and the positions are held in fByteCountStack but retrieved only when
      higher than 4GB (kOverflowCount).
+   - Legacy user code that manages a byte count by hand, without registering
+     it on fByteCountStack (via ReserveByteCount, WriteVersion(cl, kTRUE) or
+     ReadVersion(&startpos, &bcnt)), is still supported (with a warning) for
+     positions below 4GB.  It is recognized by a position greater than the one
+     at the top of the stack; a smaller position indicates that a nested
+     registered byte count was not closed and is a fatal error.
 Byte Count values:
    - Internally they are passed as a ULong64_t
    - In legacy user code they are held in UInt_t variables (See type used in
@@ -37,6 +43,7 @@ Byte Count values:
 #include <string>
 #include <limits>
 #include <cassert>
+#include <atomic>
 
 #include "TFile.h"
 #include "TBufferFile.h"
@@ -95,6 +102,47 @@ static inline bool Class_Has_StreamerInfo(const TClass* cl)
    //   it
    R__LOCKGUARD(gInterpreterMutex);
    return cl->GetStreamerInfos()->GetLast()>1;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Record, on the read side, the position of a byte count.
+///
+/// If the top of the stack already refers to the same position, the previous
+/// entry was left over by user code that read the version (with startpos and
+/// bcnt) only to 'peek' at it and then rewound the buffer (for example
+/// `ReadVersion(&s, &c); SetBufferOffset(s); ReadClassBuffer(...)`).  Two live
+/// entries can not legitimately share a position, as a nested object starts at
+/// least after its parent's byte count and version, so we replace the stale
+/// entry rather than pushing a new one.
+
+template <typename Stack>
+static void PushReadByteCount(Stack &stack, size_t locator, const TClass *cl)
+{
+   if (!stack.empty() && stack.back().locator == locator) {
+      stack.back().cl  = cl;
+      stack.back().alt = nullptr;
+   } else {
+      stack.push_back({locator, cl, nullptr});
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Warn (once per process and per function) that user code is managing a byte
+/// count by hand without registering it (e.g. reserving the space with
+/// `SetBufferOffset(Length() + sizeof(UInt_t))` or decoding the version and
+/// byte count by hand).  This is supported only for buffers smaller than 4GB.
+
+static void
+WarnUnregisteredByteCount(std::atomic<bool> &warned, const char *where, ULong64_t pos, const char *classname)
+{
+   if (!warned.exchange(true)) {
+      ::Warning(where,
+                "The byte count at position %llu (class %s) was not registered via ReserveByteCount, "
+                "WriteVersion(cl, kTRUE) or ReadVersion(&startpos, &bcnt). "
+                "This legacy usage is not supported for buffers larger than 4GB. "
+                "(This warning is only issued once)",
+                pos, classname ? classname : "not specified");
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -373,22 +421,41 @@ void TBufferFile::SetByteCount(ULong64_t cntpos, Bool_t packInVersion)
    // which uses the stack to get the position and call the new one.
    // This (of course) also requires that we do the 'same' to the WriteVersion
    // routines.
-   R__ASSERT(!fByteCountStack.empty());
+   bool registered = true;
    if (cntpos == kOverflowPosition) {
       // The position is above 4GB but was cached using a 32 bit variable.
+      R__ASSERT(!fByteCountStack.empty() && "Byte count position above 4GB was not registered via ReserveByteCount");
       cntpos = fByteCountStack.back().locator;
-   } else {
-      // This assert allows to reject cases that used to be valid (missing or
-      // redundant call to SetByteCount) but are now an error because the
-      // position is passed through a stack (and redundantly via the argument
-      // for 'small' buffers).
-      R__ASSERT(cntpos == fByteCountStack.back().locator && "Byte count position on stack does not match the passed cntpos");
+   } else if (fByteCountStack.empty() || cntpos > fByteCountStack.back().locator) {
+      // The position was never pushed on the stack: this is legacy user code
+      // that reserved the space by hand (SetBufferOffset(Length() + sizeof(UInt_t))).
+      // Any (properly nested) registered byte count is necessarily before it.
+      static std::atomic<bool> warned{false};
+      WarnUnregisteredByteCount(warned, "TBufferFile::SetByteCount", cntpos, nullptr);
+      registered = false;
+   } else if (cntpos != fByteCountStack.back().locator) {
+      // cntpos is before the top of the stack: a byte count reserved after it
+      // (i.e. nested inside it) was never set.
+      const auto stackClass = fByteCountStack.back().cl;
+      Fatal("SetByteCount",
+            "Incorrect Streamer Function.\n\tByte count position stack mismatch: expected %zu but got %llu.\n"
+            "\tThe byte count at position %zu (class %s) was reserved but never set.",
+            fByteCountStack.back().locator, cntpos, fByteCountStack.back().locator,
+            stackClass ? stackClass->GetName() : "not specified");
    }
-   fByteCountStack.pop_back();
+   if (registered)
+      fByteCountStack.pop_back();
    // if we are not in the same TKey chunk or if the cntpos is too large to fit in UInt_t
    // let's postpone the writing of the byte count
    const ULong64_t full_cnt = ULong64_t(fBufCur - fBuffer) - cntpos - sizeof(UInt_t);
-   if (full_cnt >= kMaxRecordByteCount) {
+   if (!registered && full_cnt >= kMaxRecordByteCount) {
+      // The reader of an unregistered byte count can not look it up in fByteCounts.
+      Error("SetByteCount",
+            "Byte count at position %llu is too large (%llu bytes, maximum is %u) for a byte count that "
+            "was not registered via ReserveByteCount or WriteVersion(cl, kTRUE). The data will be unreadable.",
+            cntpos, full_cnt, kMaxRecordByteCount);
+      return;
+   } else if (full_cnt >= kMaxRecordByteCount) {
       fByteCounts[cntpos] = full_cnt;
       return;
    }
@@ -431,16 +498,17 @@ void TBufferFile::SetByteCount(ULong64_t cntpos, Bool_t packInVersion)
 
 Long64_t TBufferFile::CheckByteCount(ULong64_t startpos, ULong64_t bcnt, const TClass *clss, const char *classname)
 {
-   R__ASSERT(!fByteCountStack.empty() && startpos <= kOverflowPosition && bcnt <= kOverflowCount
-             && "Byte count stack is empty or invalid startpos/bcnt");
+   R__ASSERT(startpos <= kOverflowPosition && bcnt <= kOverflowCount && "Invalid startpos/bcnt");
    auto classMatcher = [](const TClass *stackClass, const TClass *passedClass, const char *passedClassName) {
       return !stackClass
           || (!passedClass && !passedClassName)
           || (passedClass && passedClass == stackClass)
           || (passedClassName && stackClass->GetName() && strcmp(passedClassName, stackClass->GetName()) == 0);
    };
+   bool registered = true;
    if (startpos == kOverflowPosition) {
       // The position is above 4GB but was cached using a 32 bit variable.
+      R__ASSERT(!fByteCountStack.empty() && "Byte count position above 4GB was not registered via ReadVersion");
       startpos = fByteCountStack.back().locator;
       // See below
       R__ASSERT((fByteCountStack.back().cl == nullptr ||
@@ -448,15 +516,20 @@ Long64_t TBufferFile::CheckByteCount(ULong64_t startpos, ULong64_t bcnt, const T
                 (clss && clss == fByteCountStack.back().cl) ||
                 (classname && strcmp(classname, fByteCountStack.back().cl->GetName()) == 0))
                 && "Class on the byte count position stack does not match the passed class");
+   } else if (fByteCountStack.empty() || startpos > fByteCountStack.back().locator) {
+      // The position was never pushed on the stack: this is legacy user code
+      // that decoded the version and byte count by hand.  Any (properly
+      // nested) registered byte count is necessarily before it.
+      static std::atomic<bool> warned{false};
+      WarnUnregisteredByteCount(warned, "TBufferFile::CheckByteCount", startpos, clss ? clss->GetName() : classname);
+      registered = false;
    } else {
-      // This assert allows to reject cases that used to be valid (missing or
-      // redundant call to SetByteCount) but are now an error because the
-      // position is passed through a stack (and redundantly via the argument
-      // for 'small' buffers).
-     const auto stackClass = fByteCountStack.back().cl;
-     const auto altStackClass = fByteCountStack.back().alt;
-     const bool classMatches = classMatcher(stackClass, clss, classname) ||
-         classMatcher(altStackClass, clss, classname);
+      // startpos before the top of the stack means that a byte count
+      // registered after it (i.e. nested inside it) was never checked.
+      const auto stackClass    = fByteCountStack.back().cl;
+      const auto altStackClass = fByteCountStack.back().alt;
+      const bool classMatches =
+         classMatcher(stackClass, clss, classname) || classMatcher(altStackClass, clss, classname);
       if (startpos != fByteCountStack.back().locator) {
          const char *stackClassName = stackClass ? stackClass->GetName() : "not specified";
          const char *passedClassName = clss ? clss->GetName() : classname ? classname : "not specified";
@@ -489,7 +562,8 @@ Long64_t TBufferFile::CheckByteCount(ULong64_t startpos, ULong64_t bcnt, const T
                startpos, fByteCounts.size());
       }
    }
-   fByteCountStack.pop_back();
+   if (registered)
+      fByteCountStack.pop_back();
 
    if (!bcnt)
       return 0;
@@ -3192,7 +3266,7 @@ Version_t TBufferFile::ReadVersion(UInt_t *startpos, UInt_t *bcnt, const TClass 
       auto full_startpos = fBufCur - fBuffer;
       *startpos = full_startpos <= kMaxCountPosition ? UInt_t(full_startpos) : kOverflowPosition;
       if (bcnt)
-         fByteCountStack.push_back({(size_t)full_startpos, cl, nullptr});
+         PushReadByteCount(fByteCountStack, (size_t)full_startpos, cl);
    }
 
    // read byte count (older files don't have byte count)
@@ -3337,7 +3411,7 @@ Version_t TBufferFile::ReadVersionNoCheckSum(UInt_t *startpos, UInt_t *bcnt)
       *startpos = full_startpos < kMaxCountPosition ? UInt_t(full_startpos) : kOverflowPosition;
       // TODO: Extend ReadVersionNoCheckSum to take the class pointer.
       if (bcnt)
-         fByteCountStack.push_back({(size_t)full_startpos, nullptr, nullptr});
+         PushReadByteCount(fByteCountStack, (size_t)full_startpos, nullptr);
    }
 
    // read byte count (older files don't have byte count)
