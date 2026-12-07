@@ -12,5 +12,5 @@
 
 #pragma once
 
-#define GIT_COMMIT_HASH "v0.0.4-29-g67d433e"
-#define GIT_COMMIT_DATE "2026-10-23 11:19:53 +0100"
+#define GIT_COMMIT_HASH "v0.0.5"
+#define GIT_COMMIT_DATE "2026-12-05 12:29:20 +0000"
