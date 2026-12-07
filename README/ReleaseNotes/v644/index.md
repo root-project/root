@@ -32,6 +32,8 @@ The following people have contributed to this new version:
 * The build options `tmva-cpu`, `tmva-gpu`, `tmva-cudnn` and `use_gsl_cblas` only affect the deprecated TMVA deep learning methods, so they are deprecated as well and will be removed in ROOT 6.46. The `tmva-cpu` option is now `OFF` by default, also with `-Dall=ON`, so `MethodDL` runs on a single thread without BLAS and `MethodDNN` cannot be trained, unless ROOT is configured with `-Dtmva-cpu=ON`. Evaluating existing weight files with `TMVA::Reader` works in both cases.
 * The `TMVA::Experimental::RSofieReader` class has been removed, as it was not general enough to accomodate for arbitrary model input tensor arguments and their shapes. The preferred alternative is to use the emitted C++ code directly.
 * The `RooHistFunc::cloneAndOwnDataHist()` and `RooHistPdf::cloneAndOwnDataHist()` were removed without deprecation period. They were only introduced in ROOT 6.28 and are redundant with the `RooHistFunc` and `RooHistPdf` constructors that take a `std::unique_ptr<RooDataHist>`, introduced also in 6.28.
+* The `ROOTIGNOREPREFIX` environment variable has no effect anymore. It was needed to run a ROOT that was configured with fixed installation directories (e.g. with `gnuinstall=ON`) from its build tree. ROOT now finds out by itself if it runs from the build tree or from the installation.
+* `RConfigure.h` doesn't define `R__HAVE_CONFIG` and the macros with the installation directories anymore: `ROOTPREFIX`, `ROOTBINDIR`, `ROOTLIBDIR`, `ROOTETCDIR`, `ROOTDATADIR`, `ROOTDOCDIR`, `ROOTMACRODIR`, `ROOTTUTDIR`, `ROOTSRCDIR`, `ROOTICONPATH` and `TTFFONTDIR`. Use the static functions of `TROOT` instead, like `TROOT::GetEtcDir()`.
 
 ## Build system
 
@@ -49,6 +51,9 @@ RenderCore, the WebGL engine of the REve client, is fetched at build time as the
 ## I/O
 
 ## Core
+
+* ROOT finds its directories, like the ones with the headers, the configuration files or the tutorials, relative to the location of the `libCore` library, both in the build tree and in the installation. It doesn't use directories that were fixed when it was configured, or the `ROOTSYS` environment variable.
+* On Windows, ROOT doesn't prepend its `bin` directory to the `PATH` of the process anymore when it starts.
 
 ## Histograms
 
@@ -124,4 +129,4 @@ ID, as in `eval_task:<job>:<task>`.
 
 ## Build, Configuration and Testing
 
-
+* The configuration stops with an error if one of the `CMAKE_INSTALL_<dir>` directories that ROOT needs at run time is an absolute path outside of `CMAKE_INSTALL_PREFIX`, like `-DCMAKE_INSTALL_SYSCONFDIR=/etc/root` with the prefix `/usr`. ROOT finds its directories relative to the location of its libraries, so that an installation can be moved, and a directory outside of the prefix would not move along.
