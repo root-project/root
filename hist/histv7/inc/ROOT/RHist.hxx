@@ -30,8 +30,15 @@ namespace ROOT {
 namespace Experimental {
 
 // forward declaration for friend declaration
+template <typename T>
+class RHist;
 template <typename BinContentType>
 class RHistFillContext;
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHist<BinContentType> &hist, bool writable);
+} // namespace Internal
 
 /**
 A histogram for aggregation of data along multiple dimensions.
@@ -67,6 +74,8 @@ class RHist final {
    // For conversion, all other template instantiations must be a friend.
    template <typename U>
    friend class RHist;
+
+   friend BinContentType *Internal::GetPtr<>(RHist<BinContentType> &hist, bool writable);
 
    friend class RHistFillContext<BinContentType>;
 
@@ -614,6 +623,17 @@ public:
    /// %ROOT Streamer function to throw when trying to store an object of this class.
    void Streamer(TBuffer &) { throw std::runtime_error("unable to store RHist"); }
 };
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHist<BinContentType> &hist, bool writable)
+{
+   if (writable) {
+      hist.fStats.Taint();
+   }
+   return GetPtr(hist.fEngine, writable);
+}
+} // namespace Internal
 
 } // namespace Experimental
 } // namespace ROOT
