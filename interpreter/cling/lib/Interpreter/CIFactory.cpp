@@ -476,9 +476,12 @@ namespace {
     }
 
     //Opts.Modules = 1;
-#ifndef __APPLE__
+    // ROOT's libc.modulemap lists clang's builtin headers, like stdarg.h, which
+    // only resolve if they belong to the system modules. Set it on all
+    // platforms, rather than leaving it to the driver (which on Darwin depends
+    // on the SDK version), so that modules built with one SDK keep working with
+    // another.
     Opts.BuiltinHeadersInSystemModules = 1;
-#endif
 
     // See test/CodeUnloading/PCH/VTables.cpp which implicitly compares clang
     // to cling lang options. They should be the same, we should not have to
