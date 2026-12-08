@@ -4257,7 +4257,7 @@ void xRooNode::_fit_(const char *constParValues, const char *options)
          statusCodes += TString::Format("\n%s = %d", fr->statusLabelHistory(i), fr->statusCodeHistory(i));
       }
       // add poi to list of statusCodes too if was good fit
-      if(fr->status() == 0) {
+      if (fr->status() == 0) {
          auto _poi = poi();
          if (!_poi.empty()) {
             statusCodes += "\n\nPOI Post Fit Values\n-------------";
@@ -8296,19 +8296,19 @@ std::vector<double> new_getPropagatedErrors(const RooAbsReal &f, const RooFitRes
       auto *frrrv = static_cast<RooRealVar *>(fr.floatParsFinal().find(rrv));
 
       double cenVal = rrv.getVal();
-      ERROR_FACTOR = 1;//(1e-2)*std::max(1.,std::abs(cenVal));
+      ERROR_FACTOR = 1; //(1e-2)*std::max(1.,std::abs(cenVal));
 
       if (asymHi || asymLo) {
          double errValHi = frrrv->getErrorHi();
-         rrv.setVal(errValHi > 0 ? std::min(cenVal + errValHi*ERROR_FACTOR, rrv.getMax())
-                                 : std::max(cenVal + errValHi*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(errValHi > 0 ? std::min(cenVal + errValHi * ERROR_FACTOR, rrv.getMax())
+                                 : std::max(cenVal + errValHi * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             plusVar[k] = f.getVal(nset);
          }
          double errValLo = frrrv->getErrorLo();
-         rrv.setVal(errValLo > 0 ? std::min(cenVal + errValLo*ERROR_FACTOR, rrv.getMax())
-                                 : std::max(cenVal + errValLo*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(errValLo > 0 ? std::min(cenVal + errValLo * ERROR_FACTOR, rrv.getMax())
+                                 : std::max(cenVal + errValLo * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             minusVar[k] = f.getVal(nset);
@@ -8329,15 +8329,15 @@ std::vector<double> new_getPropagatedErrors(const RooAbsReal &f, const RooFitRes
             F[k][ivar] = (hi - lo) * 0.5 / ERROR_FACTOR;
          }
       } else {
-         double errVal = sqrt(V(ivar, ivar));//frrrv->getError(); //sqrt(V(ivar, ivar));
+         double errVal = sqrt(V(ivar, ivar)); // frrrv->getError(); //sqrt(V(ivar, ivar));
          // Make Plus variation
-         rrv.setVal(std::min(cenVal + errVal*ERROR_FACTOR, rrv.getMax()));
+         rrv.setVal(std::min(cenVal + errVal * ERROR_FACTOR, rrv.getMax()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             plusVar[k] = f.getVal(nset);
          }
          // Make Minus variation
-         rrv.setVal(std::max(cenVal - errVal*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(std::max(cenVal - errVal * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             minusVar[k] = f.getVal(nset);
@@ -8720,7 +8720,8 @@ xRooNode xRooNode::histo(const xRooNode &vars, const xRooNode &fr, bool content,
 {
 
    if (!vars.fComp && strlen(vars.GetName())) {
-      return histo(xRooNode::vars().reduced(vars.GetName()), fr, content, errors,stack,errorsHi,errorsLo,nErrorToys);
+      return histo(xRooNode::vars().reduced(vars.GetName()), fr, content, errors, stack, errorsHi, errorsLo,
+                   nErrorToys);
    }
 
    xRooNode out(TString::Format("%s.histo", GetName()), nullptr, *this);
@@ -9437,10 +9438,13 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       delete fr;
       // check if all bins have no error, if that is case then clear fill style
       bool hasErr = false;
-      for(int i=1;i<=h->GetNbinsX();i++) {
-         if(h->GetBinError(i)) {hasErr=true; break;}
+      for (int i = 1; i <= h->GetNbinsX(); i++) {
+         if (h->GetBinError(i)) {
+            hasErr = true;
+            break;
+         }
       }
-      if(!hasErr) {
+      if (!hasErr) {
          h->SetFillStyle(0);
       }
    }
@@ -12458,13 +12462,12 @@ void xRooNode::SaveAs(const char *filename, Option_t *option) const
       // ensure the current color set is saved in the workspace
       // so not overwrite existing list of colors though, as will invalidate our existing node
       auto colors = gROOT->GetListOfColors();
-      if(auto currentCols = dynamic_cast<TObjArray*>(w->genobj(colors->GetName()))) {
+      if (auto currentCols = dynamic_cast<TObjArray *>(w->genobj(colors->GetName()))) {
          currentCols->RemoveAll();
          currentCols->AddAll(colors); // maybe need to clone colors??
       } else {
          w->import(*gROOT->GetListOfColors(), false);
       }
-
 
       if (sFilename.EndsWith(".json")) {
 #if ROOT_VERSION_CODE >= ROOT_VERSION(6, 26, 00)

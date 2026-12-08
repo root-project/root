@@ -365,7 +365,7 @@ xRooFit::generateFrom(RooAbsPdf &pdf, const RooFitResult &_fr, bool expected, in
 
             // only replace the binning if necessary, i.e. if binning changed ...
             // this ensures we don't replace a RooUniformBinning with a RooBinning, even if should be compatible
-            if(boundaries.size() < res->size()) {
+            if (boundaries.size() < res->size()) {
                r->setBinning(RooBinning(boundaries.size() - 1, &boundaries[0]));
             }
             delete res;
@@ -1207,7 +1207,8 @@ std::shared_ptr<const RooFitResult> xRooFit::minimize(RooAbsReal &nll,
       //    dCovar = _minuit2->fMinimum->Error().Dcovar();
       // }
 
-      // only do hesse if was a valid min, NLL is not NaN, and not full accurate cov matrix already (can happen if e.g. ran strat2)
+      // only do hesse if was a valid min, NLL is not NaN, and not full accurate cov matrix already (can happen if e.g.
+      // ran strat2)
       if (!nllIsNaN && hesse && m_hessestrategy.Length() != 0 &&
           (m_strategy(sIdx) == 'h' || (_minimizer->fitter()->Result().IsValid()))) {
 
@@ -1346,7 +1347,6 @@ std::shared_ptr<const RooFitResult> xRooFit::minimize(RooAbsReal &nll,
             statusHistory.push_back(std::pair("Minos", _status));
          }
       }
-
 
       // signal(SIGINT,gOldHandlerr);
       out = std::unique_ptr<RooFitResult>{_minimizer->save(fitName, resultTitle)};

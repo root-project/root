@@ -33,7 +33,7 @@
 
 #include <map>
 #include <set>
-//#include <ranges> - waiting for c++20
+// #include <ranges> - waiting for c++20
 
 class RooAbsReal;
 class RooAbsPdf;
@@ -207,7 +207,8 @@ public:
          //  so reverting to old
          /*return std::pair<double, double>(nom, (alt.first - alt.second <= 0)
                                                   ? std::numeric_limits<double>::infinity()
-                                                  : (sqrt(pow(null.second, 2) + pow(alt.second * nom, 2)) / alt.first));*/
+                                                  : (sqrt(pow(null.second, 2) + pow(alt.second * nom, 2)) /
+            alt.first));*/
          // do standard error propagation, treating uncerts as uncorrelated
          return std::pair<double, double>(nom, (sqrt(pow(null.second, 2) + pow(alt.second * nom, 2)) / alt.first));
          // return std::pair(nom,std::max(std::abs(up - nom), std::abs(down - nom)));
@@ -256,7 +257,7 @@ public:
       void addNullToy(double value, double weight = 1., int seed = 0, double err = 0.)
       {
          fPllType = xRooFit::Asymptotics::Unknown;
-         nullToys.emplace_back(std::make_tuple(seed, value, weight,err));
+         nullToys.emplace_back(std::make_tuple(seed, value, weight, err));
       }
       void addAltToy(double value, double weight = 1., int seed = 0, double err = 0.)
       {
@@ -276,28 +277,25 @@ public:
          fAsimov; // same as this point but pllType is twosided and data is expected post alt-fit
 
       // first is seed, second is ts value, third is weight
-      typedef std::tuple<int, double, double,double> ToyTuple;
+      typedef std::tuple<int, double, double, double> ToyTuple;
       std::vector<ToyTuple> nullToys; // would have to save these vectors for specific: null_cfit
-                                                             // (genPoint), ufit, poiName, pllType, nullVal
+                                      // (genPoint), ufit, poiName, pllType, nullVal
       std::vector<ToyTuple> altToys;
 
       // helper classes/methods for iterating over and interacting with the individual toys of this hypopoint:
       class Toy {
-         xRooHypoPoint& m_parent;
-         ToyTuple& m_data;
+         xRooHypoPoint &m_parent;
+         ToyTuple &m_data;
          bool m_isNull;
 
       public:
-         Toy(xRooHypoPoint& parent, ToyTuple& data, bool isNull)
-            : m_parent(parent), m_data(data), m_isNull(isNull) {}
+         Toy(xRooHypoPoint &parent, ToyTuple &data, bool isNull) : m_parent(parent), m_data(data), m_isNull(isNull) {}
 
-         auto& seed() { return std::get<0>(m_data); }
-         auto ts() { return xValueWithError{std::pair(std::get<1>(m_data),std::get<3>(m_data))}; }
-         auto& weight() { return std::get<2>(m_data); }
+         auto &seed() { return std::get<0>(m_data); }
+         auto ts() { return xValueWithError{std::pair(std::get<1>(m_data), std::get<3>(m_data))}; }
+         auto &weight() { return std::get<2>(m_data); }
 
-         auto regenerate() {
-            return (m_isNull) ? m_parent.generateNull(seed()) : m_parent.generateAlt(seed());
-         }
+         auto regenerate() { return (m_isNull) ? m_parent.generateNull(seed()) : m_parent.generateAlt(seed()); }
          xRooNode data();
       };
 
@@ -362,29 +360,32 @@ public:
             friend bool operator<(const iterator &a, const iterator &b) { return a.m_it < b.m_it; }
          };
 
-         ToyRange(xRooHypoPoint& parent, bool isNull)
-            : m_parent(parent), m_isNull(isNull) {}
+         ToyRange(xRooHypoPoint &parent, bool isNull) : m_parent(parent), m_isNull(isNull) {}
 
-         iterator begin() { return {m_parent, (m_isNull) ? m_parent.nullToys.begin() : m_parent.altToys.begin(),m_isNull}; }
-         iterator end()   { return {m_parent, (m_isNull) ? m_parent.nullToys.end() : m_parent.altToys.end(),m_isNull}; }
+         iterator begin()
+         {
+            return {m_parent, (m_isNull) ? m_parent.nullToys.begin() : m_parent.altToys.begin(), m_isNull};
+         }
+         iterator end() { return {m_parent, (m_isNull) ? m_parent.nullToys.end() : m_parent.altToys.end(), m_isNull}; }
 
-         Toy operator[](std::size_t i) {
-            return {m_parent, ((m_isNull) ? m_parent.nullToys : m_parent.altToys)[i],m_isNull};
+         Toy operator[](std::size_t i)
+         {
+            return {m_parent, ((m_isNull) ? m_parent.nullToys : m_parent.altToys)[i], m_isNull};
          }
 
          std::size_t size() const { return ((m_isNull) ? m_parent.nullToys : m_parent.altToys).size(); }
       };
 
-
    private:
-      ToyRange entries(bool isNull) {
+      ToyRange entries(bool isNull)
+      {
          // when c++20 is available, can the ToyRange class above with this transform!
          /*return vec | std::views::transform(
                          [this,isNull]() {
                             return Toy<Data>(*this, isNull);
                          }
                      );*/
-            return ToyRange(*this,isNull);
+         return ToyRange(*this, isNull);
       }
 
    public:
@@ -469,7 +470,8 @@ public:
                double relUncert = 0.1);
       int scan(const char *type, double nSigma, double relUncert = 0.1)
       {
-         return scan(type,0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(), std::vector<double>{nSigma}, relUncert);
+         return scan(type, 0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(),
+                     std::vector<double>{nSigma}, relUncert);
       }
 
       // key is nSigma or "obs" for observed
@@ -486,10 +488,10 @@ public:
       RooStats::HypoTestInverterResult *result();
 
    private:
-      // estimates where corresponding pValues graph becomes equal to target (uses 0.05 by default, can override with xRooHypoSpace.CL TEnv var
-      // linearly interpolates log(pVal) when obtaining limits.
-      // returns value and error
-      static xValueWithError GetLimit(const TGraphErrors &pValues, double target = std::numeric_limits<double>::quiet_NaN());
+      // estimates where corresponding pValues graph becomes equal to target (uses 0.05 by default, can override with
+      // xRooHypoSpace.CL TEnv var linearly interpolates log(pVal) when obtaining limits. returns value and error
+      static xValueWithError
+      GetLimit(const TGraphErrors &pValues, double target = std::numeric_limits<double>::quiet_NaN());
 
       static RooArgList toArgs(const char *str);
 
@@ -628,7 +630,6 @@ public:
 };
 
 END_XROOFIT_NAMESPACE
-
 
 namespace cling {
 std::string printValue(const XROOFIT_NAMESPACE_NAME::xRooNLLVar::xValueWithError *val);

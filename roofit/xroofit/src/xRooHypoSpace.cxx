@@ -436,8 +436,10 @@ int xRooNLLVar::xRooHypoSpace::scan(const char *type, size_t nPoints, double low
             out += 1;
          } else {
             // fit was ok, so use the values to determine an appropriate range
-            low = std::max(std::isnan(low) ? p->getMin() : low, back().mu_hat().getVal() - back().mu_hat().getError() * 3);
-            high = std::min(std::isnan(high) ? p->getMax() : high, back().mu_hat().getVal() + back().mu_hat().getError() * 3);
+            low =
+               std::max(std::isnan(low) ? p->getMin() : low, back().mu_hat().getVal() - back().mu_hat().getError() * 3);
+            high = std::min(std::isnan(high) ? p->getMax() : high,
+                            back().mu_hat().getVal() + back().mu_hat().getError() * 3);
             nPoints = 20;
             double step = (high - low) / (nPoints - 1);
             for (size_t i = 0; i < nPoints; i++) {
@@ -910,11 +912,11 @@ std::shared_ptr<TGraphErrors> xRooNLLVar::xRooHypoSpace::graph(
          auto x = out->Clone("up");
          x->SetBit(kCanDelete);
          dynamic_cast<TAttFill *>(x)->SetFillStyle(nSigma == 2 ? 3005 : 3004);
-         dynamic_cast<TAttFill *>(x)->SetFillColor(nSigma == 2 ? (kOrange-3) : (kGreen+3));
+         dynamic_cast<TAttFill *>(x)->SetFillColor(nSigma == 2 ? (kOrange - 3) : (kGreen + 3));
          out->GetListOfFunctions()->Add(x, "F");
          x = out->Clone("down");
          x->SetBit(kCanDelete);
-         dynamic_cast<TAttFill *>(x)->SetFillColor(nSigma == 2 ? (kOrange-3) : (kGreen+3));
+         dynamic_cast<TAttFill *>(x)->SetFillColor(nSigma == 2 ? (kOrange - 3) : (kGreen + 3));
          dynamic_cast<TAttFill *>(x)->SetFillStyle(nSigma == 2 ? 3005 : 3004);
          out->GetListOfFunctions()->Add(x, "F");
       }
@@ -945,7 +947,7 @@ std::shared_ptr<TGraphErrors> xRooNLLVar::xRooHypoSpace::graph(
 
    size_t nToys = 0;
    size_t nToysAlt = 0;
-   if(sOpt.Contains("toys")) {
+   if (sOpt.Contains("toys")) {
       if (sOpt.Contains("toys=")) {
          // extract number of toys required ... format is "nullToys.altToysFraction" if altToysFraction=0 then use
          // same for both, unless explicitly set (i.e. N.0) then means we want no alt toys
@@ -956,12 +958,11 @@ std::shared_ptr<TGraphErrors> xRooNLLVar::xRooHypoSpace::graph(
          if (nToysAlt == 0 && !toyNum.Contains('.') && !sOpt.Contains("pnull"))
             nToysAlt = nToys;
       } else {
-         nToys = gEnv->GetValue("XRooFit.MaxToys",10000);
+         nToys = gEnv->GetValue("XRooFit.MaxToys", 10000);
          nToysAlt = 100;
          // should really also set nToysAlt??
       }
    }
-
 
    for (auto &p : *this) {
       if (s.RealTime() > 5) {
@@ -992,15 +993,20 @@ std::shared_ptr<TGraphErrors> xRooNLLVar::xRooHypoSpace::graph(
       auto pval = const_cast<xRooHypoPoint &>(p).getVal(sOpt);
       auto idx = out->GetN() - nPointsDown;
 
-      double target=0.05; double relErrThreshold = 2;
+      double target = 0.05;
+      double relErrThreshold = 2;
       double diff = (target < 0) ? pval.first : std::abs(pval.first - target);
       // need logic that will treat points as bad where if running not readonly would get more toys
 
-      if (std::isnan(pval.first) || (pval.second != 0 && (p.nullToys.size() < nToys || p.altToys.size() < nToysAlt) && (sOpt.Contains("toys=") ||   (sOpt.Contains("toys") && !sOpt.Contains("toys=") && doCLs && pval.second > 1e-4 && diff <= relErrThreshold * pval.second))) ) {
+      if (std::isnan(pval.first) ||
+          (pval.second != 0 && (p.nullToys.size() < nToys || p.altToys.size() < nToysAlt) &&
+           (sOpt.Contains("toys=") || (sOpt.Contains("toys") && !sOpt.Contains("toys=") && doCLs &&
+                                       pval.second > 1e-4 && diff <= relErrThreshold * pval.second)))) {
          if (p.status() != 0) { // if status is 0 then bad pval is really just absence of fits, not bad fits
             badPoints()->SetPoint(badPoints()->GetN(), _x, 0);
-         } else if(sOpt.Contains("toys") && !(std::isnan(nSigma) && std::isnan(pval.first))) {
-            std::cout << " warning: discarding nSigma=" << nSigma << " point @ " << _x << " ... more toys needed (" << pval.first << " +/- " << pval.second << ")" << std::endl;
+         } else if (sOpt.Contains("toys") && !(std::isnan(nSigma) && std::isnan(pval.first))) {
+            std::cout << " warning: discarding nSigma=" << nSigma << " point @ " << _x << " ... more toys needed ("
+                      << pval.first << " +/- " << pval.second << ")" << std::endl;
          }
       } else {
          out->InsertPointBefore(idx, _x, pval.first);
@@ -1012,7 +1018,10 @@ std::shared_ptr<TGraphErrors> xRooNLLVar::xRooHypoSpace::graph(
          sOpt2.ReplaceAll("exp", "exp-");
          pval = const_cast<xRooHypoPoint &>(p).getVal(sOpt2);
          diff = (target < 0) ? pval.first : std::abs(pval.first - target);
-         if (std::isnan(pval.first) || (pval.second != 0 && (p.nullToys.size() < nToys || p.altToys.size() < nToysAlt) && (sOpt.Contains("toys=") ||  (sOpt.Contains("toys") && !sOpt.Contains("toys=") && doCLs && pval.second > 1e-4 && diff <= relErrThreshold * pval.second))) ) {
+         if (std::isnan(pval.first) ||
+             (pval.second != 0 && (p.nullToys.size() < nToys || p.altToys.size() < nToysAlt) &&
+              (sOpt.Contains("toys=") || (sOpt.Contains("toys") && !sOpt.Contains("toys=") && doCLs &&
+                                          pval.second > 1e-4 && diff <= relErrThreshold * pval.second)))) {
             if (p.status() != 0) { // if status is 0 then bad pval is really just absence of fits, not bad fits
                badPoints()->SetPoint(badPoints()->GetN(), _x, 0);
             }
@@ -1104,7 +1113,7 @@ std::shared_ptr<TMultiGraph> xRooNLLVar::xRooHypoSpace::graphs(const char *opt)
       // for(auto& hp : *this) { if(hp.isExpected) {doObs=false; break;} }
       auto obs = (doObs) ? graph(sOpt) : nullptr;
 
-      out = std::make_shared<TMultiGraph>(GetName(), TString::Format("%s [%s]",GetTitle(),sOpt.Data()));
+      out = std::make_shared<TMultiGraph>(GetName(), TString::Format("%s [%s]", GetTitle(), sOpt.Data()));
       if (exp2 && exp2->GetN() > 1)
          out->Add(static_cast<TGraph *>(exp2->Clone()), "FP");
       if (exp1 && exp1->GetN() > 1)
@@ -1162,49 +1171,55 @@ std::shared_ptr<TMultiGraph> xRooNLLVar::xRooHypoSpace::graphs(const char *opt)
             }
          }
       }
-      if(sOpt.Contains("toys")) {
+      if (sOpt.Contains("toys")) {
          TGraph *line = new TGraph;
-         line->SetName("fbadnull");line->SetLineStyle(2);line->SetEditable(false);
+         line->SetName("fbadnull");
+         line->SetLineStyle(2);
+         line->SetEditable(false);
          TGraph *line2 = new TGraph;
-         line2->SetName("fbadalt");line->SetLineStyle(2);line->SetEditable(false);
+         line2->SetName("fbadalt");
+         line->SetLineStyle(2);
+         line->SetEditable(false);
          double maxFrac = 0;
          double maxFrac2 = 0;
-         for(auto hp : *this) {
-            if(!hp.nullToys.empty()) {
+         for (auto hp : *this) {
+            if (!hp.nullToys.empty()) {
                size_t nBad = 0;
-               for(auto& toy : hp.nullToys) {
-                  if(std::isnan(std::get<1>(toy)) || std::get<2>(toy)==0) nBad++;
+               for (auto &toy : hp.nullToys) {
+                  if (std::isnan(std::get<1>(toy)) || std::get<2>(toy) == 0)
+                     nBad++;
                }
-               line->AddPoint(hp.fNullVal(),double(nBad)/hp.nullToys.size());
-               maxFrac = std::max(maxFrac,double(nBad)/hp.nullToys.size());
+               line->AddPoint(hp.fNullVal(), double(nBad) / hp.nullToys.size());
+               maxFrac = std::max(maxFrac, double(nBad) / hp.nullToys.size());
             }
-            if(!hp.altToys.empty()) {
+            if (!hp.altToys.empty()) {
                size_t nBad = 0;
-               for(auto& toy : hp.altToys) {
-                  if(std::isnan(std::get<1>(toy)) || std::get<2>(toy)==0) nBad++;
+               for (auto &toy : hp.altToys) {
+                  if (std::isnan(std::get<1>(toy)) || std::get<2>(toy) == 0)
+                     nBad++;
                }
-               line2->AddPoint(hp.fNullVal(),double(nBad)/hp.altToys.size());
-               maxFrac2 = std::max(maxFrac2,double(nBad)/hp.altToys.size());
+               line2->AddPoint(hp.fNullVal(), double(nBad) / hp.altToys.size());
+               maxFrac2 = std::max(maxFrac2, double(nBad) / hp.altToys.size());
             }
          }
-         if(line->GetN()) {
+         if (line->GetN()) {
             line->Sort();
             line->SetMarkerStyle(20);
             line->SetMarkerColor(kBlue);
             line->SetTitle(TString::Format("Bad Null Toys Frac [max=%g%%]", maxFrac * 100));
             line->SetBit(kCanDelete);
             out->Add(line, "P");
-            leg->AddEntry(line,"","P");
+            leg->AddEntry(line, "", "P");
          } else {
             delete line;
          }
-         if(line2->GetN()) {
+         if (line2->GetN()) {
             line2->Sort();
             line2->SetMarkerStyle(20);
             line2->SetMarkerColor(kRed);
             line2->SetTitle(TString::Format("Bad Alt Toys Frac [max=%g%%]", maxFrac2 * 100));
             out->Add(line2, "P");
-            leg->AddEntry(line2,"","P");
+            leg->AddEntry(line2, "", "P");
          } else {
             delete line2;
          }
@@ -1295,16 +1310,11 @@ struct Matrix {
    int cols;
    std::vector<double> data;
 
-   Matrix(int r, int c)
-      : rows(r), cols(c), data(r * c, 0.0) {}
+   Matrix(int r, int c) : rows(r), cols(c), data(r * c, 0.0) {}
 
-   double& operator()(int i, int j) {
-      return data[i * cols + j];
-   }
+   double &operator()(int i, int j) { return data[i * cols + j]; }
 
-   double operator()(int i, int j) const {
-      return data[i * cols + j];
-   }
+   double operator()(int i, int j) const { return data[i * cols + j]; }
 };
 
 using Vector = std::vector<double>;
@@ -1319,7 +1329,7 @@ double kernel(double x1, double x2, double ell, double amplitude)
 
 // Cholesky decomposition: A = L * L^T.
 // A small diagonal jitter is added if necessary.
-bool cholesky(const Matrix& A, Matrix& L)
+bool cholesky(const Matrix &A, Matrix &L)
 {
    const int n = A.rows;
 
@@ -1338,9 +1348,7 @@ bool cholesky(const Matrix& A, Matrix& L)
    for (int attempt = 0; attempt < 9; ++attempt) {
       L = Matrix(n, n);
 
-      const double jitter =
-         attempt == 0 ? 0.0 :
-                      scale * 1e-12 * std::pow(10.0, attempt - 1);
+      const double jitter = attempt == 0 ? 0.0 : scale * 1e-12 * std::pow(10.0, attempt - 1);
 
       bool success = true;
 
@@ -1378,7 +1386,7 @@ bool cholesky(const Matrix& A, Matrix& L)
 }
 
 // Solve L * x = b, where L is lower triangular.
-Vector forwardSolve(const Matrix& L, const Vector& b)
+Vector forwardSolve(const Matrix &L, const Vector &b)
 {
    const int n = static_cast<int>(b.size());
    Vector x(n, 0.0);
@@ -1397,7 +1405,7 @@ Vector forwardSolve(const Matrix& L, const Vector& b)
 }
 
 // Solve L^T * x = b, where L is lower triangular.
-Vector backwardSolve(const Matrix& L, const Vector& b)
+Vector backwardSolve(const Matrix &L, const Vector &b)
 {
    const int n = static_cast<int>(b.size());
    Vector x(n, 0.0);
@@ -1416,18 +1424,13 @@ Vector backwardSolve(const Matrix& L, const Vector& b)
 }
 
 // Solve A * x = b using A = L * L^T.
-Vector solveCholesky(const Matrix& L, const Vector& b)
+Vector solveCholesky(const Matrix &L, const Vector &b)
 {
    return backwardSolve(L, forwardSolve(L, b));
 }
 
 // Log marginal likelihood of the GP.
-double logMarginalLikelihood(
-   const Vector& x,
-   const Vector& y,
-   const Vector& errors,
-   double ell,
-   double amplitude)
+double logMarginalLikelihood(const Vector &x, const Vector &y, const Vector &errors, double ell, double amplitude)
 {
    const int n = static_cast<int>(x.size());
 
@@ -1465,9 +1468,7 @@ double logMarginalLikelihood(
       quadratic += y[i] * alpha[i];
    }
 
-   return -0.5 * quadratic
-          -0.5 * logDet
-          -0.5 * n * std::log(2.0 * pi);
+   return -0.5 * quadratic - 0.5 * logDet - 0.5 * n * std::log(2.0 * pi);
 }
 
 // Return the requested quantile of a vector.
@@ -1486,15 +1487,11 @@ double quantile(Vector values, double probability)
 
    const double fraction = position - lo;
 
-   return values[lo] * (1.0 - fraction)
-          + values[hi] * fraction;
+   return values[lo] * (1.0 - fraction) + values[hi] * fraction;
 }
 
 // Find the first sign-changing crossing on an ordered grid.
-double firstCrossing(
-   const Vector& x,
-   const Vector& f,
-   double alpha)
+double firstCrossing(const Vector &x, const Vector &f, double alpha)
 {
    for (std::size_t i = 0; i < x.size(); ++i) {
       const double current = f[i] - alpha;
@@ -1510,11 +1507,9 @@ double firstCrossing(
       const double previous = f[i - 1] - alpha;
 
       if ((previous < 0.0) != (current < 0.0)) {
-         const double fraction =
-            -previous / (current - previous);
+         const double fraction = -previous / (current - previous);
 
-         return x[i - 1]
-                + fraction * (x[i] - x[i - 1]);
+         return x[i - 1] + fraction * (x[i] - x[i - 1]);
       }
    }
 
@@ -1522,7 +1517,6 @@ double firstCrossing(
 }
 
 } // namespace GPDetail
-
 
 // ================================================================
 // Public interface.
@@ -1541,30 +1535,21 @@ struct CrossingResult {
    double amplitude = 0.0;
 };
 
-
-CrossingResult findCrossing(
-   const TGraphErrors& graph,
-   double alpha,
-   unsigned int nToys = 10000,
-   unsigned int nGrid = 400,
-   unsigned int randomSeed = 12345,
-   double extrapolation = 10.0)
+CrossingResult findCrossing(const TGraphErrors &graph, double alpha, unsigned int nToys = 10000,
+                            unsigned int nGrid = 400, unsigned int randomSeed = 12345, double extrapolation = 10.0)
 {
    using namespace GPDetail;
 
    if (graph.GetN() < 2) {
-      throw std::runtime_error(
-         "At least two graph points are required");
+      throw std::runtime_error("At least two graph points are required");
    }
 
    if (nToys == 0 || nGrid < 2) {
-      throw std::invalid_argument(
-         "Invalid number of toys or grid points");
+      throw std::invalid_argument("Invalid number of toys or grid points");
    }
 
    if (extrapolation < 0.0) {
-      throw std::invalid_argument(
-         "Extrapolation must be non-negative");
+      throw std::invalid_argument("Extrapolation must be non-negative");
    }
 
    // ------------------------------------------------------------
@@ -1587,24 +1572,18 @@ CrossingResult findCrossing(
 
       const double error = graph.GetErrorY(i);
 
-      if (!std::isfinite(x) || !std::isfinite(y) ||
-          !std::isfinite(error) || error < 0.0) {
-         throw std::runtime_error(
-            "Invalid graph point or uncertainty");
+      if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(error) || error < 0.0) {
+         throw std::runtime_error("Invalid graph point or uncertainty");
       }
 
       points.push_back({x, y, error});
    }
 
-   std::sort(points.begin(), points.end(),
-             [](const Point& a, const Point& b) {
-                return a.x < b.x;
-             });
+   std::sort(points.begin(), points.end(), [](const Point &a, const Point &b) { return a.x < b.x; });
 
    for (std::size_t i = 1; i < points.size(); ++i) {
       if (!(points[i].x > points[i - 1].x)) {
-         throw std::invalid_argument(
-            "Duplicate x values are not supported");
+         throw std::invalid_argument("Duplicate x values are not supported");
       }
    }
 
@@ -1615,8 +1594,7 @@ CrossingResult findCrossing(
    const double xScale = dataMax - dataMin;
 
    if (!(xScale > 0.0)) {
-      throw std::invalid_argument(
-         "Graph points must have distinct x values");
+      throw std::invalid_argument("Graph points must have distinct x values");
    }
 
    // Scale x to [0,1] and y to a sensible numerical range.
@@ -1626,7 +1604,7 @@ CrossingResult findCrossing(
 
    double yScale = std::abs(alpha);
 
-   for (const auto& p : points) {
+   for (const auto &p : points) {
       yScale = std::max(yScale, std::abs(p.y));
       yScale = std::max(yScale, p.error);
    }
@@ -1650,14 +1628,12 @@ CrossingResult findCrossing(
    // x-span at each end. [ actually go just to the right! ]
    // ------------------------------------------------------------
 
-   const double xmin = dataMin;// - extrapolation * xScale;
+   const double xmin = dataMin; // - extrapolation * xScale;
    const double xmax = dataMax + extrapolation * xScale;
 
    // Preserve approximately the same grid spacing when extending
    // the search range.
-   const unsigned int nGridTotal =
-      std::max(nGrid, static_cast<unsigned int>(
-                         std::ceil(nGrid * (1.0 + extrapolation))));
+   const unsigned int nGridTotal = std::max(nGrid, static_cast<unsigned int>(std::ceil(nGrid * (1.0 + extrapolation))));
 
    Vector xGrid(nGridTotal);
 
@@ -1676,8 +1652,7 @@ CrossingResult findCrossing(
    double bestEll = 0.0;
    double bestAmplitude = 0.0;
 
-   double bestLikelihood =
-      -std::numeric_limits<double>::infinity();
+   double bestLikelihood = -std::numeric_limits<double>::infinity();
 
    // scan 3000 possible length scales and amplitudes for the GP kernel
    // scanning between 0.003 and 10 for length scale, and between 0.03 and 30 for amplitude
@@ -1694,21 +1669,14 @@ CrossingResult findCrossing(
    for (unsigned int i = 0; i < nEll; ++i) {
       const double t = static_cast<double>(i) / (nEll - 1);
 
-      const double ell = std::exp(
-         std::log(minEll) * (1.0 - t)
-         + std::log(maxEll) * t);
+      const double ell = std::exp(std::log(minEll) * (1.0 - t) + std::log(maxEll) * t);
 
       for (unsigned int j = 0; j < nAmplitude; ++j) {
-         const double u =
-            static_cast<double>(j) / (nAmplitude - 1);
+         const double u = static_cast<double>(j) / (nAmplitude - 1);
 
-         const double amplitude = std::exp(
-            std::log(minAmplitude) * (1.0 - u)
-            + std::log(maxAmplitude) * u);
+         const double amplitude = std::exp(std::log(minAmplitude) * (1.0 - u) + std::log(maxAmplitude) * u);
 
-         const double likelihood =
-            logMarginalLikelihood(
-               x, y, errors, ell, amplitude);
+         const double likelihood = logMarginalLikelihood(x, y, errors, ell, amplitude);
 
          if (likelihood > bestLikelihood) {
             bestLikelihood = likelihood;
@@ -1719,8 +1687,7 @@ CrossingResult findCrossing(
    }
 
    if (!std::isfinite(bestLikelihood)) {
-      throw std::runtime_error(
-         "Could not find valid GP hyperparameters");
+      throw std::runtime_error("Could not find valid GP hyperparameters");
    }
 
    // ------------------------------------------------------------
@@ -1731,19 +1698,18 @@ CrossingResult findCrossing(
 
    for (int i = 0; i < n; ++i) {
       for (int j = 0; j < n; ++j) {
-         K(i, j) = kernel(
-            x[i], x[j], bestEll, bestAmplitude);
+         K(i, j) = kernel(x[i], x[j], bestEll, bestAmplitude);
       }
 
       K(i, i) += errors[i] * errors[i];
-      K(i, i) += 1e-10 * bestAmplitude * bestAmplitude; // adding small value to the diagonal helps keep kernel non-singular
+      K(i, i) +=
+         1e-10 * bestAmplitude * bestAmplitude; // adding small value to the diagonal helps keep kernel non-singular
    }
 
    Matrix L(n, n);
 
    if (!cholesky(K, L)) {
-      throw std::runtime_error(
-         "Could not factorise training covariance");
+      throw std::runtime_error("Could not factorise training covariance");
    }
 
    const Vector alphaVector = solveCholesky(L, y);
@@ -1757,8 +1723,7 @@ CrossingResult findCrossing(
 
    for (int i = 0; i < n; ++i) {
       for (unsigned int j = 0; j < nGridTotal; ++j) {
-         Kstar(i, j) = kernel(
-            x[i], xGrid[j], bestEll, bestAmplitude);
+         Kstar(i, j) = kernel(x[i], xGrid[j], bestEll, bestAmplitude);
       }
    }
 
@@ -1798,9 +1763,7 @@ CrossingResult findCrossing(
 
    for (unsigned int i = 0; i < nGridTotal; ++i) {
       for (unsigned int j = 0; j <= i; ++j) {
-         double value =
-            kernel(xGrid[i], xGrid[j],
-                   bestEll, bestAmplitude);
+         double value = kernel(xGrid[i], xGrid[j], bestEll, bestAmplitude);
 
          for (int k = 0; k < n; ++k) {
             value -= V(k, i) * V(k, j);
@@ -1824,8 +1787,7 @@ CrossingResult findCrossing(
    Matrix posteriorL(nGridTotal, nGridTotal);
 
    if (!cholesky(posteriorCovariance, posteriorL)) {
-      throw std::runtime_error(
-         "Could not factorise posterior covariance");
+      throw std::runtime_error("Could not factorise posterior covariance");
    }
 
    TRandom3 random(randomSeed);
@@ -1850,8 +1812,7 @@ CrossingResult findCrossing(
          }
       }
 
-      const double crossing =
-         firstCrossing(xGrid, sample, alpha);
+      const double crossing = firstCrossing(xGrid, sample, alpha);
 
       if (std::isfinite(crossing)) {
          crossings.push_back(dataMin + crossing * xScale);
@@ -1864,8 +1825,7 @@ CrossingResult findCrossing(
 
    CrossingResult result;
 
-   result.crossingRate =
-      static_cast<double>(crossings.size()) / nToys;
+   result.crossingRate = static_cast<double>(crossings.size()) / nToys;
 
    result.lengthScale = bestEll * xScale;
    result.amplitude = bestAmplitude * yScale;
@@ -1882,8 +1842,6 @@ CrossingResult findCrossing(
 
    return result;
 }
-
-
 
 xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErrors &pValues, double target)
 {
@@ -1905,7 +1863,7 @@ xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErro
          existingX.insert(gr->GetPointX(i));
          // convert to log ....
          auto newVal = log(std::max(gr->GetPointY(i), 1e-10));
-         gr->SetPointError(i,0,log(std::max(gr->GetPointY(i)+gr->GetErrorY(i),1e-10))-newVal);
+         gr->SetPointError(i, 0, log(std::max(gr->GetPointY(i) + gr->GetErrorY(i), 1e-10)) - newVal);
          gr->SetPointY(i, newVal);
          i++;
       }
@@ -1917,8 +1875,8 @@ xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErro
 
    // set this env var to activate new experimental GP interpolation
    // recommend trying 40. Can't be less <= 2
-   int gridSize = gEnv->GetValue("XRooHypoSpace.GaussianProcessLimitInterpolationGridPoints",0);
-   if(gridSize>2) {
+   int gridSize = gEnv->GetValue("XRooHypoSpace.GaussianProcessLimitInterpolationGridPoints", 0);
+   if (gridSize > 2) {
       try {
          // this GP model assumes at large distances the y-values tend to 0, so we only allow right-extrapolation
          // since p-values are ususally falling with increasing mu
@@ -1932,7 +1890,7 @@ xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErro
             result.errorHigh = std::numeric_limits<double>::infinity();
          return std::pair<double, double>{result.median,
                                           (result.errorHigh > result.errorLow) ? result.errorHigh : -result.errorLow};
-      } catch (const std::runtime_error&) {
+      } catch (const std::runtime_error &) {
          // happens if too few points or no crossing point
          return std::pair<double, double>(std::numeric_limits<double>::quiet_NaN(), 0);
       }
@@ -1942,7 +1900,6 @@ xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErro
    if (gr->GetN() < 2) {
       return std::pair<double, double>(std::numeric_limits<double>::quiet_NaN(), 0);
    }
-
 
    bool above = gr->GetPointY(0) > alpha;
    for (int ii = 1; ii < gr->GetN(); ii++) {
@@ -1974,7 +1931,7 @@ xRooNLLVar::xValueWithError xRooNLLVar::xRooHypoSpace::GetLimit(const TGraphErro
          y1 = gr->GetPointY(gr->GetN() - offset);
          m = (gr->GetPointY(gr->GetN() - 1) - y1) / (gr->GetPointX(gr->GetN() - 1) - x1);
          offset++;
-      } while(offset < gr->GetN() && (y1==0 || m<=0) );
+      } while (offset < gr->GetN() && (y1 == 0 || m <= 0));
       if (m == 0.)
          return std::pair(std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity());
       return std::pair((alpha - y1) / m + x1, std::numeric_limits<double>::infinity());
@@ -2008,7 +1965,12 @@ xRooNLLVar::xRooHypoSpace::findlimit(const char *opt, double relUncert, unsigned
    sOpt.ReplaceAll("visualize", "");
    std::shared_ptr<TGraphErrors> gr = graph(sOpt + " readonly");
    if (visualize) {
-      TString toyConf = sOpt.Contains("toys") ? sOpt(sOpt.Index("toys"),(sOpt.Index(" ",sOpt.Index("toys"))==-1 ? sOpt.Length() : sOpt.Index(" ",sOpt.Index("toys")))-sOpt.Index("toys")) : TString("");
+      TString toyConf =
+         sOpt.Contains("toys")
+            ? sOpt(sOpt.Index("toys"),
+                   (sOpt.Index(" ", sOpt.Index("toys")) == -1 ? sOpt.Length() : sOpt.Index(" ", sOpt.Index("toys"))) -
+                      sOpt.Index("toys"))
+            : TString("");
       auto gra = graphs(TString("pcls readonly") + toyConf);
       if (gra) {
          if (!gPad)
@@ -2047,7 +2009,8 @@ xRooNLLVar::xRooHypoSpace::findlimit(const char *opt, double relUncert, unsigned
       if (!gr || gr->GetN() < 1) {
          if (maxTries == 0 || std::isnan(AddPoint(TString::Format("%s=%g", v->GetName(), muMin)).getVal(sOpt).first)) {
             // first point failed ... give up
-            ::Error("findlimit", "Problem evaluating First Point %s @ %s=%g (maxTries=%d)", sOpt.Data(), v->GetName(), muMin,maxTries);
+            ::Error("findlimit", "Problem evaluating First Point %s @ %s=%g (maxTries=%d)", sOpt.Data(), v->GetName(),
+                    muMin, maxTries);
             return std::pair(std::numeric_limits<double>::quiet_NaN(), 0.);
          }
          gr.reset();
