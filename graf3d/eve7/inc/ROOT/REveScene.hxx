@@ -97,7 +97,7 @@ public:
    Bool_t IsAcceptingChanges() const { return fAcceptingChanges; }
    void BeginAcceptingChanges();
    void SceneElementChanged(REveElement *element);
-   void SceneElementRemoved(ElementId_t id);
+   void SceneElementRemoved(REveElement *element);
    void EndAcceptingChanges();
 
    void StreamElements();

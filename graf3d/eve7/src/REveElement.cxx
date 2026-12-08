@@ -111,14 +111,13 @@ REveElement::~REveElement()
         fMother->fChildren.remove(this);
       }
 
-      if (fScene) {
-         fScene->SceneElementRemoved( fElementId);
-      }
+      remove_from_scene_recursively(fScene);
+   }
 
-      for (auto &au : fAunts)
-      {
-         au->RemoveNieceInternal(this);
-      }
+   // Aunts are outside the tree that Annihilate() deletes, so they are told on
+   // both paths.
+   for (auto &au : fAunts) {
+      au->RemoveNieceInternal(this);
    }
 }
 
@@ -205,6 +204,29 @@ void REveElement::assign_scene_recursively(REveScene* s)
    }
    for (auto &c : fChildren)
       c->assign_scene_recursively(s);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Report the removal of this element and of its descendants to scene `s` and
+/// clear their scene pointers. The children are reported before their mother:
+/// the client takes a removed element out of its mother's list of children, so
+/// the mother must still be there. A stamped element is taken off the scene's
+/// list of changed elements and its stamps are cleared, as the scene must not
+/// keep an element that can be deleted before the changes are streamed. The
+/// recursion stops at an element in another scene and at a scene, whose scene
+/// pointer is the scene itself.
+
+void REveElement::remove_from_scene_recursively(REveScene *s)
+{
+   if (!s || fScene != s || fScene == this)
+      return;
+
+   for (auto &c : fChildren)
+      c->remove_from_scene_recursively(s);
+
+   s->SceneElementRemoved(this);
+   ClearStamps();
+   fScene = nullptr;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -963,9 +985,8 @@ void REveElement::RemoveElement(REveElement* el)
 
    RemoveElementLocal(el);
 
-   el->fScene->SceneElementRemoved(el->fElementId);
+   el->remove_from_scene_recursively(el->fScene);
    el->fMother = nullptr;
-   el->fScene  = nullptr;
 
    el->CheckReferenceCount();
 
@@ -1003,9 +1024,8 @@ void REveElement::RemoveElementsInternal()
 
    for (auto &c : fChildren)
    {
-      c->fScene->SceneElementRemoved(c->fElementId);
+      c->remove_from_scene_recursively(c->fScene);
       c->fMother = nullptr;
-      c->fScene  = nullptr;
 
       c->CheckReferenceCount();
    }
