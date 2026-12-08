@@ -11,10 +11,13 @@
 # shellcheck disable=SC2086
 
 : "${INCLUDE_DIR:=${1}}"
-: "${CXX:=$(${INCLUDE_DIR}/../bin/root-config --cxx || echo c++)}"
+# With gnuinstall=ON, the headers are in <prefix>/include/root, so root-config
+# is not in ../bin relative to them: set ROOT_CONFIG in that case.
+: "${ROOT_CONFIG:=${INCLUDE_DIR}/../bin/root-config}"
+: "${CXX:=$(${ROOT_CONFIG} --cxx || echo c++)}"
 : "${CXXFLAGS:=-Wall -Wextra -Wno-unused-parameter -Wno-unused-const-variable}"
 : "${NCPU:=$(getconf _NPROCESSORS_ONLN)}"
-: "${CXXSTANDARD:=$(${INCLUDE_DIR}/../bin/root-config --cxxstandard || echo 17)}"
+: "${CXXSTANDARD:=$(${ROOT_CONFIG} --cxxstandard || echo 17)}"
 
 if ! command -v "${CXX}" >/dev/null; then
 	echo "Please set CXX to a valid compiler"

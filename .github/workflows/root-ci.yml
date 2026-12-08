@@ -630,7 +630,10 @@ jobs:
 
       - name: Check headers
         if: steps.install.outcome == 'success'
-        run: bash test/PostInstall/check-headers.sh ${{ env.INSTALL_DIR }}/include/
+        env:
+          ROOT_CONFIG: ${{ env.INSTALL_DIR }}/bin/root-config
+        # The include directory depends on the install layout (gnuinstall=ON)
+        run: bash test/PostInstall/check-headers.sh "$($ROOT_CONFIG --incdir)"
 
       - name: Build post-install test project
         id: postInstall
