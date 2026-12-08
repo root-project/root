@@ -190,9 +190,7 @@ public:
          return fOnDisk2MemClusterGroupIDs[onDiskId];
       }
 
-      /// Return a vector containing the in-memory field ID for each on-disk counterpart, in order, i.e. the `i`-th
-      /// value corresponds to the in-memory field ID for `i`-th on-disk ID
-      const std::vector<ROOT::DescriptorId_t> &GetOnDiskFieldList() const { return fOnDisk2MemFieldIDs; }
+      ROOT::DescriptorId_t GetNFields() const { return fOnDisk2MemFieldIDs.size(); }
    };
 
    /// Writes a XxHash-3 64bit checksum of the byte range given by data and length.
