@@ -200,6 +200,10 @@ option(test_tmva_sofie "Enable SOFIE tests (requires BLAS library that can be fo
 option(testing "Enable testing with CTest" OFF)
 option(asan "Build ROOT with address sanitizer instrumentation (see core/sanitizer for details)" OFF)
 option(_wheel_build "ROOT is being packaged as a wheel, do not install .dist-info metadata" OFF)
+option(_wheel_split "ROOT is being packaged as two wheels, leave the 'python' install component out of the default install" OFF)
+if(_wheel_split)
+  set(python_component COMPONENT python EXCLUDE_FROM_ALL)
+endif()
 
 set(gcctoolchain "" CACHE PATH "Set path to GCC toolchain used to build llvm/clang")
 

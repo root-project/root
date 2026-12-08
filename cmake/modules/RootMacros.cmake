@@ -1677,6 +1677,7 @@ endfunction()
 #---ROOT_PYTHON_PACKAGE(pkgname
 #                       SOURCES source1.py source2.py
 #                       [SUBDIR subdirectory]
+#                       [PYTHON_COMPONENT]
 #                      )
 #
 # Define a CMake target that copies Python sources to the build directory,
@@ -1684,9 +1685,11 @@ endfunction()
 # configured Python install directory. You can optionally pass a subdirectory
 # name if you don't want to install the package directly in the Python prefix.
 # This is useful if the Python package is a subpackage of another one.
+# With PYTHON_COMPONENT, the package is installed in the "python" component
+# when ROOT is packaged as two wheels (see the _wheel_split option).
 #---------------------------------------------------------------------------------------------------
 function(ROOT_PYTHON_PACKAGE pkgname)
-  CMAKE_PARSE_ARGUMENTS(ARG "" "SUBDIR" "SOURCES" ${ARGN})
+  CMAKE_PARSE_ARGUMENTS(ARG "PYTHON_COMPONENT" "SUBDIR" "SOURCES" ${ARGN})
 
   if(ARG_SUBDIR)
     set(pkg_path_build "${localruntimedir}/${ARG_SUBDIR}")
@@ -1756,9 +1759,13 @@ function(ROOT_PYTHON_PACKAGE pkgname)
   set_property(TARGET ${pkgname}Python APPEND PROPERTY ADDITIONAL_CLEAN_FILES ${bytecode_dirs})
 
   # Install Python sources and bytecode
+  set(component)
+  if(ARG_PYTHON_COMPONENT)
+    set(component ${python_component})
+  endif()
   install(DIRECTORY ${pkg_path_build}/${pkgname}
           DESTINATION ${pkg_path_install}
-          COMPONENT libraries
+          COMPONENT libraries ${component}
           FILES_MATCHING
             PATTERN "*.py"
             PATTERN "*.pyc"
