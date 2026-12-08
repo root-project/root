@@ -763,22 +763,22 @@ TEST(RNTuple, SerializeFooter)
    builder.SetVersionForWriting();
    builder.SetNTuple("ntpl", "");
    builder.AddField(RFieldDescriptorBuilder()
-                       .FieldId(0)
+                       .FieldId(1)
                        .FieldName("")
                        .Structure(ROOT::ENTupleStructure::kRecord)
                        .MoveDescriptor()
                        .Unwrap());
    builder.AddField(RFieldDescriptorBuilder()
-                       .FieldId(42)
+                       .FieldId(0)
                        .FieldName("tag")
                        .Structure(ROOT::ENTupleStructure::kPlain)
                        .MoveDescriptor()
                        .Unwrap());
-   builder.AddFieldLink(0, 42);
+   builder.AddFieldLink(1, 0);
    builder.AddColumn(RColumnDescriptorBuilder()
                         .LogicalColumnId(17)
                         .PhysicalColumnId(17)
-                        .FieldId(42)
+                        .FieldId(0)
                         .BitsOnStorage(32)
                         .Type(ROOT::ENTupleColumnType::kIndex32)
                         .Index(0)
