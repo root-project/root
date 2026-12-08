@@ -1,0 +1,55 @@
+# What the standalone CMake projects of ROOTTEST_ADD_BUILD_TEST have in common
+# (see cmake/modules/RootMacros.cmake). roottest/CMakeLists.txt configures this
+# file with the compiler settings of the ROOT build. The CMakeLists.txt that
+# the function writes for a project includes it after project(), having set:
+#
+#   CMAKE_CXX_FLAGS, definitions, include_dirs, system_include_dirs,
+#   compile_options, link_dirs, link_options
+#       settings of the directory that called the function, and usage
+#       requirements of the ROOT targets to link
+#   sources, libraries
+#       files to compile and to link
+#   ARG_EXECUTABLE, ARG_NO_PREFIX, ARG_OUTPUT_NAME, ARG_OUTPUT_DIRECTORY
+#       arguments of the function
+#
+# The target is named like the project.
+
+set(CMAKE_CXX_STANDARD @CMAKE_CXX_STANDARD@)
+set(CMAKE_CXX_STANDARD_REQUIRED @CMAKE_CXX_STANDARD_REQUIRED@)
+set(CMAKE_CXX_EXTENSIONS @CMAKE_CXX_EXTENSIONS@)
+set(CMAKE_CXX_COMPILER_LAUNCHER [==[@CMAKE_CXX_COMPILER_LAUNCHER@]==])
+@config_flags@set(CMAKE_EXE_LINKER_FLAGS [==[@CMAKE_EXE_LINKER_FLAGS@]==])
+set(CMAKE_SHARED_LINKER_FLAGS [==[@CMAKE_SHARED_LINKER_FLAGS@]==])
+set(CMAKE_SHARED_LIBRARY_CREATE_CXX_FLAGS [==[@CMAKE_SHARED_LIBRARY_CREATE_CXX_FLAGS@]==])
+set(CMAKE_CXX_LINK_FLAGS [==[@CMAKE_CXX_LINK_FLAGS@]==])
+set(CMAKE_BUILD_RPATH [==[@CMAKE_BUILD_RPATH@]==])
+
+if(ARG_EXECUTABLE)
+  add_executable(${PROJECT_NAME} ${sources})
+else()
+  add_library(${PROJECT_NAME} SHARED ${sources})
+  set(library_properties [==[@ROOT_LIBRARY_PROPERTIES@]==])
+  set_target_properties(${PROJECT_NAME} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE ${library_properties})
+  if(ARG_NO_PREFIX)
+    set_target_properties(${PROJECT_NAME} PROPERTIES PREFIX "")
+  endif()
+endif()
+if(ARG_OUTPUT_NAME)
+  set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "${ARG_OUTPUT_NAME}")
+endif()
+
+# Multi-config generators append a directory for the configuration, unless
+# there is a generator expression.
+set_target_properties(${PROJECT_NAME} PROPERTIES
+                      RUNTIME_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIRECTORY}>"
+                      LIBRARY_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIRECTORY}>"
+                      ARCHIVE_OUTPUT_DIRECTORY "$<1:${ARG_OUTPUT_DIRECTORY}>")
+
+# The lists can have empty elements, which the unquoted references drop
+target_compile_definitions(${PROJECT_NAME} PRIVATE ${definitions})
+target_include_directories(${PROJECT_NAME} PRIVATE ${include_dirs})
+target_include_directories(${PROJECT_NAME} SYSTEM PRIVATE ${system_include_dirs})
+target_compile_options(${PROJECT_NAME} PRIVATE ${compile_options})
+target_link_directories(${PROJECT_NAME} PRIVATE ${link_dirs})
+target_link_options(${PROJECT_NAME} PRIVATE ${link_options})
+target_link_libraries(${PROJECT_NAME} PRIVATE ${libraries} @CMAKE_THREAD_LIBS_INIT@)

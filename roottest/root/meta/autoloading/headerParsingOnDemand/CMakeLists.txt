@@ -53,22 +53,20 @@ ROOTTEST_ADD_TEST(runscopedEnums
 ROOTTEST_GENERATE_DICTIONARY(libno_autoparse_v10
                              no_autoparse.h
                              OPTIONS -DITEM_V10
+                             COMPILE_OPTIONS -DITEM_V10
                              SOURCES no_autoparse_writer.cxx
                              LINKDEF no_autoparseLinkDef.h
                              NO_ROOTMAP NO_CXXMODULE
                              FIXTURES_SETUP root-meta-autoloading-headerParsingOnDemand-dicv10-fixture)
 
-target_compile_definitions(libno_autoparse_v10libgen PUBLIC ITEM_V10)
-
 ROOTTEST_GENERATE_DICTIONARY(libno_autoparse_v11
                              no_autoparse.h
                              OPTIONS -DITEM_V11
+                             COMPILE_OPTIONS -DITEM_V11
                              SOURCES no_autoparse_writer.cxx
                              LINKDEF no_autoparseLinkDef.h
                              NO_ROOTMAP NO_CXXMODULE
                              FIXTURES_SETUP root-meta-autoloading-headerParsingOnDemand-dicv11-fixture)
-
-target_compile_definitions(libno_autoparse_v11libgen PUBLIC ITEM_V11)
 
 ROOTTEST_ADD_TEST(no_autoparse_write
                   MACRO no_autoparse_write.C
