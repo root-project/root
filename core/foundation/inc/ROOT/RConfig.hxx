@@ -507,6 +507,7 @@
  *  - TBuffer::ByteCountWriter is available.
  * Use as
  *   #ifdef R__HAS_64BIT_BUFSIZE
+ *      using TObject::Write; // the (final) Int_t overloads; avoids -Woverloaded-virtual
  *      Int_t Write(const char *name, Int_t option, Long64_t bufsize) const override;
  *   #else
  *      Int_t Write(const char *name, Int_t option, Int_t bufsize) const override;

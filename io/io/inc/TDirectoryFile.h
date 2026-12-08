@@ -121,6 +121,7 @@ public:
            void        SetTRefAction(TObject *ref, TObject *parent) override;
            void        SetWritable(Bool_t writable=kTRUE) override;
            Int_t       Sizeof() const override;
+           using TObject::Write;
            Int_t       Write(const char *name=nullptr, Int_t opt=0, Long64_t bufsize=0) override;
            Int_t       Write(const char *name=nullptr, Int_t opt=0, Long64_t bufsize=0) const override;
            Int_t       WriteTObject(const TObject *obj, const char *name=nullptr, Option_t *option="", Long64_t bufsize=0) override;
