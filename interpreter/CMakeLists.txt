@@ -103,9 +103,12 @@ set(LLVM_ENABLE_THREADS OFF CACHE BOOL "")
 
 set(CMAKE_REQUIRED_QUIET 1)  # Make the configuration of LLVM quiet
 
-set(ROOT_CLING_TARGET "Native")
-if(cuda)
-  string(APPEND ROOT_CLING_TARGET ";NVPTX")
+# "Native" or "all", e.g. for the build-machine rootcling when cross-compiling.
+if(NOT DEFINED ROOT_CLING_TARGET)
+  set(ROOT_CLING_TARGET "Native")
+  if(cuda)
+    string(APPEND ROOT_CLING_TARGET ";NVPTX")
+  endif()
 endif()
 
 if(MSVC)
@@ -443,6 +446,12 @@ else()
   # Forward CLANG_INSTALL_PREFIX and CLANG_INCLUDE_DIRS for use by core/clingutils/CMakeLists.txt
   set(CLANG_INSTALL_PREFIX ${CLANG_INSTALL_PREFIX} PARENT_SCOPE)
   set(CLANG_INCLUDE_DIRS ${CLANG_INCLUDE_DIRS} PARENT_SCOPE)
+endif()
+
+# LLVMConfig.cmake lists all targets of an external LLVM: link only ours.
+if(NOT builtin_llvm AND NOT "all" IN_LIST ROOT_CLING_TARGET)
+  list(TRANSFORM ROOT_CLING_TARGET REPLACE "^Native$" "${LLVM_NATIVE_ARCH}"
+       OUTPUT_VARIABLE LLVM_TARGETS_TO_BUILD)
 endif()
 
 # Reset the compiler flags after compiling LLVM and Clang
