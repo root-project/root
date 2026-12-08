@@ -7580,12 +7580,26 @@ Bool_t ROOT::Internal::HasConsistentHashMember(const char *cname)
 {
    // Hand selection of correct classes, those classes should be
    // cross-checked in testHashRecursiveRemove.cxx
-   static const char *handVerified[] = {
-      "TEnvRec",    "TDataType",      "TObjArray",    "TList",   "THashList",
-      "TClass",     "TCling",         "TInterpreter", "TMethod", "ROOT::Internal::TCheckHashRecursiveRemoveConsistency",
-      "TCheckHashRecursiveRemoveConsistency", "TGWindow",
-      "TDirectory", "TDirectoryFile", "TObject",      "TH1",
-      "TQClass", "TGlobal" };
+   static const char *handVerified[] = {"TEnvRec",
+                                        "TDataType",
+                                        "TObjArray",
+                                        "TList",
+                                        "THashList",
+                                        "TClass",
+                                        "TCling",
+                                        "TInterpreter",
+                                        "TMethod",
+                                        "ROOT::Internal::TCheckHashRecursiveRemoveConsistency",
+                                        "TCheckHashRecursiveRemoveConsistency",
+                                        "TGWindow",
+                                        "TDirectory",
+                                        "TDirectoryFile",
+                                        "TObject",
+                                        "TH1",
+                                        "TQClass",
+                                        "TGlobal",
+                                        "TObjString",
+                                        "TNamed"};
 
    if (cname && cname[0]) {
       for (auto cursor : handVerified) {
