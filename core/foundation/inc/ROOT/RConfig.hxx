@@ -499,6 +499,21 @@
 
 
 
+/*---- feature macros --------------------------------------------------------*/
+
+/* Defined when the I/O interfaces use 64-bit sizes and offsets, in particular:
+ *  - the `bufsize` argument of TObject::Write, TDirectory::WriteTObject, etc. is a Long64_t,
+ *  - TBuffer::Length() and TBuffer::BufferSize() return a size_t,
+ *  - TBuffer::ByteCountWriter is available.
+ * Use as
+ *   #ifdef R__HAS_64BIT_BUFSIZE
+ *      Int_t Write(const char *name, Int_t option, Long64_t bufsize) const override;
+ *   #else
+ *      Int_t Write(const char *name, Int_t option, Int_t bufsize) const override;
+ *   #endif
+ */
+#define R__HAS_64BIT_BUFSIZE 1
+
 /*---- misc ------------------------------------------------------------------*/
 
 #ifdef R__GNU

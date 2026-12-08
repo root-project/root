@@ -8,6 +8,8 @@
 #include "TInterpreter.h"
 #include "TKey.h"
 #include "TNamed.h"
+#include <type_traits>
+#include <utility>
 #include <vector>
 #include <iostream>
 
@@ -224,3 +226,11 @@ TEST(TBufferFile, UnsetNestedByteCountIsFatal)
       },
       "reserved but never set");
 }
+
+#ifndef R__HAS_64BIT_BUFSIZE
+#error "R__HAS_64BIT_BUFSIZE should be defined"
+#endif
+static_assert(std::is_same_v<decltype(std::declval<TBuffer &>().Length()), std::size_t>);
+static_assert(std::is_constructible_v<TBuffer::ByteCountWriter, TBuffer &, const TClass *>);
+static_assert(std::is_same_v<decltype(static_cast<Int_t (TObject::*)(const char *, Int_t, Long64_t) const>(&TObject::Write)),
+                             Int_t (TObject::*)(const char *, Int_t, Long64_t) const>);
