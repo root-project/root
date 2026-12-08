@@ -44,6 +44,14 @@ After ROOT 6.44, the minimum may rise to 3.31 if an upgrade to LLVM 24 or later 
 
 RenderCore, the WebGL engine of the REve client, is fetched at build time as the tarball of its release, from [SPI](https://spi.web.cern.ch)'s [website](https://lcgpackages.web.cern.ch/) first and from its GitHub release second, instead of being bundled in `builtins/rendercore/`. A build without a network takes the tarball from `ROOT_DOWNLOAD_DIR`, as for every builtin. The build option `builtin_rendercore`, ON by default, controls the download. REve has no web location of RenderCore to fall back to, so the option can be OFF only when REve is not built, that is with `root7` or `webgui` OFF; otherwise the configuration stops with an error.
 
+### Arguments of the interpreter
+
+The new CMake variable `ROOT_CLING_EXTRA_ARGS` takes a semicolon-separated list of arguments for the interpreter. rootcling uses them when it generates dictionaries, C++ modules and the PCH, and so does the interpreter of ROOT at runtime, so that both parse headers in the same way. This is meant for preprocessor definitions and compiler flags that ROOT is compiled with and that change what the headers of the standard library declare. For example, a ROOT that is built for an older macOS deployment target than the libc++ it ships with, and with `-D_LIBCPP_DISABLE_AVAILABILITY` in `CMAKE_CXX_FLAGS`, can be configured with `-DROOT_CLING_EXTRA_ARGS="-D_LIBCPP_DISABLE_AVAILABILITY;-mmacosx-version-min=11.0"`, which also gives the interpreter the deployment target that ROOT is compiled for.
+
+* Each element of the list is one argument, passed on as it is: elements are not split at spaces and quotes are kept literally, e.g. `-DNAME="a b"` defines `NAME` as the string literal `"a b"`.
+* The arguments act as defaults: the arguments given on the command line of rootcling and, at runtime, the `EXTRA_CLING_ARGS` environment variable come after them and take precedence.
+* The arguments are compiled into rootcling and libCling. Changing the variable regenerates all dictionaries, C++ modules and the PCH. An argument that holds a path makes the installation of ROOT non-relocatable.
+
 ## Python Interface
 
 ## I/O
