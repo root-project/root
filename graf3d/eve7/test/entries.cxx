@@ -113,8 +113,9 @@ BS *BoxSet(BS::EBoxType_e bt, bool value_is_colour, bool single_colour = false)
    }
    bs->Reset(bt, value_is_colour, 8);
    for (int i = 0; i < 3; ++i) {
-      float m[16];
-      for (int e = 0; e < 16; ++e)
+      // AddVertices() reads eight vertices, AddInstanceMat4() the first 16.
+      float m[24];
+      for (int e = 0; e < 24; ++e)
          m[e] = 10.f * i + e;
       switch (bt) {
       case BS::kBT_Vertices: bs->AddVertices(m); break;
