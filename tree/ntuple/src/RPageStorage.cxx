@@ -1268,7 +1268,6 @@ void ROOT::Internal::RPageSink::Init(RNTupleModel &model)
       initialChangeset.fAddedFields.emplace_back(f);
 
    auto &projectedFields = ROOT::Internal::GetProjectedFieldsOfModel(model);
-   projectedFields.GetFieldZero().SetOnDiskId(0);
    initialChangeset.fAddedProjectedFields.reserve(projectedFields.GetFieldZero().GetMutableSubfields().size());
    for (auto f : projectedFields.GetFieldZero().GetMutableSubfields())
       initialChangeset.fAddedProjectedFields.emplace_back(f);
