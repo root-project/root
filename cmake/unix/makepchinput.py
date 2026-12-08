@@ -456,7 +456,10 @@ def makePCHInput():
     mkdirIfNotThere(outdir)
     removeLeftOvers([allHeadersFilename, allLinkdefsFilename, cppFlagsFilename])
 
-    allHeadersContent = getSTLIncludes()
+    # This is to avoid that for deprecated headers, the warning fires 
+    # when building the PCH
+    allHeadersContent = "#ifndef G__DICTIONARY\n#define G__DICTIONARY\n#endif\n\n"
+    allHeadersContent += getSTLIncludes()
     allHeadersContent += getExtraIncludes(clingetpchList)
 
     allLinkdefsContent = ""
@@ -482,6 +485,8 @@ def makePCHInput():
     allHeadersContent += getExtraHeaders()
 
     allHeadersContent = removeUnwantedHeaders(allHeadersContent)
+
+    allHeadersContent += "#ifdef G__DICTIONARY\n#undef G__DICTIONARY\n#endif\n\n"
 
     copyLinkDefs(rootSrcDir, outdir)
 
