@@ -62,7 +62,15 @@ void TMap::Add(TObject *key, TObject *value)
 {
    if (IsArgNull("Add", key)) return;
 
-   fTable->Add(new TPair(key, value));
+   // CheckedHash stamps kInconsistent, read only by THashList::RecursiveRemove
+   // to pick between a hash lookup and a linear scan when unlinking a dying
+   // object. This table is private to the TMap (never on the cleanups list,
+   // and THashTable has no RecursiveRemove), so these pairs never reach that
+   // reader; inserting one into a THashList later goes through the checked
+   // THashTable::Add and stamps the bit then. The check would also drag in
+   // the TClass machinery (and possibly the interpreter) for nothing:
+   // TPair has no default constructor, so it can never be verified.
+   fTable->AddObject(new TPair(key, value), kFALSE);
    fSize++;
 }
 

@@ -91,9 +91,30 @@ void THashTable::AddImpl(Int_t slot, TObject *obj)
 
 void THashTable::Add(TObject *obj)
 {
+   AddObject(obj, kTRUE);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Add object to the hash table, optionally checking its hash consistency.
+///
+/// If checkHash is kTRUE (what all public insertion paths use) the slot is
+/// computed with TObject::CheckedHash(), which records on the object
+/// whether its Hash/RecursiveRemove setup could be verified.
+/// THashList::RecursiveRemove reads that record through
+/// TObject::HasInconsistentHash() to choose between a hash lookup and a
+/// linear scan when unlinking a dying object.
+/// Pass kFALSE only for objects for which that record can never be read -
+/// currently only TMap's internal TPairs (whose hash is derived from a key
+/// the pair does not own, and whose class cannot pass the consistency check).
+/// The check may start the interpreter, but skipping it is not a valid
+/// optimization: it silently forfeits the safe-removal fallback information.
+/// When in doubt, pass kTRUE.
+
+void THashTable::AddObject(TObject *obj, Bool_t checkHash)
+{
    if (IsArgNull("Add", obj)) return;
 
-   Int_t slot = GetCheckedHashValue(obj);
+   Int_t slot = checkHash ? GetCheckedHashValue(obj) : GetHashValue(obj);
 
    R__COLLECTION_WRITE_LOCKGUARD(ROOT::gCoreMutex);
 
