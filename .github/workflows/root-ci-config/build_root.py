@@ -43,6 +43,7 @@ WORKDIR = (os.environ['HOME'] + '/ROOT-CI') if not WINDOWS else 'C:/ROOT-CI'
 COMPRESSIONLEVEL = 1 if WINDOWS else 2
 
 def main():
+    print(os.environ)
     # openstack.enable_logging(debug=True)
 
     # used when uploading artifacts, calculate early since build times are inconsistent
