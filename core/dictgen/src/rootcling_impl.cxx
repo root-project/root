@@ -4129,6 +4129,10 @@ int RootClingMain(int argc,
 #endif
    clingArgs.push_back("-Xclang");
    clingArgs.push_back("-fmodules-embed-all-files");
+   // Record a hash of each input file, which lets the interpreter tell at run
+   // time whether the headers it finds are the ones the module was built from.
+   clingArgs.push_back("-Xclang");
+   clingArgs.push_back("-fvalidate-ast-input-files-content");
    clingArgs.push_back("-Xclang");
    clingArgs.push_back("-main-file-name");
    clingArgs.push_back("-Xclang");

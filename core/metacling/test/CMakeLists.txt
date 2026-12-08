@@ -35,3 +35,11 @@ ROOT_ADD_GTEST(TClingLoadUnloadFile TClingLoadUnloadFileTests.cxx LIBRARIES Core
 if(pyroot)
   ROOT_ADD_PYUNITTEST(MetaClingTests MetaClingTests.py)
 endif()
+
+# The C++ and the C library headers come from the bundle in etc/cling/sysheaders.
+if(bundle_system_headers)
+  ROOT_ADD_TEST(core-metacling-bundledSystemHeaders
+                COMMAND $<TARGET_FILE:root.exe> -l -b -q ${CMAKE_CURRENT_SOURCE_DIR}/bundledSystemHeaders.C
+                PASSREGEX "-cxx-isystem\n[^\n]*/etc/cling/sysheaders/.*-extern-c-isystem\n[^\n]*/etc/cling/sysheaders/"
+                FAILREGEX "error|Warning in <TCling::CheckSystemHeaders>")
+endif()

@@ -102,6 +102,7 @@ clang/LLVM technology.
 #include "clang/Sema/Sema.h"
 #include "clang/Serialization/ASTReader.h"
 #include "clang/Serialization/GlobalModuleIndex.h"
+#include "clang/Serialization/ModuleManager.h"
 
 #include "cling/Interpreter/ClangInternalState.h"
 #include "cling/Interpreter/DynamicLibraryManager.h"
@@ -128,6 +129,7 @@ clang/LLVM technology.
 #include "llvm/Object/ObjectFile.h"
 #include "llvm/Object/SymbolicFile.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/xxhash.h"
 
 #include <algorithm>
 #include <iostream>
@@ -1341,6 +1343,321 @@ static void RegisterCxxModules(cling::Interpreter &clingInterp)
                        )CODE");
 }
 
+namespace {
+/// Collects the header search paths and the names of the input files that a
+/// module file was built with, as they were at build time.
+class SystemHeadersListener : public clang::ASTReaderListener {
+public:
+   std::vector<clang::HeaderSearchOptions::Entry> fEntries;
+   std::string fSysroot;
+   std::vector<std::string> fInputs;
+
+   // The modules are not validated, so a different (vendor) version of clang
+   // is no reason to not look at them.
+   bool ReadFullVersionInformation(llvm::StringRef) override { return false; }
+   bool
+   ReadHeaderSearchOptions(const clang::HeaderSearchOptions &HSOpts, llvm::StringRef, llvm::StringRef, bool) override
+   {
+      fSysroot = HSOpts.Sysroot;
+      return false;
+   }
+   bool ReadHeaderSearchPaths(const clang::HeaderSearchOptions &HSOpts, bool) override
+   {
+      fEntries = HSOpts.UserEntries;
+      return false;
+   }
+   bool needsInputFileVisitation() override { return true; }
+   bool needsSystemInputFileVisitation() override { return true; }
+   bool visitInputFileAsRequested(llvm::StringRef, llvm::StringRef Filename, bool, bool, time_t, bool) override
+   {
+      fInputs.emplace_back(Filename);
+      return true;
+   }
+};
+
+std::string NormalizedPath(llvm::StringRef Path)
+{
+   llvm::SmallString<512> P(Path);
+   llvm::sys::path::remove_dots(P, /*remove_dot_dot=*/true);
+   return P.str().str();
+}
+
+/// A directory of the header search path, with its group (-I, -cxx-isystem,
+/// ...), its position within the group and whether it is inside the sysroot.
+struct SearchDir {
+   std::string fPath;
+   clang::frontend::IncludeDirGroup fGroup;
+   unsigned fIndexInGroup;
+   bool fInSysroot;
+};
+
+/// Returns the system directories (-isystem, -cxx-isystem, ...) that clang
+/// searches for `#include <...>` in C++, in search order.
+std::vector<SearchDir>
+GetSystemSearchDirs(const std::vector<clang::HeaderSearchOptions::Entry> &Entries, llvm::StringRef Sysroot)
+{
+   using namespace clang::frontend;
+   const bool hasSysroot = !Sysroot.empty() && Sysroot != "/";
+   const std::string NormalizedSysroot = hasSysroot ? NormalizedPath(Sysroot) : std::string();
+   std::vector<SearchDir> dirs;
+   std::map<IncludeDirGroup, unsigned> counts;
+   for (const auto &Entry : Entries) {
+      if (Entry.IsFramework || (Entry.Group != System && Entry.Group != ExternCSystem && Entry.Group != CXXSystem))
+         continue;
+      std::string Path = Entry.Path;
+      if (hasSysroot && !Entry.IgnoreSysRoot && llvm::sys::path::is_absolute(Path))
+         Path = Sysroot.str() + Path;
+      Path = NormalizedPath(Path);
+      // The driver passes the directories of the sysroot with the sysroot
+      // already prepended (and IgnoreSysRoot set), so look at the final path.
+      const bool inSysroot =
+         hasSysroot && llvm::StringRef(Path).starts_with(NormalizedSysroot) &&
+         (Path.size() == NormalizedSysroot.size() || llvm::sys::path::is_separator(Path[NormalizedSysroot.size()]));
+      dirs.push_back({Path, Entry.Group, counts[Entry.Group]++, inSysroot});
+   }
+   return dirs;
+}
+
+/// Returns the value of `#define Macro <value>` in Contents, or an empty string.
+std::string GetDefinedValue(llvm::StringRef Contents, llvm::StringRef Macro)
+{
+   while (!Contents.empty()) {
+      llvm::StringRef Line;
+      std::tie(Line, Contents) = Contents.split('\n');
+      Line = Line.ltrim();
+      if (!Line.consume_front("#"))
+         continue;
+      Line = Line.ltrim();
+      if (!Line.consume_front("define"))
+         continue;
+      Line = Line.ltrim();
+      if (!Line.consume_front(Macro) || Line.empty() || !llvm::isSpace(Line.front()))
+         continue;
+      return Line.trim().str();
+   }
+   return {};
+}
+} // namespace
+
+////////////////////////////////////////////////////////////////////////////////
+/// Warns if the C and C++ standard library headers that the interpreter finds
+/// now are not the ones that the system modules (libc, std) were built from.
+///
+/// The modules embed their headers and are not validated against the files on
+/// disk, so they keep working with the declarations of the build. Headers that
+/// are not part of a module are parsed from disk on top of them, though, and
+/// fail to compile or silently get the layout of types wrong if they belong to
+/// another version of the library. For each input file of the modules, this
+/// looks up the file that `#include <...>` would find now, relative to the
+/// header search path that the module was built with, and compares its size.
+/// Absolute paths and modification times are not compared: they change when
+/// ROOT is relocated. The content is compared too, if the module recorded a
+/// hash of it, for the headers that define the version of the library, which
+/// often keep their size from one release to the next. Comparing the content
+/// of all headers takes about 10 ms, so it is only done on request.
+///
+/// On macOS the headers of the SDK (the sysroot) are not compared: the SDK is
+/// the one of the Xcode or Command Line Tools installation at hand, which ROOT
+/// neither ships nor can require, so it differs from the one of the build for
+/// practically everybody. Only libc++ and clang's own headers are compared.
+///
+/// `Root.CheckSystemHeaders` in .rootrc, or the environment variable
+/// ROOT_CHECK_SYSTEM_HEADERS, set to 0 (or no) disables the check, and 2 also
+/// compares the content of all headers.
+static void CheckSystemHeaders(cling::Interpreter &clingInterp)
+{
+   int level = gEnv ? gEnv->GetValue("Root.CheckSystemHeaders", 1) : 1;
+   std::optional<std::string> envCheck = llvm::sys::Process::GetEnv("ROOT_CHECK_SYSTEM_HEADERS");
+   if (envCheck.has_value() && !envCheck->empty())
+      level = *envCheck == "2" ? 2 : ROOT::FoundationUtils::ConvertEnvValueToBool(*envCheck);
+   if (level <= 0)
+      return;
+   auto isVersionHeader = [](llvm::StringRef Rel) {
+      return Rel == "bits/c++config.h" || Rel == "features.h" || Rel == "__config" || Rel == "__config_site";
+   };
+
+   clang::CompilerInstance &CI = *clingInterp.getCI();
+   if (!CI.getLangOpts().Modules || !CI.getASTReader())
+      return;
+   clang::ASTReader &Reader = *CI.getASTReader();
+   const clang::HeaderSearch &HS = CI.getPreprocessor().getHeaderSearchInfo();
+   llvm::vfs::FileSystem &VFS = CI.getFileManager().getVirtualFileSystem();
+
+   // The system directories that `#include <...>` searches now.
+   const std::vector<SearchDir> currentDirs =
+      GetSystemSearchDirs(CI.getHeaderSearchOpts().UserEntries, CI.getHeaderSearchOpts().Sysroot);
+
+   // Returns the file that `#include <Rel>` finds now when starting the search
+   // where it started at build time, i.e. in the directory of the same group
+   // and position (include_next continues the search after a directory).
+   auto findCurrent = [&](llvm::StringRef Rel, const SearchDir &BuildDir, llvm::vfs::Status &St) -> std::string {
+      size_t start = 0;
+      while (start < currentDirs.size() && (currentDirs[start].fGroup != BuildDir.fGroup ||
+                                            currentDirs[start].fIndexInGroup < BuildDir.fIndexInGroup))
+         ++start;
+      if (start == currentDirs.size()) {
+         // Fewer directories of that group now: start after the last one.
+         start = 0;
+         for (size_t d = 0; d < currentDirs.size(); ++d)
+            if (currentDirs[d].fGroup == BuildDir.fGroup)
+               start = d + 1;
+      }
+      for (size_t d = start; d < currentDirs.size(); ++d) {
+         llvm::SmallString<512> Path(currentDirs[d].fPath);
+         llvm::sys::path::append(Path, Rel);
+         auto Status = VFS.status(Path);
+         if (Status && Status->isRegularFile()) {
+            St = *Status;
+            return Path.str().str();
+         }
+      }
+      return {};
+   };
+
+   unsigned nChecked = 0;
+   std::vector<std::string> examples;
+   unsigned nDiffer = 0;
+   // The files that define the version of the library, now.
+   std::string currentCxxConfig, currentFeatures;
+   // A header can be an input file of both modules: compare it only once.
+   std::unordered_set<std::string> seen;
+   const char *modules[] = {"libc", "std"};
+   for (const char *moduleName : modules) {
+      clang::Module *M = HS.getModuleMap().findModule(moduleName);
+      if (!M || !M->getASTFile())
+         continue;
+      clang::serialization::ModuleFile *MF = Reader.getModuleManager().lookup(&M->getASTFile()->getFileEntry());
+      if (!MF)
+         continue;
+
+      SystemHeadersListener listener;
+      if (clang::ASTReader::readASTFileControlBlock(MF->FileName, CI.getFileManager(), CI.getModuleCache(),
+                                                    CI.getPCHContainerReader(), /*FindModuleFileExtensions=*/false,
+                                                    listener, /*ValidateDiagnosticOptions=*/false))
+         continue;
+      struct Stored {
+         uint64_t fSize;
+         uint64_t fHash;
+         bool fSkip;
+      };
+      std::vector<Stored> stored;
+      Reader.visitInputFileInfos(
+         *MF, /*IncludeSystem=*/true, [&](const clang::serialization::InputFileInfo &IFI, bool) {
+            // Transient files are checked too: rootcling marks all files so.
+            stored.push_back({static_cast<uint64_t>(IFI.StoredSize), IFI.ContentHash, IFI.Overridden});
+         });
+      if (stored.size() != listener.fInputs.size())
+         continue;
+
+      const std::vector<SearchDir> buildDirs = GetSystemSearchDirs(listener.fEntries, listener.fSysroot);
+
+      // For each input file, the directory of the search path it was found
+      // in at build time, and the header name relative to it.
+      struct Input {
+         size_t fIndex;
+         std::string fRel;
+         size_t fDir;
+      };
+      std::vector<Input> inputs;
+      for (size_t i = 0, n = stored.size(); i < n; ++i) {
+         if (stored[i].fSkip)
+            continue;
+         std::string Name = NormalizedPath(listener.fInputs[i]);
+         size_t bestDir = buildDirs.size();
+         size_t bestLen = 0;
+         for (size_t d = 0; d < buildDirs.size(); ++d) {
+            const std::string &Dir = buildDirs[d].fPath;
+            if (Dir.size() > bestLen && Name.size() > Dir.size() && llvm::StringRef(Name).starts_with(Dir) &&
+                llvm::sys::path::is_separator(Name[Dir.size()])) {
+               bestDir = d;
+               bestLen = Dir.size();
+            }
+         }
+         // Only headers found in a system directory, not e.g. the module maps
+         // that ROOT mounts from etc/cling.
+         if (bestDir == buildDirs.size())
+            continue;
+#ifdef R__MACOSX
+         // The SDK comes from the Xcode or Command Line Tools installation at
+         // hand, not with ROOT, and is practically never the one of the build.
+         // Only check the headers that ROOT can guarantee (libc++, clang's).
+         if (buildDirs[bestDir].fInSysroot)
+            continue;
+#endif
+         if (!seen.insert(Name).second)
+            continue;
+         inputs.push_back({i, Name.substr(bestLen + 1), bestDir});
+      }
+      for (const Input &In : inputs) {
+         const Stored &St = stored[In.fIndex];
+         ++nChecked;
+         llvm::vfs::Status Status;
+         std::string Current = findCurrent(In.fRel, buildDirs[In.fDir], Status);
+         std::string Difference;
+         if (Current.empty()) {
+            Difference = "not found";
+         } else if (Status.getSize() != St.fSize) {
+            Difference = "size " + std::to_string(Status.getSize()) + ", was " + std::to_string(St.fSize);
+         } else if (St.fHash && (level >= 2 || isVersionHeader(In.fRel))) {
+            auto Buffer = VFS.getBufferForFile(Current);
+            if (!Buffer || llvm::xxh3_64bits((*Buffer)->getBuffer()) != St.fHash)
+               Difference = "content changed";
+         }
+         if (In.fRel == "bits/c++config.h")
+            currentCxxConfig = Current;
+         if (In.fRel == "features.h")
+            currentFeatures = Current;
+         if (Difference.empty())
+            continue;
+         if (nDiffer++ < 2)
+            examples.push_back((Current.empty() ? "<" + In.fRel + ">" : Current) + ": " + Difference);
+      }
+   }
+   if (!nDiffer)
+      return;
+
+   // The versions of the libraries, as the modules see them and as on disk.
+   auto version = [&](const std::string &File, const char *MajorMacro, const char *MinorMacro, bool Date,
+                      bool FromModules) {
+      std::string Major, Minor;
+      if (FromModules) {
+         Major = clingInterp.getMacroValue(MajorMacro);
+         Minor = clingInterp.getMacroValue(MinorMacro);
+      } else if (File.empty()) {
+         return std::string("none");
+      } else if (auto Buffer = VFS.getBufferForFile(File)) {
+         Major = GetDefinedValue((*Buffer)->getBuffer(), MajorMacro);
+         Minor = GetDefinedValue((*Buffer)->getBuffer(), MinorMacro);
+      }
+      if (Major.empty() || Minor.empty())
+         return Major;
+      return Date ? Major + " (" + Minor + ")" : Major + "." + Minor;
+   };
+   std::string versions;
+   auto describe = [&](const char *Name, const std::string &File, const char *MajorMacro, const char *MinorMacro,
+                       bool Date) {
+      std::string Built = version(File, MajorMacro, MinorMacro, Date, /*FromModules=*/true);
+      std::string Found = version(File, MajorMacro, MinorMacro, Date, /*FromModules=*/false);
+      if (Built.empty() || Built == Found)
+         return;
+      versions += versions.empty() ? "; " : ", ";
+      versions += std::string(Name) + " " + Built + " at build time, " + Found + " now";
+   };
+   describe("libstdc++", currentCxxConfig, "_GLIBCXX_RELEASE", "__GLIBCXX__", /*Date=*/true);
+   describe("glibc", currentFeatures, "__GLIBC__", "__GLIBC_MINOR__", /*Date=*/false);
+
+   std::string msg = std::to_string(nDiffer) + " of " + std::to_string(nChecked) +
+                     " system headers that the C++ modules libc and std were built from differ from the ones found "
+                     "now" +
+                     versions + ", e.g.:";
+   for (const std::string &Ex : examples)
+      msg += "\n  " + Ex;
+   msg += "\nThe interpreter may fail to parse standard headers or get the layout of standard types wrong. Install "
+          "the compiler and C library headers that ROOT was built with, or silence this with "
+          "Root.CheckSystemHeaders: no in .rootrc or ROOT_CHECK_SYSTEM_HEADERS=0.";
+   ::Warning("TCling::CheckSystemHeaders", "%s", msg.c_str());
+}
+
 static void RegisterPreIncludedHeaders(cling::Interpreter &clingInterp)
 {
    std::string PreIncludes;
@@ -1621,6 +1938,8 @@ TCling::TCling(const char *name, const char *title, const char* const argv[], vo
    fMetaProcessor = std::make_unique<cling::MetaProcessor>(*fInterpreter, fMPOuts);
 
    RegisterCxxModules(*fInterpreter);
+   if (!fromRootCling)
+      CheckSystemHeaders(*fInterpreter);
    RegisterPreIncludedHeaders(*fInterpreter);
 
    // We are now ready (enough is loaded) to init the list of opaque typedefs.
