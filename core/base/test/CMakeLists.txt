@@ -6,6 +6,7 @@
 
 ROOT_ADD_GTEST(CoreBaseTests
   TNamedTests.cxx
+  TObjectTests.cxx
   TQObjectTests.cxx
   TExceptionHandlerTests.cxx
   TStringTest.cxx

@@ -175,6 +175,18 @@ public:
    virtual Int_t  Write(const char *name = nullptr, Int_t option = 0, Long64_t bufsize = 0);
    virtual Int_t  Write(const char *name = nullptr, Int_t option = 0, Long64_t bufsize = 0) const;
 
+   // Signatures used before `bufsize` was widened to 64 bits.  They are `final` so that a derived class still
+   // declaring `Write` with an `Int_t bufsize` fails to compile rather than silently no longer overriding
+   // `Write`.  A class overriding `Write` should add `using TObject::Write;` to keep them visible.
+   virtual Int_t Write(const char *name, Int_t option, Int_t bufsize) final
+   {
+      return Write(name, option, static_cast<Long64_t>(bufsize));
+   }
+   virtual Int_t Write(const char *name, Int_t option, Int_t bufsize) const final
+   {
+      return Write(name, option, static_cast<Long64_t>(bufsize));
+   }
+
    /// IsDestructed
    ///
    /// \note This function must be non-virtual as it can be used on destructed (but

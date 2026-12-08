@@ -67,6 +67,7 @@ protected:
    void operator=(const TBuffer &) = delete;
 
    Int_t Read(const char *name) override { return TObject::Read(name); }
+   using TObject::Write;
    Int_t Write(const char *name, Int_t opt, Long64_t bufsize) override
                               { return TObject::Write(name, opt, bufsize); }
    Int_t Write(const char *name, Int_t opt, Long64_t bufsize) const override
