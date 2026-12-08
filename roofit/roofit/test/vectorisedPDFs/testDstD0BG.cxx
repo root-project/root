@@ -44,3 +44,27 @@ COMPARE_FIXED_VALUES_NORM_LOG(TestDstD0BG, CompareFixedNormLog)
 FIT_TEST_SCALAR(TestDstD0BG, RunScalar)
 FIT_TEST_BATCH(TestDstD0BG, RunBatch)
 FIT_TEST_BATCH_VS_SCALAR(TestDstD0BG, CompareBatchScalar)
+
+// The batched code must return zero for dm <= dm0, like RooDstD0BG::evaluate().
+TEST(DstD0BG, BatchedBoundaryCases)
+{
+   RooRealVar dm("dm", "dm", 0.15, 0.1, 0.2);
+   RooRealVar dm0("dm0", "dm0", 0.139);
+   RooRealVar C("C", "C", 1.0);
+   RooRealVar A("A", "A", 0.0);
+   RooRealVar B("B", "B", -5.0);
+   RooDstD0BG pdf("pdf", "pdf", dm, dm0, C, A, B);
+
+   RooDataSet data("data", "data", dm);
+   for (double val : {0.12, 0.13, 0.139, 0.15}) {
+      dm.setVal(val);
+      data.add(dm);
+   }
+
+   const RooArgSet noNormSet;
+   std::vector<double> batched = getValues(pdf, data, &noNormSet);
+   for (int i = 0; i < data.numEntries(); ++i) {
+      dm.setVal(data.get(i)->getRealValue("dm"));
+      EXPECT_NEAR(batched[i], pdf.getVal(), 1e-12) << "dm = " << dm.getVal();
+   }
+}
