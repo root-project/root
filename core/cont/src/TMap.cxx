@@ -62,7 +62,9 @@ void TMap::Add(TObject *key, TObject *value)
 {
    if (IsArgNull("Add", key)) return;
 
-   fTable->Add(new TPair(key, value));
+   // The hash consistency result is only used by THashList::RecursiveRemove,
+   // so it is not needed for the TPairs in this THashTable.
+   fTable->AddObject(new TPair(key, value), kFALSE);
    fSize++;
 }
 

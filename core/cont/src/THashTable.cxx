@@ -91,9 +91,17 @@ void THashTable::AddImpl(Int_t slot, TObject *obj)
 
 void THashTable::Add(TObject *obj)
 {
+   AddObject(obj, kTRUE);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Add object to the hash table, optionally checking its hash consistency.
+
+void THashTable::AddObject(TObject *obj, Bool_t checkHash)
+{
    if (IsArgNull("Add", obj)) return;
 
-   Int_t slot = GetCheckedHashValue(obj);
+   Int_t slot = checkHash ? GetCheckedHashValue(obj) : GetHashValue(obj);
 
    R__COLLECTION_WRITE_LOCKGUARD(ROOT::gCoreMutex);
 
