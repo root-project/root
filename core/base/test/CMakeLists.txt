@@ -24,6 +24,8 @@ target_compile_options(CoreBaseTests PRIVATE -DEXPECTED_INCLUDE_DIR="${CMAKE_BIN
 
 ROOT_ADD_GTEST(CoreEnvTests TEnvTests.cxx LIBRARIES Core)
 
+ROOT_ADD_GTEST(CoreEnvNoInterpreterTests TEnvNoInterpreterTests.cxx LIBRARIES Core)
+
 ROOT_ADD_GTEST(CoreErrorTests TErrorTests.cxx LIBRARIES Core)
 
 ROOT_ADD_GTEST(CoreSystemTests TSystemTests.cxx LIBRARIES Core)

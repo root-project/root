@@ -6,10 +6,10 @@ int func() {
    return 0;
 }
 
-// This will trigger the initialization of gROOT and
-// trigger a nested Warning due to the duplicate rootmap file
-// This used to cause a dead lock (recursiverly taking the
-// non recursive lock GetErrorMutex() ).
+// This will print a message before main() and read Root.ErrorIgnoreLevel
+// from gEnv. This used to trigger the initialization of gROOT and
+// a nested Warning due to the duplicate rootmap file, which could cause
+// a deadlock (recursively taking the non-recursive lock GetErrorMutex()).
 auto i = func();
 
 int main(int, char**)
