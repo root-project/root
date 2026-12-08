@@ -40,6 +40,16 @@ TEST(TClingUtilsTests, GetCppName)
                            "qMbTnOcOdAcLdQaTsQfIaTabcdAandsPspaces");
 }
 
+TEST(TClingUtilsTests, IsHeaderName)
+{
+   using namespace ROOT::TMetaUtils;
+
+   for (const char *name : {"a.h", "a.hh", "a.hpp", "a.H", "a.h++", "ROOT/REveElement.hxx", "a.Hxx", "a.HXX"})
+      EXPECT_TRUE(IsHeaderName(name)) << name;
+   for (const char *name : {"a.cxx", "a.C", "a.cpp", "a.hxxx", "hxx", "LinkDef"})
+      EXPECT_FALSE(IsHeaderName(name)) << name;
+}
+
 TEST(TClingUtilsTests, GetRealPath)
 {
 #ifndef R__WIN32

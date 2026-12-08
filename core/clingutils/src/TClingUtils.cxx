@@ -5305,14 +5305,9 @@ bool ROOT::TMetaUtils::IsLinkdefFile(const char *filename)
 
 bool ROOT::TMetaUtils::IsHeaderName(const std::string &filename)
 {
-   return llvm::sys::path::extension(filename) == ".h" ||
-          llvm::sys::path::extension(filename) == ".hh" ||
-          llvm::sys::path::extension(filename) == ".hpp" ||
-          llvm::sys::path::extension(filename) == ".H" ||
-          llvm::sys::path::extension(filename) == ".h++" ||
-          llvm::sys::path::extension(filename) == "hxx" ||
-          llvm::sys::path::extension(filename) == "Hxx" ||
-          llvm::sys::path::extension(filename) == "HXX";
+   const llvm::StringRef ext = llvm::sys::path::extension(filename);
+   return ext == ".h" || ext == ".hh" || ext == ".hpp" || ext == ".H" || ext == ".h++" || ext == ".hxx" ||
+          ext == ".Hxx" || ext == ".HXX";
 }
 
 ////////////////////////////////////////////////////////////////////////////////
