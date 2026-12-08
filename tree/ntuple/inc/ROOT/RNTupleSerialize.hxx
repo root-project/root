@@ -105,92 +105,133 @@ public:
    /// footer serialization in a second step.
    class RContext {
    private:
+      using Map_t = std::unordered_map<ROOT::DescriptorId_t, ROOT::DescriptorId_t>;
+
+      // Mapping and lookup is identical for all maps. For a new in-memory ID, the corresponding on-disk ID is returned.
+      // After insertion, both directions can be queried (mem --> on-disk, on-disk --> mem). Insertion is idempotent,
+      // i.e. it is valid to try to insert the same in-memory ID multiple times and we return always the same
+      // on-disk ID. This is required for column and field ID lookups during late model extension.
+      // The maps are only used if the in-memory ID is different from the sequential on-disk ID.
+      ROOT::DescriptorId_t MapImpl(DescriptorId_t memId, DescriptorId_t &nOnDiskIds, Map_t &map, Map_t &rmap)
+      {
+         if (auto itr = map.find(memId); itr != map.end())
+            return itr->second;
+
+         // We cannot tell yet for sure if it is the first time we see memId or if it was already mapped by
+         // a previous call. We distinguish
+         //   - Case 1: memId >= nOnDiskIds. The memId must be new because if we saw it before we would have already
+         //                                  added it to the map.
+         //   - Case 2: memId < nOnDiskIds.  If the memId was previously mapped, it must have been a trivial mapping
+         //                                  (otherwise it would be in the map). In this case, it is obviously necessary
+         //                                  that the reverse map for the memId slot is empty. This condition is also
+         //                                  sufficient because if the slot is empty, memId must have been trivially
+         //                                  mapped.
+
+         if (memId < nOnDiskIds && rmap.count(memId) == 0) {
+            // Re-queried a trivial mapping
+            return memId;
+         }
+
+         const auto onDiskId = nOnDiskIds;
+         nOnDiskIds++;
+         if (memId != onDiskId) {
+            map.insert(std::make_pair(memId, onDiskId));
+            rmap.insert(std::make_pair(onDiskId, memId));
+         }
+         return onDiskId;
+      }
+
+      ROOT::DescriptorId_t ResolveIdImpl(DescriptorId_t id, const Map_t &map) const
+      {
+         if (auto itr = map.find(id); itr != map.end())
+            return itr->second;
+         return id;
+      }
+
       std::uint64_t fHeaderSize = 0;
       std::uint64_t fHeaderXxHash3 = 0;
-      std::map<ROOT::DescriptorId_t, ROOT::DescriptorId_t> fMem2OnDiskFieldIDs;
-      std::map<ROOT::DescriptorId_t, ROOT::DescriptorId_t> fMem2OnDiskColumnIDs;
-      std::map<ROOT::DescriptorId_t, ROOT::DescriptorId_t> fMem2OnDiskClusterIDs;
-      std::map<ROOT::DescriptorId_t, ROOT::DescriptorId_t> fMem2OnDiskClusterGroupIDs;
-      std::vector<ROOT::DescriptorId_t> fOnDisk2MemFieldIDs;
-      std::vector<ROOT::DescriptorId_t> fOnDisk2MemColumnIDs;
-      std::vector<ROOT::DescriptorId_t> fOnDisk2MemClusterIDs;
-      std::vector<ROOT::DescriptorId_t> fOnDisk2MemClusterGroupIDs;
+
+      DescriptorId_t fNFields = 0;
+      Map_t fMem2OnDiskFieldIDs;
+      Map_t fOnDisk2MemFieldIDs;
+
+      DescriptorId_t fNPhysicalColumns = 0;
+      Map_t fMem2OnDiskColumnIDs;
+      Map_t fOnDisk2MemColumnIDs;
+
+      DescriptorId_t fNClusters = 0;
+      Map_t fMem2OnDiskClusterIDs;
+      Map_t fOnDisk2MemClusterIDs;
+
+      DescriptorId_t fNClusterGroups = 0;
+      Map_t fMem2OnDiskClusterGroupIDs;
+      Map_t fOnDisk2MemClusterGroupIDs;
 
    public:
       void SetHeaderSize(std::uint64_t size) { fHeaderSize = size; }
       std::uint64_t GetHeaderSize() const { return fHeaderSize; }
       void SetHeaderXxHash3(std::uint64_t xxhash3) { fHeaderXxHash3 = xxhash3; }
       std::uint64_t GetHeaderXxHash3() const { return fHeaderXxHash3; }
-      /// Map an in-memory field ID to its on-disk counterpart. It is allowed to call this function multiple times for
-      /// the same `memId`, in which case the return value is the on-disk ID assigned on the first call.
+
       ROOT::DescriptorId_t MapFieldId(ROOT::DescriptorId_t memId)
       {
-         auto onDiskId = fOnDisk2MemFieldIDs.size();
-         const auto &p = fMem2OnDiskFieldIDs.try_emplace(memId, onDiskId);
-         if (p.second)
-            fOnDisk2MemFieldIDs.push_back(memId);
-         return (*p.first).second;
+         return MapImpl(memId, fNFields, fMem2OnDiskFieldIDs, fOnDisk2MemFieldIDs);
       }
-      /// Map an in-memory column ID to its on-disk counterpart. It is allowed to call this function multiple times for
-      /// the same `memId`, in which case the return value is the on-disk ID assigned on the first call.
       /// Note that we only map physical column IDs.  Logical column IDs of alias columns are shifted before the
       /// serialization of the extension header.  Also, we only need to query physical column IDs for the page list
       /// serialization.
       ROOT::DescriptorId_t MapPhysicalColumnId(ROOT::DescriptorId_t memId)
       {
-         auto onDiskId = fOnDisk2MemColumnIDs.size();
-         const auto &p = fMem2OnDiskColumnIDs.try_emplace(memId, onDiskId);
-         if (p.second)
-            fOnDisk2MemColumnIDs.push_back(memId);
-         return (*p.first).second;
+         return MapImpl(memId, fNPhysicalColumns, fMem2OnDiskColumnIDs, fOnDisk2MemColumnIDs);
       }
       ROOT::DescriptorId_t MapClusterId(ROOT::DescriptorId_t memId)
       {
-         auto onDiskId = fOnDisk2MemClusterIDs.size();
-         fMem2OnDiskClusterIDs[memId] = onDiskId;
-         fOnDisk2MemClusterIDs.push_back(memId);
-         return onDiskId;
+         return MapImpl(memId, fNClusters, fMem2OnDiskClusterIDs, fOnDisk2MemClusterIDs);
       }
       ROOT::DescriptorId_t MapClusterGroupId(ROOT::DescriptorId_t memId)
       {
-         auto onDiskId = fOnDisk2MemClusterGroupIDs.size();
-         fMem2OnDiskClusterGroupIDs[memId] = onDiskId;
-         fOnDisk2MemClusterGroupIDs.push_back(memId);
-         return onDiskId;
+         return MapImpl(memId, fNClusterGroups, fMem2OnDiskClusterGroupIDs, fOnDisk2MemClusterGroupIDs);
       }
       /// Map in-memory field and column IDs to their on-disk counterparts. This function is unconditionally called
       /// during header serialization.  This function must be manually called after an incremental schema update as page
       /// list serialization requires all columns to be mapped.
       void MapSchema(const RNTupleDescriptor &desc, bool forHeaderExtension);
 
-      ROOT::DescriptorId_t GetOnDiskFieldId(ROOT::DescriptorId_t memId) const { return fMem2OnDiskFieldIDs.at(memId); }
+      ROOT::DescriptorId_t GetOnDiskFieldId(ROOT::DescriptorId_t memId) const
+      {
+         return ResolveIdImpl(memId, fMem2OnDiskFieldIDs);
+      }
       ROOT::DescriptorId_t GetOnDiskColumnId(ROOT::DescriptorId_t memId) const
       {
-         return fMem2OnDiskColumnIDs.at(memId);
+         return ResolveIdImpl(memId, fMem2OnDiskColumnIDs);
       }
       ROOT::DescriptorId_t GetOnDiskClusterId(ROOT::DescriptorId_t memId) const
       {
-         return fMem2OnDiskClusterIDs.at(memId);
+         return ResolveIdImpl(memId, fMem2OnDiskClusterIDs);
       }
       ROOT::DescriptorId_t GetOnDiskClusterGroupId(ROOT::DescriptorId_t memId) const
       {
-         return fMem2OnDiskClusterGroupIDs.at(memId);
+         return ResolveIdImpl(memId, fMem2OnDiskClusterGroupIDs);
       }
-      ROOT::DescriptorId_t GetMemFieldId(ROOT::DescriptorId_t onDiskId) const { return fOnDisk2MemFieldIDs[onDiskId]; }
+
+      ROOT::DescriptorId_t GetMemFieldId(ROOT::DescriptorId_t onDiskId) const
+      {
+         return ResolveIdImpl(onDiskId, fOnDisk2MemFieldIDs);
+      }
       ROOT::DescriptorId_t GetMemColumnId(ROOT::DescriptorId_t onDiskId) const
       {
-         return fOnDisk2MemColumnIDs[onDiskId];
+         return ResolveIdImpl(onDiskId, fOnDisk2MemColumnIDs);
       }
       ROOT::DescriptorId_t GetMemClusterId(ROOT::DescriptorId_t onDiskId) const
       {
-         return fOnDisk2MemClusterIDs[onDiskId];
+         return ResolveIdImpl(onDiskId, fOnDisk2MemClusterIDs);
       }
       ROOT::DescriptorId_t GetMemClusterGroupId(ROOT::DescriptorId_t onDiskId) const
       {
-         return fOnDisk2MemClusterGroupIDs[onDiskId];
+         return ResolveIdImpl(onDiskId, fOnDisk2MemClusterGroupIDs);
       }
 
-      ROOT::DescriptorId_t GetNFields() const { return fOnDisk2MemFieldIDs.size(); }
+      ROOT::DescriptorId_t GetNFields() const { return fNFields; }
    };
 
    /// Writes a XxHash-3 64bit checksum of the byte range given by data and length.
