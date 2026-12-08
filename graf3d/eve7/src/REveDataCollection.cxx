@@ -13,6 +13,7 @@
 #include <ROOT/REveDataCollection.hxx>
 #include <ROOT/REveSelection.hxx>
 #include <ROOT/REveUtil.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include "TROOT.h"
 #include "TMethod.h"
@@ -207,6 +208,12 @@ std::string REveDataItemList::GetHighlightTooltip(const std::set<int>& secondary
 //______________________________________________________________________________
 void REveDataItemList::AddTooltipExpression(const std::string &title, const std::string &expr, bool init)
 {
+   if (!REveUtil::VerifyObjectFilterOrTableExpression(expr)) {
+      R__LOG_ERROR(REveLog()) << "REveDataItemList::AddTooltipExpression: expression verification failed for '" << expr
+                              << "'.";
+      return;
+   }
+
    fTooltipExpressions.push_back(std::make_unique<TTip>());
    TTip *tt = fTooltipExpressions.back().get();
 
@@ -298,7 +305,7 @@ void REveDataCollection::SetFilterExpr(const char* filter)
       }
       std::stringstream s;
       s << "*((std::function<bool(" << fItemClass->GetName() << "*)>*)" << std::hex << std::showbase
-        << (size_t)&fFilterFoo << ") = [](" << fItemClass->GetName() << "* p){" << fItemClass->GetName()
+        << (size_t)&fFilterFoo << ") = [](" << fItemClass->GetName() << "* p){const " << fItemClass->GetName()
         << " &i=*p; return (" << fFilterExpr.Data() << "); };";
 
       // printf("%s\n", s.Data());

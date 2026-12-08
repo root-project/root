@@ -30,6 +30,7 @@
 #include "TVirtualX.h"
 
 #include <cassert>
+#include <cctype>
 #include <algorithm>
 #include <limits>
 #include <mutex>
@@ -628,10 +629,20 @@ TClass *REveElement::IsA() const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Export render-element to Cling with variable name var_name.
+/// Export render-element to Cling with variable name var_name, which must be
+/// a C++ identifier.
 
 void REveElement::ExportToInterpreter(const char *var_name)
 {
+   bool valid = var_name && (std::isalpha((unsigned char)var_name[0]) || var_name[0] == '_');
+   for (const char *c = var_name; valid && *c; ++c)
+      valid = std::isalnum((unsigned char)*c) || *c == '_';
+   if (!valid) {
+      R__LOG_ERROR(REveLog()) << "REveElement::ExportToInterpreter: '" << (var_name ? var_name : "")
+                              << "' is not a C++ identifier.";
+      return;
+   }
+
    const char* cname = IsA()->GetName();
    gROOT->ProcessLine(TString::Format("%s* %s = (%s*)0x%zx;", cname, var_name, cname, (size_t)this));
 }

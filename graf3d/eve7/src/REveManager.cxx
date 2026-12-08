@@ -38,8 +38,6 @@
 #include "TColor.h"
 #include "TPRegexp.h"
 #include "TClass.h"
-#include "TMethod.h"
-#include "TMethodCall.h"
 #include "THttpServer.h"
 #include "TTimer.h"
 #include "TApplication.h"
@@ -54,7 +52,6 @@
 #include <mutex>
 #include <sstream>
 #include <iostream>
-#include <regex>
 #include <system_error>
 #include <thread>
 
@@ -1087,80 +1084,6 @@ void REveManager::ScheduleMIR(const std::string &cmd, ElementId_t id, const std:
    if (fServerState.fVal == ServerState::Waiting)
       fServerState.fCV.notify_all();
 }
-
-//
-//____________________________________________________________________
-void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
-{
-   static const REveException eh(""); // Empty -- all errors go to R__LOG
-
-   //if (gDebug > 0)
-   ::Info("REveManager::ExecuteCommand", "MIR cmd %s", mir->fMir.c_str());
-
-   std::string tag = mir->fClass + "::<to-be-determined>";
-
-   try {
-      REveElement *el = FindElementById(mir->fElementId);
-      if (!el)
-         throw eh + "Element with id " + mir->fElementId + " not found";
-
-      static const std::regex cmd_re("^(\\w[\\w\\d]*)\\(\\s*(.*)\\s*\\)\\s*;?\\s*$", std::regex::optimize);
-      std::smatch m;
-      std::regex_search(mir->fMir, m, cmd_re);
-      if (m.size() != 3)
-         throw eh + "Command string parse error: '" + mir->fMir + "'.";
-
-      static const TClass *elem_cls = TClass::GetClass<REX::REveElement>();
-
-      TClass *call_cls = TClass::GetClass(mir->fClass.c_str());
-      if ( ! call_cls)
-         throw eh + "Class '" + mir->fClass + "' not found.";
-
-      void *el_casted = call_cls->DynamicCast(elem_cls, el, false);
-      if ( ! el_casted)
-         throw eh + "Dynamic cast from REveElement to '" + mir->fClass + "' failed.";
-
-      tag = mir->fClass + "::" + m.str(1);
-
-      std::shared_ptr<TMethodCall> mc;
-      auto mmi = fMethCallMap.find(tag);
-      if (mmi != fMethCallMap.end())
-      {
-         mc = mmi->second;
-      }
-      else
-      {
-         const TMethod *meth = call_cls->GetMethodAllAny(m.str(1).c_str());
-         if ( ! meth)
-            throw eh + "Can not find TMethod matching '" + m.str(1) + "'.";
-         mc = std::make_shared<TMethodCall>(meth);
-         fMethCallMap.insert(std::make_pair(tag, mc));
-      }
-
-      REveElement::SetMirContext(el);
-
-      R__LOCKGUARD_CLING(gInterpreterMutex);
-      mc->Execute(el_casted, m.str(2).c_str());
-
-      if (REveElement::stlMirError) {
-         R__LOG_ERROR(REveLog()) << eh << "error executing " << tag << ":" << REveElement::stlMirErrorString << " (code " << REveElement::stlMirError << ").";
-      }
-      REveElement::ClearMirContext();
-
-      // Alternative implementation through Cling. "Leaks" 200 kB per call.
-      // This might be needed for function calls that involve data-types TMethodCall
-      // can not handle.
-      // std::stringstream cmd;
-      // cmd << "((" << mir->fClass << "*)" << std::hex << std::showbase << (size_t)el << ")->" << mir->fMir << ";";
-      // std::cout << cmd.str() << std::endl;
-      // gROOT->ProcessLine(cmd.str().c_str());
-   } catch (std::exception &e) {
-      R__LOG_ERROR(REveLog()) << "caught exception executing " << tag << ": " << e.what();
-   } catch (...) {
-      R__LOG_ERROR(REveLog()) << "caught unknown execption.";
-   }
-}
-
 // Write scene change into scenes's internal json member
 void REveManager::StreamSceneChangesToJson()
 {

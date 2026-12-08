@@ -291,11 +291,29 @@ bool REveText::AssertSdfFont(const std::string &font_name, const std::string &tt
                    font_name.data());
          return false;
       }
+      // The paths go into string literals of the interpreter command below. A
+      // quote or a line break ends a literal and a backslash escapes the next
+      // character, so a path with a quote, a control character or, outside
+      // Windows, a backslash is refused. On Windows the backslashes of the
+      // command are turned into '/' below.
+      const std::string *paths[] = {&ttf_font, &base};
+      for (const std::string *p : paths) {
+         for (char c : *p) {
+            bool bad = c == '"' || (unsigned char)c < 0x20 || c == 0x7f;
+#ifndef WIN32
+            bad = bad || c == '\\';
+#endif
+            if (bad) {
+               ::Error(tpfx, "Font path '%s' has a character that cannot be passed to the interpreter.", p->c_str());
+               return false;
+            }
+         }
+      }
       // Invoke through interpreter to avoid REve dependece on RGL.
       char command[8192];
       int cl = snprintf(command, 8192, "TGLSdfFontMaker::MakeFont(\"%s\", \"%s\");",
                         ttf_font.data(), base.data());
-      if (cl < 0) {
+      if (cl < 0 || cl >= 8192) {
          ::Warning(tpfx, "Error generating interpreter command for TGLSdfFontMaker::MakeFont(), ret=%d.", cl);
          return false;
       }

@@ -84,6 +84,12 @@ Int_t REveDataTable::WriteCoreJson(REveJson &j, Int_t rnr_offset)
 
 void REveDataTable::AddNewColumn(const std::string &expr, const std::string &title, int prec)
 {
+   if (!REveUtil::VerifyObjectFilterOrTableExpression(expr)) {
+      R__LOG_ERROR(REveLog()) << "REveDataTable::AddNewColumn: column-expression verification failed for '" << expr
+                              << "'.";
+      return;
+   }
+
    auto c = new REveDataColumn(title);
    c->SetExpressionAndType(expr, REveDataColumn::FT_Double);
    c->SetPrecision(prec);
@@ -142,12 +148,11 @@ std::string REveDataColumn::GetFunctionExpressionString() const
    }
 
    std::stringstream s;
-   s  << " *((std::function<" << rtyp << "(" << fClassType->GetName() << "*)>*)"
-      << std::hex << std::showbase << (size_t)fooptr
-      << ") = [](" << fClassType->GetName() << "* p){" << fClassType->GetName() << " &i=*p; return (" << fExpression.Data()
-      << "); };";
+   s << " *((std::function<" << rtyp << "(" << fClassType->GetName() << "*)>*)" << std::hex << std::showbase
+     << (size_t)fooptr << ") = [](" << fClassType->GetName() << "* p){const " << fClassType->GetName()
+     << " &i=*p; return (" << fExpression.Data() << "); };";
 
-  return s.str();
+   return s.str();
 }
 
 //______________________________________________________________________________
