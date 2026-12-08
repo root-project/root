@@ -1405,7 +1405,9 @@ void ROOT::Internal::RPagePersistentSink::BeginSchemaUpdate(const ROOT::Internal
 ROOT::Internal::RFieldDescriptorBuilder ROOT::Internal::RPagePersistentSink::NewField()
 {
    RFieldDescriptorBuilder fieldBuilder(fDescriptorBuilder.GetStringPool());
-   fieldBuilder.FieldId(fDescriptorBuilder.GetDescriptor().GetNFields());
+   // The zero field is not serialized
+   assert(fDescriptorBuilder.GetDescriptor().GetNFields() > 0);
+   fieldBuilder.FieldId(fDescriptorBuilder.GetDescriptor().GetNFields() - 1);
    return fieldBuilder;
 }
 
@@ -1500,9 +1502,9 @@ void ROOT::Internal::RPagePersistentSink::InitImpl(ROOT::RNTupleModel &model)
    fDescriptorBuilder.SetVersionForWriting();
 
    auto &fieldZero = ROOT::Internal::GetFieldZeroOfModel(model);
-   fieldZero.SetOnDiskId(0);
-   fDescriptorBuilder.AddField(fieldZero, 0);
-   ROOT::Internal::GetProjectedFieldsOfModel(model).GetFieldZero().SetOnDiskId(0);
+   fieldZero.SetOnDiskId(kZeroFieldId);
+   fDescriptorBuilder.AddField(fieldZero, kZeroFieldId);
+   ROOT::Internal::GetProjectedFieldsOfModel(model).GetFieldZero().SetOnDiskId(kZeroFieldId);
 }
 
 void ROOT::Internal::RPagePersistentSink::CommitHeader()
@@ -1972,6 +1974,7 @@ ROOT::Internal::RNTupleLink ROOT::Internal::RPagePersistentSink::CommitDatasetIm
 
    const auto &descriptor = fDescriptorBuilder.GetDescriptor();
 
+   R__ASSERT(fSerializationContext.IsTrivialMapping());
    auto szFooter = RNTupleSerializer::SerializeFooter(nullptr, descriptor, fSerializationContext).Unwrap();
    auto bufFooter = MakeUninitArray<unsigned char>(szFooter);
    RNTupleSerializer::SerializeFooter(bufFooter.get(), descriptor, fSerializationContext);

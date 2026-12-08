@@ -232,6 +232,12 @@ public:
       }
 
       ROOT::DescriptorId_t GetNFields() const { return fNFields; }
+
+      bool IsTrivialMapping() const
+      {
+         return fMem2OnDiskFieldIDs.empty() && fMem2OnDiskColumnIDs.empty() && fMem2OnDiskClusterIDs.empty() &&
+                fMem2OnDiskClusterGroupIDs.empty();
+      }
    };
 
    /// Writes a XxHash-3 64bit checksum of the byte range given by data and length.
