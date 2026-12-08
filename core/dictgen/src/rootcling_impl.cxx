@@ -2159,7 +2159,7 @@ int CreateNewRootMapFile(const std::string &rootmapFileName,
                   if (treatedHeaders.insert(header).second &&
                         headersToIgnore.find(header) == headersToIgnore.end() &&
                         ROOT::TMetaUtils::IsHeaderName(header)){
-                        rootmapFile << "header " << header << std::endl;
+                     rootmapFile << "header " << llvm::sys::path::convert_to_slash(header) << std::endl;
                   }
                }
             }
