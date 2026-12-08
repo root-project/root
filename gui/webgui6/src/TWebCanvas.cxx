@@ -2261,6 +2261,27 @@ Bool_t TWebCanvas::ProcessData(unsigned connid, const std::string &arg)
          }
       }
 
+   } else if (arg.compare(0, 4, "ADD:") == 0) {
+
+      auto buf = arg.substr(4);
+      auto pos = buf.find(":");
+      TPad *pad = nullptr;
+
+      if ((pos > 0) && (pos != std::string::npos)) {
+         auto padid = buf.substr(0, pos);
+         buf.erase(0, pos + 1);
+         pad = dynamic_cast<TPad *>(FindPrimitive(padid));
+      }
+
+      if (pad) {
+         auto obj = TBufferJSON::ConvertFromJSON(buf.c_str());
+         if (obj) {
+            pad->Add(obj);
+            pad->Modified();
+            CheckCanvasModified();
+         }
+      }
+
    } else if (arg.compare(0, 8, "SHOWURL:") == 0) {
 
       ROOT::RWebDisplayArgs args;
