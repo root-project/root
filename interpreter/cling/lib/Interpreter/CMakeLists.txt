@@ -119,6 +119,15 @@ add_cling_library(clingInterpreter OBJECT
   ${CMAKE_DL_LIBS}
   )
 
+# Initialize only the native target unless all targets are linked, as
+# llvm::InitializeAll*() would pull every backend of the LLVM into the link.
+if("all" IN_LIST ROOT_CLING_TARGET)
+  target_compile_definitions(clingInterpreter PRIVATE CLING_ALL_TARGETS)
+endif()
+if("NVPTX" IN_LIST LLVM_TARGETS_TO_BUILD)
+  target_compile_definitions(clingInterpreter PRIVATE CLING_WITH_NVPTX)
+endif()
+
 
 if (UNIX)
   set_source_files_properties(Exception.cpp COMPILE_FLAGS "-fexceptions -frtti")

@@ -1334,11 +1334,17 @@ namespace {
     if (COpts.Verbose)
       cling::log() << "cling version " << ClingStringify(CLING_VERSION) << '\n';
 
+#ifdef CLING_ALL_TARGETS
     llvm::InitializeAllTargetInfos();
     llvm::InitializeAllTargets();
     llvm::InitializeAllAsmParsers();
     llvm::InitializeAllAsmPrinters();
     llvm::InitializeAllTargetMCs();
+#else
+    llvm::InitializeNativeTarget();
+    llvm::InitializeNativeTargetAsmParser(); // for inline asm
+    llvm::InitializeNativeTargetAsmPrinter();
+#endif
 
     // Create an instance builder, passing the LLVMDir and arguments.
     //
