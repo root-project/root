@@ -29,7 +29,9 @@
 #include "TROOT.h"
 #include "TInterpreter.h"
 
+#include <cctype>
 #include <list>
+#include <set>
 #include <algorithm>
 #include <string>
 #include <regex>
@@ -161,21 +163,174 @@ void REveUtil::LoadMacro(const char* mac)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Input string verification and sanitization
+/// Verify a filter or table expression before it is compiled as the body of
+/// `[](T* p){ const T &i=*p; return (expr); }`. The expression may use:
+///
+/// - the item `i`, and members of anything through `.` and `->`;
+/// - numbers, true, false, parentheses, brackets, `?:`, commas, and the
+///   operators except assignments, `++`, `--` and the address-of `&`;
+/// - casts written `(type)`, with bool, int, unsigned, long, short, float or
+///   double as the type;
+/// - the math functions abs, sqrt, pow, ... bare or as std::, and any TMath::
+///   name.
+///
+/// Anything else is refused: any other identifier, a type name outside of
+/// `(type)`, a string or character literal, a `;`, braces, a comment, a
+/// preprocessor directive or a digraph.
 
 bool REveUtil::VerifyObjectFilterOrTableExpression(std::string_view expr)
 {
-   static const std::regex bad_re("[^\\w](?:gSystem|gROOT)[^\\w]", std::regex::optimize);
-   static const std::regex public_extra_re("(?:\\|\")", std::regex::optimize);
+   static const std::set<std::string_view> allowed_words{
+      "i",    "true",  "false", "abs",  "fabs", "sqrt", "cbrt",  "pow",  "exp",   "log",   "log10",   "log2",
+      "sin",  "cos",   "tan",   "asin", "acos", "atan", "atan2", "sinh", "cosh",  "tanh",  "hypot",   "floor",
+      "ceil", "round", "trunc", "fmod", "min",  "max",  "fmin",  "fmax", "isnan", "isinf", "isfinite"};
 
-   auto beg = expr.cbegin(), end = expr.cend();
-   if (std::regex_search(beg, end, bad_re))
-      return false;
+   static const std::set<std::string_view> type_words{"bool", "int", "unsigned", "long", "short", "float", "double"};
 
-   const bool is_public = true; // to come from gEve
-   if (is_public && std::regex_search(beg, end, public_extra_re))
-      return false;
+   // Operators of two or three characters, longest first.
+   static const std::string_view long_ops[] = {"<<=", ">>=", "->", "==", "!=", "<=", ">=", "&&", "||", "<<", ">>",
+                                               "++",  "--",  "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="};
+   static const std::set<std::string_view> refused_ops{
+      "<<=", ">>=", "++", "--", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^="};
 
+   auto is_ident_start = [](char c) { return std::isalpha((unsigned char)c) || c == '_'; };
+   auto is_ident_char = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+
+   static const std::string_view bad_chars = "\"'`;{}#\\@$";
+   static const std::string_view bad_pairs[] = {"//", "/*", "<%", "%>", "<:", ":>", "%:"};
+
+   for (char c : expr) {
+      if ((unsigned char)c < 0x20 && c != ' ' && c != '\t')
+         return false;
+      if ((unsigned char)c >= 0x7f)
+         return false;
+      if (bad_chars.find(c) != std::string_view::npos)
+         return false;
+   }
+   for (auto p : bad_pairs)
+      if (expr.find(p) != std::string_view::npos)
+         return false;
+
+   // What precedes the current token, ignoring blanks: a member access, a
+   // scope after std or TMath, or anything else.
+   enum EPrev {
+      kOther,
+      kMember,
+      kStdScope,
+      kTMathScope
+   } prev = kOther;
+   std::string_view last_word;
+
+   // The kind of the previous token, for the casts and the address-of `&`.
+   enum ELast {
+      kStart,    // nothing yet, or an operator
+      kOperand,  // a name or a number
+      kClose,    // `)` or `]`, except the `)` of a cast
+      kOpen,     // `(`
+      kType,     // a type name inside `(type)`
+      kCastClose // the `)` of `(type)`
+   } last = kStart;
+
+   size_t i = 0, n = expr.size();
+
+   // Whether the token at j, after blanks, is `)` or another type name.
+   auto cast_continues = [&](size_t j) {
+      while (j < n && (expr[j] == ' ' || expr[j] == '\t'))
+         ++j;
+      if (j < n && expr[j] == ')')
+         return true;
+      size_t b = j;
+      while (j < n && is_ident_char(expr[j]))
+         ++j;
+      return j > b && type_words.count(expr.substr(b, j - b)) > 0;
+   };
+
+   while (i < n) {
+      char c = expr[i];
+      if (c == ' ' || c == '\t') {
+         ++i;
+         continue;
+      }
+      if (std::isdigit((unsigned char)c) || (c == '.' && i + 1 < n && std::isdigit((unsigned char)expr[i + 1]))) {
+         // A number, with its suffixes and exponent: no identifier hides in it.
+         while (i < n && (is_ident_char(expr[i]) || expr[i] == '.' ||
+                          ((expr[i] == '+' || expr[i] == '-') && (expr[i - 1] == 'e' || expr[i - 1] == 'E'))))
+            ++i;
+         prev = kOther;
+         last = kOperand;
+         last_word = {};
+         continue;
+      }
+      if (is_ident_start(c)) {
+         size_t b = i;
+         while (i < n && is_ident_char(expr[i]))
+            ++i;
+         std::string_view w = expr.substr(b, i - b);
+         const EPrev before = prev;
+         if (before == kOther && type_words.count(w)) {
+            // A type name only inside the parentheses of a cast.
+            if ((last != kOpen && last != kType) || !cast_continues(i))
+               return false;
+            prev = kOther;
+            last = kType;
+            last_word = {};
+            continue;
+         }
+         bool ok = false;
+         switch (before) {
+         case kMember: ok = true; break;
+         case kTMathScope: ok = true; break;
+         case kStdScope: ok = w != "i" && allowed_words.count(w); break;
+         case kOther: ok = allowed_words.count(w) || w == "std" || w == "TMath"; break;
+         }
+         if (!ok)
+            return false;
+         prev = kOther;
+         last = kOperand;
+         last_word = (before == kOther && (w == "std" || w == "TMath")) ? w : std::string_view{};
+         continue;
+      }
+      if (c == ':' && i + 1 < n && expr[i + 1] == ':') {
+         // Only std:: and TMath:: qualify a name.
+         if (last_word == "std")
+            prev = kStdScope;
+         else if (last_word == "TMath")
+            prev = kTMathScope;
+         else
+            return false;
+         last_word = {};
+         i += 2;
+         continue;
+      }
+      std::string_view op = expr.substr(i, 1);
+      for (auto o : long_ops) {
+         if (expr.substr(i, o.size()) == o) {
+            op = o;
+            break;
+         }
+      }
+      i += op.size();
+      last_word = {};
+      if (op == "=" || refused_ops.count(op))
+         return false;
+      // A `&` or `&&` that does not follow an operand takes an address.
+      if ((op == "&" || op == "&&") && last != kOperand && last != kClose)
+         return false;
+      if (op == "." || op == "->") {
+         prev = kMember;
+         last = kStart;
+         continue;
+      }
+      prev = kOther;
+      if (op == "(")
+         last = kOpen;
+      else if (op == ")")
+         last = (last == kType) ? kCastClose : kClose;
+      else if (op == "]")
+         last = kClose;
+      else
+         last = kStart;
+   }
    return true;
 }
 

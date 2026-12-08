@@ -116,8 +116,8 @@ void REveTableViewInfo::AddNewColumnToCurrentCollection(const char* expr, const 
    std::function<void(void *)> fooptr;
    std::stringstream s;
    s << "*((std::function<" << rtyp << "(" << icls->GetName() << "*)>*)" << std::hex << std::showbase
-     << (size_t)(&fooptr) << ") = [](" << icls->GetName() << "* p){" << icls->GetName()
-     << " &i=*p; return (" << expr << "); }";
+     << (size_t)(&fooptr) << ") = [](" << icls->GetName() << "* p){const " << icls->GetName() << " &i=*p; return ("
+     << expr << "); }";
 
    // make ProcessLine() call to check if expr is valid
    // there may be more efficient check 

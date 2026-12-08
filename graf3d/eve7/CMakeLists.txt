@@ -115,6 +115,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTEve
     src/REveLine.cxx
     src/REveLogo.cxx
     src/REveManager.cxx
+    src/REveMirProcessing.cxx
     src/REvePathMark.cxx
     src/REvePointSet.cxx
     src/REvePolygonSetProjected.cxx

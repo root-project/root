@@ -496,8 +496,10 @@ sap.ui.define([
             title = expr;
          }
 
-         pthis.mgr.SendMIR("AddNewColumnToCurrentCollection( \"" + expr + "\", \"" + title + "\" )",
-            pthis.viewInfo.fElementId, pthis.viewInfo._typename);
+         // The server reads a string argument with \" and \\ escaped.
+         const q = s => '"' + String(s).replace(/[\\"]/g, c => "\\" + c) + '"';
+         pthis.mgr.SendMIR("AddNewColumnToCurrentCollection( " + q(expr) + ", " + q(title) + " )",
+                           pthis.viewInfo.fElementId, pthis.viewInfo._typename);
 
          // reset values
          sap.ui.getCore().byId("titleEx").setValue("");

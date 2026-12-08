@@ -308,7 +308,7 @@ sap.ui.define([
          this.makeStringSetter(el.fText, "Text");
          if (el.fMode) {
             let gedFrame = this.getView().byId("GED");
-            this.makeNumberSetter(el.fFont, "FontType", "SetFont");
+            this.makeStringSetter(el.fFont, "Font");
             this.makeNumberSetter(el.fFontSize, "FontSize");
             this.makeNumberSetter(el.fPosX, "PosX", "SetPosX");
             this.makeNumberSetter(el.fPosY, "PosY", "SetPosY");
@@ -1054,7 +1054,9 @@ sap.ui.define([
             change: function (event)
             {
                let value = event.getParameter("value");
-               let mir =  funcName + "( \"" + value + "\" )";
+               // The server reads a string argument with \" and \\ escaped.
+               let quoted = '"' + String(value).replace(/[\\"]/g, c => "\\" + c) + '"';
+               let mir = funcName + "( " + quoted + " )";
                gcm.mgr.SendMIR(mir, gcm.editorElement.fElementId, gcm.editorElement._typename );
             }
          });
