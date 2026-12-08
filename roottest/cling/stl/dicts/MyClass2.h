@@ -28,7 +28,7 @@ private:
   int m_id;
   std::vector< std::pair< int, std::string > > m_vectorOfMaps;
 
-  ClassDef(MyClass2,1) // analyse my data
+  ClassDefOverride(MyClass2,1) // analyse my data
 };
 
 #endif
