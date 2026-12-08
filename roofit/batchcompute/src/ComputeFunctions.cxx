@@ -321,7 +321,7 @@ __rooglobal__ void computeChiSquare(Batches &batches)
    constexpr double ln2 = 0.693147180559945309417232121458;
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
       double arg = (ndof - 2) * fast_log(X[i]) - X[i] - ndof * ln2;
-      batches.output[i] *= fast_exp(0.5 * arg);
+      batches.output[i] = X[i] <= 0 ? 0.0 : batches.output[i] * fast_exp(0.5 * arg);
    }
 }
 
@@ -343,7 +343,7 @@ __rooglobal__ void computeDstD0BG(Batches &batches)
       const double ratio = DM[i] / DM0[i];
       const double arg1 = (DM0[i] - DM[i]) / C[i];
       const double arg2 = A[i] * fast_log(ratio);
-      batches.output[i] = (1 - fast_exp(arg1)) * fast_exp(arg2) + B[i] * (ratio - 1);
+      batches.output[i] = DM[i] - DM0[i] <= 0 ? 0.0 : (1 - fast_exp(arg1)) * fast_exp(arg2) + B[i] * (ratio - 1);
    }
 
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
@@ -796,6 +796,12 @@ __rooglobal__ void computeNovosibirsk(Batches &batches)
       batches.output[i] = ln / asinh;
       batches.output[i] *= -0.125 * xi * xi * batches.output[i];
       batches.output[i] -= 2.0 / xi / xi * asinh * asinh;
+
+      // Special cases of RooNovosibirsk::evaluate(): Gaussian for vanishing
+      // tail, and zero for a non-positive logarithm argument (fast_exp(-inf) = 0).
+      const double dx = (X[i] - P[i]) / W[i];
+      batches.output[i] = argln2 < 1.e-7 ? -INFINITY : batches.output[i];
+      batches.output[i] = std::abs(T[i]) < 1.e-7 ? -0.5 * dx * dx : batches.output[i];
    }
 
    // faster if you exponentiate in a separate loop (dark magic!)
