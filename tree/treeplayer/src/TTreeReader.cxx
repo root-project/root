@@ -285,6 +285,14 @@ void TTreeReader::Initialize()
       return;
    }
 
+   // If the TChain we are reading is not initialized yet, trigger loading of the first entry. We do it here, because
+   // we want to ensure that the TTreeReader sees an already initialized TChain before other API calls may trigger
+   // it (e.g. GetBranch). Otherwise we risk that TTreeReader may detect that a file in the chain has been switched
+   // during a call to SetEntryBase and print a warning.
+   if (!fTree->GetTree()) {
+      fTree->LoadTree(0);
+   }
+
    fDirector = std::make_unique<ROOT::Internal::TBranchProxyDirector>(fTree, -1);
 
    if (!fNotify.IsLinked()) {
@@ -754,17 +762,19 @@ TTreeReader::EEntryStatus TTreeReader::SetEntryBase(Long64_t entry, bool local)
       return fEntryStatus;
    }
 
+   // This check needs to happen before the following SetProxies call: proxies need to know if the TTreeReader has
+   // reached the end of the dataset to let the user know on request.
+   if ((fEndEntry >= 0 && entry >= fEndEntry) || (fEntry >= fTree->GetEntriesFast())) {
+      fEntryStatus = kEntryBeyondEnd;
+      WarnIfFriendsHaveMoreEntries();
+      return fEntryStatus;
+   }
+
    if (!fProxiesSet) {
       if (!SetProxies()) {
          fEntryStatus = kEntryDictionaryError;
          return fEntryStatus;
       }
-   }
-
-   if ((fEndEntry >= 0 && entry >= fEndEntry) || (fEntry >= fTree->GetEntriesFast())) {
-      fEntryStatus = kEntryBeyondEnd;
-      WarnIfFriendsHaveMoreEntries();
-      return fEntryStatus;
    }
 
    fDirector->SetReadEntry(loadResult);
