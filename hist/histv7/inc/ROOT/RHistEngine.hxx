@@ -34,9 +34,16 @@ class TBuffer;
 namespace ROOT {
 namespace Experimental {
 
-// forward declaration for friend declaration
+// forward declarations for friend declarations
+template <typename T>
+class RHistEngine;
 template <typename T>
 class RHist;
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHistEngine<BinContentType> &engine, bool writable);
+} // namespace Internal
 
 /**
 A histogram data structure to bin data along multiple dimensions.
@@ -76,6 +83,8 @@ class RHistEngine final {
 
    // For slicing, RHist needs to call SliceImpl.
    friend class RHist<BinContentType>;
+
+   friend BinContentType *Internal::GetPtr<>(RHistEngine<BinContentType> &engine, bool writable);
 
    friend class RProfile;
    friend class RProfileFillContext;
@@ -966,6 +975,14 @@ public:
    /// %ROOT Streamer function to throw when trying to store an object of this class.
    void Streamer(TBuffer &) { throw std::runtime_error("unable to store RHistEngine"); }
 };
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHistEngine<BinContentType> &engine, bool /*writable*/)
+{
+   return engine.fBinContents.data();
+}
+} // namespace Internal
 
 } // namespace Experimental
 } // namespace ROOT
