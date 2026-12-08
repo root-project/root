@@ -240,7 +240,9 @@ def isDirForPCH(dirName):
                            "tmva",
                            "main"]
 
-   PCHPatternsBlacklist = ["gui/guihtml",
+   PCHPatternsBlacklist = ["graf2d/gpadv7",
+                           "graf2d/primitivesv7",
+                           "gui/guihtml",
                            "gui/guibuilder",
                            "math/fftw",
                            "math/foam",

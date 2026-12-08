@@ -69,8 +69,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTGpadv7
     src/RPadPos.cxx
     src/RVirtualCanvasPainter.cxx
     src/TObjectDrawable.cxx
-  DICTIONARY_OPTIONS
-    -writeEmptyRootPCM
   DEPENDENCIES
     Core
     RIO
