@@ -45,9 +45,10 @@ void __itt_resume() {}
 void __itt_pause() {}
 #endif
 
-std::vector<double> getValues(RooAbsReal const &real, RooAbsData const &data)
+std::vector<double> getValues(RooAbsReal const &real, RooAbsData const &data, RooArgSet const *normSet)
 {
-   std::unique_ptr<RooAbsReal> clone = RooFit::Detail::compileForNormSet<RooAbsReal>(real, *data.get());
+   std::unique_ptr<RooAbsReal> clone =
+      RooFit::Detail::compileForNormSet<RooAbsReal>(real, normSet ? *normSet : *data.get());
    RooFit::Evaluator evaluator(*clone);
    std::stack<std::vector<double>> vectorBuffers;
    auto dataSpans = RooFit::BatchModeDataHelpers::getDataSpans(data, "", nullptr, /*skipZeroWeights=*/false,

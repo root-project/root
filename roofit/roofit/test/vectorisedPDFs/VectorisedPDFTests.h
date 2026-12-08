@@ -23,8 +23,13 @@
 #include "gtest/gtest.h"
 
 #include <memory>
+#include <vector>
 
 class RooAbsPdf;
+
+/// Evaluate `real` on all entries of `data` with the batched code (RooFit::Evaluator). The values are normalised
+/// over `normSet`, or over the observables in `data` if no normSet is given.
+std::vector<double> getValues(RooAbsReal const &real, RooAbsData const &data, RooArgSet const *normSet = nullptr);
 
 class PDFTest : public ::testing::Test {
 protected:
