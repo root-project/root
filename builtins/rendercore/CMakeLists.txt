@@ -9,7 +9,7 @@
 # embeds the shaders. The ROOT http server serves it from ui5/eve7/rcore, and
 # the client has no web fallback for it, so it is always built.
 set(ROOT_RENDERCORE_VERSION 2.4.0-pre.1)
-set(ROOT_RENDERCORE_HASH "a09bfb1aebb0b576c6bc328fdb313fae8ee5280db91584e4a739df4873376554")
+set(ROOT_RENDERCORE_HASH "45c95672d124f206cc6cf4875247a00008da4fdfd0e34415838ed79edc066718")
 
 ExternalProject_Add(RENDERCORE
   DOWNLOAD_DIR      ${ROOT_DOWNLOAD_DIR}
