@@ -20,6 +20,7 @@
 #include <cstdarg>
 #include <string>
 #include <iosfwd>
+#include <type_traits>
 
 #ifdef WIN32
 #undef RemoveDirectory
@@ -183,6 +184,19 @@ public:
       return Write(name, option, static_cast<Long64_t>(bufsize));
    }
    virtual Int_t Write(const char *name, Int_t option, Int_t bufsize) const final
+   {
+      return Write(name, option, static_cast<Long64_t>(bufsize));
+   }
+
+   // Catch the other `bufsize` types (long, unsigned, size_t, ...), for which choosing between the `Int_t` and
+   // the `Long64_t` overloads would be ambiguous.  For `Int_t` and `Long64_t` the non-template overloads win.
+   template <typename T, std::enable_if_t<std::is_convertible_v<T, Long64_t>, int> = 0>
+   Int_t Write(const char *name, Int_t option, T bufsize)
+   {
+      return Write(name, option, static_cast<Long64_t>(bufsize));
+   }
+   template <typename T, std::enable_if_t<std::is_convertible_v<T, Long64_t>, int> = 0>
+   Int_t Write(const char *name, Int_t option, T bufsize) const
    {
       return Write(name, option, static_cast<Long64_t>(bufsize));
    }

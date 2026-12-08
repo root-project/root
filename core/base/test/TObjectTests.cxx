@@ -3,6 +3,8 @@
 #include "TInterpreter.h"
 #include "TObject.h"
 
+#include <cstddef>
+
 namespace {
 struct WriteRecorder : public TObject {
    mutable Long64_t fBufSize   = -1;
@@ -48,6 +50,37 @@ TEST(TObject, WriteLegacySignatureForwards)
    const Long64_t large = 5000000000LL;
    EXPECT_EQ(1, obj->Write("name", 0, large));
    EXPECT_EQ(large, rec.fBufSize);
+}
+
+// Any other integral type used for bufsize must neither be ambiguous nor be truncated to 32 bits.
+TEST(TObject, WriteOtherBufsizeTypes)
+{
+   WriteRecorder  rec;
+   TObject       *obj  = &rec;
+   const TObject *cobj = &rec;
+
+   const unsigned int u = 4000000000u;
+   EXPECT_EQ(1, obj->Write("name", 0, u));
+   EXPECT_EQ(4000000000LL, rec.fBufSize);
+
+   const std::size_t s = 3000000000u;
+   EXPECT_EQ(2, cobj->Write("name", 0, s));
+   EXPECT_EQ(3000000000LL, rec.fBufSize);
+
+   const long l = 123456;
+   EXPECT_EQ(1, rec.Write("name", 0, l));
+   EXPECT_EQ(123456, rec.fBufSize);
+
+   const ULong64_t ull = 6000000000ULL;
+   EXPECT_EQ(1, obj->Write("name", 0, ull));
+   EXPECT_EQ(6000000000LL, rec.fBufSize);
+
+   const short sh = 12;
+   EXPECT_EQ(2, cobj->Write("name", 0, sh));
+   EXPECT_EQ(12, rec.fBufSize);
+
+   EXPECT_EQ(1, obj->Write("name", 0, sizeof(Long64_t)));
+   EXPECT_EQ(8, rec.fBufSize);
 }
 
 // A class still declaring Write with an Int_t bufsize must fail to compile rather than
