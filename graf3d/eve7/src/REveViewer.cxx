@@ -503,9 +503,12 @@ void REveViewerList::DeleteAnnotations()
 void REveViewerList::SceneDestructing(REveScene* scene)
 {
    for (auto &viewer: fChildren) {
-      for (auto &j: viewer->RefChildren()) {
-         REveSceneInfo* sinfo = (REveSceneInfo *) j;
-         if (sinfo->GetScene() == scene)
+      auto &children = viewer->RefChildren();
+      // RemoveElement() erases the scene info from the list, so the iterator
+      // moves on before the call.
+      for (auto j = children.begin(); j != children.end();) {
+         auto sinfo = dynamic_cast<REveSceneInfo *>(*(j++));
+         if (sinfo && sinfo->GetScene() == scene)
             viewer->RemoveElement(sinfo);
       }
    }

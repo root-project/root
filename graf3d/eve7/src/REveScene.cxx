@@ -18,6 +18,7 @@
 #include <ROOT/REveUtil.hxx>
 #include <ROOT/RWebWindow.hxx>
 
+#include <algorithm>
 #include <cassert>
 #include <map>
 #include <set>
@@ -49,14 +50,18 @@ REveScene::REveScene(const std::string& n, const std::string& t) :
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Destructor.
+/// Destructor. The children are removed here, as they report their removal to
+/// this scene and ~REveElement() runs after the members of REveScene are
+/// destroyed.
 
 REveScene::~REveScene()
 {
-   fDestructing = kStandard;
+   if (fDestructing != kAnnihilate)
+      fDestructing = kStandard;
+
+   RemoveElementsInternal();
 
    REX::gEve->GetViewers()->SceneDestructing(this);
-   REX::gEve->GetScenes()->RemoveElement(this);
 }
 //------------------------------------------------------------------------------
 
@@ -125,9 +130,20 @@ void REveScene::SceneElementChanged(REveElement* element)
    fChangedElements.push_back(element);
 }
 
-void REveScene::SceneElementRemoved(ElementId_t id)
+////////////////////////////////////////////////////////////////////////////////
+/// Record the removal of `element` from this scene for the scene changes. A
+/// stamped element is also taken off the list of changed elements, as the
+/// element can be deleted before the changes are streamed.
+
+void REveScene::SceneElementRemoved(REveElement *element)
 {
-   fRemovedElements.push_back(id);
+   fRemovedElements.push_back(element->GetElementId());
+
+   if (element->GetChangeBits()) {
+      auto i = std::find(fChangedElements.begin(), fChangedElements.end(), element);
+      if (i != fChangedElements.end())
+         fChangedElements.erase(i);
+   }
 }
 
 void REveScene::EndAcceptingChanges()

@@ -69,6 +69,7 @@ protected:
 
    void assign_element_id_recurisvely();
    void assign_scene_recursively(REveScene* s);
+   void remove_from_scene_recursively(REveScene *s);
 
 protected:
    std::string      fName;                 //  Element name
