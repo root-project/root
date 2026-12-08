@@ -226,7 +226,7 @@ def isDirForPCH(dirName):
                            "bindings/tpython",
                            "core/",
                            "io/io",
-                           "net/net",
+                           "net/netxng",
                            "math/",
                            "hist/",
                            "tree/",
@@ -252,6 +252,7 @@ def isDirForPCH(dirName):
                            "math/splot",
                            "math/unuran",
                            "math/vdt",
+                           "net/net"
                           ]
 
    accepted = isAnyPatternInString(PCHPatternsWhitelist,dirName) and \

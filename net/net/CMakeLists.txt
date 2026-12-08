@@ -71,8 +71,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Net
     src/TSQLStatement.cxx
     src/TSQLTableInfo.cxx
     src/TUDPSocket.cxx
-  DICTIONARY_OPTIONS
-    -writeEmptyRootPCM
   DEPENDENCIES
     RIO
   LIBRARIES
