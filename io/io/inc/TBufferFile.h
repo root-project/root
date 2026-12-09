@@ -312,6 +312,8 @@ inline bool TBufferFile::ShouldNotReadCollection(Long64_t nElements, size_t byte
    //    bytesPerElement (which must not be zero) bytes each.
    // The length in bytes is deliberately not computed: for a nElements coming
    // from a corrupted buffer the multiplication could overflow.
+   // Note: the callers should pass a compile time constant as bytesPerElement,
+   // so that the division is replaced by a shift or a multiplication.
    const size_t remaining = (size_t)(fBufMax - fBufCur);
    return nElements <= 0 || static_cast<ULong64_t>(nElements) > remaining / bytesPerElement;
 }
