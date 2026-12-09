@@ -1824,8 +1824,6 @@ void TWebCanvas::ProcessLinesForObject(TObject *obj, const std::string &lines)
 {
    std::string buf = lines;
 
-   Int_t indx = 0;
-
    while (obj && !buf.empty()) {
       std::string sub = buf;
       auto pos = buf.find(";;");
@@ -1836,14 +1834,15 @@ void TWebCanvas::ProcessLinesForObject(TObject *obj, const std::string &lines)
          sub = buf.substr(0,pos);
          buf = buf.substr(pos+2);
       }
-      if (sub.empty()) continue;
+      if (sub.empty())
+         continue;
 
       std::stringstream exec;
       exec << "((" << obj->ClassName() << " *) " << std::hex << std::showbase << (size_t)obj << ")->" << sub << ";";
-      if (indx < 3 || gDebug > 0)
+      if (gDebug > 0)
          Info("ProcessLinesForObject", "Obj %s Execute %s", obj->GetName(), exec.str().c_str());
+
       gROOT->ProcessLine(exec.str().c_str());
-      indx++;
    }
 }
 
