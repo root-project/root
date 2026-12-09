@@ -69,6 +69,7 @@ jobs:
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.config.manylinux_image }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.config.manylinux_image }}
         with:
+          # Python versions: keep the build-tag, setup-python and VERSIONS lists in sync
           build-tag: cp31[1-5]-${{ matrix.config.platform }}
           artifact-name: ${{ matrix.config.label }}-${{ matrix.config.runner }}
 
@@ -78,7 +79,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         test_config:
           # each runner tests the wheel built on it
           - runner: macos-15
@@ -95,7 +95,7 @@ jobs:
             build_label: manylinux_2_34_x86_64
           - runner: ubuntu-24.04-arm
             build_label: manylinux_2_34_aarch64
-    name: test-cp${{ matrix.python }}-${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
+    name: test-${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -109,23 +109,53 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python }}
+          # Python versions: keep the build-tag, setup-python and VERSIONS lists in sync
+          python-version: |
+            3.11
+            3.12
+            3.13
+            3.14
+            3.15
 
-      - name: Install produced wheel
+      - name: Install produced wheels and run tutorials
         run: |
           ls -R wheels
-          PY_VER=$(python -c "import sys; print(f'cp{sys.version_info.major}{sys.version_info.minor}')")
-          WHEEL=$(ls wheels/*${PY_VER}*.whl | head -n 1)
-          echo "Python version: ${PY_VER}, installing wheel: ${WHEEL}"
-          pip install "$WHEEL"
-
-      - name: Install tutorials dependencies
-        run: |
-          python -m pip install --no-cache-dir -r test/wheels/requirements-ci.txt
-
-      - name: Run tutorials
-        run: |
-          pytest -vv --verbosity="4" -rF test/wheels
+          # Test the wheel of one Python version in its own virtual environment
+          # and its own directory
+          test_wheel() {
+            python$1 -m venv venv-$1
+            . venv-$1/bin/activate
+            pip install wheels/*cp${1/./}*.whl
+            pip install --no-cache-dir -r test/wheels/requirements-ci.txt
+            mkdir run-$1
+            cd run-$1
+            pytest -vv --verbosity="4" -rFs ../test/wheels
+          }
+          # Python versions: keep the build-tag, setup-python and VERSIONS lists in sync
+          VERSIONS="3.11 3.12 3.13 3.14 3.15"
+          # Start the tests of all Python versions at the same time: each one writes
+          # its output to log-<version>.txt and creates ok-<version> if it succeeds
+          for v in $VERSIONS; do
+            (set -e; test_wheel $v; touch $GITHUB_WORKSPACE/ok-$v) > log-$v.txt 2>&1 &
+          done
+          # Wait until all the tests are finished
+          wait
+          # Print the log of each Python version, followed by its pytest summary line
+          for v in $VERSIONS; do
+            echo "::group::Python $v"
+            cat log-$v.txt
+            echo "::endgroup::"
+            tail -n 1 log-$v.txt
+          done
+          # Fail the step and name the Python versions whose tests did not succeed
+          FAILED=""
+          for v in $VERSIONS; do
+            test -f ok-$v || FAILED="$FAILED $v"
+          done
+          if [ -n "$FAILED" ]; then
+            echo "::error::Failed for Python:$FAILED"
+            exit 1
+          fi
 
   create-and-upload-wheel-registry:
       if: github.event_name != 'pull_request' # The secrets are not available in PR
