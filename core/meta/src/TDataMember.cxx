@@ -152,6 +152,7 @@ but also in Dump() and Inspect() methods and by the THtml class.
 #include "TList.h"
 #include "TListOfDataMembers.h"
 #include "TMethod.h"
+#include "TMethodArg.h"
 #include "TMethodCall.h"
 #include "TRealData.h"
 #include "TROOT.h"
@@ -728,9 +729,16 @@ void TDataMember::ExtractOptionsFromComment()
             Fatal("TDataMember","Internal error, found \"SetMethod\" but not \"\\\"\" in %s.",GetTitle());
             return;
          }
+         // setter method may accept enum data type - therefore check if it exists at all
          if (GetClass()->GetMethod(ptr1,"1"))
             // FIXME: wrong in case called derives via multiple inheritance from this class
-            fValueSetter = new TMethodCall(GetClass(),ptr1,"1");
+            fValueSetter = new TMethodCall(GetClass(), ptr1, "1");
+         else if (auto method = IsEnum() ? GetClass()->GetMethodAny(ptr1) : nullptr) {
+            // if data member is enum, take setter and cast 1 to argument data type
+            auto arg = dynamic_cast<TMethodArg *>(method->GetListOfMethodArgs()->First());
+            auto sarg = TString::Format("(%s) 1", arg ? arg->GetFullTypeName() : "int");
+            fValueSetter = new TMethodCall(GetClass(), ptr1, sarg.Data());
+         }
       }
    }
 
@@ -774,6 +782,8 @@ void TDataMember::ExtractOptionsFromComment()
    //having all options extracted and put into list, we finally can parse
    //them to create a list of options...
 
+   auto enumDict = IsEnum() ? TEnum::GetEnum(GetTypeName()) : nullptr;
+
    fOptions = new TList();                //create the list
 
    TIter next(optionlist.get());                //we'll iterate through all
@@ -803,11 +813,10 @@ void TDataMember::ExtractOptionsFromComment()
                // We'll try to find global enum existing in ROOT...
                l = (Long_t)(*value);
             } else if (IsEnum()) {
-               TObject *obj = fClass->GetListOfDataMembers(false)->FindObject(ptr1);
-               if (obj)
-                  l = ((TEnumConstant *)obj)->GetValue();
+               if (auto enumConst = enumDict ? (TEnumConstant*) enumDict->GetConstants()->FindObject(ptr1) : nullptr)
+                  l = enumConst->GetValue();
                else
-                  l = gInterpreter->Calc(Form("%s;", ptr1));
+                  l = gInterpreter->Calc(TString::Format("%s;", ptr1));
             } else {
                Fatal("TDataMember", "Internal error, couldn't recognize enum/global value %s.", ptr1);
             }

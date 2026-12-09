@@ -292,7 +292,7 @@ def git_pull(directory: str, repository: str, branch: str):
                 cd '{targetdir}'
                 git checkout {branch}
                 git fetch
-                git reset --hard @{{u}}
+                git reset --hard '@{{u}}'
             """)
         else:
             returncode = subprocess_with_log(f"""
@@ -346,6 +346,9 @@ def show_node_state() -> None:
         sw_vers || true
         uptime || true
         df || true
+        echo "PATH=$PATH"
+        echo "LD_LIBRARY_PATH=${LD_LIBRARY_PATH}"
+        echo "DYLD_LIBRARY_PATH=${DYLD_LIBRARY_PATH}"
     """)
 
     if result != 0:

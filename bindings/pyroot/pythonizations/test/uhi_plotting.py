@@ -12,9 +12,7 @@ from uhi.typing.plottable import PlottableHistogram
 
 def _not_writable(hist):
     # For these classes, the values() method always returns a copy so writable=True is not supported.
-    return isinstance(
-        hist, (ROOT.TH1C, ROOT.TH2C, ROOT.TH3C, ROOT.TProfile, ROOT.TProfile2D, ROOT.TProfile2Poly, ROOT.TProfile3D)
-    )
+    return isinstance(hist, (ROOT.TH1C, ROOT.TH2C, ROOT.TH3C, ROOT.TProfile, ROOT.TProfile2D, ROOT.TProfile3D))
 
 
 class TestTH1Plotting:
@@ -48,6 +46,32 @@ class TestTH1Plotting:
         else:
             values_w = hist_setup.values(writable=True)
             assert values_w.flags.writeable is True
+
+
+class TestProfilePlotting:
+    @staticmethod
+    def _make_profile(name, weighted=False):
+        profile = ROOT.TProfile(name, "", 4, 0, 4)
+        if weighted:
+            profile.Sumw2()
+        for x, y, w in [(0.5, 1, 2), (0.5, 3, 1), (1.5, 2, 1), (1.5, 2, 1), (1.5, 5, 1)]:
+            profile.Fill(x, y, w if weighted else 1)
+        return profile
+
+    def test_counts(self):
+        assert np.array_equal(self._make_profile("p_counts").counts(), [2, 3, 0, 0])
+
+        # Effective number of entries (sum of weights)^2 / (sum of weights^2)
+        weighted_counts = self._make_profile("p_counts_weighted", weighted=True).counts()
+        assert weighted_counts == pytest.approx([9 / 5, 3, 0, 0])
+
+    def test_variances(self):
+        # Variance of the mean of y in each bin, NaN for the bins with less than two entries
+        variances = self._make_profile("p_variances").variances()
+        assert np.allclose(variances, [1, 1, np.nan, np.nan], equal_nan=True)
+
+        weighted_variances = self._make_profile("p_variances_weighted", weighted=True).variances()
+        assert np.allclose(weighted_variances, [2 / 3, 1, np.nan, np.nan], equal_nan=True)
 
 
 if __name__ == "__main__":
