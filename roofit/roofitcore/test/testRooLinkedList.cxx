@@ -84,7 +84,10 @@ TEST(RooLinkedList, Basics)
 // Iteration in both directions, also while elements are appended, and sorting.
 TEST(RooLinkedList, IterateAndSort)
 {
-   TObjString a{"a"}, b{"b"}, c{"c"}, d{"d"};
+   TObjString a{"a"};
+   TObjString b{"b"};
+   TObjString c{"c"};
+   TObjString d{"d"};
    RooLinkedList list;
    for (TObjString *s : {&b, &c, &a})
       list.Add(s);
@@ -121,7 +124,10 @@ TEST(RooLinkedList, IterateAndSort)
 // Next() continues with the right element when elements are removed while iterating.
 TEST(RooLinkedList, RemoveWhileIterating)
 {
-   TObjString a{"a"}, b{"b"}, c{"c"}, d{"d"};
+   TObjString a{"a"};
+   TObjString b{"b"};
+   TObjString c{"c"};
+   TObjString d{"d"};
    auto fill = [&](RooLinkedList &list) {
       for (TObjString *s : {&a, &b, &c, &d})
          list.Add(s);

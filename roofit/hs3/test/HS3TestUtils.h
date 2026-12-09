@@ -508,6 +508,7 @@ inline std::string number(double value)
 inline std::string axes(std::vector<std::string> const &names, double min, double max)
 {
    std::vector<std::string> out;
+   out.reserve(names.size());
    for (auto const &name : names) {
       out.push_back(R"({"name": ")" + name + R"(", "min": )" + Detail::number(min) + R"(, "max": )" +
                     Detail::number(max) + "}");
@@ -519,6 +520,7 @@ inline std::string axes(std::vector<std::string> const &names, double min, doubl
 inline std::string values(std::vector<std::pair<std::string, double>> const &parameters)
 {
    std::vector<std::string> out;
+   out.reserve(parameters.size());
    for (auto const &parameter : parameters) {
       out.push_back(R"({"name": ")" + parameter.first + R"(", "value": )" + Detail::number(parameter.second) + "}");
    }
@@ -847,6 +849,7 @@ sameValues(RooWorkspace &ws1, RooWorkspace &ws2, RoundTripModel const &model, bo
          const double old = var.getVal();
          // The centers of the bins. A variable has no bins unless they were set: then points across its range.
          std::vector<double> points;
+         points.reserve(var.numBins());
          for (int i = 0; i < var.numBins(); ++i) {
             points.push_back(var.getBinning().binCenter(i));
          }

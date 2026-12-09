@@ -220,6 +220,7 @@ template <class Coll_t>
 std::vector<std::string> namesOf(Coll_t const &objects)
 {
    std::vector<std::string> names;
+   names.reserve(objects.size());
    for (auto const *object : objects) {
       names.push_back(object->GetName());
    }
@@ -1012,6 +1013,7 @@ void checkCombinedPairing(RooSimultaneous const &simPdf, std::string const &data
    }
    auto keyToString = [&](std::map<std::string, std::string> const &key) {
       std::vector<std::string> labels;
+      labels.reserve(data.columns.size());
       for (std::string const &column : data.columns) {
          labels.push_back(key.at(column));
       }
@@ -1419,6 +1421,7 @@ RooSimultaneous *flatModelOfLikelihood(HS3Document const &doc, HS3::Analysis con
    }
 
    std::vector<RooCategory *> columns;
+   columns.reserve(innerColumns.size() + 1);
    for (std::string const &column : innerColumns) {
       columns.push_back(workspace.cat(column));
    }

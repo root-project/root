@@ -153,7 +153,7 @@ private:
 };
 
 // The names that the HS3 expression language reserves for itself: its literals and functions (HS3 0.3, "Identifiers").
-static bool isReservedName(std::string const &name)
+bool isReservedName(std::string const &name)
 {
    static const std::set<std::string> reserved{"PI",   "EULER", "TRUE",  "FALSE", "ifelse", "exp",  "log",
                                                "sqrt", "abs",   "floor", "ceil",  "pow",    "min",  "max",

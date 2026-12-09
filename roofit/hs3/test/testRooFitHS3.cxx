@@ -3018,7 +3018,8 @@ TEST(RooFitHS3, ArrayDistImportErrors)
    struct Case {
       std::string array;
       std::string reason;
-      std::string functions = "";
+      // The initializer avoids -Wmissing-field-initializers for the cases without functions.
+      std::string functions = ""; // NOLINT(readability-redundant-string-init)
    };
    // The keys of an array of Poisson distributions.
    auto poisson = [](std::string const &components) {
@@ -6132,6 +6133,7 @@ TEST(RooFitHS3, CombinedDataPairing)
       // The components <prefix><label> of the distribution ("dist") or of the data ("dataset").
       auto components = [](std::string const &what, std::string const &prefix, std::vector<std::string> const &labels) {
          std::vector<std::string> out;
+         out.reserve(labels.size());
          for (auto const &label : labels) {
             out.push_back(R"({"key": [")" + label + R"("], ")" + what + R"(": ")" + prefix + label + "\"}");
          }
@@ -6744,6 +6746,7 @@ std::string domain(std::string const &name, std::vector<std::string> const &axes
 std::string constValues(std::vector<std::pair<std::string, double>> const &parameters)
 {
    std::vector<std::string> out;
+   out.reserve(parameters.size());
    for (auto const &parameter : parameters) {
       out.push_back(replaced(values({parameter}), "}", R"(, "const": true})"));
    }
