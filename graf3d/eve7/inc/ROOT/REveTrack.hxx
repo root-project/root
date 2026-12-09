@@ -133,7 +133,7 @@ public:
    vPathMark_t &RefPathMarks() { return fPathMarks; }
    const vPathMark_t &RefPathMarks() const { return fPathMarks; }
 
-   void PrintPathMarks(); // *MENU*
+   void PrintPathMarks();
 
    const std::vector<Double_t> &RefPathLengths() const { return fPathLengths; }
    const std::vector<REveZLinesData::Kink> &RefKinks() const { return fKinks; }
@@ -237,8 +237,8 @@ public:
 
    //-------------------------------------------------------------------
 
-   REveTrack *FindTrackByLabel(Int_t label); // *MENU*
-   REveTrack *FindTrackByIndex(Int_t index); // *MENU*
+   REveTrack *FindTrackByLabel(Int_t label);
+   REveTrack *FindTrackByIndex(Int_t index);
 
    void CopyVizParams(const REveElement *el) override;
    void WriteVizParams(std::ostream &out, const TString &var) override;

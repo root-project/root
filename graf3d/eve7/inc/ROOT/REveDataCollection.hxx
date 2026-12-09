@@ -93,10 +93,10 @@ public:
    Bool_t SingleRnrState() const override { return kTRUE; }
    Bool_t SetRnrState(Bool_t) override;
 
-   void ProcessSelectionStr(ElementId_t id, bool multi, bool secondary, const char* in_secondary_idcs);
+   void ProcessSelectionStr(ElementId_t id, bool multi, bool secondary, const char *in_secondary_idcs); // MIR{}
    void ProcessSelection(ElementId_t id, bool multi, bool secondary, const std::set<int>& in_secondary_idcs);
 
-   void AddTooltipExpression(const std::string &title, const std::string &expr, bool init = true);
+   void AddTooltipExpression(const std::string &title, const std::string &expr, bool init = true); // MIR{expr}
 
    using REveElement::GetHighlightTooltip;
    std::string GetHighlightTooltip(const std::set<int>& secondary_idcs) const override;
@@ -146,7 +146,7 @@ public:
 
    REveDataItemList* GetItemList() {return fItemList;}
 
-   void SetFilterExpr(const char* filter);
+   void SetFilterExpr(const char *filter); // MIR{expr}
    void ApplyFilter();
 
    const char* GetFilterExpr(){return fFilterExpr.Data();}

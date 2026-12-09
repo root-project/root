@@ -240,9 +240,10 @@ sap.ui.define([
          if (this.viewer) this.viewer.onResizeTimeout();
       },
 
-      /** Called from JSROOT context menu when object selected for browsing */
+      /** Called from JSROOT context menu when object selected for browsing.
+        * Browsing is local to this client; the manager is not a MIR target. */
       invokeBrowseOf: function(obj_id) {
-         this.mgr.SendMIR("BrowseElement(" + obj_id + ")", 0, "ROOT::Experimental::REveManager");
+         this.mgr.BrowseElement(obj_id);
       },
 
       getEveCameraType : function(){

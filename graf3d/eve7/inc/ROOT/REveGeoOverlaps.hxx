@@ -112,13 +112,13 @@ public:
    float GetCrossSize() const { return fCrossSize; }
 
    // reachable from the client as MIRs
-   void SelectOverlap(int idx);
-   void SelectUniqueOverlap(int gidx);
+   void SelectOverlap(int idx);        // MIR{}
+   void SelectUniqueOverlap(int gidx); // MIR{}
    void SetMarkerSize(float size);
    void SetCrossSize(float size);
    void SetPrecision(double precision);
-   void PrintOverlap(int idx);
-   void PrintUniqueOverlap(int gidx);
+   void PrintOverlap(int idx);        // MIR{}
+   void PrintUniqueOverlap(int gidx); // MIR{}
 
    Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 };

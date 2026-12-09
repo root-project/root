@@ -189,7 +189,7 @@ public:
    void   SetFrameTransparency(Char_t x) { fFrameTransparency = x; }
    Char_t GetFrameTransparency() const { return fFrameTransparency; }
 
-   void NewTowerPicked(Int_t tower, Int_t slice, Int_t selectionId, Bool_t multi);
+   void NewTowerPicked(Int_t tower, Int_t slice, Int_t selectionId, Bool_t multi); // MIR{}
 };
 
 /**************************************************************************/
@@ -248,7 +248,7 @@ public:
    void WriteCoreJsonSelection(REveJson &j, REveCaloData::vCellId_t) override;
    void BuildRenderData() override;
 
-   void NewBinPicked(Int_t bin, Int_t slice, Int_t selectionId, Bool_t multi);
+   void NewBinPicked(Int_t bin, Int_t slice, Int_t selectionId, Bool_t multi); // MIR{}
 
    const REveCalo2D::vBinCells_t& GetBinLists() const { return fCellLists; }
 };

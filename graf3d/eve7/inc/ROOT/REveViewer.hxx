@@ -192,8 +192,8 @@ public:
 
    void AutoTuneLights();
 
-   void DisconnectClient();
-   void ConnectClient();
+   void DisconnectClient(); // MIR{}
+   void ConnectClient();    // MIR{}
 
    void SetMandatory(bool x);
    bool GetMandatory() { return fMandatory; }

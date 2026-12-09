@@ -73,10 +73,10 @@ public:
 
    // clang-format off
    std::string GetText() const { return fText; }
-   void SetText(const std::string &text) { fText = text; StampObjProps(); }
+   void SetText(const std::string &text) { fText = text; StampObjProps(); } // MIR{}
 
    std::string GetFont() const { return fFont; }
-   void SetFont(const std::string &font) { fFont = font; StampObjProps();}
+   void SetFont(const std::string &font) { fFont = font; StampObjProps();} // MIR{}
 
    Float_t GetFontSize() const { return fFontSize; }
    void SetFontSize(float size) { fFontSize = size; StampObjProps();}

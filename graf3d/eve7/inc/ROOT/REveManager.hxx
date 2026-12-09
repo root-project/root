@@ -32,6 +32,7 @@
 class TMap;
 class TExMap;
 class TGeoManager;
+class TMethod;
 class TMethodCall;
 
 namespace ROOT {
@@ -160,7 +161,8 @@ protected:
    // MIR execution
    std::thread       fMIRExecThread;
    ServerState       fServerState;
-   std::unordered_map<std::string, std::shared_ptr<TMethodCall> > fMethCallMap;
+   /// The TMethodCall of "class::method" and the TMethod it calls.
+   std::unordered_map<std::string, std::pair<std::shared_ptr<TMethodCall>, TMethod *>> fMethCallMap;
 
    Logger            fLogger;
    REveServerStatus  fServerStatus;
@@ -175,6 +177,8 @@ protected:
 
    void MIRExecThread();
    void ExecuteMIR(std::shared_ptr<MIR> mir);
+   static bool IsMIRAutomaticSetter(TMethod &meth);
+   static bool GetMIRRange(TMethod &meth, double &lo, double &hi);
 
    void StreamSceneChangesToJson();
    void SendMotionChanges();

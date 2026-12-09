@@ -54,7 +54,7 @@ public:
 
    virtual void UpdateName();
 
-   void BumpDistortion(Int_t steps);
+   void BumpDistortion(Int_t steps); // MIR{}
 
    void SetCenter(Float_t x, Float_t y, Float_t z);
    REveVector &GetCenter() { return fCenter; }
