@@ -1,11 +1,3 @@
-################################################################################
-# Copyright (C) 1995-2026, Rene Brun and Fons Rademakers.                      #
-# All rights reserved.                                                         #
-#                                                                              #
-# For the licensing terms see $ROOTSYS/LICENSE.                                #
-# For the list of contributors see $ROOTSYS/README/CREDITS.                    #
-################################################################################
-
 import os
 import subprocess
 import sys
@@ -14,44 +6,19 @@ from importlib.metadata import PackageNotFoundError, version
 
 # The ROOT wheels do not contain the precompiled header (PCH) that the
 # interpreter loads at startup: it is built here on first use, from the headers
-# of this machine, with the same rootcling command as etc/dictpch/makepch.py.
+# of this machine, with etc/dictpch/makepch.py like in the ROOT build.
 
 
 def _build_pch(root_dir, pch):
-    etc = os.path.join(root_dir, "etc")
-    dictpch = os.path.join(etc, "dictpch")
-    with open(os.path.join(dictpch, "allCppflags.txt")) as f:
-        cppflags = f.read().split()
+    command = [sys.executable, os.path.join(root_dir, "etc", "dictpch", "makepch.py"), "--wheel", pch]
 
-    command = [
-        os.path.join(root_dir, "bin", "rootcling"),
-        "-rootbuild",
-        "-generate-pch",
-        "-f",
-        "allDict.cxx",
-        "-noDictSelection",
-        "-D__CLING__",
-        "-D__STDC_LIMIT_MACROS",
-        "-D__STDC_CONSTANT_MACROS",
-        "-DROOT_PCH",
-        "-I" + root_dir,
-        "-I" + os.path.join(root_dir, "include"),
-        "-I" + etc,
-        "-I" + dictpch,
-        "-I" + os.path.join(etc, "cling"),
-        *cppflags,
-        os.path.join(dictpch, "allHeaders.h"),
-        os.path.join(dictpch, "allLinkDefs.h"),
-    ]
-
-    print("Building the ROOT precompiled header, this is only done once and takes about a minute...", file=sys.stderr)
+    print("Building the ROOT precompiled header, this is only done once ...", file=sys.stderr)
     # rootcling writes its output in the current directory. Building next to the
     # destination and renaming keeps other processes from reading a partial file.
     with tempfile.TemporaryDirectory(dir=os.path.dirname(pch)) as tmp:
         result = subprocess.run(command, cwd=tmp, capture_output=True, text=True)
         if result.returncode != 0:
-            raise ImportError("Could not build the ROOT precompiled header:\n" + result.stderr)
-        os.replace(os.path.join(tmp, "allDict_rdict.pch"), pch)
+            raise ImportError("Could not build the ROOT precompiled header:\n" + result.stdout + result.stderr)
 
 
 def _ensure_pch():
