@@ -92,6 +92,36 @@ constexpr ULong64_t kLongRangeClassMask = 0x8000000000000000; // OR the class in
 // constexpr ULong64_t kLongRangeByteCountMask = 0x4000000000000000; // OR the byte count with this
 constexpr ULong64_t kLongRangeRefMask    = 0x2000000000000000; // OR the reference index with this
 
+namespace {
+
+// Number of bytes used in the buffer by one element of a Float16_t or
+// Double32_t array, see TBufferFile::WriteFloat16 and TBufferFile::WriteDouble32.
+// With a range the value is stored as an UInt_t.
+constexpr size_t kBytesPerElementWithFactor = sizeof(UInt_t);
+// Without a range the value is stored as an UChar_t (the exponent) followed by
+// an UShort_t (the truncated mantissa) ...
+constexpr size_t kBytesPerElementWithNbits  = sizeof(UChar_t) + sizeof(UShort_t);
+
+size_t BytesPerElementFloat16(const TStreamerElement *ele)
+{
+   return (ele && ele->GetFactor() != 0) ? kBytesPerElementWithFactor : kBytesPerElementWithNbits;
+}
+
+// ... except for a Double32_t without a number of bits, which is stored as a Float_t.
+size_t BytesPerElementDouble32(Int_t nbits)
+{
+   return nbits ? kBytesPerElementWithNbits : sizeof(Float_t);
+}
+
+size_t BytesPerElementDouble32(const TStreamerElement *ele)
+{
+   if (ele && ele->GetFactor() != 0)
+      return kBytesPerElementWithFactor;
+   return BytesPerElementDouble32(ele ? (Int_t)ele->GetXmin() : 0);
+}
+
+} // namespace
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Thread-safe check on StreamerInfos of a TClass
 
@@ -1191,7 +1221,7 @@ Long64_t TBufferFile::ReadArrayFloat16(Float_t *&f, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementFloat16(ele)))
       return 0;
 
    if (!f) f = new Float_t[n];
@@ -1213,7 +1243,7 @@ Long64_t TBufferFile::ReadArrayDouble32(Double_t *&d, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementDouble32(ele)))
       return 0;
 
    if (!d) d = new Double_t[n];
@@ -1456,7 +1486,7 @@ Long64_t TBufferFile::ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementFloat16(ele)))
       return 0;
 
    if (!f) return 0;
@@ -1477,7 +1507,7 @@ Long64_t TBufferFile::ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementDouble32(ele)))
       return 0;
 
    if (!d) return 0;
@@ -1671,7 +1701,7 @@ void TBufferFile::ReadFastArray(Double_t *d, Long64_t n)
 
 void TBufferFile::ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement *elem)
 {
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementFloat16(elem)))
       return;
 
    // The parameter should be const, however we have not yet decided how to
@@ -1718,7 +1748,7 @@ void TBufferFile::ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement 
 
 void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)
 {
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, kBytesPerElementWithFactor))
       return;
 
    //a range was specified. We read an integer and convert it back to a float
@@ -1733,7 +1763,7 @@ void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t fac
 
 void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits)
 {
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, kBytesPerElementWithNbits))
       return;
 
    if (!nbits) nbits = 12;
@@ -1767,7 +1797,7 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElemen
    // that the function does not inadvertently use non-const parts of
    // TStreamerElement.
    const TStreamerElement *ele = elem;
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementDouble32(ele)))
       return;
 
    if (ele && ele->GetFactor() != 0) {
@@ -1816,7 +1846,7 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElemen
 
 void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Long64_t n, Double_t factor, Double_t minvalue)
 {
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, kBytesPerElementWithFactor))
       return;
 
    //a range was specified. We read an integer and convert it back to a double.
@@ -1831,7 +1861,7 @@ void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Long64_t n, Double_t fact
 
 void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Long64_t n, Int_t nbits)
 {
-   if (ShouldNotReadCollection(n, 3))
+   if (ShouldNotReadCollection(n, BytesPerElementDouble32(nbits)))
       return;
 
    if (!nbits) {
