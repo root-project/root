@@ -816,12 +816,15 @@ Bool_t TCivetweb::Create(const char *args)
    }
 
    if (IsSecured()) {
-		/* Initialize with SSL support */
-		mg_init_library(MG_FEATURES_TLS);
-	} else {
-		/* Initialize without SSL support */
-		mg_init_library(MG_FEATURES_DEFAULT);
-	}
+      /* Initialize with SSL support */
+      if ((mg_init_library(MG_FEATURES_TLS) & MG_FEATURES_TLS) == 0) {
+         Error("Create", "civetweb failed to initialize SSL/TLS library");
+         return kFALSE;
+      }
+   } else {
+      /* Initialize without SSL support */
+      mg_init_library(MG_FEATURES_DEFAULT);
+   }
 
    // try to remove socket file - if any
    if (is_socket && !sport.Contains(","))
