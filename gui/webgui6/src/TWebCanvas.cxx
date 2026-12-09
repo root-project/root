@@ -2742,13 +2742,9 @@ TPad *TWebCanvas::ProcessObjectOptions(TWebObjectOptions &item, TPad *pad, int i
 
    if (item.fcust.compare("exec") == 0) {
       auto pos = item.opt.find("(");
+      // ensure that method really exists
       if (obj && (pos != std::string::npos) && obj->IsA()->GetMethodAllAny(item.opt.substr(0,pos).c_str())) {
-         std::stringstream exec;
-         exec << "((" << obj->ClassName() << " *) " << std::hex << std::showbase
-                      << (size_t)obj << ")->" << item.opt << ";";
-         if (gDebug > 0)
-            Info("ProcessObjectOptions", "Obj %s Execute %s", obj->GetName(), exec.str().c_str());
-         gROOT->ProcessLine(exec.str().c_str());
+         ProcessLinesForObject(obj, item.opt);
       } else {
          Error("ProcessObjectOptions", "Fail to execute %s for object %p %s", item.opt.c_str(), obj, obj ? obj->ClassName() : "---");
          objpad = nullptr;
