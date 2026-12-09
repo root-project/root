@@ -892,3 +892,45 @@ The following items were addressed:
   * [[#10240](https://github.com/root-project/root/issues/10240)] - TTree: Creating a branch with std::vector can raise an internal error when mixing I/O systems.
   * [[#6378](https://github.com/root-project/root/issues/6378)] - TTreeFormula `Alt$` gives (silently) wrong result when used by itself.
 
+## Release 6.40.06
+Published on December 9, 2026
+
+This patch release brings a few fixes, that accumulated since the 6.40.04 release.
+
+## Items addressed for this release
+The following items were addressed:
+
+* [[10970](https://github.com/root-project/root/issues/10970)] - [cling] DynamicLibraryManager finds non-exported symbols on macOS
+* [[11769](https://github.com/root-project/root/issues/11769)] - [TTreeReader] Wrong (empty) arrays silently read for complex data members of TClonesArray elements
+* [[12277](https://github.com/root-project/root/issues/12277)] - Duplicate symbols for the JIT
+* [[16673](https://github.com/root-project/root/issues/16673)] - [RF] Different behaviour of multi-range fit in RooAddPdf and RooProdPdf
+* [[17713](https://github.com/root-project/root/issues/17713)] - [ntuple] fix I/O rule handling for unversioned classes
+* [[21457](https://github.com/root-project/root/issues/21457)] - ROOT interpreter doesn't handle `<Insert>` key properly at the prompt
+* [[22652](https://github.com/root-project/root/issues/22652)] - Wrong behaviour in TTree::[GetMinimum,GetMaximum]
+* [[22755](https://github.com/root-project/root/issues/22755)] - TTreeFormula: sqrt() evaluates sqrt(abs(x)) for negative arguments
+* [[23072](https://github.com/root-project/root/issues/23072)] - Noisy warnings when using Experimental features
+* [[23125](https://github.com/root-project/root/issues/23125)] - Histograms containing NaN can't be drawn.
+* [[23146](https://github.com/root-project/root/issues/23146)] - RNTuple: I/O rule with multiple source members assigns every target the first source value of its type
+* [[23192](https://github.com/root-project/root/issues/23192)] - TGeo: stepping does not resolve a MANY overlap when the overlapping node has an ONLY daughter
+* [[23221](https://github.com/root-project/root/issues/23221)] - [RF][HS3] RooJSONFactoryWSTool silently exports an empty document after `pdf.getVal(normSet)` or `createIntegral`
+* [[23237](https://github.com/root-project/root/issues/23237)] - [geom] GDML round trip loses reflections: on export, and on import inside assemblies
+* [[23402](https://github.com/root-project/root/issues/23402)] - Enable `http=ON` on Ubuntu 26.10
+* [[23444](https://github.com/root-project/root/issues/23444)] - [RF] Issue of of multi-range fit in RooSimultaneous
+* [[23459](https://github.com/root-project/root/issues/23459)] - PyROOT crashes when IPython formats an empty std::optional
+* [[23493](https://github.com/root-project/root/issues/23493)] - [cling] Clang is conditionally invoked with the wrong driver mode depending on the executable's name
+* [[23512](https://github.com/root-project/root/issues/23512)] - [RF] Wrong expected events for extended fits in multiple disjoint ranges with the new evaluation backend
+* [[23628](https://github.com/root-project/root/issues/23628)] - regression in h2root
+* [[23666](https://github.com/root-project/root/issues/23666)] - `hadd -n` omits object from last file for objects in nested TDirectories
+* [[23681](https://github.com/root-project/root/issues/23681)] - Quadratic performance in TH1Merger::LabelMerge
+* [[23716](https://github.com/root-project/root/issues/23716)] - [hist] Merging 3D histograms with alphanumeric labels on the axes is broken
+* [[23728](https://github.com/root-project/root/issues/23728)] - [PyROOT] Segfault at exit deleting a branch with a Cling-generated collection destructor after cppyy instantiated a template
+* [[23772](https://github.com/root-project/root/issues/23772)] - [meta] TDataMember::GetOptions() return wrong values for enum member
+* [[23790](https://github.com/root-project/root/issues/23790)] - [RDataFrame] Code that transforms `#var` alias to `R_rdf_sizeof_var` does not respect string literals
+* [[23866](https://github.com/root-project/root/issues/23866)] - stressLinear.cxx cannot be interpreted in 6.40.04
+* [[23904](https://github.com/root-project/root/issues/23904)] - [RF] Deleted nodes are manipulated in RooFit::Evaluator destructor
+* [[23991](https://github.com/root-project/root/issues/23991)] - [hist] Swapped variable title of TF12
+* [[24008](https://github.com/root-project/root/issues/24008)] - Performance regression due to new GetClassAlignment
+* [[24011](https://github.com/root-project/root/issues/24011)] - [ntuple] Streamer field recreation ignores type alias
+* [[24083](https://github.com/root-project/root/issues/24083)] - TClass inadvertently looks up a std::pair with 3 template arguments
+* [[24146](https://github.com/root-project/root/issues/24146)] - Counted array in a split object uses another object's counter when sub-branches are unprefixed (via TTreeReader)
+* [[24308](https://github.com/root-project/root/issues/24308)] - Crash when adopting TCanvas in TRootEmbeddedCanvas
