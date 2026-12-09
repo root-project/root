@@ -1034,5 +1034,10 @@ The version of the following packages has been updated:
 
 * libpng: 1.6.40
 
-## HEAD of the v6-28-00-patches branch
-- None so far.
+## Release 6.28/18
+
+Published on December 9, 2026
+
+This is the last patch of the 6.28 series. It includes a fix that allows it to configure with CMake 4.4: 
+
+* [23026](https://github.com/root-project/root/issues/23026): ROOT fails to configure with CMake 4.4
