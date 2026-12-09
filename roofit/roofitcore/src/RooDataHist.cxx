@@ -64,7 +64,6 @@ See RooAbsDataHelper, rf408_RDataFrameToRooFit.C
 
 #include "RooFitImplHelpers.h"
 
-#include <ROOT/RSpan.hxx>
 #include <ROOT/StringUtils.hxx>
 
 #include "TAxis.h"

@@ -48,7 +48,6 @@ to the fractions of the various functions. **This requires setting the last argu
 
 #include "RooFit/Detail/RooNormalizedPdf.h"
 #include "RooRealIntegral.h"
-#include "RooRealProxy.h"
 #include "RooRealVar.h"
 #include "RooMsgService.h"
 #include "RooNaNPacker.h"

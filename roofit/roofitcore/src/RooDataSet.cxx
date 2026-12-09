@@ -84,7 +84,6 @@ the new `RooAbsData::uniqueId()`.
 
 #include "RooPlot.h"
 #include "RooAbsReal.h"
-#include "Roo1DTable.h"
 #include "RooCategory.h"
 #include "RooFormulaUtils.h"
 #include "RooFormulaVar.h"
@@ -97,7 +96,6 @@ the new `RooAbsData::uniqueId()`.
 #include "RooTreeDataStore.h"
 #include "RooVectorDataStore.h"
 #include "RooCompositeDataStore.h"
-#include "RooSentinel.h"
 #include "RooFitImplHelpers.h"
 
 #include "ROOT/StringUtils.hxx"

@@ -30,15 +30,12 @@
 #include "RooEvaluatorWrapper.h"
 #include "RooMinimizer.h"
 #include "RooMsgService.h"
-#include "RooNaNPacker.h"
 #include "RooCategory.h"
 #include "RooRealVar.h"
 
 #include "Math/Functor.h"
 #include "Minuit2/Minuit2Minimizer.h"
-#include "TMatrixDSym.h"
 
-#include <fstream>
 #include <iomanip>
 #include <unordered_map>
 #include <vector>

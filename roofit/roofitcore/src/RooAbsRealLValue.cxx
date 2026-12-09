@@ -34,7 +34,6 @@ interpreted as a parameter.
 
 #include "RooAbsRealLValue.h"
 
-#include "RooStreamParser.h"
 #include "RooRandom.h"
 #include "RooPlot.h"
 #include "RooArgList.h"
@@ -52,8 +51,6 @@ interpreted as a parameter.
 #include "TH1.h"
 #include "TH2.h"
 #include "TH3.h"
-
-#include <cmath>
 
 using std::endl, std::istream, std::ostream;
 

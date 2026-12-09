@@ -73,10 +73,8 @@ for advanced uses of categories.
 
 #include "RooCategory.h"
 
-#include "RooArgSet.h"
 #include "RooStreamParser.h"
 #include "RooMsgService.h"
-#include "RooHelpers.h"
 #include "RooFitLegacy/RooCategorySharedProperties.h"
 #include "RooFitLegacy/RooCatTypeLegacy.h"
 
@@ -86,7 +84,6 @@ for advanced uses of categories.
 #include "TString.h"
 #include "TList.h"
 
-#include <cstdlib>
 #include <iostream>
 #include <memory>
 

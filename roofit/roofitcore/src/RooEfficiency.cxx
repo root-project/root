@@ -31,12 +31,7 @@ F may have an arbitrary number of dependents and parameters
 
 #include "RooEfficiency.h"
 
-#include "RooStreamParser.h"
-#include "RooArgList.h"
-
 #include <RooFit/Detail/MathFuncs.h>
-
-#include "TError.h"
 
 
 

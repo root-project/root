@@ -24,7 +24,6 @@
 #include <RooAbsReal.h>
 #include <RooAbsPdf.h>
 #include <RooArgSet.h>
-#include <RooMsgService.h>
 #include <RooRealVar.h>
 #include <RooGlobalFunc.h>
 #include <RooRealIntegral.h>

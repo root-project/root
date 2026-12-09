@@ -24,8 +24,6 @@ Abstract base class for a data collection.
 
 #include "RooAbsDataStore.h"
 
-#include "TClass.h"
-
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Print class name of dataset

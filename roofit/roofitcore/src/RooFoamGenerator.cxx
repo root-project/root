@@ -41,10 +41,7 @@ Access those using:
 
 #include <RooAbsReal.h>
 #include <RooArgSet.h>
-#include <RooCategory.h>
 #include <RooDataSet.h>
-#include <RooErrorHandler.h>
-#include <RooMsgService.h>
 #include <RooNumGenConfig.h>
 #include <RooRandom.h>
 #include <RooRealBinding.h>

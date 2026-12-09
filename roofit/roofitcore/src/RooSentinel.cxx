@@ -32,9 +32,7 @@ installs an atexit() function that takes care of this
 
 #include "RooSentinel.h"
 #include "RooArgSet.h"
-#include "RooRealConstant.h"
 #include "RooResolutionModel.h"
-#include "RooExpensiveObjectCache.h"
 #include "RooDataSet.h"
 
 bool RooSentinel::_active = false ;

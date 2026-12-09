@@ -27,7 +27,6 @@ fast searches and comparisons.
 
 #include "RooNameReg.h"
 
-#include <iostream>
 #include <memory>
 using std::make_unique;
 

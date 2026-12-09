@@ -44,7 +44,6 @@
 ///
 
 #include "RooFormulaVar.h"
-#include "RooStreamParser.h"
 #include "RooMsgService.h"
 #include "RooFormulaUtils.h"
 #include "RooAbsRealLValue.h"

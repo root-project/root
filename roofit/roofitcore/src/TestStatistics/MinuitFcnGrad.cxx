@@ -13,9 +13,6 @@
 #include "MinuitFcnGrad.h"
 
 #include "RooMinimizer.h"
-#include "RooMsgService.h"
-#include "RooAbsPdf.h"
-#include "RooNaNPacker.h"
 
 #include <Minuit2/Minuit2Minimizer.h>
 #include <Minuit2/FCNBase.h>

@@ -50,7 +50,6 @@ RooFit messages can be evaluated or suppressed.
 
 #include "RooMsgService.h"
 
-#include <sys/types.h>
 #include "RooAbsArg.h"
 #include "RooCmdArg.h"
 #include "RooCmdConfig.h"
@@ -62,7 +61,6 @@ RooFit messages can be evaluated or suppressed.
 #include "TSystem.h"
 
 #include <fstream>
-#include <iomanip>
 
 using std::ofstream, std::ostream, std::string, std::vector, std::map;
 using namespace RooFit;

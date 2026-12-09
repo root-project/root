@@ -62,7 +62,6 @@ object onto a one-dimensional plot.
 #include "TAttFill.h"
 #include "TAttMarker.h"
 #include "TAttText.h"
-#include "TDirectoryFile.h"
 #include "TLegend.h"
 #include "strlcpy.h"
 

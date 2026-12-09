@@ -95,7 +95,6 @@
 #include "TClass.h"
 #include "TMath.h"
 
-#include <cmath>
 #include <complex>
 #include <iostream>
 #include <vector>

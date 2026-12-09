@@ -31,11 +31,9 @@ arguments.
 #include "RooAbsData.h"
 #include "RooAbsReal.h"
 #include "RooAbsPdf.h"
-#include "RooErrorHandler.h"
 #include "RooArgSet.h"
 #include "RooMsgService.h"
 #include "RooHelpers.h"
-#include "RooAbsCategoryLValue.h"
 
 
 

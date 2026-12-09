@@ -82,7 +82,6 @@ observable snapshots are stored in the dataset.
 #include "RooAbsData.h"
 
 #include "TBuffer.h"
-#include "TMath.h"
 #include "TTree.h"
 
 #include "RooFormulaUtils.h"

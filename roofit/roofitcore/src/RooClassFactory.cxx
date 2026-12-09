@@ -32,7 +32,6 @@ instantiate objects.
 #include "RooFactoryWSTool.h"
 #include "RooErrorHandler.h"
 #include "RooAbsReal.h"
-#include "RooAbsCategory.h"
 #include "RooArgList.h"
 #include "RooMsgService.h"
 #include "TInterpreter.h"

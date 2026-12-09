@@ -25,18 +25,13 @@
 #include "RooAbsMinimizerFcn.h"
 
 #include "RooAbsArg.h"
-#include "RooAbsPdf.h"
 #include "RooArgSet.h"
 #include "RooDataSet.h"
 #include "RooRealVar.h"
 #include "RooMsgService.h"
 #include "RooNaNPacker.h"
 
-#include "TClass.h"
-#include "TMatrixDSym.h"
-
 #include <fstream>
-#include <iomanip>
 
 RooAbsMinimizerFcn::RooAbsMinimizerFcn(RooArgList paramList, RooMinimizer *context) : _context{context}
 {

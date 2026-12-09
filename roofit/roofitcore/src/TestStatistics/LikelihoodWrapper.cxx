@@ -20,8 +20,6 @@
 
 #include <RooMsgService.h>
 
-#include "MinuitFcnGrad.h"
-
 // including derived classes for factory method
 #include "LikelihoodSerial.h"
 #ifdef ROOFIT_MULTIPROCESS

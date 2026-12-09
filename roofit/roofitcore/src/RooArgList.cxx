@@ -41,11 +41,8 @@
 #include "RooArgList.h"
 
 #include "RooStreamParser.h"
-#include "RooAbsCategoryLValue.h"
 #include "RooMsgService.h"
 #include "RooConstVar.h"
-
-#include <stdexcept>
 
 using std::endl, std::istream, std::ostream;
 

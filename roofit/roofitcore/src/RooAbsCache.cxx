@@ -28,7 +28,6 @@ mode changes and constant term optimization management calls.
 
 #include "RooAbsCache.h"
 #include "RooAbsArg.h"
-#include "RooArgList.h"
 
 
 

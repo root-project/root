@@ -14,7 +14,6 @@
 
 #include <RooMsgService.h>
 #include <RooDataSet.h>
-#include <RooDataHist.h>
 
 #include <TROOT.h>
 

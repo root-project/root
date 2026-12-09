@@ -12,24 +12,12 @@
 
 #include <RooHelpers.h>
 
-#include <RooAbsCategory.h>
 #include <RooAbsData.h>
-#include <RooAbsPdf.h>
 #include <RooAbsRealLValue.h>
-#include <RooArgList.h>
 #include <RooCategory.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
-#include <RooMultiPdf.h>
-#include <RooProdPdf.h>
-#include <RooRealSumPdf.h>
 #include <RooRealVar.h>
-#include <RooSimultaneous.h>
-
-#include <ROOT/StringUtils.hxx>
-#include <TClass.h>
-
-#include <unordered_map>
 
 namespace RooHelpers {
 

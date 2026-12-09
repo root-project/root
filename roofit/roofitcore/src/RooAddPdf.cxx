@@ -75,7 +75,6 @@ An (enforced) condition for this assumption is that each \f$ \mathrm{PDF}_i \f$ 
 #include <RooProduct.h>
 #include <RooRatio.h>
 #include <RooRealConstant.h>
-#include <RooRealProxy.h>
 #include <RooRealSumFunc.h>
 #include <RooRealSumPdf.h>
 #include <RooRealVar.h>

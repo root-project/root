@@ -30,12 +30,10 @@ implemented using the container denoted by RooAbsCollection::Storage_t.
 
 #include "TClass.h"
 #include "TRegexp.h"
-#include "RooStreamParser.h"
 #include "RooAbsRealLValue.h"
 #include "RooAbsCategoryLValue.h"
 #include "RooStringVar.h"
 #include "RooArgList.h"
-#include "RooLinkedListIter.h"
 #include "RooCmdConfig.h"
 #include "RooRealVar.h"
 #include "RooGlobalFunc.h"

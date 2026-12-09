@@ -32,7 +32,6 @@ for changes to trigger a refilling of the cache histogram.
 #include "RooMsgService.h"
 #include "RooDataHist.h"
 #include "RooHistPdf.h"
-#include "RooExpensiveObjectCache.h"
 #include "RooFit/Detail/RooNormalizedPdf.h"
 
 

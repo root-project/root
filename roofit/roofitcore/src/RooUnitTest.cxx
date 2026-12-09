@@ -44,7 +44,6 @@ Object          | function
 #include "RooDouble.h"
 #include "RooRandom.h"
 
-#include <TClass.h>
 #include <TDirectory.h>
 #include <TFile.h>
 

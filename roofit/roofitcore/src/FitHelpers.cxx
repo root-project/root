@@ -18,7 +18,6 @@
 #include <RooAbsPdf.h>
 #include <RooAbsReal.h>
 #include <RooAddition.h>
-#include <RooBatchCompute.h>
 #include <RooBinSamplingPdf.h>
 #include <RooCategory.h>
 #include <RooCmdConfig.h>

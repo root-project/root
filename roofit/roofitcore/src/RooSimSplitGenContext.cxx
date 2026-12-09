@@ -28,7 +28,6 @@ component pdfs.
 #include "RooSimultaneous.h"
 #include "RooRealProxy.h"
 #include "RooDataSet.h"
-#include "Roo1DTable.h"
 #include "RooCategory.h"
 #include "RooMsgService.h"
 #include "RooRandom.h"

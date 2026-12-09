@@ -30,7 +30,6 @@ Represents the product of a given set of RooAbsReal objects.
 #include "RooAbsCategory.h"
 #include "RooMsgService.h"
 
-#include <cmath>
 #include <memory>
 
 

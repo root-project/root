@@ -67,7 +67,6 @@ for single nodes.
 
 #include <RooAbsArg.h>
 
-#include <RooAbsCategoryLValue.h>
 #include <RooAbsData.h>
 #include <RooAbsDataStore.h>
 #include <RooArgProxy.h>
@@ -88,7 +87,6 @@ for single nodes.
 
 #include <TBuffer.h>
 #include <TClass.h>
-#include <TVirtualStreamerInfo.h>
 
 #include <algorithm>
 #include <cstring>
