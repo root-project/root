@@ -195,6 +195,7 @@ auto GETLISTTREE(TGFileBrowser *b)
 #include "TTimeStamp.h"
 
 #include <csignal>
+#include <memory>
 
 #include "TCanvas.h"
 #include "THStack.h"
@@ -241,20 +242,19 @@ const T &_or_func(const T &a, const T &b)
 /// \param name : the name to give the object
 /// \param title : the title to give the object
 
-xRooNode::xRooNode(const char *classname, const char *name, const char *title)
-   : xRooNode(name, std::shared_ptr<TObject>(TClass::GetClass(classname)
-                                                ? reinterpret_cast<TObject *>(TClass::GetClass(classname)->New())
-                                                : nullptr,
-                                             [](TObject *o) {
-                                                if (auto w = dynamic_cast<RooWorkspace *>(o); w) {
+xRooNode::xRooNode(const char *type, const char *name, const char *title)
+   : xRooNode(name, std::shared_ptr<TObject>(
+                       TClass::GetClass(type) ? reinterpret_cast<TObject *>(TClass::GetClass(type)->New()) : nullptr,
+                       [](TObject *o) {
+                          if (auto w = dynamic_cast<RooWorkspace *>(o); w) {
 #if ROOT_VERSION_CODE < ROOT_VERSION(6, 27, 00)
-                                                   w->_embeddedDataList.Delete();
+                             w->_embeddedDataList.Delete();
 #endif
-                                                   xRooNode(*w, std::make_shared<xRooNode>()).sterilize();
-                                                }
-                                                if (o)
-                                                   delete o;
-                                             }))
+                             xRooNode(*w, std::make_shared<xRooNode>()).sterilize();
+                          }
+                          if (o)
+                             delete o;
+                       }))
 {
    if (auto a = get<TNamed>(); a)
       a->SetName(name);
@@ -518,15 +518,17 @@ void xRooNode::_SetAttribute_(const char *name, const char *value)
    bool isBool = (v == "TRUE" || v == "FALSE");
    if (auto a = get<RooAbsArg>(); a) {
       if (value == nullptr || v == "NULLPTR") {
-         if (a->getAttribute(name))
+         if (a->getAttribute(name)) {
             a->setAttribute(name, false);
-         else if (a->getStringAttribute(name))
+         } else if (a->getStringAttribute(name)) {
             a->setStringAttribute(name, nullptr);
+         }
       } else {
-         if (isBool)
+         if (isBool) {
             a->setAttribute(name, (v == "TRUE"));
-         else
+         } else {
             a->setStringAttribute(name, value);
+         }
       }
    } else {
       RooArgList l = argList();
@@ -605,8 +607,9 @@ void xRooNode::Checked(TObject *obj, bool val)
                      ffr->ResetBit(1 << 20);
                   }
                }
-            } else
+            } else {
                _ws->allVars() = fr->floatParsInit();
+            }
          }
 
          TBrowser *b = nullptr;
@@ -644,8 +647,9 @@ void xRooNode::Checked(TObject *obj, bool val)
                                  if (first->IsOpen() &&
                                      (TString(first->GetText()) == "poi" || TString(first->GetText()) == "np")) {
                                     fb->DoubleClicked(first, 0);
-                                 } else
+                                 } else {
                                     rfunc(first);
+                                 }
                               } while ((first = first->GetNextSibling()));
                            }
                         };
@@ -804,8 +808,9 @@ void xRooNode::Browse(TBrowser *b)
                                        ? v->get<RooAbsArg>()->getStringAttribute("alias")
                                        : v->get()->GetName());
          }
-      } else if (v->get() && !v->get<TFile>() && !TString(v->GetName()).BeginsWith('/'))
+      } else if (v->get() && !v->get<TFile>() && !TString(v->GetName()).BeginsWith('/')) {
          _name = TString::Format("%s::%s", v->get()->ClassName(), _name.Data());
+      }
       if (auto _type = v->GetNodeType(); strlen(_type)) {
          // decided not to show const values until figure out how to update if value changes
          /*if (TString(_type)=="Const") _name += TString::Format(" [%s=%g]",_type,v->get<RooConstVar>()->getVal());
@@ -864,8 +869,9 @@ void xRooNode::Browse(TBrowser *b)
       if ((v->fFolder == "!np" || v->fFolder == "!poi")) {
          if (v->get<RooAbsArg>()->getAttribute("Constant")) {
             v->GetTreeItem(b)->SetColor(kGray);
-         } else
+         } else {
             v->GetTreeItem(b)->ClearColor();
+         }
       }
       if (auto _htr = v->get<RooStats::HypoTestResult>(); _htr) {
          // check for fit statuses
@@ -2916,8 +2922,9 @@ void xRooNode::Print(Option_t *opt) const
             if (depth != 0) {
                k->Print(sOpt + TString::Format("depth=%dindent=%d", depth - 1, iindent + 1));
             }
-         } else
+         } else {
             std::cout << " NULL " << std::endl;
+         }
       }
    }
    if (doCapture) {
@@ -3906,7 +3913,6 @@ xRooNode xRooNode::Vary(const xRooNode &child)
       if (cName.CountChar('=') != 1) {
          throw std::runtime_error("unsupported variation form");
       }
-      TString parName = cName(0, cName.Index('='));
       TString parVal = TString(cName(cName.Index('=') + 1, cName.Length()));
 
       // add parVal to categorical if not already there
@@ -4249,7 +4255,7 @@ void xRooNode::_fit_(const char *constParValues, const char *options)
          statusCodes += TString::Format("\n%s = %d", fr->statusLabelHistory(i), fr->statusCodeHistory(i));
       }
       // add poi to list of statusCodes too if was good fit
-      if(fr->status() == 0) {
+      if (fr->status() == 0) {
          auto _poi = poi();
          if (!_poi.empty()) {
             statusCodes += "\n\nPOI Post Fit Values\n-------------";
@@ -4374,7 +4380,7 @@ void xRooNode::_generate_(const char *datasetName, bool expected)
    }
 }
 
-void xRooNode::_scan_(const char *what, double nToys, const char *xvar, int nBinsX, double lowX,
+void xRooNode::_scan_(const char *what, double nToys, const char *xvar, int nPointsX, double lowX,
                       double highX /*, const char*, int, double, double*/, const char *constParValues,
                       const char *options)
 {
@@ -4438,7 +4444,7 @@ void xRooNode::_scan_(const char *what, double nToys, const char *xvar, int nBin
          }
       }
       hs.SetTitle(sWhat + " scan" + ((dsetName != "") ? TString::Format(" [data=%s]", dsetName.Data()) : ""));
-      int scanStatus = hs.scan(sWhat + " visualize", nBinsX, lowX, highX);
+      int scanStatus = hs.scan(sWhat + " visualize", nPointsX, lowX, highX);
       if (scanStatus != 0) {
          new TGMsgBox(
             gClient->GetRoot(),
@@ -4531,9 +4537,9 @@ void xRooNode::_SetContent_(double value)
             f.SetParName(i, c->GetName());
             if (v) {
                f.SetParLimits(i, v->getMin(), v->getMax());
-               if (v->isConstant())
+               if (v->isConstant()) {
                   f.FixParameter(i, v->getVal());
-               else {
+               } else {
                   f.SetParameter(i, v->getVal());
                   f.SetParError(i, v->getError());
                }
@@ -4557,7 +4563,8 @@ void xRooNode::_SetContent_(double value)
                auto v = dynamic_cast<RooRealVar *>(c);
                if (v) {
                   v->setVal(f.GetParameter(i));
-                  double low, high;
+                  double low;
+                  double high;
                   f.GetParLimits(i, low, high);
                   if (low == high) {
                      v->setConstant(low); // if low==high==0 then is not marked constant
@@ -4591,10 +4598,10 @@ bool xRooNode::SetBinContent(int bin, double value, const char *par, double parV
             auto _b = dynamic_cast<Axis2 *>(ax)->binning();
             if (_b->isUniform()) {
                TDirectory::TContext ctx{nullptr}; // No self-registration to directories
-               h.reset(new TH1D(GetName(), GetTitle(), _b->numBins(), _b->lowBound(), _b->highBound()));
+               h = std::make_shared<TH1D>(GetName(), GetTitle(), _b->numBins(), _b->lowBound(), _b->highBound());
             } else {
                TDirectory::TContext ctx{nullptr}; // No self-registration to directories
-               h.reset(new TH1D(GetName(), GetTitle(), _b->numBins(), _b->array()));
+               h = std::make_shared<TH1D>(GetName(), GetTitle(), _b->numBins(), _b->array());
             }
             h->SetOption("nostyle"); // don't transfer style when added
             h->GetXaxis()->SetName(TString::Format("%s;%s", ax->GetParent()->GetName(), ax->GetName()));
@@ -5218,8 +5225,9 @@ std::shared_ptr<TObject> xRooNode::convertForAcquisition(xRooNode &acquirer, con
             varName = ax->GetParent()->GetName();
             // TODO: check the binning is consistent before using - at least will check nBins below
             binningName = ax->GetName();
-         } else if (acquirer.obs().size() == 1)
+         } else if (acquirer.obs().size() == 1) {
             varName = acquirer.obs().at(0)->get()->GetName(); // TODO what if no obs but Xaxis var is defined?
+         }
       }
       auto x = acquirer.acquire<RooRealVar>(varName, h->GetXaxis()->GetTitle(), h->GetXaxis()->GetXmin(),
                                             h->GetXaxis()->GetXmax());
@@ -6694,7 +6702,7 @@ xRooNode xRooNode::factors() const
       int _npdfs = p->pdfList().size();
       for (auto &o : p->pdfList()) {
          out.emplace_back(std::make_shared<xRooNode>(*o, *this));
-         if (_npdfs > 5 && o != _main.get() && out.back()->robs().size() == 0) // constraints have no robs in them
+         if (_npdfs > 5 && o != _main.get() && out.back()->robs().empty()) // constraints have no robs in them
             out.back()->fFolder = "!constraints";
       }
    } else if (auto p2 = get<RooProduct>(); p2) {
@@ -7261,8 +7269,9 @@ void xRooNode::SetFitResult(const xRooNode &fr)
 {
    if (auto _fr = fr.get<const RooFitResult>()) {
       SetFitResult(_fr);
-   } else
+   } else {
       throw std::runtime_error("Not a RooFitResult");
+   }
 }
 
 xRooNode xRooNode::fitResult(const char *opt) const
@@ -7651,7 +7660,7 @@ xRooNode xRooNode::generate(const xRooNode &fr, bool expected, int seed)
          }
       }
       if (hasDeselected) {
-         std::string dsetName = "";
+         std::string dsetName;
          if (!fromds.empty()) {
             // use the first selected dataset as protodata
             auto _dsets = datasets();
@@ -7757,7 +7766,9 @@ xRooNLLVar xRooNode::nll(const xRooNode &_data, const RooLinkedList &opts) const
    if (!get<RooAbsPdf>()) {
       // before giving up, if this is a workspace we can proceed if we only have one model or pdf
       if (get<RooWorkspace>()) {
-         std::shared_ptr<xRooNode> mainPdf, mainModel, otherPdf;
+         std::shared_ptr<xRooNode> mainPdf;
+         std::shared_ptr<xRooNode> mainModel;
+         std::shared_ptr<xRooNode> otherPdf;
          for (auto &c : const_cast<xRooNode *>(this)->browse()) {
             if (c->get<RooAbsPdf>()) {
                if (!mainPdf) {
@@ -8273,7 +8284,8 @@ std::vector<double> new_getPropagatedErrors(const RooAbsReal &f, const RooFitRes
    // parameter - i.e. the column of the Jacobian times the parameter error.
    std::vector<TVectorD> F(nBins, TVectorD(nPars));
 
-   std::vector<double> plusVar(nBins), minusVar(nBins);
+   std::vector<double> plusVar(nBins);
+   std::vector<double> minusVar(nBins);
 
    double ERROR_FACTOR = 1.;
    for (size_t ivar = 0; ivar < nPars; ivar++) {
@@ -8282,19 +8294,19 @@ std::vector<double> new_getPropagatedErrors(const RooAbsReal &f, const RooFitRes
       auto *frrrv = static_cast<RooRealVar *>(fr.floatParsFinal().find(rrv));
 
       double cenVal = rrv.getVal();
-      ERROR_FACTOR = 1;//(1e-2)*std::max(1.,std::abs(cenVal));
+      ERROR_FACTOR = 1; //(1e-2)*std::max(1.,std::abs(cenVal));
 
       if (asymHi || asymLo) {
          double errValHi = frrrv->getErrorHi();
-         rrv.setVal(errValHi > 0 ? std::min(cenVal + errValHi*ERROR_FACTOR, rrv.getMax())
-                                 : std::max(cenVal + errValHi*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(errValHi > 0 ? std::min(cenVal + errValHi * ERROR_FACTOR, rrv.getMax())
+                                 : std::max(cenVal + errValHi * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             plusVar[k] = f.getVal(nset);
          }
          double errValLo = frrrv->getErrorLo();
-         rrv.setVal(errValLo > 0 ? std::min(cenVal + errValLo*ERROR_FACTOR, rrv.getMax())
-                                 : std::max(cenVal + errValLo*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(errValLo > 0 ? std::min(cenVal + errValLo * ERROR_FACTOR, rrv.getMax())
+                                 : std::max(cenVal + errValLo * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             minusVar[k] = f.getVal(nset);
@@ -8315,15 +8327,15 @@ std::vector<double> new_getPropagatedErrors(const RooAbsReal &f, const RooFitRes
             F[k][ivar] = (hi - lo) * 0.5 / ERROR_FACTOR;
          }
       } else {
-         double errVal = sqrt(V(ivar, ivar));//frrrv->getError(); //sqrt(V(ivar, ivar));
+         double errVal = sqrt(V(ivar, ivar)); // frrrv->getError(); //sqrt(V(ivar, ivar));
          // Make Plus variation
-         rrv.setVal(std::min(cenVal + errVal*ERROR_FACTOR, rrv.getMax()));
+         rrv.setVal(std::min(cenVal + errVal * ERROR_FACTOR, rrv.getMax()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             plusVar[k] = f.getVal(nset);
          }
          // Make Minus variation
-         rrv.setVal(std::max(cenVal - errVal*ERROR_FACTOR, rrv.getMin()));
+         rrv.setVal(std::max(cenVal - errVal * ERROR_FACTOR, rrv.getMin()));
          for (size_t k = 0; k < nBins; k++) {
             setBin(bins[k]);
             minusVar[k] = f.getVal(nset);
@@ -8706,7 +8718,8 @@ xRooNode xRooNode::histo(const xRooNode &vars, const xRooNode &fr, bool content,
 {
 
    if (!vars.fComp && strlen(vars.GetName())) {
-      return histo(xRooNode::vars().reduced(vars.GetName()), fr, content, errors,stack,errorsHi,errorsLo,nErrorToys);
+      return histo(xRooNode::vars().reduced(vars.GetName()), fr, content, errors, stack, errorsHi, errorsLo,
+                   nErrorToys);
    }
 
    xRooNode out(TString::Format("%s.histo", GetName()), nullptr, *this);
@@ -9136,7 +9149,7 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       // so that it is drawn over the top of the error band
       // note that this means GetBinContent on returned histogram will return midpoint of the up and down error
       auto l = static_cast<TH1 *>(h->Clone("nominal"));
-      l->SetDirectory(0);
+      l->SetDirectory(nullptr);
       l->SetFillStyle(0);
       h->GetListOfFunctions()->Add(l, (setInterp) ? "lsame" : "histsame");
       h->SetOption(setInterp ? "e3" : "e2"); // default draw option E2 or E3 so error band shown .. could have used
@@ -9162,7 +9175,7 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       errorParsSnap.reset(errorPars->snapshot());
       auto l = static_cast<TH1 *>(h->Clone("toys"));
       l->Reset(); // removes any functions
-      l->SetDirectory(0);
+      l->SetDirectory(nullptr);
       h->GetListOfFunctions()->Add(
          l, "histsame"); // ensures just this empty hist will be drawn, and not each individual toy
 
@@ -9176,7 +9189,7 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       TH1 *main_h = h;
       if (toy > 0) {
          h = static_cast<TH1 *>(main_h->Clone(TString::Format("toy_%d", toy)));
-         h->SetDirectory(0);
+         h->SetDirectory(nullptr);
          h->Reset();
          static_cast<TH1 *>(main_h->GetListOfFunctions()->FindObject("toys"))->GetListOfFunctions()->Add(h);
          // randomize the parameter values according to the fr's covariance matrix
@@ -9351,7 +9364,8 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
             vals.push_back(
                static_cast<TH1 *>(h->FindObject("toys")->FindObject(TString::Format("toy_%d", j)))->GetBinContent(i));
          }
-         double upVal, downVal;
+         double upVal;
+         double downVal;
          if (errorsLo || errorsHi) {
             std::sort(vals.begin(), vals.end());
             upVal = vals.at(std::floor(vals.size() * ROOT::Math::gaussian_cdf(1)));
@@ -9420,6 +9434,17 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
 
    if (errors) {
       delete fr;
+      // check if all bins have no error, if that is case then clear fill style
+      bool hasErr = false;
+      for (int i = 1; i <= h->GetNbinsX(); i++) {
+         if (h->GetBinError(i)) {
+            hasErr = true;
+            break;
+         }
+      }
+      if (!hasErr) {
+         h->SetFillStyle(0);
+      }
    }
 
    // build a stack unless not requested
@@ -9432,7 +9457,6 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       hCopy->SetStats(false);
       h->GetListOfFunctions()->Add(hCopy, TString(h->GetOption()) + "same");
       h->GetListOfFunctions()->Add(hCopy, "axissame"); // prevents stack covering axis
-      TString dOpt = (setInterp) ? "LF2" : "";         // should become lf2 if interpolation of histogram is appropriate
 
       const xRooNode *rarNode = this;
       RooAbsReal *sf = nullptr;
@@ -9445,7 +9469,6 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
 
       THStack *stack = new THStack("stack", TString::Format("%s;%s", rar->GetTitle(), h->GetXaxis()->GetTitle()));
       int count = 0;
-      std::map<std::string, int> colorByTitle; // TODO: should fill from any existing legend
       std::set<std::string> allTitles;
       bool titleMatchName = true;
       std::map<std::string, TH1 *> histGroups;
@@ -9563,6 +9586,7 @@ TH1 *xRooNode::BuildHistogram(RooAbsLValue *v, bool empty, bool errors, int binS
       }
 
       // pull histograms in their order
+      hhs.reserve(ordered_hhs.size());
       for (auto &[_, hh] : ordered_hhs) {
          hhs.push_back(hh);
       }
@@ -9969,7 +9993,7 @@ TLegend *getLegend(bool create = true, bool doPaint = false)
 
 std::string formatLegendString(const std::string &s)
 {
-   auto i = s.find("\n");
+   auto i = s.find('\n');
    if (i == std::string::npos) {
       return s;
    }
@@ -10165,8 +10189,9 @@ void xRooNode::Draw(Option_t *opt)
             for (double x = min; x <= max; x += (max - min) / (nBins - 1)) {
                xPoints.push_back(x);
             }
-         } else if (nBins == 1)
+         } else if (nBins == 1) {
             xPoints.push_back((min + max) / 2.);
+         }
       }
       v = getObject<RooAbsLValue>(varName.Data()).get();
       if (!v) {
@@ -11491,7 +11516,6 @@ void xRooNode::Draw(Option_t *opt)
       if (auto _pad = dynamic_cast<TPad *>(gPad->FindObject("auxPad")); _pad) {
          if (auto h = dynamic_cast<TH1 *>(_pad->GetPrimitive("auxHist")); h) {
             TString histName = h->GetTitle(); // split it by | char
-            TString histType = histName(histName.Index('|') + 1, histName.Length());
             histName = histName(0, histName.Index('|'));
             if (auto mainHist = dynamic_cast<TH1 *>(gPad->GetPrimitive(histName));
                 mainHist && auxFunctions.find(h->GetYaxis()->GetTitle()) != auxFunctions.end()) {
@@ -11681,10 +11705,11 @@ void xRooNode::Draw(Option_t *opt)
    }
    h->SetBit(kCanDelete);
 
-   if (!v)
+   if (!v) {
       v = getObject<RooAbsLValue>(h->GetXaxis()->IsAlphanumeric() ? h->GetXaxis()->GetTimeFormatOnly()
                                                                   : h->GetXaxis()->GetName())
              .get();
+   }
    RooAbsArg *vv = (v) ? dynamic_cast<RooAbsArg *>(v) : rar;
    if (h->GetXaxis()->IsAlphanumeric()) {
       // do this to get bin labels
@@ -12317,7 +12342,6 @@ void xRooNode::Draw(Option_t *opt)
       if (auto hr = dynamic_cast<TH1 *>(ratioPad->GetPrimitive("auxHist"));
           hr && auxFunctions.find(hr->GetYaxis()->GetTitle()) != auxFunctions.end()) {
          TString histName = hr->GetTitle(); // split it by | char
-         TString histType = histName(histName.Index('|') + 1, histName.Length());
          histName = histName(0, histName.Index('|'));
 
          if (auto hnom = dynamic_cast<TH1 *>(gPad->GetPrimitive(histName)); hnom) {
@@ -12434,7 +12458,14 @@ void xRooNode::SaveAs(const char *filename, Option_t *option) const
 
    } else if (auto w = get<RooWorkspace>(); w) {
       // ensure the current color set is saved in the workspace
-      w->import(*gROOT->GetListOfColors(), true);
+      // so not overwrite existing list of colors though, as will invalidate our existing node
+      auto colors = gROOT->GetListOfColors();
+      if (auto currentCols = dynamic_cast<TObjArray *>(w->genobj(colors->GetName()))) {
+         currentCols->RemoveAll();
+         currentCols->AddAll(colors); // maybe need to clone colors??
+      } else {
+         w->import(*gROOT->GetListOfColors(), false);
+      }
 
       if (sFilename.EndsWith(".json")) {
 #if ROOT_VERSION_CODE >= ROOT_VERSION(6, 26, 00)
@@ -12671,7 +12702,7 @@ xRooNode::IntegralAndError(const xRooNode &fr, const char *rangeName, int nToys,
 }
 
 std::vector<double>
-xRooNode::GetBinErrors(int binStart, int binEnd, const xRooNode &_fr, int nToys, bool errorHi, bool errorLo) const
+xRooNode::GetBinErrors(int binStart, int binEnd, const xRooNode &_fr, int nToys, bool errorsHi, bool errorsLo) const
 {
    // note: so far this method is inconsistent with the BuildHistogram in ways:
    // no projection over other variables
@@ -12683,12 +12714,12 @@ xRooNode::GetBinErrors(int binStart, int binEnd, const xRooNode &_fr, int nToys,
       if (binStart != binEnd || !fParent) {
          throw std::runtime_error(TString::Format("%s is a bin - only has one value", GetName()));
       }
-      return fParent->GetBinErrors(fBinNumber, fBinNumber, _fr, nToys, errorHi, errorLo);
+      return fParent->GetBinErrors(fBinNumber, fBinNumber, _fr, nToys, errorsHi, errorsLo);
    }
 
    std::vector<double> out;
 
-   auto _hist = BuildHistogram(nullptr, true, true, binStart, binEnd, _fr, errorHi, errorLo, nToys);
+   auto _hist = BuildHistogram(nullptr, true, true, binStart, binEnd, _fr, errorsHi, errorsLo, nToys);
    if (!_hist)
       return out;
    if (binEnd == 0) {
@@ -12698,7 +12729,7 @@ xRooNode::GetBinErrors(int binStart, int binEnd, const xRooNode &_fr, int nToys,
       binEnd = 1; // done an integral, so histogram has only 1 bin
    }
    for (int bin = binStart; bin <= binEnd; bin++) {
-      out.push_back(((errorLo && !errorHi) ? (-1.) : 1.) *
+      out.push_back(((errorsLo && !errorsHi) ? (-1.) : 1.) *
                     _hist->GetBinError(bin)); // using same convention as RooFit that Lo errors are negative
    }
    delete _hist;
@@ -12835,10 +12866,11 @@ std::string cling::printValue(const XROOFIT_NAMESPACE_NAME::xRooNode *v)
       size_t left = v->size();
       for (auto n : *v) {
          left--;
-         if (!out.empty())
+         if (!out.empty()) {
             out += ",";
-         else
+         } else {
             out += "{";
+         }
          out += n->GetName();
          if (out.length() > 100 && left > 0) {
             out += TString::Format(",... and %lu more", left);

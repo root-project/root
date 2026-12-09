@@ -559,7 +559,6 @@ public:
 
 END_XROOFIT_NAMESPACE
 
-
 namespace cling {
 std::string printValue(const XROOFIT_NAMESPACE_NAME::xRooNode *val);
 }
