@@ -55,13 +55,18 @@ endif()
 
 # only newer curl support websockets - so test version
 # curl introduce support from 8.11 but it works reliably only with 8.18
+# not all curl builds include all features
 if(CURL_CLI_OUTPUT MATCHES "curl ([0-9]+\\.[0-9]+\\.[0-9]+)")
   set(CURL_CLI_VERSION "${CMAKE_MATCH_1}")
   message(STATUS "Found curl ${CURL_CLI_VERSION} for http server tests")
   if(CURL_CLI_VERSION VERSION_GREATER_EQUAL "7.50.0")
-    ROOT_ADD_GTEST(testUnixSocket test_xsocket.cxx LIBRARIES RHTTP RHTTPSniff Hist)
+    if(CURL_CLI_OUTPUT MATCHES "Features:[^\n]*[ \t]UnixSockets([ \t\r\n]|$)")
+      ROOT_ADD_GTEST(testUnixSocket test_xsocket.cxx LIBRARIES RHTTP RHTTPSniff Hist)
+    endif()
   endif()
   if(CURL_CLI_VERSION VERSION_GREATER_EQUAL "8.18.0")
-    ROOT_ADD_GTEST(testWebSocket test_websocket.cxx LIBRARIES RHTTP Hist)
+    if (CURL_CLI_OUTPUT MATCHES "Protocols:[^\n]*[ \t]ws([ \t\r\n]|$)")
+      ROOT_ADD_GTEST(testWebSocket test_websocket.cxx LIBRARIES RHTTP Hist)
+    endif()
   endif()
 endif()
