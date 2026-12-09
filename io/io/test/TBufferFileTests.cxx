@@ -8,6 +8,8 @@
 #include "TInterpreter.h"
 #include "TKey.h"
 #include "TNamed.h"
+#include "TStreamerElement.h"
+#include "TVirtualStreamerInfo.h"
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -158,6 +160,85 @@ TEST(TBufferFile, ArrayLengthTruncatedBuffer)
       EXPECT_EQ(rbuf.ReadArrayFloat16(out), 0);
       EXPECT_EQ(out, nullptr);
       delete[] out;
+   }
+}
+
+// Float16_t and Double32_t elements take 3 or 4 bytes in the buffer depending on the encoding. A buffer that
+// holds 3 bytes per element must not be accepted when the encoding needs 4 bytes per element.
+TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
+{
+   constexpr Long64_t n       = 4;
+   const Double_t     data[n] = {1., 2., 3., 4.};
+   TStreamerBasicType float16WithRange("f", "[0,10,20]", 0, TVirtualStreamerInfo::kFloat16, "Float16_t");
+   TStreamerBasicType double32WithRange("d", "[0,10,20]", 0, TVirtualStreamerInfo::kDouble32, "Double32_t");
+   ASSERT_NE(float16WithRange.GetFactor(), 0.);
+   ASSERT_NE(double32WithRange.GetFactor(), 0.);
+
+   // The underlying array holds the 4 elements, but the buffer is told about only 3 bytes per element.
+   TBufferFile wbuf(TBuffer::kWrite);
+   wbuf.WriteFastArrayDouble32(data, n);
+   ASSERT_EQ(wbuf.Length(), 4 * n);
+   const Int_t truncated = 3 * n;
+
+#define EXPECT_NOT_READ(Type, call)                                       \
+   {                                                                      \
+      TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE); \
+      Type        out[n] = {-1, -1, -1, -1};                              \
+      rbuf.call;                                                          \
+      EXPECT_EQ(rbuf.Length(), 0) << #call;                               \
+      for (Long64_t i = 0; i < n; ++i)                                    \
+         EXPECT_EQ(out[i], -1) << #call;                                  \
+   }
+
+   EXPECT_NOT_READ(Float_t, ReadFastArrayWithFactor(out, n, 1., 0.));
+   EXPECT_NOT_READ(Float_t, ReadFastArrayFloat16(out, n, &float16WithRange));
+   EXPECT_NOT_READ(Double_t, ReadFastArrayWithFactor(out, n, 1., 0.));
+   EXPECT_NOT_READ(Double_t, ReadFastArrayWithNbits(out, n, 0));
+   EXPECT_NOT_READ(Double_t, ReadFastArrayDouble32(out, n));
+   EXPECT_NOT_READ(Double_t, ReadFastArrayDouble32(out, n, &double32WithRange));
+
+#undef EXPECT_NOT_READ
+
+   // The encodings using 3 bytes per element are still read.
+   {
+      TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE);
+      Float_t     out[n];
+      rbuf.ReadFastArrayFloat16(out, n);
+      EXPECT_EQ(rbuf.Length(), truncated);
+   }
+   {
+      TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE);
+      Double_t    out[n];
+      rbuf.ReadFastArrayWithNbits(out, n, 12);
+      EXPECT_EQ(rbuf.Length(), truncated);
+   }
+
+   // And so is a complete buffer.
+   {
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      Double_t    out[n] = {-1., -1., -1., -1.};
+      rbuf.ReadFastArrayDouble32(out, n);
+      EXPECT_EQ(rbuf.Length(), wbuf.Length());
+      for (Long64_t i = 0; i < n; ++i)
+         EXPECT_EQ(out[i], data[i]);
+   }
+
+   // The functions allocating the array must apply the same limit.
+   {
+      TBufferFile wbufWithCount(TBuffer::kWrite);
+      wbufWithCount.WriteArrayDouble32(data, n);
+      ASSERT_EQ(wbufWithCount.Length(), static_cast<Int_t>(sizeof(Int_t)) + 4 * n);
+
+      TBufferFile rbuf(TBuffer::kRead, sizeof(Int_t) + truncated, wbufWithCount.Buffer(), kFALSE);
+      Double_t   *out = nullptr;
+      EXPECT_EQ(rbuf.ReadArrayDouble32(out), 0);
+      EXPECT_EQ(out, nullptr);
+      delete[] out;
+
+      rbuf.SetBufferOffset(0);
+      Double_t outStatic[n] = {-1., -1., -1., -1.};
+      EXPECT_EQ(rbuf.ReadStaticArrayDouble32(outStatic), 0);
+      EXPECT_EQ(outStatic[0], -1.);
    }
 }
 
