@@ -109,6 +109,17 @@ void REveScene::AddCommand(const std::string &name, const std::string &icon, con
    }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Whether a command was added with this element and exactly this action.
+
+bool REveScene::HasCommand(ElementId_t element_id, const std::string &action) const
+{
+   for (auto &cmd : fCommands)
+      if (cmd.fElementId == element_id && cmd.fAction == action)
+         return true;
+   return false;
+}
+
 void REveScene::BeginAcceptingChanges()
 {
    if (fAcceptingChanges) return;

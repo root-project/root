@@ -48,6 +48,9 @@ management, rendering control and list-tree item management.
 
 Class of acceptable children can be limited by setting the
 fChildClass member.
+
+Methods that clients call through MIRs follow the rules described at the top
+of REveMirProcessing.cxx.
 */
 
 ////////////////////////////////////////////////////////////////////////////////

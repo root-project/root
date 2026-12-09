@@ -32,10 +32,10 @@ public:
    void SetCollection(const REveDataCollection *col) { fCollection = col; }
    const REveDataCollection *GetCollection() const { return fCollection; }
 
-   void PrintTable();
+   void PrintTable(); // MIR{}
    Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 
-   void AddNewColumn(const std::string& expr, const std::string& title, int prec = 2);
+   void AddNewColumn(const std::string &expr, const std::string &title, int prec = 2); // MIR{expr}
 };
 
 //==============================================================================

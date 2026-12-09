@@ -166,7 +166,10 @@ void REveUtil::LoadMacro(const char* mac)
 /// Verify a filter or table expression before it is compiled as the body of
 /// `[](T* p){ const T &i=*p; return (expr); }`. The expression may use:
 ///
-/// - the item `i`, and members of anything through `.` and `->`;
+/// - the item `i`, and members of anything through `.` and `->`, except
+///   members named SaveAs, Write, Print, Dump, Inspect, ls, Draw, DrawClone,
+///   Paint, Browse, Execute and SavePrimitive: the TObject members that write,
+///   print, draw or call by name, some of them const;
 /// - numbers, true, false, parentheses, brackets, `?:`, commas, and the
 ///   operators except assignments, `++`, `--` and the address-of `&`;
 /// - casts written `(type)`, with bool, int, unsigned, long, short, float or
@@ -184,6 +187,10 @@ bool REveUtil::VerifyObjectFilterOrTableExpression(std::string_view expr)
       "i",    "true",  "false", "abs",  "fabs", "sqrt", "cbrt",  "pow",  "exp",   "log",   "log10",   "log2",
       "sin",  "cos",   "tan",   "asin", "acos", "atan", "atan2", "sinh", "cosh",  "tanh",  "hypot",   "floor",
       "ceil", "round", "trunc", "fmod", "min",  "max",  "fmin",  "fmax", "isnan", "isinf", "isfinite"};
+
+   static const std::set<std::string_view> refused_members{"SaveAs",  "Write",  "Print",   "Dump",
+                                                           "Inspect", "ls",     "Draw",    "DrawClone",
+                                                           "Paint",   "Browse", "Execute", "SavePrimitive"};
 
    static const std::set<std::string_view> type_words{"bool", "int", "unsigned", "long", "short", "float", "double"};
 
@@ -278,7 +285,7 @@ bool REveUtil::VerifyObjectFilterOrTableExpression(std::string_view expr)
          }
          bool ok = false;
          switch (before) {
-         case kMember: ok = true; break;
+         case kMember: ok = !refused_members.count(w); break;
          case kTMathScope: ok = true; break;
          case kStdScope: ok = w != "i" && allowed_words.count(w); break;
          case kOther: ok = allowed_words.count(w) || w == "std" || w == "TMath"; break;

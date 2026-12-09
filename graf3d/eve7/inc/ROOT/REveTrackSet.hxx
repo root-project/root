@@ -102,8 +102,8 @@ public:
    Float_t GetStrokePt(int k) const { return fPt.at(k); }
    Float_t GetStrokeEta(int k) const { return fEta.at(k); }
 
-   void SelectByPt(Float_t min_pt, Float_t max_pt);
-   void SelectByEta(Float_t min_eta, Float_t max_eta);
+   void SelectByPt(Float_t min_pt, Float_t max_pt);    // MIR{}
+   void SelectByEta(Float_t min_eta, Float_t max_eta); // MIR{}
    Float_t GetMinPt() const { return fMinPt; }
    Float_t GetMaxPt() const { return fMaxPt; }
    Float_t GetMinEta() const { return fMinEta; }
@@ -122,7 +122,7 @@ public:
 
    static unsigned RGBA(Color_t c) { return REveZLinesData::RGBA(c); }
 
-   void NewShapePicked(int strokeIdx, Int_t selectionId, bool multi);
+   void NewShapePicked(int strokeIdx, Int_t selectionId, bool multi); // MIR{}
 
    using REveElement::GetHighlightTooltip;
    std::string GetHighlightTooltip(const std::set<int> &secondary_idcs) const override;

@@ -100,7 +100,7 @@ public:
    void SetDisplayedCollection(ElementId_t);
    ElementId_t GetDisplayedCollection() const  { return fDisplayedCollection; }
 
-   void AddNewColumnToCurrentCollection(const char* expr, const char* title, int prec = 2);
+   void AddNewColumnToCurrentCollection(const char *expr, const char *title, int prec = 2); // MIR{expr}
 
    void AddDelegate(Delegate_t d) { fDelegates.push_back(d); }
 

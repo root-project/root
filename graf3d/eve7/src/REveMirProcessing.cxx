@@ -8,15 +8,73 @@
  * For the list of contributors see $ROOTSYS/README/CREDITS.             *
  *************************************************************************/
 
-// REveManager::ExecuteMIR(): a method invocation request from a client is read
-// and checked here, then called with its arguments passed as typed values.
+// Method invocation requests (MIRs)
+//
+// A client calls a method of an element by sending the element's id, its class
+// and a call string, "Method(arg, ...)". REveManager::ExecuteMIR() reads the
+// call string, decides whether the method may be called, and calls it.
 //
 // The class of a MIR must be the class of the element or one of its bases.
 // The method is looked up in that class and called on the subobject of the
-// class that declares the method; a virtual method runs the override.
+// class that declares the method; a virtual method runs the override. The
+// manager is not a MIR target; element id 0 is refused.
+//
+// Arguments are read as literals and passed as typed values, never as text to
+// the interpreter: integers, floating-point numbers, true and false, and
+// double-quoted strings with the escapes \" \\ \n \t \r \b \f, plus (UChar_t)n
+// and TColor::GetColor(r, g, b), which the GED sends. A number goes only to a
+// fundamental or enum parameter, a string only to const char*, std::string,
+// TString or std::string_view. A number written with a fraction or an exponent
+// goes to an integer or enum parameter only when its value is an integer. A
+// call that does not fit is logged and not made.
+//
+// A floating-point argument of a method without MIR{range=lo:hi} is clamped to
+// |x| <= 1e10. REve's arithmetic then stays finite, so that no infinity
+// reaches the JSON or the render data.
+//
+// A public non-static method may be called when one of these holds:
+// - It is an automatic setter: named Set and an upper-case letter, returning
+//   void, with at least one parameter, all of them fundamental or enum types,
+//   and declared by a REve class, TAttLine or TAttMarker.
+// - Its declaration has a trailing comment with MIR{...}, or the method of the
+//   same name and parameter types in a base class has one:
+//     MIR{}      a plain call;
+//     MIR{expr}  an argument is a filter, column or tooltip expression;
+//     MIR{file}  an argument is a path, a URL or a class name; refused when the
+//                manager is in public mode (REveManager::SetHttpPublic()).
+//     MIR{refuse}       never called, also when it is an automatic setter;
+//     MIR{range=lo:hi}  a method with one number parameter; the argument is
+//                       clamped into [lo, hi] before the call. C++ callers are
+//                       not clamped.
+//   A marker with an unknown or malformed tag refuses the call. A range on a
+//   method that does not take exactly one number is logged as an error at the
+//   first call, and the method is refused.
+// - The element and the call string match a command added with
+//   REveScene::AddCommand().
+// The decision for each method and the types of its parameters are kept in a
+// map keyed by its TMethod; commands and public mode are checked on every call.
+//
+// Marking a method:
+// - An automatic setter needs no marker.
+// - A method with a string parameter needs one. The string can reach a sink
+//   after it is stored: the interpreter, a file name, HTML in the browser.
+//   The marker states that every such sink handles the string.
+// - Strings shown in the browser are escaped where they are shown (nlohmann
+//   JSON, UI5 controls, RenderCore's ZText), so a stored string stays plain
+//   data.
+// - A string that is compiled: MIR{expr}. The method checks the string with
+//   REveUtil::VerifyObjectFilterOrTableExpression() and compiles the string
+//   with the item bound as const.
+// - A string that names a file or a URL to read, or a class: MIR{file}.
+// - Not marked: methods that pass a string to the interpreter, write files at
+//   a given path, or destroy elements.
+// - A public setter that only C++ may call: MIR{refuse}.
+// - A setter whose argument bounds a loop, a size, a divisor or a depth:
+//   MIR{range=lo:hi}, with the limits of the GED's slider where it has one.
 
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveElement.hxx>
+#include <ROOT/REveScene.hxx>
 #include <ROOT/RLogger.hxx>
 
 #include "TBaseClass.h"
@@ -30,16 +88,22 @@
 #include "TString.h"
 #include "TVirtualMutex.h"
 
+#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstring>
 #include <deque>
 #include <limits>
 #include <locale>
 #include <map>
+#include <memory>
+#include <regex>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 using namespace ROOT::Experimental;
@@ -47,29 +111,296 @@ namespace REX = ROOT::Experimental;
 
 namespace {
 
-/// The class types that take a string argument, by value or by const
-/// reference, as they appear in normalized type names.
-enum class EStringType {
-   kStdString,
-   kTString,
-   kStringView
+////////////////////////////////////////////////////////////////////////////////
+/// What a parameter of a method takes from a MIR, found from its type.
+
+struct MirParam {
+   enum EKind {
+      kNone,      ///< takes no argument of a MIR
+      kArray,     ///< an array, which is not passed
+      kNumber,    ///< a number or a boolean, to a fundamental or an enum type
+      kCharPtr,   ///< a string, to const char*
+      kStdString, ///< a string, to std::string by value or by reference
+      kTString,   ///< a string, to TString by value or by reference
+      kStringView ///< a string, to std::string_view by value or by reference
+   };
+   EKind fKind{kNone};
+   bool fReal{false}; ///< kNumber to a floating-point type
+   std::string fType; ///< the normalized type name, for messages
 };
 
-const std::map<std::string, EStringType> gStringTypes{{"string", EStringType::kStdString},
-                                                      {"std::string", EStringType::kStdString},
-                                                      {"TString", EStringType::kTString},
-                                                      {"string_view", EStringType::kStringView},
-                                                      {"std::string_view", EStringType::kStringView}};
+/// The class types that take a string argument, by value or by const
+/// reference, as they appear in normalized type names.
+const std::map<std::string, MirParam::EKind> gStringTypes{{"string", MirParam::kStdString},
+                                                          {"std::string", MirParam::kStdString},
+                                                          {"TString", MirParam::kTString},
+                                                          {"string_view", MirParam::kStringView},
+                                                          {"std::string_view", MirParam::kStringView}};
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Whether a MIR may call `meth`: a public member function of the object,
-/// not static, and not a constructor, destructor, conversion or operator.
+/// The type of a parameter without const, references, pointers and blanks,
+/// for comparison with the string types. `n_ptr` returns the pointer levels.
 
-bool IsMIRCallable(const TFunction &meth)
+std::string BareTypeName(const std::string &type, int &n_ptr)
+{
+   std::string s;
+   n_ptr = 0;
+   size_t i = 0;
+   while (i < type.size()) {
+      if (type.compare(i, 5, "const") == 0 &&
+          (i + 5 == type.size() || !(std::isalnum((unsigned char)type[i + 5]) || type[i + 5] == '_')) &&
+          (i == 0 || !(std::isalnum((unsigned char)type[i - 1]) || type[i - 1] == '_'))) {
+         i += 5;
+         continue;
+      }
+      char c = type[i++];
+      if (c == '*')
+         ++n_ptr;
+      else if (c != '&' && c != ' ')
+         s += c;
+   }
+   return s;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// What the parameter `ma` takes from a MIR.
+
+MirParam ReadParam(TMethodArg *ma)
+{
+   MirParam p;
+   if (!ma)
+      return p;
+   const long prop = ma->Property();
+   p.fType = ma->GetTypeNormalizedName();
+   int n_ptr = 0;
+   const std::string bare = BareTypeName(p.fType, n_ptr);
+   const bool is_ref = prop & kIsReference;
+   auto st = gStringTypes.find(bare);
+   if (prop & kIsArray)
+      p.fKind = MirParam::kArray;
+   else if (n_ptr == 1 && !is_ref && bare == "char")
+      p.fKind = MirParam::kCharPtr;
+   else if (n_ptr == 0 && st != gStringTypes.end())
+      p.fKind = st->second;
+   else if (n_ptr == 0 && !is_ref && ((prop & kIsFundamental) || TEnum::GetEnum(bare.c_str())))
+      p.fKind = MirParam::kNumber;
+   p.fReal = p.fKind == MirParam::kNumber && (bare == "float" || bare == "double" || bare == "longdouble");
+   return p;
+}
+
+/// The marker in the trailing comment of a method that a MIR may call: MIR{}
+/// or MIR{tag, ...}.
+const std::regex gMIRMarkerRe("MIR\\{([^}]*)\\}", std::regex::optimize);
+
+/// The name of an automatic setter: Set followed by an upper-case letter.
+const std::regex gSetterNameRe("^Set[A-Z]", std::regex::optimize);
+
+/// The tags of a marker. expr: an argument is a filter, column or tooltip
+/// expression, which the method checks with
+/// REveUtil::VerifyObjectFilterOrTableExpression(). file: an argument names a
+/// file or a URL to read, or a class; refused in public mode.
+/// refuse: never called. range=lo:hi is read by ReadRange().
+const std::set<std::string> gMIRTags{"expr", "file", "refuse"};
+
+////////////////////////////////////////////////////////////////////////////////
+/// What MIRs may do with a method, and what its parameters take, found from
+/// its declaration once for the life of the process.
+
+struct MirSpecs {
+   enum EOutcome {
+      kAllowed,  ///< an automatic setter or a marked method
+      kUnmarked, ///< only the exact call of a scene command
+      kRefused   ///< not a public member function, MIR{refuse}, or a bad tag
+   };
+   enum ETier {
+      kNone,
+      kAutomatic, ///< an automatic setter
+      kMarked     ///< MIR{...}
+   };
+   EOutcome fOutcome{kUnmarked};
+   ETier fTier{kNone};
+   std::set<std::string> fTags; ///< the tags of the marker
+   std::string fWhy;            ///< for kRefused
+   std::vector<MirParam> fParams;
+   int fNargsMin{0};    ///< the number of parameters without a default
+   bool fRanged{false}; ///< MIR{range=lo:hi}: the argument is clamped
+   double fLo{0}, fHi{0};
+};
+
+/// The specs of the methods MIRs have tried, guarded by gInterpreterMutex.
+std::unordered_map<TMethod *, MirSpecs> gMirSpecs;
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether `meth` is a public member function of the object: not static, and
+/// not a constructor, destructor, conversion or operator.
+
+bool IsPublicMember(TFunction &meth)
 {
    if (!(meth.Property() & kIsPublic) || (meth.Property() & kIsStatic))
       return false;
    return !(meth.ExtraProperty() & (kIsConstructor | kIsDestructor | kIsConversion | kIsOperator));
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether `meth` is an automatic setter: Set followed by an upper-case
+/// letter, returning void, with one or more parameters, each of a fundamental
+/// or an enum type by value.
+
+bool IsAutomaticSetter(TFunction &meth)
+{
+   if (!std::regex_search(meth.GetName(), gSetterNameRe) || meth.GetReturnTypeNormalizedName() != "void" ||
+       meth.GetNargs() == 0)
+      return false;
+   for (auto *ma : TRangeDynCast<TMethodArg>(meth.GetListOfMethodArgs())) {
+      if (!ma || (ma->Property() & (kIsPointer | kIsReference | kIsArray)))
+         return false;
+      if (!(ma->Property() & kIsFundamental) && !TEnum::GetEnum(ma->GetTypeNormalizedName().c_str()))
+         return false;
+   }
+   return true;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Reads the marker in `comment` into `tags`. Returns false when there is none.
+
+bool ReadMarker(const char *comment, std::set<std::string> &tags)
+{
+   std::cmatch m;
+   if (!comment || !std::regex_search(comment, m, gMIRMarkerRe))
+      return false;
+   std::stringstream in(m.str(1));
+   std::string tag;
+   while (std::getline(in, tag, ',')) {
+      auto b = tag.find_first_not_of(" \t");
+      if (b != std::string::npos)
+         tags.insert(tag.substr(b, tag.find_last_not_of(" \t") + 1 - b));
+   }
+   return true;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether the parameters of `meth` have the types in `params`.
+
+bool HasParams(TMethod &meth, const std::vector<MirParam> &params)
+{
+   if (meth.GetNargs() != (int)params.size())
+      return false;
+   size_t i = 0;
+   for (auto *ma : TRangeDynCast<TMethodArg>(meth.GetListOfMethodArgs()))
+      if (!ma || i == params.size() || ma->GetTypeNormalizedName() != params[i++].fType)
+         return false;
+   return i == params.size();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Reads the marker of the first method with this name and these parameter
+/// types, depth-first over the bases of `cls`.
+
+bool ReadBaseMarker(TClass *cls, const char *name, const std::vector<MirParam> &params, std::set<std::string> &tags)
+{
+   for (auto *base : TRangeDynCast<TBaseClass>(cls->GetListOfBases())) {
+      TClass *bcls = base ? base->GetClassPointer() : nullptr;
+      if (!bcls)
+         continue;
+      // GetListOfMethodOverloads(name) on a class that does not declare name adds a null function in ROOT core.
+      for (auto *bm : TRangeDynCast<TMethod>(bcls->GetListOfMethods()))
+         if (bm && std::strcmp(bm->GetName(), name) == 0 && HasParams(*bm, params) &&
+             ReadMarker(bm->GetCommentString(), tags))
+            return true;
+      if (ReadBaseMarker(bcls, name, params, tags))
+         return true;
+   }
+   return false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether automatic setters declared by `cls` are callable: those of the REve
+/// classes and of the attribute classes TAttLine and TAttMarker.
+
+bool DeclaresAutomaticSetters(TClass *cls)
+{
+   if (!cls)
+      return false;
+   std::string_view name = cls->GetName();
+   return name.rfind("ROOT::Experimental::REve", 0) == 0 || name == "TAttLine" || name == "TAttMarker";
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Reads "lo:hi" of the tag range=lo:hi. Returns false when it is malformed.
+
+bool ReadRange(const std::string &text, double &lo, double &hi)
+{
+   auto read = [](const std::string &t, double &v) {
+      std::istringstream is(t);
+      is.imbue(std::locale::classic());
+      is >> v;
+      return !is.fail() && is.eof() && std::isfinite(v);
+   };
+   auto colon = text.find(':');
+   return colon != std::string::npos && read(text.substr(0, colon), lo) && read(text.substr(colon + 1), hi) && lo <= hi;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// The specs of `meth`. A method that is not a public non-static member
+/// function is refused. A marker in the comment of `meth`, or, when there is
+/// none, in the comment of the method of a base class with the same name and
+/// parameter types, decides; an override need not repeat the comment. Without
+/// a marker an automatic setter of a REve class, TAttLine or TAttMarker is
+/// callable, and any other method only as the exact call of a scene command.
+
+MirSpecs MakeMirSpecs(TMethod &meth)
+{
+   MirSpecs sp;
+   if (!IsPublicMember(meth)) {
+      sp.fOutcome = MirSpecs::kRefused;
+      sp.fWhy = "is not a public non-static member function";
+      return sp;
+   }
+   for (auto *ma : TRangeDynCast<TMethodArg>(meth.GetListOfMethodArgs()))
+      sp.fParams.push_back(ReadParam(ma));
+   sp.fNargsMin = meth.GetNargs() - meth.GetNargsOpt();
+   bool marked = ReadMarker(meth.GetCommentString(), sp.fTags);
+   if (!marked && meth.GetClass())
+      marked = ReadBaseMarker(meth.GetClass(), meth.GetName(), sp.fParams, sp.fTags);
+   if (marked) {
+      sp.fTier = MirSpecs::kMarked;
+      sp.fOutcome = MirSpecs::kAllowed;
+      for (auto &tag : sp.fTags) {
+         if (tag.rfind("range=", 0) == 0) {
+            if (!ReadRange(tag.substr(6), sp.fLo, sp.fHi)) {
+               sp.fWhy = "has the malformed MIR tag '" + tag + "'";
+            } else if (sp.fParams.size() != 1 || sp.fParams[0].fKind != MirParam::kNumber) {
+               sp.fWhy = "has a MIR range but does not take exactly one number";
+            } else {
+               sp.fRanged = true;
+               continue;
+            }
+            R__LOG_ERROR(REveLog()) << meth.GetClass()->GetName() << "::" << meth.GetName() << " " << sp.fWhy << ".";
+         } else if (tag == "refuse") {
+            sp.fWhy = "is marked MIR{refuse}";
+         } else if (!gMIRTags.count(tag)) {
+            sp.fWhy = "has the unknown MIR tag '" + tag + "'";
+         } else {
+            continue;
+         }
+         sp.fOutcome = MirSpecs::kRefused;
+         sp.fRanged = false;
+         break;
+      }
+   } else if (DeclaresAutomaticSetters(meth.GetClass()) && IsAutomaticSetter(meth)) {
+      sp.fTier = MirSpecs::kAutomatic;
+      sp.fOutcome = MirSpecs::kAllowed;
+   }
+   return sp;
+}
+
+/// The specs of `meth`, made at its first use. Call with gInterpreterMutex held.
+const MirSpecs &GetMirSpecs(TMethod &meth)
+{
+   auto it = gMirSpecs.find(&meth);
+   if (it == gMirSpecs.end())
+      it = gMirSpecs.emplace(&meth, MakeMirSpecs(meth)).first;
+   return it->second;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -85,6 +416,20 @@ TClass *FindClassInTree(TClass *cls, const std::string &name)
          if (TClass *found = FindClassInTree(bcls, name))
             return found;
    return nullptr;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether a scene has a command with this element and exactly this call.
+
+bool IsSceneCommand(REveManager &mgr, ElementId_t id, const std::string &call)
+{
+   if (mgr.GetWorld() && mgr.GetWorld()->HasCommand(id, call))
+      return true;
+   if (mgr.GetScenes())
+      for (auto *el : mgr.GetScenes()->RefChildren())
+         if (auto *scene = dynamic_cast<REveScene *>(el); scene && scene->HasCommand(id, call))
+            return true;
+   return false;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -398,48 +743,42 @@ struct MIRArgStore {
    std::deque<std::string_view> fViews;
 };
 
-////////////////////////////////////////////////////////////////////////////////
-/// The type of a parameter without const, references, pointers and blanks,
-/// for comparison with the string types. `n_ptr` returns the pointer levels.
+/// The magnitude to which a floating-point argument without a MIR range is
+/// clamped, see the rules above.
+constexpr double kMaxReal = 1e10;
 
-std::string BareTypeName(const std::string &type, int &n_ptr)
+////////////////////////////////////////////////////////////////////////////////
+/// Clamps the number `a` into [lo, hi]. An integer stays an integer.
+
+void ClampArg(MIRArg &a, double lo, double hi)
 {
-   std::string s;
-   n_ptr = 0;
-   size_t i = 0;
-   while (i < type.size()) {
-      if (type.compare(i, 5, "const") == 0 &&
-          (i + 5 == type.size() || !(std::isalnum((unsigned char)type[i + 5]) || type[i + 5] == '_')) &&
-          (i == 0 || !(std::isalnum((unsigned char)type[i - 1]) || type[i - 1] == '_'))) {
-         i += 5;
-         continue;
-      }
-      char c = type[i++];
-      if (c == '*')
-         ++n_ptr;
-      else if (c != '&' && c != ' ')
-         s += c;
+   if (a.fKind == MIRArg::kReal) {
+      a.fReal = std::clamp(a.fReal, lo, hi);
+      return;
    }
-   return s;
+   double v = (a.fKind == MIRArg::kUnsigned) ? (double)a.fUnsigned : (double)a.fInteger;
+   if (v < lo) {
+      a.fKind = MIRArg::kInteger;
+      a.fInteger = (Long64_t)std::ceil(lo);
+   } else if (v > hi) {
+      a.fKind = MIRArg::kInteger;
+      a.fInteger = (Long64_t)std::floor(hi);
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Sets the arguments of `mc` from `args`, by value, with the type of each
-/// parameter of the method. A string is passed as a pointer to a copy held in
+/// Sets the arguments of `mc` from `args`, by value, with the parameters of the
+/// method in `specs`. A string is passed as a pointer to a copy held in
 /// `store`, to a parameter of type const char*, std::string, TString or
 /// std::string_view, by value or by const reference. A number or a boolean is
 /// passed to a parameter of a fundamental or an enum type, which the call
 /// converts. Returns an empty string on success, else the reason of the
 /// failure; then `mc` must not be executed.
 
-std::string SetMIRArgs(TMethodCall &mc, const std::vector<MIRArg> &args, MIRArgStore &store)
+std::string SetMIRArgs(TMethodCall &mc, const MirSpecs &specs, const std::vector<MIRArg> &args, MIRArgStore &store)
 {
-   TFunction *meth = mc.GetMethod();
-   if (!meth)
-      return "no method";
-
-   int n_max = meth->GetNargs();
-   int n_min = n_max - meth->GetNargsOpt();
+   int n_max = specs.fParams.size();
+   int n_min = specs.fNargsMin;
    if ((int)args.size() < n_min || (int)args.size() > n_max)
       return "takes " +
              (n_min == n_max ? std::to_string(n_max) : std::to_string(n_min) + " to " + std::to_string(n_max)) +
@@ -447,38 +786,30 @@ std::string SetMIRArgs(TMethodCall &mc, const std::vector<MIRArg> &args, MIRArgS
 
    mc.ResetParam();
 
-   size_t i = 0;
-   for (auto *ma : TRangeDynCast<TMethodArg>(meth->GetListOfMethodArgs())) {
-      if (i == args.size())
-         break;
-      const MIRArg &a = args[i++];
-      const long prop = ma->Property();
-      const std::string type = ma->GetTypeNormalizedName();
-      int n_ptr = 0;
-      const std::string bare = BareTypeName(type, n_ptr);
-      const bool is_ref = prop & kIsReference;
-      auto where = [&] { return "argument " + std::to_string(i) + " of type '" + type + "'"; };
+   for (size_t i = 0; i < args.size(); ++i) {
+      const MIRArg &a = args[i];
+      const MirParam &p = specs.fParams[i];
+      auto where = [&] { return "argument " + std::to_string(i + 1) + " of type '" + p.fType + "'"; };
 
-      if (prop & kIsArray)
+      if (p.fKind == MirParam::kArray)
          return where() + " cannot be passed";
 
       if (a.fKind == MIRArg::kString) {
-         auto st = gStringTypes.find(bare);
-         if (n_ptr == 1 && !is_ref && bare == "char") {
+         if (p.fKind == MirParam::kCharPtr) {
             store.fStrings.push_back(a.fString);
             mc.SetParam((Long64_t)(Longptr_t)store.fStrings.back().c_str());
-         } else if (n_ptr != 0 || st == gStringTypes.end()) {
-            return where() + " cannot take a string";
-         } else if (st->second == EStringType::kStdString) {
+         } else if (p.fKind == MirParam::kStdString) {
             store.fStrings.push_back(a.fString);
             mc.SetParam((Long64_t)(Longptr_t)&store.fStrings.back());
-         } else if (st->second == EStringType::kTString) {
+         } else if (p.fKind == MirParam::kTString) {
             store.fTStrings.emplace_back(a.fString.c_str(), (Ssiz_t)a.fString.size());
             mc.SetParam((Long64_t)(Longptr_t)&store.fTStrings.back());
-         } else {
+         } else if (p.fKind == MirParam::kStringView) {
             store.fStrings.push_back(a.fString);
             store.fViews.emplace_back(store.fStrings.back());
             mc.SetParam((Long64_t)(Longptr_t)&store.fViews.back());
+         } else {
+            return where() + " cannot take a string";
          }
          continue;
       }
@@ -487,24 +818,24 @@ std::string SetMIRArgs(TMethodCall &mc, const std::vector<MIRArg> &args, MIRArgS
       // The call converts the value to a fundamental type. An enum parameter
       // reads the low bytes of the 64-bit value, which is correct only on a
       // little-endian machine.
-      if (n_ptr != 0 || is_ref)
-         return where() + " cannot take a number";
-      if (!(prop & kIsFundamental) && !TEnum::GetEnum(bare.c_str()))
+      if (p.fKind != MirParam::kNumber)
          return where() + " cannot take a number";
 
       // A floating-point literal goes to an integer or enum parameter only when
       // its value is an integer: the call would convert it, which is undefined
       // out of range.
       MIRArg num = a;
-      const bool is_real = bare == "float" || bare == "double" || bare == "longdouble";
-      if (num.fKind == MIRArg::kReal && !is_real) {
+      if (num.fKind == MIRArg::kReal && !p.fReal) {
          double whole = 0;
          if (std::modf(num.fReal, &whole) != 0 || std::abs(whole) > 9e18)
             return where() + " cannot take a number that is not an integer";
          num.fKind = MIRArg::kInteger;
          num.fInteger = (Long64_t)whole;
       }
-
+      if (specs.fRanged)
+         ClampArg(num, specs.fLo, specs.fHi);
+      else if (p.fReal)
+         ClampArg(num, -kMaxReal, kMaxReal);
       switch (num.fKind) {
       case MIRArg::kInteger:
       case MIRArg::kBool: mc.SetParam((Long64_t)num.fInteger); break;
@@ -520,12 +851,12 @@ std::string SetMIRArgs(TMethodCall &mc, const std::vector<MIRArg> &args, MIRArgS
 
 //
 //____________________________________________________________________
-/// Execute a MIR: call a public member function of the element, with the
-/// arguments read as literals by MIRArgReader and passed by value, not as text
-/// to the interpreter. A method that compiles an expression, such as
-/// SetFilterExpr(), checks the expression itself. A MIR that cannot be read, or
-/// whose arguments do not match the parameters of the method, is logged and
-/// not executed.
+/// Execute a MIR: call a method of the element that the rules at the top of
+/// this file admit, with the arguments read as literals by MIRArgReader and
+/// passed by value, not as text to the interpreter. A method that compiles an
+/// expression, such as SetFilterExpr(), checks the expression itself. A MIR
+/// that is refused, cannot be read, or whose arguments do not match the
+/// parameters of the method is logged and not executed.
 
 void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
 {
@@ -562,40 +893,41 @@ void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
          throw eh + "MIR rejected, cannot read the arguments of '" + mir->fMir.substr(0, 200) +
             "': " + reader.GetError() + ".";
 
-      std::shared_ptr<TMethodCall> mc;
+      R__LOCKGUARD_CLING(gInterpreterMutex);
+
       auto mmi = fMethCallMap.find(key);
-      if (mmi != fMethCallMap.end()) {
-         mc = mmi->second;
-      } else {
-         const TMethod *meth = call_cls->GetMethodAllAny(name.c_str());
+      if (mmi == fMethCallMap.end()) {
+         TMethod *meth = call_cls->GetMethodAllAny(name.c_str());
          if (!meth)
             throw eh + "Can not find TMethod matching '" + name.substr(0, 200) + "'.";
-         if (!IsMIRCallable(*meth))
-            throw eh + "MIR rejected, '" + name + "' is not a public non-static member function.";
-         mc = std::make_shared<TMethodCall>(meth);
-         fMethCallMap.insert(std::make_pair(key, mc));
+         mmi = fMethCallMap.emplace(key, std::make_pair(std::make_shared<TMethodCall>(meth), meth)).first;
       }
+      TMethodCall *mc = mmi->second.first.get();
+      TMethod *meth = mmi->second.second;
 
       // For a base after the first, the cast moves the pointer.
-      auto *meth = dynamic_cast<TMethod *>(mc->GetMethod());
-      TClass *decl_cls = meth ? meth->GetClass() : nullptr;
+      TClass *decl_cls = meth->GetClass();
       void *obj = (own_obj && decl_cls) ? own_cls->DynamicCast(decl_cls, own_obj, true) : nullptr;
       if (!obj)
          throw eh + "MIR rejected, cannot cast element " + mir->fElementId + " for " + tag + ".";
 
+      const MirSpecs &specs = GetMirSpecs(*meth);
+      if (specs.fOutcome == MirSpecs::kRefused)
+         throw eh + "MIR rejected, " + tag + " " + specs.fWhy + ".";
+      if (specs.fOutcome == MirSpecs::kUnmarked && !IsSceneCommand(*this, mir->fElementId, mir->fMir))
+         throw eh + "MIR rejected, " + tag + " is not MIR-callable.";
+      if (fHttpPublic && specs.fTags.count("file"))
+         throw eh + "MIR rejected, " + tag + " takes a file and is not called in public mode.";
+
       REveElement::SetMirContext(el);
 
-      {
-         R__LOCKGUARD_CLING(gInterpreterMutex);
-
-         MIRArgStore store;
-         std::string err = SetMIRArgs(*mc, args, store);
-         if (!err.empty()) {
-            REveElement::ClearMirContext();
-            throw eh + "MIR rejected, " + err + ".";
-         }
-         mc->Execute(obj);
+      MIRArgStore store;
+      std::string err = SetMIRArgs(*mc, specs, args, store);
+      if (!err.empty()) {
+         REveElement::ClearMirContext();
+         throw eh + "MIR rejected, " + err + ".";
       }
+      mc->Execute(obj);
 
       if (REveElement::stlMirError) {
          R__LOG_ERROR(REveLog()) << eh << "error executing " << tag << ":" << REveElement::stlMirErrorString
@@ -607,4 +939,28 @@ void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
    } catch (...) {
       R__LOG_ERROR(REveLog()) << "caught unknown execption.";
    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether a MIR may call `meth` as an automatic setter, for the test of the
+/// list of automatic setters.
+
+bool REveManager::IsMIRAutomaticSetter(TMethod &meth)
+{
+   R__LOCKGUARD_CLING(gInterpreterMutex);
+   const MirSpecs &specs = GetMirSpecs(meth);
+   return specs.fTier == MirSpecs::kAutomatic && specs.fOutcome == MirSpecs::kAllowed;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Whether a MIR may call `meth` with a range marker, and the range, for the
+/// tests of the setters.
+
+bool REveManager::GetMIRRange(TMethod &meth, double &lo, double &hi)
+{
+   R__LOCKGUARD_CLING(gInterpreterMutex);
+   const MirSpecs &specs = GetMirSpecs(meth);
+   lo = specs.fLo;
+   hi = specs.fHi;
+   return specs.fRanged && specs.fOutcome == MirSpecs::kAllowed;
 }

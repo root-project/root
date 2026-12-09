@@ -75,7 +75,7 @@ public:
    void SetCamBaseMtx(const std::string &json_str);
 
    void SetCamTransMtx(const std::vector<Double_t> &arr);
-   void SetCamTransMtxStr(const char* json_str);
+   void SetCamTransMtxStr(const char *json_str); // MIR{}
 
    void SetOrthoZoom(float);
 

@@ -124,6 +124,7 @@ public:
    void SetIsOverlay(bool x) { fIsOverlay = x; }
 
    void AddCommand(const std::string &name, const std::string &icon, const REveElement *element, const std::string &action);
+   bool HasCommand(ElementId_t element_id, const std::string &action) const;
 };
 
 /******************************************************************************/
