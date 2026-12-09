@@ -96,18 +96,19 @@ EvaluateExpr(cling::Interpreter &interp, const Expr *E, cling::Value &V)
    // Evaluate an Expr* and return its cling::Value
    ASTContext &C = interp.getCI()->getASTContext();
    clang::Expr::EvalResult evalRes;
-   if (E->EvaluateAsInt(evalRes, C, /*AllowSideEffects*/Expr::SE_NoSideEffects)) {
-      // FIXME: Find the right type or make sure we have an interface to update
-      // the clang::Type in the cling::Value
+   if (E->EvaluateAsInt(evalRes, C, /*AllowSideEffects*/ Expr::SE_NoSideEffects)) {
       APSInt res = evalRes.Val.getInt();
-      // IntTy or maybe better E->getType()?
-      V = cling::Value(C.IntTy, interp);
+      // The value is stored as (unsigned) long long, so the cling::Value type
+      // must match: castAs() reads the storage according to that type.
       // We must use the correct signedness otherwise the zero extension
       // fails if the actual type is strictly less than long long.
-      if (res.isSigned())
-        V.setLongLong(res.getSExtValue());
-      else
-        V.setULongLong(res.getZExtValue());
+      if (res.isSigned()) {
+         V = cling::Value(C.LongLongTy, interp);
+         V.setLongLong(res.getSExtValue());
+      } else {
+         V = cling::Value(C.UnsignedLongLongTy, interp);
+         V.setULongLong(res.getZExtValue());
+      }
       return;
    }
    // TODO: Build a wrapper around the expression to avoid decompilation and

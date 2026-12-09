@@ -544,3 +544,33 @@ TEST(TClingCallFunc, GH_14425_Templates)
    int valI = gInterpreter->CallFunc_ExecInt(CfI, /*address*/ 0);
    EXPECT_EQ(valI, 7);
 }
+
+// Integer arguments given as a string were truncated to 32 bits, e.g.
+// TTree::kMaxEntries passed through TInterpreter::Execute (root-project/root#15963).
+TEST(TClingCallFunc, Int64ArgsFromString)
+{
+   gInterpreter->Declare(R"cpp(
+                           struct Int64ArgsFromString {
+                             static constexpr long long kBig = 5000000000LL;
+                           };
+                           long long Int64ArgsFromString_Id(long long x) { return x; }
+                           )cpp");
+
+   ClassInfo_t *scope = gInterpreter->ClassInfo_Factory("");
+   CallFunc_t *cf = gInterpreter->CallFunc_Factory();
+   auto call = [&](const char *args) {
+      Longptr_t offset = 0;
+      gInterpreter->CallFunc_SetFunc(cf, scope, "Int64ArgsFromString_Id", args, &offset);
+      return gInterpreter->CallFunc_ExecInt64(cf, /*address*/ nullptr);
+   };
+
+   EXPECT_EQ(call("7"), 7);
+   EXPECT_EQ(call("-7"), -7);
+   EXPECT_EQ(call("5000000000LL"), 5000000000LL);
+   EXPECT_EQ(call("-5000000000LL"), -5000000000LL);
+   EXPECT_EQ(call("4294967295U"), 4294967295LL);
+   EXPECT_EQ(call("Int64ArgsFromString::kBig"), 5000000000LL);
+
+   gInterpreter->CallFunc_Delete(cf);
+   gInterpreter->ClassInfo_Delete(scope);
+}
