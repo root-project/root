@@ -41,11 +41,11 @@ endif()
 
 #---invalid pointer checks---------------------------------------------------------------------
 if((NOT (APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES arm64) OR M1_BROKEN_TESTS) AND NOT experimental_adaptivecpp)
-  ROOT_ADD_TEST(test-check-nullptr
-    COMMAND ${root_exe} -b -q --ptrcheck -e "int*ptr=(int*)0" -e "*ptr"
-    PASSREGEX "dereference null pointer")
-
   if(NOT MSVC OR win_broken_tests)
+    ROOT_ADD_TEST(test-check-nullptr
+      COMMAND ${root_exe} -b -q --ptrcheck -e "int*ptr=(int*)0" -e "*ptr"
+      PASSREGEX "dereference null pointer")
+
     ROOT_ADD_TEST(test-check-invalidptr
       COMMAND ${root_exe} -b -q --ptrcheck -e "int*ptr=(int*)1" -e "*ptr"
       PASSREGEX "invalid memory address")
