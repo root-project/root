@@ -219,12 +219,18 @@ GetInterpreters(bool SetCrashHandler = true) {
     if (getenv("CPPINTEROP_LOG") != nullptr)
       CppInterOp::Tracing::InitTracing();
 
-    // Initialize all targets (required for device offloading)
-    llvm::InitializeAllTargetInfos();
-    llvm::InitializeAllTargets();
-    llvm::InitializeAllTargetMCs();
-    llvm::InitializeAllAsmParsers();
-    llvm::InitializeAllAsmPrinters();
+    // Initialize the native target, and NVPTX for CUDA if it is linked (see
+    // BakedArgs.h). Unlike llvm::InitializeAll*(), this does not pull every
+    // backend of the LLVM into the link.
+    llvm::InitializeNativeTarget();
+    llvm::InitializeNativeTargetAsmParser();
+    llvm::InitializeNativeTargetAsmPrinter();
+#ifdef CPPINTEROP_WITH_NVPTX
+    LLVMInitializeNVPTXTargetInfo();
+    LLVMInitializeNVPTXTarget();
+    LLVMInitializeNVPTXTargetMC();
+    LLVMInitializeNVPTXAsmPrinter();
+#endif
 
     // Pipe / OOM / crash handlers replicate what InitLLVM did before it was
     // dropped. Skipped when the host owns LLVM -- they're its decision.
