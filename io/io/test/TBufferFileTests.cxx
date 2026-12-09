@@ -130,6 +130,37 @@ TEST(TBufferFile, ArrayLength64BitOverflow)
    delete[] out;
 }
 
+// A count that fits in the rest of the buffer as a number of elements, but not as a number of bytes, must not
+// be accepted, whether or not the byte length of the collection can be represented.
+TEST(TBufferFile, ArrayLengthTruncatedBuffer)
+{
+   {
+      TBufferFile wbuf(TBuffer::kWrite);
+      wbuf.WriteInt(3);
+      wbuf.WriteDouble(1.);
+      wbuf.WriteDouble(2.);
+
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      Double_t   *out = nullptr;
+      EXPECT_EQ(rbuf.ReadArray(out), 0);
+      EXPECT_EQ(out, nullptr);
+      delete[] out;
+   }
+   {
+      TBufferFile wbuf(TBuffer::kWrite);
+      // count = 0x5555555555555556; three times the count is 2 modulo 2^64.
+      wbuf.WriteInt(static_cast<Int_t>(0xD5555555u));
+      wbuf.WriteUInt(0x55555556u);
+      wbuf.WriteFloat(1.f);
+
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      Float_t    *out = nullptr;
+      EXPECT_EQ(rbuf.ReadArrayFloat16(out), 0);
+      EXPECT_EQ(out, nullptr);
+      delete[] out;
+   }
+}
+
 namespace {
 // Byte counts managed by hand (not registered on the byte count stack) are
 // still supported for buffers below 4GB, but warn once.
