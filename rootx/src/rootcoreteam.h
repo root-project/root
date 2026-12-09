@@ -9,28 +9,7 @@
 namespace ROOT {
 namespace ROOTX {
 
-const char *gROOTCoreTeam[] = {
-   "Rene Brun",
-   "Fons Rademakers",
-   "Philippe Canal",
-   "Axel Naumann",
-   "Olivier Couet",
-   "Sergey Linev",
-   "Lorenzo Moneta",
-   "Vassil Vassilev",
-   "Danilo Piparo",
-   "Enrico Guiraud",
-   "Bertrand Bellenot",
-   "Gerardo Ganis",
-   "Jonas Rembser",
-   "Guilherme Amadio",
-   "Jakob Blomer",
-   "Wouter Verkerke",
-   "Pere Mato Vila",
-   "Timur Pocheptsov",
-   "Stephan Hageboeck",
-   "Matevz Tadel",
-   0 };
+const char *gROOTCoreTeam[] = {\n   "Stephan Hageboeck",\n   0\n };
 
 } // namespace ROOTX
 } // namespace ROOT

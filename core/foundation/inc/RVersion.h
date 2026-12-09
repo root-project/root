@@ -14,10 +14,10 @@
  *
 */
 
-#define ROOT_RELEASE "6.28/17"
-#define ROOT_RELEASE_DATE "Jun 19 2026"
-#define ROOT_RELEASE_TIME "14:47:40"
+#define ROOT_RELEASE "6.28/18"
+#define ROOT_RELEASE_DATE "Dec 09 2026"
+#define ROOT_RELEASE_TIME "09:24:58"
 #define ROOT_VERSION(a,b,c) (((a) << 16) + ((b) << 8) + (c))
-#define ROOT_VERSION_CODE ROOT_VERSION(6,28,17) /* 400401 */
+#define ROOT_VERSION_CODE ROOT_VERSION(6,28,18) /* 400402 */
 
 #endif
