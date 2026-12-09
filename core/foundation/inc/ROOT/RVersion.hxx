@@ -4,7 +4,7 @@
 /* Update on release: */
 #define ROOT_VERSION_MAJOR 6
 #define ROOT_VERSION_MINOR 40
-#define ROOT_VERSION_PATCH 6  // When changing the version number here, never add leading zeroes!
+#define ROOT_VERSION_PATCH 7  // When changing the version number here, never add leading zeroes!
 #define ROOT_RELEASE_DATE "Dec 9 2026"
 
 /* Don't change the lines below. */
