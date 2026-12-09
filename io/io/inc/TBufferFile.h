@@ -88,7 +88,7 @@ protected:
    UInt_t    ReserveByteCount(const TClass *cl) override;
 
    void  WriteObjectClass(const void *actualObjStart, const TClass *actualClass, Bool_t cacheReuse) override;
-   bool ShouldNotReadCollection(Long64_t lengthInBytes, Long64_t nElements=1) const;
+   bool     ShouldNotReadCollection(Long64_t nElements, size_t bytesPerElement = 1) const;
    Long64_t ReadArrayLength();
    void     WriteArrayLength(Long64_t n);
 
@@ -304,17 +304,16 @@ public:
 //---------------------- TBufferFile inlines ---------------------------------------
 
 //______________________________________________________________________________
-inline bool TBufferFile::ShouldNotReadCollection(Long64_t lengthInBytes, Long64_t nElements) const
+inline bool TBufferFile::ShouldNotReadCollection(Long64_t nElements, size_t bytesPerElement) const
 {
-   // Four cases here in which we should not read the collection:
+   // Two cases here in which we should not read the collection:
    // 1. The collection has zero or a negative number of elements or
-   // 2. The length in bytes of the collection is zero or negative
-   // 3. The remaining part of the buffer is too short to read the collection
-   // 4. The remaining part of the buffer is too short to hold nElements of
-   //    at least one byte each (protects against lengthInBytes wrapping around)
+   // 2. The remaining part of the buffer is too short to hold nElements of
+   //    bytesPerElement (which must not be zero) bytes each.
+   // The length in bytes is deliberately not computed: for a nElements coming
+   // from a corrupted buffer the multiplication could overflow.
    const size_t remaining = (size_t)(fBufMax - fBufCur);
-   return nElements <= 0 || lengthInBytes <= 0 || static_cast<ULong64_t>(nElements) > remaining ||
-          static_cast<ULong64_t>(lengthInBytes) > remaining;
+   return nElements <= 0 || static_cast<ULong64_t>(nElements) > remaining / bytesPerElement;
 }
 
 //______________________________________________________________________________

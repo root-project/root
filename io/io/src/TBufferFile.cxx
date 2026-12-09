@@ -986,12 +986,13 @@ Long64_t TBufferFile::ReadArray(Char_t *&c)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Char_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Char_t)))
+      return 0;
 
    if (!c) c = new Char_t[n];
 
+   Long64_t l = sizeof(Char_t) * n;
    memcpy(c, fBufCur, l);
    fBufCur += l;
 
@@ -1008,21 +1009,22 @@ Long64_t TBufferFile::ReadArray(Short_t *&h)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Short_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Short_t)))
+      return 0;
 
    if (!h) h = new Short_t[n];
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
    bswapcpy16(h, fBufCur, n);
-   fBufCur += l;
+   fBufCur += sizeof(Short_t) * n;
 # else
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
+   Long64_t l = sizeof(Short_t) * n;
    memcpy(h, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1040,21 +1042,22 @@ Long64_t TBufferFile::ReadArray(Int_t *&ii)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Int_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Int_t)))
+      return 0;
 
    if (!ii) ii = new Int_t[n];
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
    bswapcpy32(ii, fBufCur, n);
-   fBufCur += l;
+   fBufCur += sizeof(Int_t) * n;
 # else
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
+   Long64_t l = sizeof(Int_t) * n;
    memcpy(ii, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1072,9 +1075,9 @@ Long64_t TBufferFile::ReadArray(Long_t *&ll)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Long_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Long_t)))
+      return 0;
 
    if (!ll) ll = new Long_t[n];
 
@@ -1097,9 +1100,9 @@ Long64_t TBufferFile::ReadArray(Long64_t *&ll)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Long64_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Long64_t)))
+      return 0;
 
    if (!ll) ll = new Long64_t[n];
 
@@ -1107,6 +1110,7 @@ Long64_t TBufferFile::ReadArray(Long64_t *&ll)
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
+   Long64_t l = sizeof(Long64_t) * n;
    memcpy(ll, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1124,21 +1128,22 @@ Long64_t TBufferFile::ReadArray(Float_t *&f)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Float_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Float_t)))
+      return 0;
 
    if (!f) f = new Float_t[n];
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
    bswapcpy32(f, fBufCur, n);
-   fBufCur += l;
+   fBufCur += sizeof(Float_t) * n;
 # else
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &f[i]);
 # endif
 #else
+   Long64_t l = sizeof(Float_t) * n;
    memcpy(f, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1156,9 +1161,9 @@ Long64_t TBufferFile::ReadArray(Double_t *&d)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Double_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Double_t)))
+      return 0;
 
    if (!d) d = new Double_t[n];
 
@@ -1166,6 +1171,7 @@ Long64_t TBufferFile::ReadArray(Double_t *&d)
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
+   Long64_t l = sizeof(Double_t) * n;
    memcpy(d, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1185,7 +1191,8 @@ Long64_t TBufferFile::ReadArrayFloat16(Float_t *&f, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(3*n, n)) return 0;
+   if (ShouldNotReadCollection(n, 3))
+      return 0;
 
    if (!f) f = new Float_t[n];
 
@@ -1206,7 +1213,8 @@ Long64_t TBufferFile::ReadArrayDouble32(Double_t *&d, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(3*n, n)) return 0;
+   if (ShouldNotReadCollection(n, 3))
+      return 0;
 
    if (!d) d = new Double_t[n];
 
@@ -1250,12 +1258,13 @@ Long64_t TBufferFile::ReadStaticArray(Char_t *c)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Char_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Char_t)))
+      return 0;
 
    if (!c) return 0;
 
+   Long64_t l = sizeof(Char_t) * n;
    memcpy(c, fBufCur, l);
    fBufCur += l;
 
@@ -1271,21 +1280,22 @@ Long64_t TBufferFile::ReadStaticArray(Short_t *h)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Short_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Short_t)))
+      return 0;
 
    if (!h) return 0;
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
    bswapcpy16(h, fBufCur, n);
-   fBufCur += l;
+   fBufCur += sizeof(Short_t) * n;
 # else
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
+   Long64_t l = sizeof(Short_t) * n;
    memcpy(h, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1302,9 +1312,9 @@ Long64_t TBufferFile::ReadStaticArray(Int_t *ii)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Int_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Int_t)))
+      return 0;
 
    if (!ii) return 0;
 
@@ -1317,6 +1327,7 @@ Long64_t TBufferFile::ReadStaticArray(Int_t *ii)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
+   Long64_t l = sizeof(Int_t) * n;
    memcpy(ii, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1333,9 +1344,9 @@ Long64_t TBufferFile::ReadStaticArray(Long_t *ll)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Long_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Long_t)))
+      return 0;
 
    if (!ll) return 0;
 
@@ -1357,9 +1368,9 @@ Long64_t TBufferFile::ReadStaticArray(Long64_t *ll)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Long64_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Long64_t)))
+      return 0;
 
    if (!ll) return 0;
 
@@ -1367,6 +1378,7 @@ Long64_t TBufferFile::ReadStaticArray(Long64_t *ll)
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
+   Long64_t l = sizeof(Long64_t) * n;
    memcpy(ll, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1383,9 +1395,9 @@ Long64_t TBufferFile::ReadStaticArray(Float_t *f)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Float_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Float_t)))
+      return 0;
 
    if (!f) return 0;
 
@@ -1398,6 +1410,7 @@ Long64_t TBufferFile::ReadStaticArray(Float_t *f)
       frombuf(fBufCur, &f[i]);
 # endif
 #else
+   Long64_t l = sizeof(Float_t) * n;
    memcpy(f, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1414,9 +1427,9 @@ Long64_t TBufferFile::ReadStaticArray(Double_t *d)
    R__ASSERT(IsReading());
 
    Long64_t n = ReadArrayLength();
-   Long64_t l = sizeof(Double_t)*n;
 
-   if (ShouldNotReadCollection(l, n)) return 0;
+   if (ShouldNotReadCollection(n, sizeof(Double_t)))
+      return 0;
 
    if (!d) return 0;
 
@@ -1424,6 +1437,7 @@ Long64_t TBufferFile::ReadStaticArray(Double_t *d)
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
+   Long64_t l = sizeof(Double_t) * n;
    memcpy(d, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1442,7 +1456,8 @@ Long64_t TBufferFile::ReadStaticArrayFloat16(Float_t *f, TStreamerElement *ele)
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(3*n, n)) return 0;
+   if (ShouldNotReadCollection(n, 3))
+      return 0;
 
    if (!f) return 0;
 
@@ -1462,7 +1477,8 @@ Long64_t TBufferFile::ReadStaticArrayDouble32(Double_t *d, TStreamerElement *ele
 
    Long64_t n = ReadArrayLength();
 
-   if (ShouldNotReadCollection(3*n, n)) return 0;
+   if (ShouldNotReadCollection(n, 3))
+      return 0;
 
    if (!d) return 0;
 
@@ -1533,8 +1549,8 @@ void TBufferFile::ReadFastArrayString(Char_t *c, Long64_t n)
 
 void TBufferFile::ReadFastArray(Short_t *h, Long64_t n)
 {
-   auto l = sizeof(Short_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Short_t)))
+      return;
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
@@ -1545,6 +1561,7 @@ void TBufferFile::ReadFastArray(Short_t *h, Long64_t n)
       frombuf(fBufCur, &h[i]);
 # endif
 #else
+   auto l = sizeof(Short_t) * n;
    memcpy(h, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1555,8 +1572,8 @@ void TBufferFile::ReadFastArray(Short_t *h, Long64_t n)
 
 void TBufferFile::ReadFastArray(Int_t *ii, Long64_t n)
 {
-   auto l = sizeof(Int_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Int_t)))
+      return;
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
@@ -1567,6 +1584,7 @@ void TBufferFile::ReadFastArray(Int_t *ii, Long64_t n)
       frombuf(fBufCur, &ii[i]);
 # endif
 #else
+   auto l = sizeof(Int_t) * n;
    memcpy(ii, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1577,8 +1595,8 @@ void TBufferFile::ReadFastArray(Int_t *ii, Long64_t n)
 
 void TBufferFile::ReadFastArray(Long_t *ll, Long64_t n)
 {
-   auto l = sizeof(Long_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Long_t)))
+      return;
 
    TFile *file = (TFile*)fParent;
    if (file && file->GetVersion() < 30006) {
@@ -1593,13 +1611,14 @@ void TBufferFile::ReadFastArray(Long_t *ll, Long64_t n)
 
 void TBufferFile::ReadFastArray(Long64_t *ll, Long64_t n)
 {
-   auto l = sizeof(Long64_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Long64_t)))
+      return;
 
 #ifdef R__BYTESWAP
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &ll[i]);
 #else
+   auto l = sizeof(Long64_t) * n;
    memcpy(ll, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1610,8 +1629,8 @@ void TBufferFile::ReadFastArray(Long64_t *ll, Long64_t n)
 
 void TBufferFile::ReadFastArray(Float_t *f, Long64_t n)
 {
-   auto l = sizeof(Float_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Float_t)))
+      return;
 
 #ifdef R__BYTESWAP
 # ifdef USE_BSWAPCPY
@@ -1622,6 +1641,7 @@ void TBufferFile::ReadFastArray(Float_t *f, Long64_t n)
       frombuf(fBufCur, &f[i]);
 # endif
 #else
+   auto l = sizeof(Float_t) * n;
    memcpy(f, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1632,13 +1652,14 @@ void TBufferFile::ReadFastArray(Float_t *f, Long64_t n)
 
 void TBufferFile::ReadFastArray(Double_t *d, Long64_t n)
 {
-   auto l = sizeof(Double_t)*n;
-   if (ShouldNotReadCollection(l, n)) return;
+   if (ShouldNotReadCollection(n, sizeof(Double_t)))
+      return;
 
 #ifdef R__BYTESWAP
    for (Long64_t i = 0; i < n; i++)
       frombuf(fBufCur, &d[i]);
 #else
+   auto l = sizeof(Double_t) * n;
    memcpy(d, fBufCur, l);
    fBufCur += l;
 #endif
@@ -1650,7 +1671,8 @@ void TBufferFile::ReadFastArray(Double_t *d, Long64_t n)
 
 void TBufferFile::ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement *elem)
 {
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    // The parameter should be const, however we have not yet decided how to
    // transition the signature since the function is virtual.  This ensures
@@ -1696,7 +1718,8 @@ void TBufferFile::ReadFastArrayFloat16(Float_t *f, Long64_t n, TStreamerElement 
 
 void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)
 {
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    //a range was specified. We read an integer and convert it back to a float
    for (Long64_t j = 0; j < n; j++) {
@@ -1710,7 +1733,8 @@ void TBufferFile::ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t fac
 
 void TBufferFile::ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits)
 {
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    if (!nbits) nbits = 12;
    //we read the exponent and the truncated mantissa of the float
@@ -1743,7 +1767,8 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElemen
    // that the function does not inadvertently use non-const parts of
    // TStreamerElement.
    const TStreamerElement *ele = elem;
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    if (ele && ele->GetFactor() != 0) {
       //a range was specified. We read an integer and convert it back to a double.
@@ -1791,7 +1816,8 @@ void TBufferFile::ReadFastArrayDouble32(Double_t *d, Long64_t n, TStreamerElemen
 
 void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Long64_t n, Double_t factor, Double_t minvalue)
 {
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    //a range was specified. We read an integer and convert it back to a double.
    for (Long64_t j = 0; j < n; j++) {
@@ -1805,7 +1831,8 @@ void TBufferFile::ReadFastArrayWithFactor(Double_t *d, Long64_t n, Double_t fact
 
 void TBufferFile::ReadFastArrayWithNbits(Double_t *d, Long64_t n, Int_t nbits)
 {
-   if (ShouldNotReadCollection(3*n, n)) return;
+   if (ShouldNotReadCollection(n, 3))
+      return;
 
    if (!nbits) {
       //we read a float and convert it to double
