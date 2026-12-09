@@ -1098,7 +1098,7 @@ static bool IsFromRootCling() {
 }
 
 /// Checks if there is an ASTFile on disk for the given module \c M.
-static bool HasASTFileOnDisk(clang::Module *M, const clang::Preprocessor &PP, std::string *FullFileName = nullptr)
+static bool HasASTFileOnDisk(clang::Module *M, const clang::Preprocessor &PP)
 {
    const HeaderSearchOptions &HSOpts = PP.getHeaderSearchInfo().getHeaderSearchOpts();
 
@@ -1106,8 +1106,6 @@ static bool HasASTFileOnDisk(clang::Module *M, const clang::Preprocessor &PP, st
    if (!HSOpts.PrebuiltModulePaths.empty())
       // Load the module from *only* in the prebuilt module path.
       ModuleFileName = PP.getHeaderSearchInfo().getPrebuiltModuleFileName(M->Name);
-   if (FullFileName)
-      *FullFileName = ModuleFileName;
 
    return !ModuleFileName.empty();
 }
@@ -1286,9 +1284,20 @@ static void RegisterCxxModules(cling::Interpreter &clingInterp)
          GlobalIndex = CI.getASTReader()->getGlobalIndex();
       }
 
-      llvm::StringSet<> KnownModuleFileNames;
-      if (GlobalIndex)
+      // modules.idx records the module files by the absolute paths they had
+      // when the index was generated, i.e. in the build directory. These do
+      // not match the prebuilt module paths of an installed or relocated ROOT,
+      // so compare by module name (the file stem) instead, as the GMI itself
+      // (GlobalModuleIndex::loadedModuleFile) and our on-demand loading
+      // (TClingCallbacks::findInGlobalModuleIndex) do. Otherwise every module
+      // with a .pcm on disk would be preloaded.
+      llvm::StringSet<> KnownModuleNames;
+      if (GlobalIndex) {
+         llvm::StringSet<> KnownModuleFileNames;
          GlobalIndex->getKnownModuleFileNames(KnownModuleFileNames);
+         for (const auto &FileName : KnownModuleFileNames)
+            KnownModuleNames.insert(llvm::sys::path::stem(FileName.getKey()));
+      }
 
       std::vector<std::string> PendingModules;
       PendingModules.reserve(256);
@@ -1297,11 +1306,10 @@ static void RegisterCxxModules(cling::Interpreter &clingInterp)
          assert(M);
 
          // We want to load only already created modules.
-         std::string FullASTFilePath;
-         if (!HasASTFileOnDisk(M, PP, &FullASTFilePath))
+         if (!HasASTFileOnDisk(M, PP))
             continue;
 
-         if (GlobalIndex && KnownModuleFileNames.count(FullASTFilePath))
+         if (GlobalIndex && KnownModuleNames.count(M->Name))
             continue;
 
          if (M->IsUnimportable)
