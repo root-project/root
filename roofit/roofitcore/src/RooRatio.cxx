@@ -22,13 +22,10 @@ Represents the ratio of two RooAbsReal objects.
 #include <RooRatio.h>
 
 #include <RooBatchCompute.h>
-#include <RooMsgService.h>
 #include <RooProduct.h>
 #include <RooRealVar.h>
 
 #include "RooFit/Detail/MathFuncs.h"
-
-#include <TMath.h>
 
 
 RooRatio::RooRatio()

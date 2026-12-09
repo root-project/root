@@ -34,7 +34,6 @@ given a Print() option string.
 
 #include "RooPrintable.h"
 
-#include "TNamed.h"
 #include "TClass.h"
 
 #include <iostream>

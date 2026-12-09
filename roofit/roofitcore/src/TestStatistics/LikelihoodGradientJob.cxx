@@ -14,11 +14,9 @@
 
 #include <RooFit/TestStatistics/LikelihoodWrapper.h>
 #include "RooFit/MultiProcess/JobManager.h"
-#include "RooFit/MultiProcess/Messenger.h"
 #include "RooFit/MultiProcess/ProcessTimer.h"
 #include "RooFit/MultiProcess/Queue.h"
 #include "RooFit/MultiProcess/Config.h"
-#include "RooMsgService.h"
 #include "RooMinimizer.h"
 
 #include "Minuit2/Minuit2Minimizer.h"

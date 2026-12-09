@@ -35,7 +35,6 @@ RooAbsPdf::fitTo() is called and gets destroyed when the fitting ends.
 #include <RooBatchCompute.h>
 #include <RooMsgService.h>
 #include <RooNameReg.h>
-#include <RooSimultaneous.h>
 
 
 #include "BatchModeDataHelpers.h"
@@ -44,7 +43,6 @@ RooAbsPdf::fitTo() is called and gets destroyed when the fitting ends.
 #include <atomic>
 #include <iomanip>
 #include <mutex>
-#include <numeric>
 #include <set>
 #include <unordered_set>
 

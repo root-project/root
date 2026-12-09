@@ -33,10 +33,6 @@
 // from the context. The definition of what is punctuation can be redefined.
 //
 
-#ifndef _WIN32
-#include <strings.h>
-#endif
-
 #include "RooStreamParser.h"
 #include "RooMsgService.h"
 #include "RooFitImplHelpers.h"

@@ -46,7 +46,6 @@
 #include "RooAddHelpers.h"
 #include "RooMsgService.h"
 #include "RooDataSet.h"
-#include "RooRealProxy.h"
 #include "RooPlot.h"
 #include "RooRealVar.h"
 #include "RooAddGenContext.h"

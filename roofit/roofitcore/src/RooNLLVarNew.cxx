@@ -28,7 +28,6 @@ computation times.
 #include <RooHistPdf.h>
 #include <RooBatchCompute.h>
 #include <RooDataHist.h>
-#include <RooNaNPacker.h>
 #include <RooConstVar.h>
 #include <RooRealVar.h>
 #include <RooSetProxy.h>
@@ -36,13 +35,8 @@ computation times.
 
 #include "RooFitImplHelpers.h"
 
-#include <ROOT/StringUtils.hxx>
-
-#include <TClass.h>
-#include <TMath.h>
 #include <Math/Util.h>
 
-#include <numeric>
 #include <stdexcept>
 #include <vector>
 

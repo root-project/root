@@ -54,10 +54,8 @@ and try reading again.
 #include <RooCmdConfig.h>
 #include <RooConstVar.h>
 #include <RooFactoryWSTool.h>
-#include <RooLinkedListIter.h>
 #include <RooMsgService.h>
 #include <RooPlot.h>
-#include <RooRandom.h>
 #include <RooRealVar.h>
 #include <RooResolutionModel.h>
 #include <RooTObjWrap.h>

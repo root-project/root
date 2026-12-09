@@ -32,7 +32,6 @@
 #include <iomanip>
 
 #include "TBuffer.h"
-#include "TMath.h"
 #include "TMarker.h"
 #include "TLine.h"
 #include "TBox.h"
@@ -50,7 +49,6 @@
 #include "RooRandom.h"
 #include "RooMsgService.h"
 #include "TH2D.h"
-#include "TMatrixDSym.h"
 #include "RooMultiVarGaussian.h"
 
 

@@ -22,7 +22,6 @@
 
 #include <RooHeterogeneousMath.h>
 
-#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <iostream>

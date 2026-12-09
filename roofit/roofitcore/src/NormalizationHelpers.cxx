@@ -16,8 +16,6 @@
 #include <RooArgList.h>
 #include <RooArgSet.h>
 
-#include <TNamed.h>
-
 RooFit::Detail::CompileContext::CompileContext(RooArgSet const &topLevelNormSet) : _topLevelNormSet{topLevelNormSet} {}
 
 RooFit::Detail::CompileContext::~CompileContext() {}

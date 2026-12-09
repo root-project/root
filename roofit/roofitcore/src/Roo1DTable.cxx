@@ -29,7 +29,6 @@ equivalent of a plot. To create a table use the RooDataSet::table() method.
 #include "RooFitLegacy/RooCatTypeLegacy.h"
 
 #include "TString.h"
-#include "TClass.h"
 
 #include <iostream>
 #include <iomanip>

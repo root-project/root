@@ -34,7 +34,6 @@
 #include "FitHelpers.h"
 #include "RooAbsCategoryLValue.h"
 #include "RooAbsData.h"
-#include "RooAddPdf.h"
 #include "RooAddition.h"
 #include "RooArgList.h"
 #include "RooArgSet.h"
@@ -75,20 +74,15 @@
 #include "ValueChecking.h"
 
 #include "ROOT/StringUtils.hxx"
-#include "Compression.h"
-#include "Math/IFunction.h"
 #include "TMath.h"
 #include "TTree.h"
 #include "TH1.h"
-#include "TH2.h"
-#include "TH3.h"
 #include "TBranch.h"
 #include "TLeaf.h"
 #include "TAttLine.h"
 #include "TF1.h"
 #include "TF2.h"
 #include "TF3.h"
-#include "TMatrixD.h"
 #include "TVector.h"
 #include "strlcpy.h"
 #ifndef NDEBUG
@@ -101,7 +95,6 @@
 #include <mutex>
 #include <set>
 #include <sstream>
-#include <sys/types.h>
 
 namespace {
 

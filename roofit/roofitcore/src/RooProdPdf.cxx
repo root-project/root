@@ -43,7 +43,6 @@ have to appear in any specific place in the list.
 
 #include "RooProdPdf.h"
 #include "RooBatchCompute.h"
-#include "RooRealProxy.h"
 #include "RooProdGenContext.h"
 #include "RooGenProdProj.h"
 #include "RooProduct.h"
@@ -55,12 +54,10 @@ have to appear in any specific place in the list.
 #include "RooGlobalFunc.h"
 #include "RooConstVar.h"
 #include "RooWorkspace.h"
-#include "RooRangeBoolean.h"
 #include "RooCustomizer.h"
 #include "RooRealIntegral.h"
 #include "RooFitImplHelpers.h"
 #include "RooFit/Detail/RooNormalizedPdf.h"
-#include "strtok.h"
 
 #include <ROOT/StringUtils.hxx>
 
@@ -71,10 +68,6 @@ have to appear in any specific place in the list.
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
-
-#ifndef _WIN32
-#include <strings.h>
-#endif
 
 using std::endl, std::string, std::vector, std::list, std::ostream, std::map, std::ostringstream;
 

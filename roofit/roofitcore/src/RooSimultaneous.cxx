@@ -80,7 +80,6 @@ from files still work.
 #include "RooMsgService.h"
 #include "RooNameReg.h"
 #include "RooPlot.h"
-#include "RooRandom.h"
 #include "RooRealVar.h"
 #include "RooSimGenContext.h"
 #include "RooSimSplitGenContext.h"

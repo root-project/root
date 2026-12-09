@@ -18,7 +18,6 @@
 #include "RooSTLRefCountList.h"
 
 #include "RooLinkedList.h"
-#include "RooLinkedListIter.h"
 #include "RooAbsArg.h"
 
 // Template specialisation used in RooAbsArg:

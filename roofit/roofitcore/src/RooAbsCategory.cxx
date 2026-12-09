@@ -54,7 +54,6 @@ the following replacements should be used:
 #include "RooFitLegacy/RooAbsCategoryLegacyIterator.h"
 #include "TreeReadBuffer.h"
 
-#include "Compression.h"
 #include "TString.h"
 #include "TTree.h"
 #include "TLeaf.h"

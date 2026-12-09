@@ -37,7 +37,6 @@ which returns spans pointing directly to the data.
 #include "RooTreeDataStore.h"
 #include "RooFormulaVar.h"
 #include "RooRealVar.h"
-#include "RooCategory.h"
 #include "RooHistError.h"
 #include "RooFitImplHelpers.h"
 
@@ -45,7 +44,6 @@ which returns spans pointing directly to the data.
 #include "ROOT/StringUtils.hxx"
 #include "TBuffer.h"
 
-#include <iomanip>
 using std::string, std::vector, std::list;
 
 

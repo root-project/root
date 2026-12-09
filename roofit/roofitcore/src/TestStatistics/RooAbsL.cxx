@@ -22,10 +22,6 @@
 #include "RooErrorHandler.h"
 #include "RooMsgService.h"
 
-// concrete classes in getParameters (testing, remove later)
-#include "RooRealSumPdf.h"
-#include "RooProdPdf.h"
-
 namespace RooFit {
 namespace TestStatistics {
 

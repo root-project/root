@@ -26,14 +26,11 @@ the user to add single bin boundaries, mirrored pairs, or sets of
 uniformly spaced boundaries.
 **/
 
-#include <RooAbsPdf.h>
 #include <RooBinning.h>
 #include <RooDouble.h>
 #include <RooFit/CodegenContext.h>
 #include <RooFit/Detail/MathFuncs.h>
 #include <RooMsgService.h>
-#include <RooNumber.h>
-#include <RooRealVar.h>
 
 #include <TBuffer.h>
 #include <TList.h>

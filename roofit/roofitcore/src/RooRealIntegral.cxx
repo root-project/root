@@ -33,16 +33,12 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 #include <RooAbsCategoryLValue.h>
 #include <RooAbsRealLValue.h>
 #include <RooConstVar.h>
-#include <RooDouble.h>
-#include <RooExpensiveObjectCache.h>
-#include <RooInvTransform.h>
 #include <RooMsgService.h>
 #include <RooNameReg.h>
 #include <RooNumIntConfig.h>
 #include <RooNumIntFactory.h>
 #include <RooRealBinding.h>
 #include <RooSuperCategory.h>
-#include <RooFitImplHelpers.h>
 
 #include <iostream>
 #include <memory>

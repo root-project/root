@@ -53,17 +53,13 @@
 #include "RooStreamParser.h"
 #include "RooFormulaUtils.h"
 #include "RooAbsRealLValue.h"
-#include "RooAbsCategoryLValue.h"
-#include "RooStringVar.h"
 #include "RooArgList.h"
-#include "RooSentinel.h"
 #include "RooMsgService.h"
 #include "RooConstVar.h"
 #include "strlcpy.h"
 
 #include <iostream>
 #include <fstream>
-#include <iomanip>
 #include <stdexcept>
 
 using std::istream, std::ostream, std::ifstream, std::ofstream, std::endl;

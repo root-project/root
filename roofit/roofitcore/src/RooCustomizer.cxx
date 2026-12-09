@@ -167,11 +167,6 @@
 #include "RooRealConstant.h"
 
 
-#ifndef _WIN32
-#include <strings.h>
-#endif
-
-
 using std::endl, std::ostream, std::string;
 
 

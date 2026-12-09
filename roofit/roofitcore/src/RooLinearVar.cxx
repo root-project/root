@@ -36,15 +36,10 @@
 ///
 ///
 
-#include <cmath>
-
 #include "TClass.h"
 #include "RooLinearVar.h"
-#include "RooStreamParser.h"
 #include "RooArgSet.h"
 #include "RooRealVar.h"
-#include "RooNumber.h"
-#include "RooBinning.h"
 #include "RooMsgService.h"
 
 

@@ -45,13 +45,11 @@ Various methods are available to control verbosity or profiling.
 #include "RooCategory.h"
 #include "RooDataSet.h"
 #include "RooEvaluatorWrapper.h"
-#include "RooFit/TestStatistics/RooAbsL.h"
 #include "RooFit/TestStatistics/RooRealL.h"
 #include "RooFitResult.h"
 #include "RooHelpers.h"
 #include "RooMinimizerFcn.h"
 #include "RooMsgService.h"
-#include "RooMultiPdf.h"
 #include "RooPlot.h"
 #include "RooRealVar.h"
 #include "RooSentinel.h"
@@ -63,9 +61,7 @@ Various methods are available to control verbosity or profiling.
 
 #include "RooFitImplHelpers.h"
 
-#include <Fit/BasicFCN.h>
 #include <Math/Minimizer.h>
-#include <TClass.h>
 #include <TGraph.h>
 #include <TMarker.h>
 

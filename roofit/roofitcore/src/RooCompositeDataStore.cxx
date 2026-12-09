@@ -36,7 +36,6 @@ When iterated from start to finish, datasets will be traversed in the order of t
 #include "RooCategory.h"
 
 #include <algorithm>
-#include <iomanip>
 #include <iostream>
 
 using std::map, std::list, std::string;

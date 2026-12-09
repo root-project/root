@@ -28,10 +28,8 @@ In extended mode, a
 
 #include <RooAbsData.h>
 #include <RooAbsPdf.h>
-#include <RooAbsDataStore.h>
 #include <RooBatchCompute.h>
 #include <RooChangeTracker.h>
-#include <RooNaNPacker.h>
 #include <RooFit/Evaluator.h>
 
 #include "../RooFit/BatchModeDataHelpers.h"

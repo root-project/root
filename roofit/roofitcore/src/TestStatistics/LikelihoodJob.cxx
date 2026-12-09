@@ -21,9 +21,6 @@
 #include "RooFit/MultiProcess/Config.h"
 #include "RooFit/TestStatistics/RooAbsL.h"
 #include "RooFit/TestStatistics/RooUnbinnedL.h"
-#include "RooFit/TestStatistics/RooBinnedL.h"
-#include "RooFit/TestStatistics/RooSubsidiaryL.h"
-#include "RooFit/TestStatistics/RooSumL.h"
 #include "RooRealVar.h"
 #include "RooNaNPacker.h"
 

@@ -39,7 +39,6 @@ for changes to trigger a refilling of the cache histogram.
 #include "RooDataHist.h"
 #include "RooHistFunc.h"
 #include "RooChangeTracker.h"
-#include "RooExpensiveObjectCache.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor

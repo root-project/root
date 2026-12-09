@@ -35,8 +35,6 @@ It interprets all expressions for RooWorkspace::factory(const char*).
 #include "TInterpreter.h"
 #include "TEnum.h"
 #include "RooAbsPdf.h"
-#include <array>
-#include <fstream>
 #include "strtok.h"
 #include "strlcpy.h"
 #include "RooGlobalFunc.h"

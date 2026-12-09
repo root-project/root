@@ -18,8 +18,6 @@
 #include "RooFit/MultiProcess/Config.h"
 #endif
 
-#include <algorithm> // min, max
-
 namespace RooFit {
 namespace TestStatistics {
 

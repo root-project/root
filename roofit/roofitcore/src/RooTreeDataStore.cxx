@@ -59,7 +59,6 @@ RooAbsData::convertToVectorStore().
 #include "TBranch.h"
 #include "TROOT.h"
 
-#include <iomanip>
 using std::endl, std::list, std::string;
 
 
