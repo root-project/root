@@ -198,6 +198,7 @@ histogramVariablesNamedAfterObservables(RooDataHist const &dh, RooArgSet const &
 std::vector<RooAbsReal *> paramHistFuncParamsInBinOrder(ParamHistFunc const &func)
 {
    std::vector<RooAbsReal *> out;
+   out.reserve(func.numBins());
    for (int k = 0; k < func.numBins(); ++k) {
       out.push_back(&func.getParameter(k));
    }

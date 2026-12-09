@@ -531,7 +531,7 @@ ReduceNLLOutput RooBatchComputeClass::reduceNLL(RooBatchCompute::Config const &c
       // Scalar spans can point to host memory (e.g. the scalar buffer of an
       // observable-independent pdf), so only spans with more than one element
       // are required to be on the device.
-      cudaPointerAttributes attr;
+      cudaPointerAttributes attr{};
       assert(span.size() <= 1 || span.data() == nullptr ||
              (cudaPointerGetAttributes(&attr, span.data()) == cudaSuccess && attr.type == cudaMemoryTypeDevice));
    }
@@ -544,7 +544,7 @@ ReduceNLLOutput RooBatchComputeClass::reduceNLL(RooBatchCompute::Config const &c
       probas.data(), weights.data(), offsetProbas.empty() ? nullptr : offsetProbas.data(), probas.size(),
       probas.size() == 1 ? probas[0] : 0.0, logProbas, weights.size(), devOut + 6, devOut + 2);
 
-   kahanSum<<<1, blockSize, shMemSize, stream>>>(devOut + 6, devOut + 6 + gridSize, gridSize, devOut, 0);
+   kahanSum<<<1, blockSize, shMemSize, stream>>>(devOut + 6, devOut + 6 + gridSize, gridSize, devOut, false);
 
    // The sum, its Kahan carry, and the evaluation error statistics are
    // adjacent in the output buffer, so they can be read back in a single copy.
@@ -595,7 +595,7 @@ public:
    }
 
 private:
-   double _val;
+   double _val = 0.0;
 };
 
 class CPUBufferContainer {

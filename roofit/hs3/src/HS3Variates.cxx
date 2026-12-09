@@ -135,6 +135,7 @@ std::vector<std::string> namedConstraints(JSONNode const &dist)
 std::vector<std::string> componentsOf(CombinedDist const &dist)
 {
    std::vector<std::string> out;
+   out.reserve(dist.components.size());
    for (auto const &component : dist.components) {
       out.push_back(component.ref.name);
    }
@@ -653,7 +654,6 @@ std::vector<std::string> sharedVariates(HS3Document const &doc)
       // terms, so that a variate of two terms is shared, also by identical factors. Each part is named after its term.
       PartVariates parts;
       std::set<std::string> reached;
-      std::vector<std::string> named;
       auto addTerm = [&](std::string const &term, Data const *data) {
          inLikelihoods.insert(term);
          std::set<std::string> reachedByTerm;
