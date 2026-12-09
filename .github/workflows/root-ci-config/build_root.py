@@ -520,6 +520,8 @@ def check_for_spurious_rebuilds(buildtype) -> bool:
 
     def rebuild() -> int:
         # Use `subprocess_with_capture` to exclude the redo/second build from the list of reproducing steps.
+        build_command = cmake_build_command(buildtype)
+        build_command = build_command.split('--')[0] + "-- '-v:detailed' > 'build.log'"
         return subprocess_with_capture(cmake_build_command(buildtype)).returncode
 
     try:
