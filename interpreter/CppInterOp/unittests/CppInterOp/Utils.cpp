@@ -11,6 +11,8 @@
 #include "llvm/Support/FileSystem.h"
 #include "llvm/TargetParser/Triple.h"
 
+#include "gtest/gtest.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <string>
@@ -43,6 +45,24 @@ bool HasRuntimeModulemaps() {
 #endif
 }
 }
+
+namespace {
+// Interpreters do not outlive the test that created them: kept alive, they
+// pile up for the whole run and exhaust a 32-bit address space.
+class DeleteInterpretersOnTestEnd : public ::testing::EmptyTestEventListener {
+  void OnTestEnd(const ::testing::TestInfo& /*info*/) override {
+    while (Cpp::DeleteInterpreter())
+      ;
+  }
+};
+[[maybe_unused]] const bool kDeleteInterpretersOnTestEnd = [] {
+  // The listener list takes ownership.
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  auto* Listener = new DeleteInterpretersOnTestEnd;
+  ::testing::UnitTest::GetInstance()->listeners().Append(Listener);
+  return true;
+}();
+} // namespace
 
 void TestUtils::GetAllTopLevelDecls(
     const std::string& code, std::vector<Decl*>& Decls,
