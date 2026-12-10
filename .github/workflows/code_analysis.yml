@@ -203,7 +203,7 @@ jobs:
         working-directory: src/
         run: |
           status=0
-          git diff -U0 --no-color HEAD~50 | python3 "$RUNNER_TEMP/clang-tidy-diff.py" -p1 -path "$RUNNER_TEMP/build/" -warnings-as-errors='*' -only-check-in-db -fix || status=$?
+          git diff -U0 --no-color HEAD~50 | python3 "$RUNNER_TEMP/clang-tidy-diff.py" -p1 -path "$RUNNER_TEMP/build/" -warnings-as-errors='*' -only-check-in-db -fix -quiet || status=$?
           if [ "$status" -ne 0 ]; then
             echo -e "\n\nClang-tidy check failed. The suggested fixes are:\n-----------------------------"
             git diff
