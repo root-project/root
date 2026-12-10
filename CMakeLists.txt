@@ -305,6 +305,11 @@ if(asan)
   set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${ASAN_EXTRA_CXX_FLAGS}")
   set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} ${ASAN_EXTRA_SHARED_LINKER_FLAGS}")
   set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${ASAN_EXTRA_EXE_LINKER_FLAGS}")
+
+  # "-z undefs" lets LLVM's link check for __unw_add_dynamic_fde (libunwind only) succeed wrongly.
+  # LLVM would then register JIT unwind info per FDE, which libgcc cannot handle: exceptions thrown
+  # through JITted frames call std::terminate.
+  set(HAVE_UNW_ADD_DYNAMIC_FDE "" CACHE INTERNAL "" FORCE)
 endif()
 
 #---Here we add tcmalloc to the linker flags if needed------------------------------------------
