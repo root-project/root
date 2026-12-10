@@ -67,9 +67,10 @@ protected:
    ElementId_t get_mother_id() const;
    ElementId_t get_scene_id()  const;
 
-   void assign_element_id_recurisvely();
+   void assign_element_id_recursively();
    void assign_scene_recursively(REveScene* s);
    void remove_from_scene_recursively(REveScene *s);
+   void release_children();
 
 protected:
    std::string      fName;                 //  Element name
@@ -133,8 +134,12 @@ protected:
    void AssertBBoxExtents(Float_t epsilon = 0.005);
 
    virtual void PreDeleteElement();
-   virtual void RemoveElementsInternal();
    virtual void AnnihilateRecursively();
+
+   // Hooks for subclasses that act on a new or removed child.
+   virtual void OnAddElement(REveElement *el);
+   virtual void OnRemoveElement(REveElement *el);
+   virtual void OnRemoveElements();
 
    static const std::string& ToString(Bool_t b);
 
@@ -230,13 +235,10 @@ public:
 
    virtual Bool_t AcceptElement(REveElement *el);
 
-   virtual void AddElement(REveElement *el);
+   void AddElement(REveElement *el);
    void InsertElement(REveElement *el, REveElement *before);
-   virtual void AddElementLocal(REveElement *el);
-   virtual void RemoveElement(REveElement *el);
-   virtual void RemoveElementLocal(REveElement *el);
-   virtual void RemoveElements();
-   virtual void RemoveElementsLocal();
+   void RemoveElement(REveElement *el);
+   void RemoveElements();
 
    virtual void AnnihilateElements();
    virtual void Annihilate();

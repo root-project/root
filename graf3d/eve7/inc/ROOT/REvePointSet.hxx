@@ -105,12 +105,12 @@ protected:
 
    void SetDefPointSetCapacity(Int_t c) { fDefPointSetCapacity = c; }
 
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REvePointSetArray(const std::string &name = "REvePointSetArray", const std::string &title = "");
    ~REvePointSetArray() override;
-
-   void RemoveElementLocal(REveElement *el) override;
-   void RemoveElementsLocal() override;
 
    void SetMarkerColor(Color_t tcolor = 1) override;
    void SetMarkerStyle(Style_t mstyle = 1) override;

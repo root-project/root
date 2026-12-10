@@ -312,7 +312,7 @@ REvePointSetArray::~REvePointSetArray()
 ////////////////////////////////////////////////////////////////////////////////
 /// Virtual from REveElement, provide bin management.
 
-void REvePointSetArray::RemoveElementLocal(REveElement* el)
+void REvePointSetArray::OnRemoveElement(REveElement *el)
 {
    for (Int_t i=0; i<fNBins; ++i) {
       if (fBins[i] == el) {
@@ -325,7 +325,7 @@ void REvePointSetArray::RemoveElementLocal(REveElement* el)
 ////////////////////////////////////////////////////////////////////////////////
 /// Virtual from REveElement, provide bin management.
 
-void REvePointSetArray::RemoveElementsLocal()
+void REvePointSetArray::OnRemoveElements()
 {
    delete [] fBins; fBins = nullptr; fLastBin = -1;
 }

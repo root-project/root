@@ -59,7 +59,7 @@ REveScene::~REveScene()
    if (fDestructing != kAnnihilate)
       fDestructing = kStandard;
 
-   RemoveElementsInternal();
+   release_children();
 
    REX::gEve->GetViewers()->SceneDestructing(this);
 }

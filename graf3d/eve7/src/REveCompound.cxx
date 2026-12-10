@@ -102,7 +102,7 @@ void REveCompound::SetMainTransparency(Char_t t)
 /// the el's compound is set to this.
 /// You might also want to call RecheckImpliedSelections().
 
-void REveCompound::AddElementLocal(REveElement *el)
+void REveCompound::OnAddElement(REveElement *el)
 {
    if (IsCompoundOpen() && el->GetCompound() == nullptr)
       el->SetCompound(this);
@@ -111,25 +111,25 @@ void REveCompound::AddElementLocal(REveElement *el)
 ////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy el, call base-class version.
 
-void REveCompound::RemoveElementLocal(REveElement* el)
+void REveCompound::OnRemoveElement(REveElement *el)
 {
    if (el->GetCompound() == this)
       el->SetCompound(nullptr);
 
-   REveElement::RemoveElementLocal(el);
+   REveElement::OnRemoveElement(el);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy children, call base-class version.
 
-void REveCompound::RemoveElementsLocal()
+void REveCompound::OnRemoveElements()
 {
    for (auto &c: fChildren) {
       if (c->GetCompound() == this)
          c->SetCompound(nullptr);
    }
 
-   REveElement::RemoveElementsLocal();
+   REveElement::OnRemoveElements();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

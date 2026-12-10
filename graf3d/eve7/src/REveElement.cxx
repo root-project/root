@@ -109,11 +109,11 @@ REveElement::~REveElement()
    if (fDestructing != kAnnihilate)
    {
       fDestructing = kStandard;
-      RemoveElementsInternal();
+      release_children();
 
       if (fMother) {
-        fMother->RemoveElementLocal(this);
-        fMother->fChildren.remove(this);
+         fMother->OnRemoveElement(this);
+         fMother->fChildren.remove(this);
       }
 
       remove_from_scene_recursively(fScene);
@@ -181,13 +181,13 @@ ElementId_t REveElement::get_scene_id() const
    return fScene ? fScene->GetElementId() : 0;
 }
 
-void REveElement::assign_element_id_recurisvely()
+void REveElement::assign_element_id_recursively()
 {
    assert(fElementId == 0);
 
    REX::gEve->AssignElementId(this);
    for (auto &c : fChildren)
-      c->assign_element_id_recurisvely();
+      c->assign_element_id_recursively();
 }
 
 std::string REveElement::GetHighlightTooltip(const std::set<int>& iSet) const
@@ -239,6 +239,26 @@ void REveElement::remove_from_scene_recursively(REveScene *s)
    s->SceneElementRemoved(this);
    ClearStamps();
    fScene = nullptr;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Release all children: run the hook OnRemoveElements(), take each child's
+/// subtree out of its scene, detach the child and release it, which destroys
+/// it unless something else holds it, see CheckReferenceCount().
+/// Called by RemoveElements(), by the destructor and by ~REveScene().
+
+void REveElement::release_children()
+{
+   OnRemoveElements();
+
+   for (auto &c : fChildren) {
+      c->remove_from_scene_recursively(c->fScene);
+      c->fMother = nullptr;
+
+      c->CheckReferenceCount();
+   }
+
+   fChildren.clear();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -980,7 +1000,7 @@ Bool_t REveElement::AcceptElement(REveElement* el)
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Add el to the list of children, see InsertElement(). Subclasses that act
-/// on a new child override AddElementLocal().
+/// on a new child override OnAddElement().
 
 void REveElement::AddElement(REveElement *el)
 {
@@ -990,7 +1010,7 @@ void REveElement::AddElement(REveElement *el)
 ////////////////////////////////////////////////////////////////////////////////
 /// Insert `el` into the list of children before child `before`; nullptr appends.
 /// An insertion at a position makes the scene send the new order of the
-/// children with the scene changes. Calls AddElementLocal() at the end.
+/// children with the scene changes. Calls OnAddElement() once `el` is attached.
 
 void REveElement::InsertElement(REveElement *el, REveElement *before)
 {
@@ -1009,8 +1029,10 @@ void REveElement::InsertElement(REveElement *el, REveElement *before)
    //     Or do magick with Inc/DecDenyDestroy().
    //     PITA with existing children !!!! Need to re-scene them.
 
-   if (fElementId)             el->assign_element_id_recurisvely();
-   if (fScene && ! el->fScene) el->assign_scene_recursively(fScene);
+   if (fElementId)
+      el->assign_element_id_recursively();
+   if (fScene && !el->fScene)
+      el->assign_scene_recursively(fScene);
 
    el->fMother = this;
 
@@ -1029,19 +1051,19 @@ void REveElement::InsertElement(REveElement *el, REveElement *before)
    //
    // ElementChanged();
 
-   AddElementLocal(el);
+   OnAddElement(el);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Perform additional local handling of a new child el, called at the end of
-/// InsertElement(). The counterpart of RemoveElementLocal().
+/// Hook for subclasses, called by InsertElement() after child `el` is
+/// attached: `el` has its mother, and the mother's scene and an element id
+/// when the mother has them. The counterpart of OnRemoveElement().
 
-void REveElement::AddElementLocal(REveElement * /*el*/)
-{
-}
+void REveElement::OnAddElement(REveElement * /*el*/) {}
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Remove el from the list of children.
+/// Remove el from the list of children. Subclasses that act on a removed
+/// child override OnRemoveElement().
 
 void REveElement::RemoveElement(REveElement* el)
 {
@@ -1050,7 +1072,7 @@ void REveElement::RemoveElement(REveElement* el)
    if (!el)                 throw eh + "called with nullptr argument.";
    if (el->fMother != this) throw eh + "this element is not mother of el.";
 
-   RemoveElementLocal(el);
+   OnRemoveElement(el);
 
    el->remove_from_scene_recursively(el->fScene);
    el->fMother = nullptr;
@@ -1066,39 +1088,13 @@ void REveElement::RemoveElement(REveElement* el)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Perform additional local removal of el.
-/// Called from RemoveElement() which does whole untangling.
-/// Put into special function as framework-related handling of
-/// element removal should really be common to all classes and
-/// clearing of local structures happens in between removal
-/// of list-tree-items and final removal.
-/// If you override this, you should also override
-/// RemoveElementsLocal().
+/// Hook for subclasses, called before child `el` is detached: by
+/// RemoveElement(), and by the destructor of `el`, where only the REveElement
+/// part of `el` is left. `el` still has its mother and scene. The counterpart
+/// of OnAddElement().
+/// If you override this, you should also override OnRemoveElements().
 
-void REveElement::RemoveElementLocal(REveElement* /*el*/)
-{
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Remove all elements. This assumes removing of all elements can
-/// be done more efficiently then looping over them and removing one
-/// by one. This protected function performs the removal on the
-/// level of REveElement.
-
-void REveElement::RemoveElementsInternal()
-{
-   RemoveElementsLocal();
-
-   for (auto &c : fChildren)
-   {
-      c->remove_from_scene_recursively(c->fScene);
-      c->fMother = nullptr;
-
-      c->CheckReferenceCount();
-   }
-
-   fChildren.clear();
-}
+void REveElement::OnRemoveElement(REveElement * /*el*/) {}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Remove all elements. This assumes removing of all elements can
@@ -1109,18 +1105,17 @@ void REveElement::RemoveElements()
 {
    if (HasChildren())
    {
-      RemoveElementsInternal();
+      release_children();
       // ElementChanged();
    }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Perform additional local removal of all elements.
-/// See comment to RemoveElementLocal(REveElement*).
+/// Hook for subclasses, called by release_children() before all children
+/// are detached, and by AnnihilateRecursively() before they are annihilated.
+/// See OnRemoveElement().
 
-void REveElement::RemoveElementsLocal()
-{
-}
+void REveElement::OnRemoveElements() {}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// If this is a projectable, loop over all projected replicas and
@@ -1325,8 +1320,8 @@ void REveElement::AnnihilateRecursively()
    if (pable && pable->HasProjecteds())
       pable->ClearProjectedList();
 
-   // same as REveElement::RemoveElementsInternal(), except parents are ignored
-   RemoveElementsLocal();
+   // same as REveElement::release_children(), except parents are ignored
+   OnRemoveElements();
    for (auto &c : fChildren)
       c->AnnihilateRecursively();
 
