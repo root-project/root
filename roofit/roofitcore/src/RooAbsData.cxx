@@ -93,7 +93,7 @@ observable snapshots are stored in the dataset.
 #include "Roo1DTable.h"
 #include "RooAbsDataStore.h"
 #include "RooVectorDataStore.h"
-#include "RooTreeDataStore.h"
+#include "RooFitLegacy/RooTreeDataStore.h"
 #include "RooDataHist.h"
 #include "RooDataSet.h"
 #include "RooCompositeDataStore.h"
@@ -115,6 +115,7 @@ observable snapshots are stored in the dataset.
 #include "TH3.h"
 #include "Math/Util.h"
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <sstream>
@@ -123,30 +124,10 @@ observable snapshots are stored in the dataset.
 
 
 
-RooAbsData::StorageType RooAbsData::defaultStorageType=RooAbsData::Vector ;
-
-////////////////////////////////////////////////////////////////////////////////
-
-void RooAbsData::setDefaultStorageType(RooAbsData::StorageType s)
-{
-   if (RooAbsData::Composite == s) {
-      std::cout << "Composite storage is not a valid *default* storage type." << std::endl;
-   } else {
-      defaultStorageType = s;
-   }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-
-RooAbsData::StorageType RooAbsData::getDefaultStorageType( )
-{
-  return defaultStorageType;
-}
-
 ////////////////////////////////////////////////////////////////////////////////
 /// Default constructor
 
-RooAbsData::RooAbsData() : storageType(defaultStorageType)
+RooAbsData::RooAbsData()
 {
 }
 
@@ -163,6 +144,11 @@ void RooAbsData::initializeVars(RooArgSet const& vars)
                                << "): Data set cannot contain non-fundamental types, ignoring " << var->GetName()
                                << std::endl;
          throw std::invalid_argument(std::string("Only fundamental variables can be placed into datasets. This is violated for ") + var->GetName());
+      } else if (!dynamic_cast<RooAbsReal *>(var) && !dynamic_cast<RooAbsCategory *>(var)) {
+         throw std::invalid_argument(
+            std::string(
+               "Only real-valued variables and categories can be placed into datasets. This is violated for ") +
+            var->GetName());
       } else {
          _vars.addClone(*var);
       }
@@ -183,14 +169,6 @@ RooAbsData::RooAbsData(RooStringView name, RooStringView title, const RooArgSet&
   _vars("Dataset Variables"),
   _dstore(dstore)
 {
-   if (dynamic_cast<RooTreeDataStore *>(dstore)) {
-      storageType = RooAbsData::Tree;
-   } else if (dynamic_cast<RooVectorDataStore *>(dstore)) {
-      storageType = RooAbsData::Vector;
-   } else {
-      storageType = RooAbsData::Composite;
-   }
-
    initializeVars(vars);
 
    _namePtr = RooNameReg::instance().constPtr(GetName()) ;
@@ -222,13 +200,10 @@ void RooAbsData::copyImpl(const RooAbsData &other, const char *newName)
       auto idx = static_cast<RooCategory *>(_vars.find(*(const_cast<RooCompositeDataStore *>(compStore)->index())));
       _dstore = std::make_unique<RooCompositeDataStore>(newName ? newName : other.GetName(), other.GetTitle(), _vars,
                                                         *idx, smap);
-      storageType = RooAbsData::Composite;
 
    } else {
 
-      // Convert to vector store if default is vector
       _dstore.reset(other._dstore->clone(_vars, newName ? newName : other.GetName()));
-      storageType = other.storageType;
    }
 
    copyGlobalObservables(other);
@@ -275,17 +250,6 @@ RooAbsData::~RooAbsData()
   for (auto& item : _ownedComponents) {
     delete item.second;
   }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Convert tree-based storage to vector-based storage
-
-void RooAbsData::convertToVectorStore()
-{
-   if (auto treeStore = dynamic_cast<RooTreeDataStore*>(_dstore.get())) {
-      _dstore = std::make_unique<RooVectorDataStore>(*treeStore, _vars, GetName());
-      storageType = RooAbsData::Vector;
-   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2243,9 +2207,11 @@ void RooAbsData::Streamer(TBuffer &R__b)
       R__b.ReadClassBuffer(RooAbsData::Class(),this);
       _namePtr = RooNameReg::instance().constPtr(GetName()) ;
 
-      // Convert on the fly to vector storage if that the current working default
-      if (defaultStorageType==RooAbsData::Vector) {
-   convertToVectorStore() ;
+      // Old files can contain TTree-based data stores, which can only be read and converted.
+      if (auto treeStore = dynamic_cast<RooTreeDataStore *>(_dstore.get())) {
+         _dstore = treeStore->convertToVectorStore();
+      } else if (auto compStore = dynamic_cast<RooCompositeDataStore *>(_dstore.get())) {
+         compStore->convertTreeStores(_ownedComponents);
       }
 
    } else {
@@ -2269,44 +2235,33 @@ void RooAbsData::Draw(Option_t* option)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Return a pointer to the TTree which stores the data. Returns a nullpointer
-/// if vector-based storage is used. The RooAbsData remains owner of the tree.
-/// GetClonedTree() can be used to get a tree even if the internal storage does not use one.
-
-const TTree *RooAbsData::tree() const
-{
-   if (storageType == RooAbsData::Tree) {
-      return static_cast<RooTreeDataStore&>(*_dstore).tree();
-   } else {
-      coutW(InputArguments) << "RooAbsData::tree(" << GetName() << ") WARNING: is not of StorageType::Tree. "
-                            << "Use GetClonedTree() instead or convert to tree storage." << std::endl;
-      return nullptr;
-   }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Return a clone of the TTree which stores the data or create such a tree
-/// if vector storage is used. The user is responsible for deleting the tree
+/// Create a TTree with the content of this dataset. Each variable gets a branch,
+/// including the weight variable of a RooDataSet, and so do the errors that the
+/// dataset stores. The weights of a RooDataHist and of a RooDataSet with linked
+/// components (see RooFit::Link()) are not in the tree. The tree is named
+/// `RooTreeDataStore_name_title` and added to the current directory. The user
+/// is responsible for deleting the tree.
 
 TTree *RooAbsData::GetClonedTree() const
 {
-   if (storageType == RooAbsData::Tree) {
-      return static_cast<RooTreeDataStore&>(*_dstore).tree()->CloneTree();
-   } else {
-      RooTreeDataStore buffer(GetName(), GetTitle(), *get(), *_dstore);
-      return buffer.tree()->CloneTree();
-   }
-}
+   std::string title = GetTitle();
+   std::replace(title.begin(), title.end(), ' ', '_');
+   std::replace(title.begin(), title.end(), '-', '_');
 
-////////////////////////////////////////////////////////////////////////////////
-/// Convert vector-based storage to tree-based storage
+   auto tree = new TTree((std::string("RooTreeDataStore_") + GetName() + "_" + title).c_str(), GetTitle());
 
-void RooAbsData::convertToTreeStore()
-{
-   if (storageType != RooAbsData::Tree) {
-      _dstore = std::make_unique<RooTreeDataStore>(GetName(), GetTitle(), _vars, *_dstore);
-      storageType = RooAbsData::Tree;
+   for (RooAbsArg *var : _vars) {
+      var->attachToTree(*tree);
    }
+   const Int_t nEntries = numEntries();
+   for (Int_t i = 0; i < nEntries; ++i) {
+      get(i);
+      tree->Fill();
+   }
+   // The branches must not point to the variables of this dataset anymore
+   tree->ResetBranchAddresses();
+
+   return tree;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

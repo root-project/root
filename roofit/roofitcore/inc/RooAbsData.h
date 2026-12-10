@@ -74,11 +74,7 @@ public:
 
   RooAbsDataStore* store() { return _dstore.get(); }
   const RooAbsDataStore* store() const { return _dstore.get(); }
-  const TTree* tree() const ;
   TTree *GetClonedTree() const;
-
-  void convertToVectorStore() ;
-  virtual void convertToTreeStore();
 
   void attachBuffers(const RooArgSet& extObs) ;
   void resetBuffers() ;
@@ -259,12 +255,6 @@ public:
 
   void addOwnedComponent(const char* idxlabel, RooAbsData& data) ;
 
-  enum StorageType { Tree, Vector, Composite };
-
-  static void setDefaultStorageType(StorageType s) ;
-
-  static StorageType getDefaultStorageType();
-
   /// Returns snapshot of global observables stored in this data.
   /// \return Pointer to a RooArgSet with the snapshot of global observables
   ///         stored in the data. Can be `nullptr` if no global observables are
@@ -292,10 +282,6 @@ public:
   RooFit::UniqueId<RooAbsData> const& uniqueId() const { return _uniqueId; }
 
 protected:
-
-  static StorageType defaultStorageType ;
-
-  StorageType storageType = defaultStorageType;
 
   void initializeVars(RooArgSet const& vars);
 
@@ -357,7 +343,7 @@ private:
 
   const RooFit::UniqueId<RooAbsData> _uniqueId; ///<!
 
-   ClassDefOverride(RooAbsData, 7) // Abstract data collection
+   ClassDefOverride(RooAbsData, 8) // Abstract data collection
 };
 
 #endif
