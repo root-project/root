@@ -2447,6 +2447,11 @@ void TBufferXML::ReadTString(TString &s)
          else
             nbig = nwh;
 
+         if (nbig < 0 || nbig == std::numeric_limits<Int_t>::max()) {
+            Error("ReadTString", "Invalid string length %d", nbig);
+            s.Resize(0);
+            return;
+         }
          char *data = new char[nbig+1];
          data[nbig] = 0;
          ReadFastArray(data, nbig);
@@ -2483,6 +2488,11 @@ void TBufferXML::ReadStdString(std::string *obj)
          }
          if (nwh == 255) {
             *this >> nbig;
+            if (nbig < 0) {
+               Error("ReadStdString", "Invalid string length %d", nbig);
+               obj->clear();
+               return;
+            }
             obj->resize(nbig, '\0');
             ReadFastArray((char *)obj->data(), nbig);
          } else {
@@ -2509,6 +2519,11 @@ void TBufferXML::ReadCharStar(char *&s)
    Int_t nch;
    *this >> nch;
    if (nch > 0) {
+      if (nch == std::numeric_limits<Int_t>::max()) {
+         Error("ReadCharStar", "Cannot allocate buffer: maximum capacity exceeded (%d bytes)!",
+               std::numeric_limits<Int_t>::max());
+         return;
+      }
       s = new char[nch + 1];
       ReadFastArray(s, nch);
       s[nch] = 0;
@@ -2678,6 +2693,10 @@ void TBufferXML::WriteStdString(const std::string *obj)
          return;
       }
 
+      if (obj->length() > static_cast<std::size_t>(std::numeric_limits<Int_t>::max())) {
+         Fatal("WriteStdString", "String of %zu characters (larger than 2^31) cannot be stored in XML", obj->length());
+         return; // In case the user re-routes the error handler to not die when Fatal is called
+      }
       UChar_t nwh;
       Int_t nbig = obj->length();
       if (nbig > 254) {
@@ -2702,7 +2721,12 @@ void TBufferXML::WriteCharStar(char *s)
 {
    Int_t nch = 0;
    if (s) {
-      nch = strlen(s);
+      const std::size_t len = strlen(s);
+      if (len > static_cast<std::size_t>(std::numeric_limits<Int_t>::max())) {
+         Fatal("WriteCharStar", "String of %zu characters (larger than 2^31) cannot be stored in XML", len);
+         return; // In case the user re-routes the error handler to not die when Fatal is called
+      }
+      nch = len;
       *this << nch;
       WriteFastArray(s, nch);
    } else {
