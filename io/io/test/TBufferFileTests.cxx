@@ -242,6 +242,121 @@ TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
    }
 }
 
+// String lengths larger than 254 are written as 255 followed by an Int_t; strings shorter than 2^31 characters keep
+// that format.
+TEST(TBufferFile, StringLength32BitEncoding)
+{
+   const std::string str(300, 'x');
+   TBufferFile       wbuf(TBuffer::kWrite);
+   wbuf.WriteStdString(&str);
+   wbuf.WriteCharStar(const_cast<char *>(str.c_str()));
+   wbuf.WriteTString(TString(str.c_str()));
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   UChar_t     nwh;
+   Int_t       nbig;
+   rbuf >> nwh >> nbig;
+   EXPECT_EQ(nwh, 255);
+   EXPECT_EQ(nbig, 300);
+   rbuf.SetBufferOffset(rbuf.Length() + nbig);
+   rbuf >> nbig;
+   EXPECT_EQ(nbig, 300);
+   rbuf.SetBufferOffset(rbuf.Length() + nbig);
+   rbuf >> nwh >> nbig;
+   EXPECT_EQ(nwh, 255);
+   EXPECT_EQ(nbig, 300);
+
+   rbuf.SetBufferOffset(0);
+   std::string outStr;
+   char       *outCharStar = nullptr;
+   TString     outTString;
+   rbuf.ReadStdString(&outStr);
+   rbuf.ReadCharStar(outCharStar);
+   rbuf.ReadTString(outTString);
+   EXPECT_EQ(outStr, str);
+   ASSERT_NE(outCharStar, nullptr);
+   EXPECT_EQ(std::string(outCharStar), str);
+   EXPECT_EQ(std::string(outTString.Data()), str);
+   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   delete[] outCharStar;
+}
+
+// String lengths are read using the 64-bit encoding of collection sizes.
+TEST(TBufferFile, StringLength64BitEncoding)
+{
+   TBufferFile wbuf(TBuffer::kWrite);
+   auto        writeLength = [&wbuf]() {
+      wbuf.WriteInt(static_cast<Int_t>(0x80000000u));
+      wbuf.WriteUInt(3);
+      wbuf.WriteFastArray("abc", 3);
+   };
+   wbuf.WriteUChar(255);
+   writeLength();
+   writeLength();
+   wbuf.WriteUChar(255);
+   writeLength();
+
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   std::string outStr;
+   char       *outCharStar = nullptr;
+   TString     outTString;
+   rbuf.ReadStdString(&outStr);
+   rbuf.ReadCharStar(outCharStar);
+   rbuf.ReadTString(outTString);
+   EXPECT_EQ(outStr, "abc");
+   ASSERT_NE(outCharStar, nullptr);
+   EXPECT_STREQ(outCharStar, "abc");
+   EXPECT_EQ(outTString, "abc");
+   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   delete[] outCharStar;
+}
+
+// String lengths that do not fit in the buffer, or in a TString, must not be accepted.
+TEST(TBufferFile, StringLengthTooLarge)
+{
+   ROOT::TestSupport::CheckDiagsRAII diags;
+   diags.requiredDiag(kError, "TBufferFile::ReadStdString", "does not fit in the remaining buffer",
+                      /*matchFullMessage*/ false);
+   diags.requiredDiag(kError, "TBufferFile::ReadCharStar", "does not fit in the remaining buffer",
+                      /*matchFullMessage*/ false);
+   diags.requiredDiag(kError, "TBufferFile::ReadTString", "larger than the maximum TString size",
+                      /*matchFullMessage*/ false);
+   diags.requiredDiag(kError, "TString::ReadBuffer", "larger than the maximum TString size",
+                      /*matchFullMessage*/ false);
+
+   TBufferFile wbuf(TBuffer::kWrite);
+   // length = 2^32 + 3
+   wbuf.WriteUChar(255);
+   wbuf.WriteInt(static_cast<Int_t>(0x80000001u));
+   wbuf.WriteUInt(3);
+   wbuf.WriteFastArray("abc", 3);
+   {
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      std::string outStr = "old";
+      rbuf.ReadStdString(&outStr);
+      EXPECT_TRUE(outStr.empty());
+   }
+   {
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      rbuf.SetBufferOffset(1);
+      char *outCharStar = nullptr;
+      rbuf.ReadCharStar(outCharStar);
+      EXPECT_EQ(outCharStar, nullptr);
+   }
+   {
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TString     outTString = "old";
+      rbuf.ReadTString(outTString);
+      EXPECT_TRUE(outTString.IsNull());
+   }
+   {
+      char   *buffer     = wbuf.Buffer();
+      TString outTString = "old";
+      EXPECT_EQ(outTString.ReadBuffer(buffer, wbuf.Length()), 0u);
+      EXPECT_TRUE(outTString.IsNull());
+   }
+}
+
 namespace {
 // Byte counts managed by hand (not registered on the byte count stack) are
 // still supported for buffers below 4GB, but warn once.

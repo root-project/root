@@ -305,19 +305,30 @@ void TBufferFile::ReadLong(Long_t &l)
 
 void TBufferFile::ReadTString(TString &s)
 {
-   Int_t   nbig;
-   UChar_t nwh;
+   Long64_t nbig;
+   UChar_t  nwh;
    *this >> nwh;
    if (nwh == 0) {
       s.UnLink();
       s.Zero();
    } else {
       if (nwh == 255)
-         *this >> nbig;
+         nbig = ReadCollectionSize(*this);
       else
          nbig = nwh;
 
-      nbig = s.Clobber(nbig); // update length since Clobber clamps to MaxSize (if Fatal does not abort)
+      if (nbig > TString::MaxSize()) {
+         Error("ReadTString", "String of %lld characters is larger than the maximum TString size (%d)", nbig,
+               TString::MaxSize());
+         s.UnLink();
+         s.Zero();
+         // Skip the characters, if they are in the buffer, to keep reading the following data.
+         if (!ShouldNotReadCollection(nbig))
+            fBufCur += nbig;
+         return;
+      }
+      // update length since Clobber clamps to MaxSize (if Fatal does not abort)
+      nbig = s.Clobber(static_cast<Ssiz_t>(nbig));
       char *data = s.GetPointer();
       data[nbig] = 0;
       s.SetSize(nbig);
@@ -353,7 +364,6 @@ void TBufferFile::ReadStdString(std::string *obj)
       Error("TBufferFile::ReadStdString","The std::string address is nullptr but should not");
       return;
    }
-   Int_t   nbig;
    UChar_t nwh;
    *this >> nwh;
    if (nwh == 0)  {
@@ -364,7 +374,12 @@ void TBufferFile::ReadStdString(std::string *obj)
          (*obj)[0] = '\0';
       }
       if (nwh == 255)  {
-         *this >> nbig;
+         Long64_t nbig = ReadCollectionSize(*this);
+         if (ShouldNotReadCollection(nbig)) {
+            Error("ReadStdString", "String of %lld characters does not fit in the remaining buffer", nbig);
+            obj->clear();
+            return;
+         }
          obj->resize(nbig,'\0');
          ReadFastArray((char*)obj->data(),nbig);
       }
@@ -386,15 +401,14 @@ void TBufferFile::WriteStdString(const std::string *obj)
       return;
    }
 
-   UChar_t nwh;
-   Int_t nbig = obj->length();
+   const Long64_t nbig = obj->length();
    if (nbig > 254) {
-      nwh = 255;
-      *this << nwh;
-      *this << nbig;
+      *this << (UChar_t)255;
+      // Write the size as a 32-bit integer or a 63-bit integer depending
+      // on the actual size.
+      WriteCollectionSize(*this, nbig);
    } else {
-      nwh = UChar_t(nbig);
-      *this << nwh;
+      *this << (UChar_t)nbig;
    }
    WriteFastArray(obj->data(),nbig);
 }
@@ -407,11 +421,10 @@ void TBufferFile::ReadCharStar(char* &s)
    delete [] s;
    s = nullptr;
 
-   Int_t nch;
-   *this >> nch;
+   const Long64_t nch = ReadCollectionSize(*this);
    if (nch > 0) {
-      if (nch == std::numeric_limits<Int_t>::max()) {
-         Error("ReadCharStar", "Cannot allocate buffer: maximum capacity exceeded (%d bytes)!", std::numeric_limits<Int_t>::max());
+      if (ShouldNotReadCollection(nch)) {
+         Error("ReadCharStar", "String of %lld characters does not fit in the remaining buffer", nch);
          return;
       }
       s = new char[nch+1];
@@ -425,15 +438,15 @@ void TBufferFile::ReadCharStar(char* &s)
 
 void TBufferFile::WriteCharStar(char *s)
 {
-   Int_t nch = 0;
    if (s) {
-      nch = strlen(s);
-      *this  << nch;
+      const Long64_t nch = strlen(s);
+      // Write the size as a 32-bit integer or a 63-bit integer depending
+      // on the actual size.
+      WriteCollectionSize(*this, nch);
       WriteFastArray(s,nch);
    } else {
-      *this << nch;
+      WriteCollectionSize(*this, 0);
    }
-
 }
 
 ////////////////////////////////////////////////////////////////////////////////
