@@ -126,6 +126,10 @@ private:
 
    bool fSyncCamera{true};
 
+protected:
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveViewer(const std::string &n="REveViewer", const std::string &t="");
    ~REveViewer() override;
@@ -205,8 +209,6 @@ public:
    void SetMandatory(bool x); // MIR{refuse}
    bool GetMandatory() { return fMandatory; }
 
-   void RemoveElementLocal(REveElement *el) override;
-   void RemoveElementsLocal() override;
    Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };
 
@@ -228,13 +230,12 @@ protected:
    Float_t       fBrightness;
    Bool_t        fUseLightColorSet;
 
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveViewerList(const std::string &n="REveViewerList", const std::string &t="");
    ~REveViewerList() override;
-
-   void AddElement(REveElement* el) override;
-   void RemoveElementLocal(REveElement* el) override;
-   void RemoveElementsLocal() override;
 
    // --------------------------------
 
