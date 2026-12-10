@@ -59,7 +59,7 @@ public:
 
    Int_t GetNSegments() const { return fNSegments; }
    TGeoShape *GetShape() const { return fShape; }
-   void SetNSegments(Int_t s);
+   void SetNSegments(Int_t s); // MIR{range=0:1000}
    void SetShape(TGeoShape *s);
 
    void ComputeBBox() override;

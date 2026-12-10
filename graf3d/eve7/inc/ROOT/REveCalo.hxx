@@ -101,10 +101,10 @@ public:
    Bool_t  GetPlotEt() const { return fPlotEt; }
    void    SetPlotEt(Bool_t x);
 
-   void    SetMaxTowerH(Float_t x) { fMaxTowerH = x; }
+   void SetMaxTowerH(Float_t x) { fMaxTowerH = x; } // MIR{range=0:10000}
    Float_t GetMaxTowerH() const    { return fMaxTowerH; }
    Bool_t  GetScaleAbs() const { return fScaleAbs; }
-   void    SetMaxValAbs(Float_t x) { fMaxValAbs = x; }
+   void SetMaxValAbs(Float_t x) { fMaxValAbs = x; } // MIR{range=0.001:1e9}
    Float_t GetMaxValAbs() const    { return fMaxValAbs; }
 
    Float_t GetTransitionEta() const;

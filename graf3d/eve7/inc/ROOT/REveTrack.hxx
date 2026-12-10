@@ -83,6 +83,10 @@ protected:
    using REveLine::SetNextPoint;
    using REveLine::SetPoint;
 
+   void SetPdg(Int_t pdg) { fPdg = pdg; }
+   void SetIndex(Int_t idx) { fIndex = idx; }
+   void SetStatus(Int_t idx) { fStatus = idx; }
+
 public:
    REveTrack();
    REveTrack(TParticle *t, Int_t label, REveTrackPropagator *prop = nullptr);
@@ -116,15 +120,12 @@ public:
    void SetDpDs(Double_t dpds) { fDpDs = dpds; }
 
    Int_t GetPdg() const { return fPdg; }
-   void SetPdg(Int_t pdg) { fPdg = pdg; }
    Int_t GetCharge() const { return fCharge; }
-   void SetCharge(Int_t chg) { fCharge = chg; }
+   void SetCharge(Int_t chg) { fCharge = chg; } // MIR{refuse}
    Int_t GetLabel() const { return fLabel; }
    void SetLabel(Int_t lbl) { fLabel = lbl; }
    Int_t GetIndex() const { return fIndex; }
-   void SetIndex(Int_t idx) { fIndex = idx; }
    Int_t GetStatus() const { return fStatus; }
-   void SetStatus(Int_t idx) { fStatus = idx; }
 
    void AddPathMark(const REvePathMarkD &pm) { fPathMarks.push_back(pm); }
    void AddPathMark(const REvePathMark &pm) { fPathMarks.push_back(pm); }

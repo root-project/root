@@ -198,6 +198,10 @@ inline const UChar_t* REveRGBAPalette::ColorFromValue(Int_t val) const
          return fOverRGBA;
    }
 
+   if (val < fCAMin)
+      val = fCAMin;
+   else if (val > fCAMax)
+      val = fCAMax;
    return fColorArray + 4 * (val - fCAMin);
 }
 

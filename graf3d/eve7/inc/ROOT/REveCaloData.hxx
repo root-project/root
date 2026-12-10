@@ -284,9 +284,8 @@ public:
    void GetEtaLimits(Double_t &min, Double_t &max) const override { min=fEtaMin, max=fEtaMax;}
    void GetPhiLimits(Double_t &min, Double_t &max) const override { min=fPhiMin; max=fPhiMax;}
 
-
-   void  DataChanged() override;
-   void          SetAxisFromBins(Double_t epsX=0.001, Double_t epsY=0.001);
+   void DataChanged() override;
+   void SetAxisFromBins(Double_t epsX = 0.001, Double_t epsY = 0.001); // MIR{refuse}
 };
 
 /**************************************************************************/

@@ -1160,7 +1160,13 @@ void REveTrackPropagator::RebuildTracks()
 
 void REveTrackPropagator::SetMagField(Double_t bX, Double_t bY, Double_t bZ)
 {
-   SetMagFieldObj(new REveMagFieldConst(bX, bY, bZ));
+   // An owned constant field takes the new value; anything else is replaced.
+   if (auto *field = dynamic_cast<REveMagFieldConst *>(fMagFieldObj); field && fOwnMagFiledObj) {
+      *field = REveMagFieldConst(bX, bY, bZ);
+      RebuildTracks();
+   } else {
+      SetMagFieldObj(new REveMagFieldConst(bX, bY, bZ));
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////

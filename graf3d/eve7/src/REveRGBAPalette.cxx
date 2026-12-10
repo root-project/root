@@ -16,6 +16,10 @@
 #include "TStyle.h"
 #include "TMath.h"
 #include <ROOT/REveJson.hxx>
+#include <ROOT/RLogger.hxx>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace ROOT::Experimental;
 
@@ -141,6 +145,15 @@ void REveRGBAPalette::SetupColorArray() const
    } else {
       fCAMin = fMinVal;   fCAMax = fMaxVal;
    }
+   // A client sets the limits and the min and max, so the range can be empty
+   // or huge. The array is capped at 2^24 bins; ColorFromValue() clamps its
+   // index to the array.
+   const Long64_t max_bins = 1 << 24;
+   if (fCAMax < fCAMin || (Long64_t)fCAMax - fCAMin >= max_bins) {
+      R__LOG_ERROR(REveLog()) << "REveRGBAPalette::SetupColorArray(): range [" << fCAMin << ", " << fCAMax
+                              << "] is empty or too large, using " << max_bins << " bins at most";
+      fCAMax = (Int_t)std::clamp<Long64_t>(fCAMax, fCAMin, fCAMin + max_bins - 1);
+   }
    fNBins = fCAMax - fCAMin + 1;
 
    fColorArray = new UChar_t [4 * fNBins];
@@ -187,8 +200,13 @@ void REveRGBAPalette::SetLimits(Int_t low, Int_t high)
 
 void REveRGBAPalette::SetLimitsScaleMinMax(Int_t low, Int_t high)
 {
-   Float_t rng_old = fHighLimit - fLowLimit;
-   Float_t rng_new = high - low;
+   // With empty old limits there is nothing to scale.
+   if (fHighLimit <= fLowLimit) {
+      SetLimits(low, high);
+      return;
+   }
+   Double_t rng_old = (Double_t)fHighLimit - fLowLimit;
+   Double_t rng_new = (Double_t)high - low;
 
    fMinVal = TMath::Nint(low + (fMinVal - fLowLimit)*rng_new/rng_old);
    fMaxVal = TMath::Nint(low + (fMaxVal - fLowLimit)*rng_new/rng_old);
@@ -240,6 +258,12 @@ void REveRGBAPalette::SetMinMax(Int_t min, Int_t max)
 
 void REveRGBAPalette::SetUIDoubleRep(Bool_t b, Double_t f, Double_t c)
 {
+   // DoubleToInt() divides by `f`.
+   if (b && (f == 0 || !std::isfinite(f) || !std::isfinite(c))) {
+      R__LOG_ERROR(REveLog()) << "REveRGBAPalette::SetUIDoubleRep(): the factor " << f << " and the offset " << c
+                              << " must be finite, and the factor not 0.";
+      return;
+   }
    fUIDoubleRep = b;
    if (fUIDoubleRep) {
       fUIf = f;  fUIc = c;

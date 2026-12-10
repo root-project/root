@@ -72,24 +72,24 @@ public:
    // clang-format off
    Int_t GetTLevel() const { return fTLevel; }
    Int_t GetPLevel() const { return fPLevel; }
-   void  SetTLevel(Int_t l) { fTLevel = std::clamp(l, 2, 200); StampObjProps(); }
-   void  SetPLevel(Int_t l) { fPLevel = std::clamp(l, 3, 200); StampObjProps(); }
+   void  SetTLevel(Int_t l) { fTLevel = std::clamp(l, 2, 200); StampObjProps(); } // MIR{range=2:100}
+   void  SetPLevel(Int_t l) { fPLevel = std::clamp(l, 3, 200); StampObjProps(); } // MIR{range=3:100}
 
    Float_t GetTx() const { return fTx; }
    Float_t GetCx() const { return fCx; }
    Float_t GetRz() const { return fRz; }
-   void    SetTx(Float_t v) { fTx = std::clamp(v, -2.f, 2.f); StampObjProps(); }
-   void    SetCx(Float_t v) { fCx = std::clamp(v, -2.f, 2.f); StampObjProps(); }
-   void    SetRz(Float_t v) { fRz = std::clamp(v, -2.f, 2.f); StampObjProps(); }
+   void    SetTx(Float_t v) { fTx = std::clamp(v, -2.f, 2.f); StampObjProps(); } // MIR{range=-2:2}
+   void    SetCx(Float_t v) { fCx = std::clamp(v, -2.f, 2.f); StampObjProps(); } // MIR{range=-2:2}
+   void    SetRz(Float_t v) { fRz = std::clamp(v, -2.f, 2.f); StampObjProps(); } // MIR{range=-2:2}
 
    Float_t GetThetaMin()  const { return fThetaMin; }
    Float_t GetThetaMax()  const { return fThetaMax; }
    Float_t GetPhiMean()   const { return fPhiMean; }
    Float_t GetPhiRange()  const { return fPhiRange; }
-   void    SetThetaMin(Float_t v)  { fThetaMin = std::clamp(v, 0.f, 1.f); StampObjProps(); }
-   void    SetThetaMax(Float_t v)  { fThetaMax = std::clamp(v, 0.f, 1.f); StampObjProps(); }
-   void    SetPhiMean(Float_t v)   { fPhiMean  = std::clamp(v, 0.f, 1.f); StampObjProps(); }
-   void    SetPhiRange(Float_t v)  { fPhiRange = std::clamp(v, 0.f, 1.f); StampObjProps(); }
+   void    SetThetaMin(Float_t v)  { fThetaMin = std::clamp(v, 0.f, 1.f); StampObjProps(); } // MIR{range=0:1}
+   void    SetThetaMax(Float_t v)  { fThetaMax = std::clamp(v, 0.f, 1.f); StampObjProps(); } // MIR{range=0:1}
+   void    SetPhiMean(Float_t v)   { fPhiMean  = std::clamp(v, 0.f, 1.f); StampObjProps(); } // MIR{range=0:1}
+   void    SetPhiRange(Float_t v)  { fPhiRange = std::clamp(v, 0.f, 1.f); StampObjProps(); } // MIR{range=0:1}
 
    Bool_t GetEquiSurf() const { return fEquiSurf; }
    void   SetEquiSurf(Bool_t x) { fEquiSurf = x; StampObjProps(); }
@@ -102,11 +102,11 @@ public:
    Float_t GetTexXC()   const { return fTexXC; }
    Float_t GetTexYC()   const { return fTexYC; }
    Float_t GetTexYOff() const { return fTexYOff; }
-   void    SetTexX0(Float_t v)   { fTexX0   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); }
-   void    SetTexY0(Float_t v)   { fTexY0   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); }
-   void    SetTexXC(Float_t v)   { fTexXC   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); }
-   void    SetTexYC(Float_t v)   { fTexYC   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); }
-   void    SetTexYOff(Float_t v) { fTexYOff = std::clamp(v, -1e3f, 1e3f); StampObjProps(); }
+   void    SetTexX0(Float_t v)   { fTexX0   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); } // MIR{range=-2:2}
+   void    SetTexY0(Float_t v)   { fTexY0   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); } // MIR{range=-2:2}
+   void    SetTexXC(Float_t v)   { fTexXC   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); } // MIR{range=-8:8}
+   void    SetTexYC(Float_t v)   { fTexYC   = std::clamp(v, -1e3f, 1e3f); StampObjProps(); } // MIR{range=-8:8}
+   void    SetTexYOff(Float_t v) { fTexYOff = std::clamp(v, -1e3f, 1e3f); StampObjProps(); } // MIR{range=-1:1}
    // clang-format on
    /// @}
 

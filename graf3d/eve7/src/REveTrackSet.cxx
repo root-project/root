@@ -16,6 +16,7 @@
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveSelection.hxx>
 #include <ROOT/REveUtil.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include <algorithm>
 #include <cmath>
@@ -320,6 +321,10 @@ void REveTrackSet::StampStrokes()
 
 void REveTrackSet::SetStrokeColor(int k, Color_t c)
 {
+   if (k < 0 || k >= GetNStrokes()) {
+      R__LOG_ERROR(REveLog()) << "REveTrackSet::SetStrokeColor(): no stroke " << k;
+      return;
+   }
    fZLines.RefStroke(k).rgba = RGBA(c);
    StampStrokes();
 }
@@ -329,6 +334,10 @@ void REveTrackSet::SetStrokeColor(int k, Color_t c)
 
 void REveTrackSet::SetStrokeColorRGBA(int k, UChar_t r, UChar_t g, UChar_t b, UChar_t a)
 {
+   if (k < 0 || k >= GetNStrokes()) {
+      R__LOG_ERROR(REveLog()) << "REveTrackSet::SetStrokeColorRGBA(): no stroke " << k;
+      return;
+   }
    fZLines.RefStroke(k).rgba = ((unsigned)r << 24) | ((unsigned)g << 16) | ((unsigned)b << 8) | (unsigned)a;
    StampStrokes();
 }

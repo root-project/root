@@ -217,7 +217,6 @@ public:
    void DisableListElements(Bool_t rnr_self = kFALSE, Bool_t rnr_children = kFALSE);
 
    Bool_t GetDestroyOnZeroRefCnt() const;
-   void   SetDestroyOnZeroRefCnt(Bool_t d);
 
    Int_t  GetDenyDestroy() const;
    void   IncDenyDestroy();
@@ -261,8 +260,7 @@ public:
 
    void           SetupDefaultColorAndTransparency(Color_t col, Bool_t can_edit_color, Bool_t can_edit_transparency);
 
-   virtual Bool_t CanEditMainColor() const   { return fCanEditMainColor; }
-   void           SetEditMainColor(Bool_t x) { fCanEditMainColor = x;    }
+   virtual Bool_t CanEditMainColor() const { return fCanEditMainColor; }
    Color_t       *GetMainColorPtr()        const   { return fMainColorPtr;     }
    void           SetMainColorPtr(Color_t *colptr) { fMainColorPtr = colptr;   }
 
@@ -274,8 +272,7 @@ public:
    void            SetMainColorRGB(Float_t r, Float_t g, Float_t b);
    virtual void    PropagateMainColorToProjecteds(Color_t color, Color_t old_color);
 
-   virtual Bool_t  CanEditMainTransparency() const   { return fCanEditMainTransparency; }
-   void            SetEditMainTransparency(Bool_t x) { fCanEditMainTransparency = x; }
+   virtual Bool_t CanEditMainTransparency() const { return fCanEditMainTransparency; }
    virtual Char_t  GetMainTransparency()     const { return fMainTransparency; }
    virtual void    SetMainTransparency(Char_t t);
    void            SetMainAlpha(Float_t alpha);
@@ -354,7 +351,6 @@ public:
 
    void   RecheckImpliedSelections();
 
-   void   SetCSCBits(UChar_t f)   { fCSCBits |=  f; }
    void   ResetCSCBits(UChar_t f) { fCSCBits &= ~f; }
    Bool_t TestCSCBits(UChar_t f) const { return (fCSCBits & f) != 0; }
 
@@ -406,6 +402,11 @@ protected:
    static void SetMirContext(REveElement *el);
    static void SetMirError(int error, std::string_view err_str="");
    static void AppendMirErrorString(std::string_view err_str);
+
+   void SetDestroyOnZeroRefCnt(Bool_t d);
+   void SetEditMainColor(Bool_t x) { fCanEditMainColor = x; }
+   void SetEditMainTransparency(Bool_t x) { fCanEditMainTransparency = x; }
+   void SetCSCBits(UChar_t f) { fCSCBits |= f; }
 
 public:
    void StampCoreJson() { AddStamp(kCBCoreJson); }

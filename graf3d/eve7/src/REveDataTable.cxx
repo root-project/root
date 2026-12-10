@@ -16,6 +16,7 @@
 #include "TClass.h"
 #include "TROOT.h"
 
+#include <memory>
 #include <sstream>
 
 #include <ROOT/REveJson.hxx>
@@ -90,13 +91,20 @@ void REveDataTable::AddNewColumn(const std::string &expr, const std::string &tit
       return;
    }
 
-   auto c = new REveDataColumn(title);
-   c->SetExpressionAndType(expr, REveDataColumn::FT_Double);
+   if (!fCollection) {
+      R__LOG_ERROR(REveLog()) << "REveDataTable::AddNewColumn: the table has no collection.";
+      return;
+   }
+
+   // The column has no mother yet, so the item class is passed explicitly. The
+   // unique_ptr deletes the column when its expression is invalid.
+   auto c = std::make_unique<REveDataColumn>(title);
+   c->SetExpressionAndType(expr, REveDataColumn::FT_Double, fCollection->GetItemClass());
    c->SetPrecision(prec);
    gROOT->ProcessLine(c->GetFunctionExpressionString().c_str());
 
    if (c->hasValidExpression()) {
-      AddElement(c);
+      AddElement(c.release());
       StampObjProps();
    }
 }

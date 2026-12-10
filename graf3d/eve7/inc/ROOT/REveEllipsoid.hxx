@@ -46,7 +46,7 @@ public:
 
    virtual void Outline();
    void SetBaseVectors(REveVector& v0, REveVector& v1, REveVector& v3);
-   void SetPhiStep(float ps);
+   void SetPhiStep(float ps); // MIR{range=0.001:1}
 
    Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
 

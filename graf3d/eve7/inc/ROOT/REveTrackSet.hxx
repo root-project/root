@@ -118,7 +118,7 @@ public:
    Bool_t GetScreenWidth() const { return fScreenWidth; }
    void SetScreenWidth(Bool_t s);
    Int_t GetSamples() const { return fSamples; }
-   void SetSamples(Int_t n);
+   void SetSamples(Int_t n); // MIR{range=1:64}
 
    static unsigned RGBA(Color_t c) { return REveZLinesData::RGBA(c); }
 

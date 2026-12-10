@@ -56,6 +56,10 @@ REveDataItemList::REveDataItemList(const std::string& n, const std::string& t):
 
 void REveDataItemList::SetItemVisible(Int_t idx, Bool_t visible)
 {
+   if (idx < 0 || idx >= (Int_t)fItems.size()) {
+      R__LOG_ERROR(REveLog()) << "REveDataItemList::SetItemVisible(): no item " << idx;
+      return;
+   }
    fItems[idx]->SetRnrSelf(visible);
    ItemChanged(idx);
    StampObjProps();
@@ -65,6 +69,10 @@ void REveDataItemList::SetItemVisible(Int_t idx, Bool_t visible)
 
 void REveDataItemList::SetItemColorRGB(Int_t idx, UChar_t r, UChar_t g, UChar_t b)
 {
+   if (idx < 0 || idx >= (Int_t)fItems.size()) {
+      R__LOG_ERROR(REveLog()) << "REveDataItemList::SetItemColorRGB(): no item " << idx;
+      return;
+   }
    Color_t c = TColor::GetColor(r, g, b);
    fItems[idx]->SetMainColor(c);
    ItemChanged(idx);

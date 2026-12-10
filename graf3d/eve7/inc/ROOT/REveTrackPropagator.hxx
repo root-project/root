@@ -288,11 +288,11 @@ public:
 
    void SetMaxR(Double_t x);
    void SetMaxZ(Double_t x);
-   void SetMaxOrbs(Double_t x);
-   void SetMinAng(Double_t x);
-   void SetMaxAng(Double_t x);
-   void SetMaxStep(Double_t x);
-   void SetDelta(Double_t x);
+   void SetMaxOrbs(Double_t x); // MIR{range=0.01:100}
+   void SetMinAng(Double_t x);  // MIR{refuse}
+   void SetMaxAng(Double_t x);  // MIR{range=0.1:90}
+   void SetMaxStep(Double_t x); // MIR{range=0.01:1000}
+   void SetDelta(Double_t x);   // MIR{range=0.0001:10}
 
    void SetEditPathMarks(Bool_t x) { fEditPathMarks = x; }
    void SetRnrDaughters(Bool_t x);

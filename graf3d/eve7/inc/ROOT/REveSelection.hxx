@@ -114,8 +114,16 @@ protected:
    void NewElementPickedInternal(REveElement* el, bool multi, bool secondary, const std::set<int>& secondary_idcs);
 
 public:
-   REveSelection(const std::string &n = "REveSelection", const std::string &t = "",
-                 Color_t col_visible = kViolet, Color_t col_hidden = kPink);
+   /// The role of a selection: plain, or the global selection or global
+   /// highlight that REveManager creates.
+   enum ERole {
+      kRolePlain,
+      kRoleSelection,
+      kRoleHighlight
+   };
+
+   REveSelection(const std::string &n = "REveSelection", const std::string &t = "", Color_t col_visible = kViolet,
+                 Color_t col_hidden = kPink, ERole role = kRolePlain);
    ~REveSelection() override;
 
    void   SetVisibleEdgeColorRGB(UChar_t r, UChar_t g, UChar_t b);
@@ -126,9 +134,7 @@ public:
    void   AddPickToSelect(int ps) { fPickToSelect.push_back(ps); }
 
    bool GetIsMaster() const { return fIsMaster; }
-   void SetIsMaster(bool m) { fIsMaster = m; }
    bool GetIsHighlight() const { return fIsHighlight; }
-   void SetIsHighlight(bool m) { fIsHighlight = m; }
 
    std::shared_ptr<Deviator> GetDeviator() const { return fDeviator; }
    void   SetDeviator(std::shared_ptr<Deviator> d) { fDeviator = d; }
