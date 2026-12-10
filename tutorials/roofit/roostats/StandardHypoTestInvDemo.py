@@ -46,7 +46,6 @@ class HypoTestInvOptions:
         ROOT.TString()
     )  # file with results (by default is built automatically using the workspace input file name)
     optimize = True  # optimize evaluation of test statistic
-    useVectorStore = True  # convert data to use  roofit data store
     generateBinned = False  # generate binned data sets
     noSystematics = False  # force all systematics to be off (i.e. set all nuisance parameters as constat
     # to their nominal values)
@@ -110,7 +109,6 @@ class HypoTestInvTool {
    bool mPlotHypoTestResult;
    bool mWriteResult;
    bool mOptimize;
-   bool mUseVectorStore;
    bool mGenerateBinned;
    bool mRebuild;
    bool mReuseAltToys;
@@ -132,7 +130,7 @@ class HypoTestInvTool {
 } // end using RooStats namespace
 
 RooStats::HypoTestInvTool::HypoTestInvTool()
-   : mPlotHypoTestResult(true), mWriteResult(false), mOptimize(true), mUseVectorStore(true), mGenerateBinned(false),
+   : mPlotHypoTestResult(true), mWriteResult(false), mOptimize(true), mGenerateBinned(false),
      mEnableDetOutput(false), mRebuild(false), mReuseAltToys(false),
      mNToyToRebuild(100), mRebuildParamValues(0), mPrintLevel(0), mInitialFit(-1), mRandomSeed(-1), mNToysRatio(2),
      mMaxPoi(-1), mAsimovBins(0), mMassValue(""), mMinimizerType(""), mResultFileName()
@@ -160,8 +158,6 @@ class HypoTestInvTool_plus(ROOT.RooStats.HypoTestInvTool):
                 self.mWriteResult = value
             if s_name.find("Optimize") != ROOT.std.string.npos:
                 self.mOptimize = value
-            if s_name.find("UseVectorStore") != ROOT.std.string.npos:
-                self.mUseVectorStore = value
             if s_name.find("GenerateBinned") != ROOT.std.string.npos:
                 self.mGenerateBinned = value
             if s_name.find("EnableDetailedOutput") != ROOT.std.string.npos:
@@ -409,10 +405,6 @@ class HypoTestInvTool_plus(ROOT.RooStats.HypoTestInvTool):
             return 0
         else:
             print(f"Using data set ", dataName)
-
-        if self.mUseVectorStore:
-            ROOT.RooAbsData.setDefaultStorageType(ROOT.RooAbsData.Vector)
-            data.convertToVectorStore()
 
         # get models from WS
         # get the modelConfig out of the file
@@ -1079,7 +1071,6 @@ def StandardHypoTestInvDemo(
     calc.SetParameter("PlotHypoTestResult", optHTInv.plotHypoTestResult)
     calc.SetParameter("WriteResult", optHTInv.writeResult)
     calc.SetParameter("Optimize", optHTInv.optimize)
-    calc.SetParameter("UseVectorStore", optHTInv.useVectorStore)
     calc.SetParameter("GenerateBinned", optHTInv.generateBinned)
     calc.SetParameter("NToysRatio", optHTInv.nToysRatio)
     calc.SetParameter("MaxPOI", optHTInv.maxPOI)

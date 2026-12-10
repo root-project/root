@@ -585,6 +585,7 @@ protected:
    void printAttribList(std::ostream &os) const;
 
    // Hooks for RooTreeData interface
+   friend class RooAbsData;
    friend class RooCompositeDataStore;
    friend class RooTreeDataStore;
    friend class RooVectorDataStore;
@@ -597,7 +598,6 @@ protected:
    /// Attach this argument to the data store such that it reads data from there.
    void attachToStore(RooAbsDataStore &store);
 
-   virtual void fillTreeBranch(TTree &t) = 0;
    TString cleanBranchName() const;
 
    // Global
