@@ -598,6 +598,68 @@ TEST(RooNLLVar, CopyRangedNLL)
    EXPECT_FLOAT_EQ(nllrange->getVal(), nllrangeClone->getVal());
 }
 
+/// A deep clone of a likelihood, as made for plot projections, has to be
+/// evaluated with its own parameters and with the offset of the original. It
+/// used to keep the evaluator of the original, and with it the original
+/// parameters.
+TEST(CreateNLL, DeepCloneUsesOwnParameters)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   // Compare the values with the offsets subtracted
+   const bool hideOffsetOrig = RooAbsReal::hideOffset();
+   RooAbsReal::setHideOffset(false);
+
+   for (std::string offsetMode : {"none", "initial", "bin"}) {
+      SCOPED_TRACE("Offset(\"" + offsetMode + "\")");
+
+      RooWorkspace ws;
+      ws.factory("Gaussian::model(x[0, 10], mean[5, 0, 10], sigma[0.5, 0.01, 5.0])");
+      RooRealVar &mean = *ws.var("mean");
+      RooAbsPdf &model = *ws.pdf("model");
+
+      std::unique_ptr<RooDataSet> data{model.generate(*ws.var("x"), 100)};
+      std::unique_ptr<RooAbsReal> nll{model.createNLL(*data, RooFit::Offset(offsetMode))};
+
+      // The first evaluation fixes the initial offset
+      nll->getVal();
+      mean.setVal(5.5);
+      const double nllVal = nll->getVal();
+
+      RooArgSet cloneSet;
+      RooArgSet(*nll).snapshot(cloneSet, true);
+      auto &nllClone = static_cast<RooAbsReal &>(*cloneSet.find(nll->GetName()));
+      auto &meanClone = static_cast<RooRealVar &>(*cloneSet.find("mean"));
+
+      EXPECT_DOUBLE_EQ(nllClone.getVal(), nllVal);
+
+      // The clone follows its own parameter and leaves the original alone
+      meanClone.setVal(6.0);
+      const double nllCloneVal = nllClone.getVal();
+      EXPECT_GT(std::abs(nllCloneVal - nllVal), 1.0);
+      EXPECT_DOUBLE_EQ(nll->getVal(), nllVal);
+
+      // The original gets the same value at the same parameter point, and the
+      // clone doesn't follow the original parameter
+      mean.setVal(6.0);
+      EXPECT_DOUBLE_EQ(nll->getVal(), nllCloneVal);
+      mean.setVal(4.0);
+      EXPECT_DOUBLE_EQ(nllClone.getVal(), nllCloneVal);
+
+      RooArgSet params;
+      nllClone.getParameters(nullptr, params);
+      EXPECT_TRUE(params.containsInstance(meanClone));
+      EXPECT_FALSE(params.containsInstance(mean));
+
+      // The clone can be evaluated without the original
+      nll.reset();
+      meanClone.setVal(5.5);
+      EXPECT_DOUBLE_EQ(nllClone.getVal(), nllVal);
+   }
+
+   RooAbsReal::setHideOffset(hideOffsetOrig);
+}
+
 /// A RooFormulaVar or RooAddition that wraps a test statistic has to report its
 /// error level, such that minimizing the wrapper gives correct uncertainties.
 TEST(CreateNLL, ErrorLevelOfWrappedTestStatistic)
