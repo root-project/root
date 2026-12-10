@@ -1344,15 +1344,19 @@ void TString::ReadBuffer(char *&buffer)
    Int_t   nchars;
 
    frombuf(buffer, &nwh);
-   if (nwh == 255)
+   if (nwh == 255) {
       frombuf(buffer, &nchars);
-   else
+      if (nchars < 0) {
+         // 64-bit length encoding: the high bit is set and a UInt_t with the low 32 bits follows.
+         UInt_t low;
+         frombuf(buffer, &low);
+         const ULong64_t len = (static_cast<ULong64_t>(nchars & 0x7fffffff) << 32) | low;
+         Error("TString::ReadBuffer", "string of %llu characters is larger than the maximum TString size (%d)", len,
+               MaxSize());
+         return;
+      }
+   } else
       nchars = nwh;
-
-   if (nchars < 0) {
-      Error("TString::ReadBuffer", "found case with nwh=%d and nchars=%d", nwh, nchars);
-      return;
-   }
 
    char *data = Init(nchars, nchars);
 
@@ -1404,13 +1408,20 @@ std::size_t TString::ReadBuffer(char *&buffer, std::size_t bufsize)
          return 0;
       }
       frombuf(buf, &nchars);
+      if (nchars < 0) {
+         // 64-bit length encoding: the high bit is set and a UInt_t with the low 32 bits follows.
+         UInt_t low;
+         if (!ConsumeBufCapacity(sizeof(low))) {
+            return 0;
+         }
+         frombuf(buf, &low);
+         const ULong64_t len = (static_cast<ULong64_t>(nchars & 0x7fffffff) << 32) | low;
+         Error("TString::ReadBuffer", "string of %llu characters is larger than the maximum TString size (%d)", len,
+               MaxSize());
+         return 0;
+      }
    } else {
       nchars = strLength;
-   }
-
-   if (nchars < 0) {
-      Error("TString::ReadBuffer", "found case with nwh=%d and nchars=%d", strLength, nchars);
-      return 0;
    }
 
    if (!ConsumeBufCapacity(nchars)) {
