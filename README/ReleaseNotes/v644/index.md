@@ -163,6 +163,13 @@ uses the **RooVectorDataStore**, which is the default since ROOT 5.32.
     `RooTreeDataStore` stored strings: the `RooDataSet` constructor throws an
     exception. Such a variable is dropped from a dataset that is read from a
     file, where its values were lost already.
+  * Writing a dataset with more than 1 GB of data is a fatal error. This is
+    the size limit of one object in ROOT I/O, which the `RooTreeDataStore`
+    avoided. Before, a dataset between 1 and 2 GB with a `RooVectorDataStore`
+    was written with an error message only and could not be read back. Until
+    ROOT I/O supports larger objects, write the `TTree` from
+    `GetClonedTree()` instead and create the dataset from it with the
+    `RooFit::Import()` argument.
 
 ### Timing output of `RooFit::MultiProcess`
 
