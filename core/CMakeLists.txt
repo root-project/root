@@ -124,6 +124,13 @@ if (runtime_cxxmodules)
   list(APPEND core_implicit_modules "-mByproduct" "ROOT_Foundation_Stage1_NoRTTI")
   list(APPEND core_implicit_modules "-mByproduct" "ROOT_Foundation_C")
   list(APPEND core_implicit_modules "-mByproduct" "ROOT_Rtypes")
+  # The system modules built with Core, such as std and libc, depend on cling's
+  # modulemaps and resource headers, which LLVMRES copies.
+  get_target_property(llvmres_stamp LLVMRES ROOT_STAMP_FILE)
+  if(NOT llvmres_stamp)
+    message(FATAL_ERROR "LLVMRES does not define ROOT_STAMP_FILE")
+  endif()
+  set(core_dict_extra_deps ${llvmres_stamp})
 endif(runtime_cxxmodules)
 
 get_target_property(CORE_DICT_HEADERS Core DICT_HEADERS)
@@ -136,6 +143,8 @@ ROOT_GENERATE_DICTIONARY(G__Core
   OPTIONS
     -writeEmptyRootPCM
     ${core_implicit_modules}
+  EXTRA_DEPENDENCIES
+    ${core_dict_extra_deps}
   LINKDEF
     base/inc/LinkDef.h
 )

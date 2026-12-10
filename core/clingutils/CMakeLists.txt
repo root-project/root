@@ -237,6 +237,8 @@ else()
         COMMENT "Copying LLVM resource and header files")
 endif()
 add_custom_target(LLVMRES DEPENDS ${stamp_file} CLING)
+# Read by G__Core, which builds the system modules from the files copied here.
+set_target_properties(LLVMRES PROPERTIES ROOT_STAMP_FILE ${stamp_file})
 if(GENERATED_MODULEMAP)
   add_dependencies(LLVMRES generate_std_modulemap)
 endif()
