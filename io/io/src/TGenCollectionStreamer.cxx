@@ -986,7 +986,7 @@ void TGenCollectionStreamer::WriteObjects(int nElements, TBuffer &b)
                DOLOOP(b.StreamObject(i, fVal->fType));
                break;
             case kBIT_ISSTRING:
-               DOLOOP(TString(i->c_str()).Streamer(b));
+               DOLOOP(i->write_std_string(b));
                break;
             case kIsPointer | kIsClass:
                DOLOOP(b.WriteObjectAny(i->ptr(), fVal->fType));
@@ -1016,7 +1016,7 @@ void TGenCollectionStreamer::WriteObjects(int nElements, TBuffer &b)
             case kIsClass:
                DOLOOP(b.StreamObject(i, fVal->fType));
             case kBIT_ISSTRING:
-               DOLOOP(TString(i->c_str()).Streamer(b));
+               DOLOOP(i->write_std_string(b));
             case kIsPointer | kIsClass:
                DOLOOP(b.WriteObjectAny(i->ptr(), fVal->fType));
             case 0U | kBIT_ISSTRING | kIsPointer:
@@ -1101,7 +1101,7 @@ void TGenCollectionStreamer::WriteMap(int nElements, TBuffer &b)
                b.StreamObject(i, v->fType);
                break;
             case kBIT_ISSTRING:
-               TString(i->c_str()).Streamer(b);
+               i->write_std_string(b);
                break;
             case kIsPointer | kIsClass:
                b.WriteObjectAny(i->ptr(), v->fType);

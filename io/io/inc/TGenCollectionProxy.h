@@ -123,9 +123,10 @@ public:
          *(&this->p_void) = p;
       }
       void read_std_string(TBuffer& b) {
-         TString s;
-         s.Streamer(b);
-         ((std::string*)this)->assign(s.Data());
+         b.ReadStdString((std::string*)this);
+      }
+      void write_std_string(TBuffer& b) {
+         b.WriteStdString((std::string*)this);
       }
       void* read_tstring(TBuffer& b)  {
          *((TString*)this) = "";
@@ -133,20 +134,15 @@ public:
          return this;
       }
       void read_std_string_pointer(TBuffer& b) {
-         TString s;
          std::string* str2 = (std::string*)ptr();
          if (!str2) str2 = new std::string();
-         s.Streamer(b);
-         *str2 = s;
+         b.ReadStdString(str2);
          set(str2);
       }
       void write_std_string_pointer(TBuffer& b)  {
-         const char* c;
-         if (ptr()) {
-            std::string* strptr = (*(std::string**)this);
-            c = (const char*)(strptr->c_str());
-         } else c = "";
-         TString(c).Streamer(b);
+         const std::string empty;
+         const std::string *strptr = ptr() ? (*(std::string**)this) : &empty;
+         b.WriteStdString(strptr);
       }
       void read_any_object(Value* v, TBuffer& b)  {
          void* p = ptr();

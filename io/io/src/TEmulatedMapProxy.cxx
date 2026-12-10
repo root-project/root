@@ -197,7 +197,7 @@ void TEmulatedMapProxy::WriteMap(ULong64_t nElements, TBuffer &b)
             b.StreamObject(i,v->fType);
             break;
          case kBIT_ISSTRING:
-            TString(i->c_str()).Streamer(b);
+            i->write_std_string(b);
             break;
          case kIsPointer|kIsClass:
             b.WriteObjectAny(i->ptr(),v->fType);
