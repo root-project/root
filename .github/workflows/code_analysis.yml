@@ -218,5 +218,5 @@ jobs:
         with:
           name: clang-tidy-fixes
           path: clang-tidy-fixes.patch
-          if-no-files-found: failure
+          if-no-files-found: warn
 
