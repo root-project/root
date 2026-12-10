@@ -54,8 +54,8 @@ protected:
 private:
    friend class RooPolynomial;
 
-   static void doEvalImpl(RooAbsArg const* caller, RooFit::EvalContext &,
-                          RooAbsReal const &x, RooArgList const &coefs, int lowestOrder);
+   static void doEvalImpl(RooAbsArg const *caller, RooFit::EvalContext &, RooAbsReal const &x, RooArgList const &coefs,
+                          int lowestOrder, bool pdfMode);
 
    static void fillCoeffValues(std::vector<double> &wksp, RooListProxy const &coefList);
 

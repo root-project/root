@@ -112,7 +112,7 @@ double RooPolyVar::evaluate() const
 }
 
 void RooPolyVar::doEvalImpl(RooAbsArg const *caller, RooFit::EvalContext &ctx, RooAbsReal const &x,
-                            RooArgList const &coefs, int lowestOrder)
+                            RooArgList const &coefs, int lowestOrder, bool pdfMode)
 {
    std::span<double> output = ctx.output();
    if (coefs.empty()) {
@@ -125,17 +125,17 @@ void RooPolyVar::doEvalImpl(RooAbsArg const *caller, RooFit::EvalContext &ctx, R
    std::vector<std::span<const double>> vars;
    vars.reserve(coefs.size() + 2);
 
-   // Fill the coefficients for the skipped orders. By a conventions started in
-   // RooPolynomial, if the zero-th order is skipped, it implies a coefficient
-   // for the constant term of one.
+   // Fill the coefficients for the skipped orders, in ascending order. By a
+   // convention started in RooPolynomial, if the zero-th order is skipped, it
+   // implies a coefficient for the constant term of one in pdfMode.
    std::array<double, RooBatchCompute::bufferSize> zeros{};
    std::array<double, RooBatchCompute::bufferSize> ones{};
    std::fill_n(zeros.data(), zeros.size(), 0.0);
    std::fill_n(ones.data(), ones.size(), 1.0);
    std::span<const double> zerosSpan{zeros.data(), 1};
    std::span<const double> onesSpan{ones.data(), 1};
-   for (int i = lowestOrder - 1; i >= 0; --i) {
-      vars.push_back(i == 0 ? onesSpan : zerosSpan);
+   for (int i = 0; i < lowestOrder; ++i) {
+      vars.push_back(i == 0 && pdfMode ? onesSpan : zerosSpan);
    }
 
    for (RooAbsArg *coef : coefs) {
@@ -149,7 +149,7 @@ void RooPolyVar::doEvalImpl(RooAbsArg const *caller, RooFit::EvalContext &ctx, R
 /// Compute multiple values of Polynomial.
 void RooPolyVar::doEval(RooFit::EvalContext &ctx) const
 {
-   doEvalImpl(this, ctx, _x.arg(), _coefList, _lowestOrder);
+   doEvalImpl(this, ctx, _x.arg(), _coefList, _lowestOrder, /*pdfMode=*/false);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
