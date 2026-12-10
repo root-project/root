@@ -640,7 +640,7 @@ void TEmulatedCollectionProxy::WriteItems(ULong64_t nElements, TBuffer &b)
       case kIsClass:
          DOLOOP( b.StreamObject(i,fVal->fType) );
       case kBIT_ISSTRING:
-         DOLOOP( TString(i->c_str()).Streamer(b) );
+         DOLOOP( i->write_std_string(b) );
       case kIsPointer|kIsClass:
          DOLOOP( b.WriteObjectAny(i->ptr(),fVal->fType) );
       case 0U|kBIT_ISSTRING|kIsPointer:
