@@ -16,8 +16,9 @@
 
 #include "TClass.h"
 
-#include <vector>
 #include <memory>
+#include <set>
+#include <vector>
 
 namespace ROOT {
 namespace Experimental {
@@ -68,6 +69,7 @@ protected:
    // So this has to be done right on both sides (on eve element and here).
    // I might need a set, so i can easily check if parent is in the removed / added list already.
    std::vector<ElementId_t> fRemovedElements; ///<!
+   std::set<ElementId_t> fOrderChanged;       ///<! Mothers with a child inserted at a position, see InsertElement().
 
    std::vector<std::unique_ptr<REveClient>> fSubscribers; ///<!
 
@@ -99,6 +101,7 @@ public:
    void BeginAcceptingChanges();
    void SceneElementChanged(REveElement *element);
    void SceneElementRemoved(REveElement *element);
+   void SceneChildOrderChanged(ElementId_t motherId);
    void EndAcceptingChanges();
 
    void StreamElements();

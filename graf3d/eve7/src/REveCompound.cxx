@@ -98,14 +98,12 @@ void REveCompound::SetMainTransparency(Char_t t)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Call base-class implementation.
 /// If compound is open and compound of the new element is not set,
 /// the el's compound is set to this.
 /// You might also want to call RecheckImpliedSelections().
 
-void REveCompound::AddElement(REveElement* el)
+void REveCompound::AddElementLocal(REveElement *el)
 {
-   REveElement::AddElement(el);
    if (IsCompoundOpen() && el->GetCompound() == nullptr)
       el->SetCompound(this);
 }
