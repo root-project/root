@@ -25,7 +25,7 @@ endif()
 # Lists subdirectories in a directory
 # https://stackoverflow.com/questions/7787823/cmake-how-to-get-the-name-of-all-subdirectories-of-a-directory
 macro(SUBDIRLIST result curdir)
-  FILE(GLOB children RELATIVE ${curdir} ${curdir}/*)
+  file(GLOB children RELATIVE ${curdir} ${curdir}/*)
   set(dirlist "")
   foreach(child ${children})
     if(IS_DIRECTORY ${curdir}/${child})
@@ -40,8 +40,9 @@ find_program(R_SCRIPT NAMES Rscript Rscript.exe)
 
 # If not found and we are on Windows, try to look for it in the default installation path
 if(WIN32 AND R_EXECUTABLE MATCHES "R_EXECUTABLE-NOTFOUND")
-  GET_FILENAME_COMPONENT(RX64PATH "C:\\Program Files\\R" REALPATH)
-  GET_FILENAME_COMPONENT(RX86PATH "C:\\Program Files (x86)\\R" REALPATH)
+  get_filename_component(RX64PATH "C:\\Program Files\\R" REALPATH)
+  get_filename_component(RXLOCALPATH "$ENV{LOCALAPPDATA}\\Programs\\R" REALPATH)
+  get_filename_component(RX86PATH "C:\\Program Files (x86)\\R" REALPATH)
   # default 64-bit Windows installation
   if(EXISTS "${RX64PATH}")
     SUBDIRLIST(SUBDIRS "${RX64PATH}")
@@ -53,6 +54,32 @@ if(WIN32 AND R_EXECUTABLE MATCHES "R_EXECUTABLE-NOTFOUND")
         endif()
         if(EXISTS "${RX64PATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\Rscript.exe")
           set(R_SCRIPT "${RX64PATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\Rscript.exe")
+        endif()
+        if (R_EXECUTABLE AND R_SCRIPT)
+          break()
+        endif()
+        unset(R_EXECUTABLE)
+        unset(R_SCRIPT)
+      endif()
+    endforeach()
+  # ...or in the local user's app folder
+  elseif(EXISTS "${RXLOCALPATH}")
+    SUBDIRLIST(SUBDIRS "${RXLOCALPATH}")
+    foreach(subdir ${SUBDIRS})
+      if(${subdir} MATCHES "R[-]([0-9][.]).*")
+        set(R_VERSIONED_SUBDIR "${subdir}")
+        # look for 64-bit first, fall back to 32-bit
+        if(EXISTS "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\R.exe")
+          set(R_EXECUTABLE "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\R.exe")
+        endif()
+        if(EXISTS "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x86\\R.exe")
+          set(R_EXECUTABLE "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x86\\R.exe")
+        endif()
+        if(EXISTS "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\Rscript.exe")
+          set(R_SCRIPT "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x64\\Rscript.exe")
+        endif()
+        if(EXISTS "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x86\\Rscript.exe")
+          set(R_SCRIPT "${RXLOCALPATH}\\${R_VERSIONED_SUBDIR}\\bin\\x86\\Rscript.exe")
         endif()
         if (R_EXECUTABLE AND R_SCRIPT)
           break()
@@ -83,7 +110,7 @@ if(WIN32 AND R_EXECUTABLE MATCHES "R_EXECUTABLE-NOTFOUND")
   endif()
 endif()
 
-#---searching R installtion using R executable
+#---searching R installation using R executable
 if(R_EXECUTABLE)
   execute_process(COMMAND ${R_EXECUTABLE} RHOME
                   OUTPUT_VARIABLE R_ROOT_DIR
