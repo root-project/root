@@ -10,6 +10,13 @@
 
 #ifdef __CLING__
 
+// In libstdc++ since GCC 12, <regex> instantiates std::vector<int> (in bits/regex.h), but does not include <vector>
+// directly anymore (only bits/stl_vector.h). This makes the instantiation decl hidden and RScanner::shouldVisitDecl
+// will skip it, unless explicitly including <regex>. See https://github.com/root-project/root/issues/11329 and related
+// issues for all details.
+#include <regex>
+#include <vector>
+
 #pragma link C++ global kIterForward;
 #pragma link C++ global kIterBackward;
 #pragma link C++ global gClassTable;
