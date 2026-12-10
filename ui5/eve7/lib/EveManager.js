@@ -540,6 +540,15 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             this.callSceneElementChange(scene, em);
          }
 
+         // Container rays, after the additions and removals: "order" sorts the children as the server has them
+         for (let ray of header.containerRays || []) {
+            let mother = this.map[ray.mother];
+            if (ray.op !== "order" || !mother?.childs) continue;
+            let pos = new Map(ray.ids.map((id, i) => [id, i]));
+            let at = c => pos.get(c.fElementId) ?? ray.ids.length;
+            mother.childs.sort((a, b) => at(a) - at(b));
+         }
+
          this.listScenesToRedraw.push(scene);
          this.scene_changes = null;
       }

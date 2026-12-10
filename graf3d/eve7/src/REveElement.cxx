@@ -979,17 +979,30 @@ Bool_t REveElement::AcceptElement(REveElement* el)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Add el to the list of children.
+/// Add el to the list of children, see InsertElement(). Subclasses that act
+/// on a new child override AddElementLocal().
 
 void REveElement::AddElement(REveElement *el)
 {
-   static const REveException eh("REveElement::AddElement ");
+   InsertElement(el, nullptr);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Insert `el` into the list of children before child `before`; nullptr appends.
+/// An insertion at a position makes the scene send the new order of the
+/// children with the scene changes. Calls AddElementLocal() at the end.
+
+void REveElement::InsertElement(REveElement *el, REveElement *before)
+{
+   static const REveException eh("REveElement::InsertElement ");
 
    if (!el)                  throw eh + "called with nullptr argument.";
    if ( ! AcceptElement(el)) throw eh + Form("parent '%s' rejects '%s'.", GetCName(), el->GetCName());
    if (el->fElementId)       throw eh + "element already has an id.";
    // if (el->fScene)           throw eh + "element already has a Scene.";
    if (el->fMother)          throw eh + "element already has a Mother.";
+   if (before && before->fMother != this)
+      throw eh + "'before' is not a child of this element.";
 
    // XXX Implement reparent --> MoveElement() ????
    //     Actually, better to do new = old.Clone(), RemoveElement(old), AddElement(new);
@@ -1001,7 +1014,13 @@ void REveElement::AddElement(REveElement *el)
 
    el->fMother = this;
 
-   fChildren.emplace_back(el);
+   if (before) {
+      fChildren.insert(std::find(fChildren.begin(), fChildren.end(), before), el);
+      if (fElementId && fScene && fScene->IsAcceptingChanges())
+         fScene->SceneChildOrderChanged(fElementId);
+   } else {
+      fChildren.emplace_back(el);
+   }
 
    // XXXX This should be element added. Also, should be different for
    // "full (re)construction". Scenes should manage that and have
@@ -1009,6 +1028,16 @@ void REveElement::AddElement(REveElement *el)
    // I recon this means an element should have a ptr to its scene.
    //
    // ElementChanged();
+
+   AddElementLocal(el);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Perform additional local handling of a new child el, called at the end of
+/// InsertElement(). The counterpart of RemoveElementLocal().
+
+void REveElement::AddElementLocal(REveElement * /*el*/)
+{
 }
 
 ////////////////////////////////////////////////////////////////////////////////

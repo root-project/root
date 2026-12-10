@@ -47,7 +47,7 @@ public:
    void SetMainColor(Color_t color) override;
    void SetMainTransparency(Char_t t) override;
 
-   void AddElement(REveElement *el) override;
+   void AddElementLocal(REveElement *el) override;
    void RemoveElementLocal(REveElement *el) override;
    void RemoveElementsLocal() override;
 

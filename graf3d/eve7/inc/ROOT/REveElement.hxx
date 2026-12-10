@@ -231,6 +231,8 @@ public:
    virtual Bool_t AcceptElement(REveElement *el);
 
    virtual void AddElement(REveElement *el);
+   void InsertElement(REveElement *el, REveElement *before);
+   virtual void AddElementLocal(REveElement *el);
    virtual void RemoveElement(REveElement *el);
    virtual void RemoveElementLocal(REveElement *el);
    virtual void RemoveElements();
