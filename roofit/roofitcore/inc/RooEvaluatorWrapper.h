@@ -68,7 +68,7 @@ public:
 
    std::unique_ptr<ChangeOperModeRAII> setOperModes(RooAbsArg::OperMode opMode);
 
-   RooFit::Evaluator &evaluator() const { return *_evaluator; }
+   RooFit::Evaluator &evaluator() const;
 
    /// The RooFit object that this wrapper evaluates.
    RooAbsReal const &topNode() const { return *_topNode; }
@@ -76,10 +76,13 @@ public:
 protected:
    double evaluate() const override;
 
+   bool redirectServersHook(const RooAbsCollection &newServerList, bool mustReplaceAll, bool nameChange,
+                            bool isRecursiveStep) override;
+
 private:
    void createFuncWrapper();
 
-   std::shared_ptr<RooFit::Evaluator> _evaluator;
+   mutable std::shared_ptr<RooFit::Evaluator> _evaluator; // created on first use, see evaluator()
    std::shared_ptr<RooFuncWrapper> _funcWrapper;
    RooRealProxy _topNode;
    RooAbsData *_data = nullptr;
@@ -87,8 +90,10 @@ private:
    std::string _rangeName;
    RooAbsPdf const *_pdf = nullptr;
    const bool _takeGlobalObservablesFromData;
+   const bool _useGPU;
+   const int _nWorkers;
    bool _useGeneratedFunctionCode = false;
-   std::stack<std::vector<double>> _vectorBuffers; // used for preserving resources
+   std::shared_ptr<std::stack<std::vector<double>>> _vectorBuffers; // storage of the data spans, shared with copies
    std::map<RooFit::Detail::DataKey, std::span<const double>> _dataSpans;
 };
 

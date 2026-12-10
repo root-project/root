@@ -8,6 +8,8 @@
 #include <RooProfileLL.h>
 #include <RooRealVar.h>
 
+#include <TH1.h>
+
 #include "gtest_wrapper.h"
 
 #include <memory>
@@ -97,6 +99,59 @@ TEST_P(RooFitEvalBackendTest, ProfileLLMinimization)
    m2.setPrintLevel(-1);
    m2.migrad();
    EXPECT_NEAR(profileVal, nll->getVal() - minNll, 2. * minimTol);
+}
+
+/// Filling a histogram evaluates a deep clone of the profile likelihood, in
+/// which the parameters of interest are replaced by clones of the plot
+/// variables. The histogram has to agree with the direct evaluation, and
+/// filling it must not change the original parameters. The clone used to
+/// minimize with respect to the original parameters, such that all bins got
+/// the value at the global minimum if there were no nuisance parameters.
+TEST_P(RooFitEvalBackendTest, ProfileLLCreateHistogram)
+{
+   using namespace RooFit;
+
+   // See ProfileLLMinimization
+   const double minimTol = 1e-3;
+
+   RooRealVar x("x", "x", -10, 10);
+   RooRealVar mean("mean", "mean", 0.5, -2, 2);
+   RooRealVar sigma("sigma", "sigma", 2.5, 1.0, 4.0);
+   RooGaussian model("model", "model", x, mean, sigma);
+
+   std::unique_ptr<RooDataSet> data{model.generate(x, 1000)};
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(*data, _evalBackend)};
+
+   const double meanVal = mean.getVal();
+   const double sigmaVal = sigma.getVal();
+
+   // Without nuisance parameters
+   RooProfileLL pll2D("pll2D", "pll2D", *nll, {mean, sigma});
+   std::unique_ptr<TH1> hist2D{
+      pll2D.createHistogram("hist2D", mean, Binning(3), YVar(sigma, Binning(3)), Scaling(false))};
+
+   // Profiling the nuisance parameter sigma
+   RooProfileLL pll1D("pll1D", "pll1D", *nll, mean);
+   std::unique_ptr<TH1> hist1D{pll1D.createHistogram("hist1D", mean, Binning(4), Scaling(false))};
+
+   EXPECT_EQ(mean.getVal(), meanVal);
+   EXPECT_EQ(sigma.getVal(), sigmaVal);
+
+   // Far from flat: the bin centers are many standard deviations apart
+   EXPECT_GT(hist2D->GetMaximum() - hist2D->GetMinimum(), 10.);
+   EXPECT_GT(hist1D->GetMaximum() - hist1D->GetMinimum(), 10.);
+
+   for (int iy = 1; iy <= hist2D->GetNbinsY(); ++iy) {
+      for (int ix = 1; ix <= hist2D->GetNbinsX(); ++ix) {
+         mean.setVal(hist2D->GetXaxis()->GetBinCenter(ix));
+         sigma.setVal(hist2D->GetYaxis()->GetBinCenter(iy));
+         EXPECT_NEAR(hist2D->GetBinContent(ix, iy), pll2D.getVal(), 2. * minimTol) << "bin " << ix << ", " << iy;
+      }
+   }
+   for (int ix = 1; ix <= hist1D->GetNbinsX(); ++ix) {
+      mean.setVal(hist1D->GetXaxis()->GetBinCenter(ix));
+      EXPECT_NEAR(hist1D->GetBinContent(ix), pll1D.getVal(), 2. * minimTol) << "bin " << ix;
+   }
 }
 
 INSTANTIATE_TEST_SUITE_P(RooProfileLL, RooFitEvalBackendTest, testing::Values(ROOFIT_EVAL_BACKENDS),

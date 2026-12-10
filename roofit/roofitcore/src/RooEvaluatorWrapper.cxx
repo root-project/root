@@ -385,21 +385,19 @@ RooEvaluatorWrapper::RooEvaluatorWrapper(RooAbsReal &topNode, RooAbsData *data, 
                                          std::string const &rangeName, RooAbsPdf const *pdf,
                                          bool takeGlobalObservablesFromData, int nWorkers)
    : RooAbsReal{"RooEvaluatorWrapper", "RooEvaluatorWrapper"},
-     _evaluator{std::make_unique<RooFit::Evaluator>(topNode, useGPU)},
      _topNode("topNode", "top node", this, topNode, false, false),
      _data{data},
      _paramSet("paramSet", "Set of parameters", this),
      _rangeName{rangeName},
      _pdf{pdf},
-     _takeGlobalObservablesFromData{takeGlobalObservablesFromData}
+     _takeGlobalObservablesFromData{takeGlobalObservablesFromData},
+     _useGPU{useGPU},
+     _nWorkers{nWorkers}
 {
-   if (nWorkers > 1 && !useGPU) {
-      _evaluator->setNThreads(nWorkers);
-   }
    if (data) {
       setData(*data, false);
    }
-   _paramSet.add(_evaluator->getParameters());
+   _paramSet.add(evaluator().getParameters());
    for (auto const &item : _dataSpans) {
       _paramSet.remove(*_paramSet.find(item.first->GetName()));
    }
@@ -414,6 +412,9 @@ RooEvaluatorWrapper::RooEvaluatorWrapper(const RooEvaluatorWrapper &other, const
      _rangeName{other._rangeName},
      _pdf{other._pdf},
      _takeGlobalObservablesFromData{other._takeGlobalObservablesFromData},
+     _useGPU{other._useGPU},
+     _nWorkers{other._nWorkers},
+     _vectorBuffers{other._vectorBuffers},
      _dataSpans{other._dataSpans}
 {
    _paramSet.add(other._paramSet);
@@ -421,10 +422,40 @@ RooEvaluatorWrapper::RooEvaluatorWrapper(const RooEvaluatorWrapper &other, const
 
 RooEvaluatorWrapper::~RooEvaluatorWrapper() = default;
 
+/// The evaluator for the computation graph of the top node. A copy shares it
+/// with the original as long as it shares the top node.
+RooFit::Evaluator &RooEvaluatorWrapper::evaluator() const
+{
+   if (!_evaluator) {
+      _evaluator = std::make_shared<RooFit::Evaluator>(*_topNode, _useGPU);
+      if (_nWorkers > 1 && !_useGPU) {
+         _evaluator->setNThreads(_nWorkers);
+      }
+      for (auto const &item : _dataSpans) {
+         _evaluator->setInput(item.first->GetName(), item.second, false);
+      }
+   }
+   return *_evaluator;
+}
+
+/// The evaluator is bound to the nodes of the computation graph it was created
+/// for. It is dropped if the top node got replaced, as in a deep clone, or if
+/// the redirection continues into the computation graph. Otherwise, the
+/// wrapper would keep following the old nodes, in particular the parameters of
+/// the object it was cloned from.
+bool RooEvaluatorWrapper::redirectServersHook(const RooAbsCollection &newServerList, bool mustReplaceAll,
+                                              bool nameChange, bool isRecursiveStep)
+{
+   if (_evaluator && (isRecursiveStep || &_evaluator->topNode() != _topNode.absArg())) {
+      _evaluator.reset();
+   }
+   return RooAbsReal::redirectServersHook(newServerList, mustReplaceAll, nameChange, isRecursiveStep);
+}
+
 bool RooEvaluatorWrapper::getParameters(const RooArgSet *observables, RooArgSet &outputSet,
                                         bool stripDisconnected) const
 {
-   outputSet.add(_evaluator->getParameters());
+   outputSet.add(evaluator().getParameters());
    if (observables) {
       outputSet.remove(*observables, /*silent*/ false, /*matchByNameOnly*/ true);
    }
@@ -988,13 +1019,12 @@ double RooEvaluatorWrapper::evaluate() const
    if (_useGeneratedFunctionCode)
       return _funcWrapper->evaluate();
 
-   if (!_evaluator)
-      return 0.0;
+   RooFit::Evaluator &eval = evaluator();
 
-   _evaluator->setOffsetMode(hideOffset() ? RooFit::EvalContext::OffsetMode::WithoutOffset
-                                          : RooFit::EvalContext::OffsetMode::WithOffset);
+   eval.setOffsetMode(hideOffset() ? RooFit::EvalContext::OffsetMode::WithoutOffset
+                                   : RooFit::EvalContext::OffsetMode::WithOffset);
 
-   return _evaluator->run()[0];
+   return eval.run()[0];
 }
 
 bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
@@ -1009,12 +1039,13 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
    bool isInitializing = _paramSet.empty();
    const std::size_t oldSize = _dataSpans.size();
 
-   std::stack<std::vector<double>>{}.swap(_vectorBuffers);
+   // Copies of this wrapper might still use the old buffers
+   _vectorBuffers = std::make_shared<std::stack<std::vector<double>>>();
    const bool isChi2 = _topNode->getAttribute("Chi2EvaluationActive");
    bool skipZeroWeights = !isChi2 && (!_pdf || !_pdf->getAttribute("BinnedLikelihoodActive"));
    auto simPdf = dynamic_cast<RooSimultaneous const *>(_pdf);
    _dataSpans = RooFit::BatchModeDataHelpers::getDataSpans(*_data, _rangeName, simPdf, skipZeroWeights,
-                                                           _takeGlobalObservablesFromData, _vectorBuffers);
+                                                           _takeGlobalObservablesFromData, *_vectorBuffers);
    if (_rangeName.empty()) {
       validateObservableRanges(_pdf, *_data, _dataSpans);
    }
@@ -1025,7 +1056,10 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
    }
    for (auto const &item : _dataSpans) {
       const char *name = item.first->GetName();
-      _evaluator->setInput(name, item.second, false);
+      // Otherwise, the input is set when the evaluator is created
+      if (_evaluator) {
+         _evaluator->setInput(name, item.second, false);
+      }
       if (_paramSet.find(name)) {
          coutE(DataHandling) << errMsg << std::endl;
          throw std::runtime_error(errMsg);
@@ -1100,7 +1134,7 @@ void RooEvaluatorWrapper::writeDebugMacro(std::string const &filename) const
 
 std::unique_ptr<ChangeOperModeRAII> RooEvaluatorWrapper::setOperModes(RooAbsArg::OperMode opMode)
 {
-   return _evaluator->setOperModes(opMode);
+   return evaluator().setOperModes(opMode);
 }
 
 } // namespace RooFit::Experimental
