@@ -34,6 +34,41 @@ class RFieldVisitor;
 } // namespace Detail
 
 namespace Internal {
+
+class RReadColumn;
+
+/// Reads ranges of a collection whose item field is a "simple record" column by column instead of element by element.
+/// A simple record is a class or untyped record field without I/O rules whose subfields, recursively, are simple
+/// fields, fixed-size arrays of simple fields, or simple records. Used by the std::vector and RVec fields.
+/// The record layout is determined on first use.
+class RSimpleRecordReader {
+   /// A leaf of a simple record: a simple field, possibly repeated as a fixed-size array
+   struct RLeaf {
+      RReadColumn *fColumn = nullptr; ///< The leaf's principal column
+      std::size_t fOffset = 0;        ///< Byte offset of the leaf within the outermost record
+      std::size_t fRepetition = 1;    ///< Number of consecutive column elements per record (> 1 for fixed-size arrays)
+      std::size_t fSize = 0;          ///< Number of bytes per record, i.e. fRepetition times the element size
+   };
+
+   enum class EState {
+      kUnknown,
+      kSimple,
+      kNotSimple
+   };
+   EState fState = EState::kUnknown;
+   std::vector<RLeaf> fLeaves;
+   std::vector<unsigned char> fStaging; ///< Holds the elements of one leaf for the range being read
+
+   /// Appends the leaves of `field` (placed at byte `offset` within the outermost record) to `fLeaves`.
+   /// Returns false if the field is not a simple record. The field must be connected to a page source.
+   bool AddLeaves(const RFieldBase &field, std::size_t offset);
+
+public:
+   /// Reads the `count` records starting at collection element `first` into the array of constructed records at `to`.
+   /// Returns false, without reading anything, if `itemField` is not a simple record (and `count` is not zero).
+   bool TryRead(const RFieldBase &itemField, RNTupleLocalIndex first, ROOT::NTupleSize_t count, void *to);
+};
+
 std::unique_ptr<RFieldBase> CreateEmulatedVectorField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField,
                                                       const RFieldDescriptor &emulatedFrom);
 }
@@ -148,6 +183,7 @@ class RRVecField : public RFieldBase {
 protected:
    std::size_t fItemSize;
    ROOT::Internal::RColumnIndex fNWritten;
+   Internal::RSimpleRecordReader fSimpleRecordReader;
    std::size_t fValueSize;
 
    // For bulk read optimzation
@@ -228,6 +264,7 @@ class RVectorField : public RFieldBase {
 
    std::size_t fItemSize;
    ROOT::Internal::RColumnIndex fNWritten;
+   Internal::RSimpleRecordReader fSimpleRecordReader;
    std::unique_ptr<RDeleter> fItemDeleter;
    // These are only valid if the record field is emulated (i.e. (fTraits & kTraitEmulatedField) != 0).
    std::uint32_t fEmulatedTypeVersion = 0;

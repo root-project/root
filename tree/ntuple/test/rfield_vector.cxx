@@ -698,3 +698,110 @@ TEST(RNTuple, OverAligned)
 
    EXPECT_THAT(res.GetError()->GetReport(), ::testing::HasSubstr("Unsupported vector item alignment: 8192"));
 }
+
+// Collections of "simple records" (only simple leaves, fixed-size arrays of simple leaves and nested simple records,
+// no I/O rules or type conversions) are read leaf by leaf for the whole collection instead of element by element.
+// Check the values across page and cluster boundaries, with empty collections and random access, and check that
+// records that don't qualify (2D array member, type conversion) still read correctly through the generic path.
+template <template <typename> class Coll_t>
+void TestSimpleRecordCollection(const char *fname)
+{
+   FileRaii fileGuard(fname);
+
+   using Pair_t = std::pair<float, std::array<std::int32_t, 3>>;
+   constexpr int kNEntries = 500;
+   auto fnSize = [](int i) { return (i % 7 == 3) ? 0 : (i % 23); };
+   auto fnTraits = [](int i, int j) {
+      TrivialTraits t;
+      t.a = i * 100 + j;
+      t.b = 0.5f * (i - j);
+      return t;
+   };
+   auto fnArrays = [](int i, int j) {
+      StructWithArrays s;
+      for (int k = 0; k < 4; ++k)
+         s.c[k] = static_cast<unsigned char>(i + j + k);
+      s.f[0] = 0.25f * i;
+      s.f[1] = -0.25f * j;
+      s.i[0][0] = i - j;
+      s.i[1][0] = i + j;
+      return s;
+   };
+
+   {
+      auto model = RNTupleModel::Create();
+      auto traits = model->MakeField<Coll_t<TrivialTraits>>("traits");
+      auto pairs = model->MakeField<Coll_t<Pair_t>>("pairs");
+      auto arrays = model->MakeField<Coll_t<StructWithArrays>>("arrays");
+      auto floats = model->MakeField<Coll_t<std::pair<float, float>>>("floats");
+      RNTupleWriteOptions options;
+      options.SetInitialUnzippedPageSize(16);
+      options.SetMaxUnzippedPageSize(64); // many page boundaries inside the collections
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntpl", fileGuard.GetPath(), options);
+      for (int i = 0; i < kNEntries; ++i) {
+         traits->clear();
+         pairs->clear();
+         arrays->clear();
+         floats->clear();
+         for (int j = 0; j < fnSize(i); ++j) {
+            traits->push_back(fnTraits(i, j));
+            pairs->push_back(Pair_t(1.5f * i + j, {i, j, i * j}));
+            arrays->push_back(fnArrays(i, j));
+            floats->push_back({static_cast<float>(i), static_cast<float>(j)});
+         }
+         writer->Fill();
+         if (i % 97 == 0)
+            writer->CommitCluster();
+      }
+   }
+
+   auto reader = RNTupleReader::Open("ntpl", fileGuard.GetPath());
+   ASSERT_EQ(kNEntries, reader->GetNEntries());
+   auto viewTraits = reader->GetView<Coll_t<TrivialTraits>>("traits");
+   auto viewPairs = reader->GetView<Coll_t<Pair_t>>("pairs");
+   auto viewArrays = reader->GetView<Coll_t<StructWithArrays>>("arrays");
+   auto viewDoubles = reader->GetView<Coll_t<std::pair<double, double>>>("floats"); // type conversion
+
+   auto fnCheck = [&](int i) {
+      const auto &t = viewTraits(i);
+      const auto &p = viewPairs(i);
+      const auto &s = viewArrays(i);
+      const auto &d = viewDoubles(i);
+      ASSERT_EQ(fnSize(i), t.size());
+      ASSERT_EQ(fnSize(i), p.size());
+      ASSERT_EQ(fnSize(i), s.size());
+      ASSERT_EQ(fnSize(i), d.size());
+      for (int j = 0; j < fnSize(i); ++j) {
+         const auto expTraits = fnTraits(i, j);
+         EXPECT_EQ(expTraits.a, t[j].a);
+         EXPECT_EQ(expTraits.b, t[j].b);
+         EXPECT_EQ(1.5f * i + j, p[j].first);
+         EXPECT_EQ(i, p[j].second[0]);
+         EXPECT_EQ(j, p[j].second[1]);
+         EXPECT_EQ(i * j, p[j].second[2]);
+         const auto expArrays = fnArrays(i, j);
+         for (int k = 0; k < 4; ++k)
+            EXPECT_EQ(expArrays.c[k], s[j].c[k]);
+         EXPECT_EQ(expArrays.f[0], s[j].f[0]);
+         EXPECT_EQ(expArrays.f[1], s[j].f[1]);
+         EXPECT_EQ(expArrays.i[0][0], s[j].i[0][0]);
+         EXPECT_EQ(expArrays.i[1][0], s[j].i[1][0]);
+         EXPECT_EQ(static_cast<double>(i), d[j].first);
+         EXPECT_EQ(static_cast<double>(j), d[j].second);
+      }
+   };
+   for (int i = 0; i < kNEntries; ++i)
+      fnCheck(i);
+   for (int i = kNEntries - 1; i >= 0; i -= 3) // random access across clusters
+      fnCheck(i);
+}
+
+TEST(RNTuple, SimpleRecordVector)
+{
+   TestSimpleRecordCollection<Vector_t>("test_ntuple_simple_record_vector.root");
+}
+
+TEST(RNTuple, SimpleRecordRVec)
+{
+   TestSimpleRecordCollection<ROOT::RVec>("test_ntuple_simple_record_rvec.root");
+}

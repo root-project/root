@@ -8,9 +8,11 @@
 #include <ROOT/RFieldVisitor.hxx>
 #include <ROOT/RFieldUtils.hxx>
 
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <new> // hardware_destructive_interference_size, operator new
+#include <type_traits>
 
 namespace {
 
@@ -196,6 +198,93 @@ void ROOT::RArrayField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) cons
 
 //------------------------------------------------------------------------------
 
+bool ROOT::Internal::RSimpleRecordReader::AddLeaves(const RFieldBase &field, std::size_t offset)
+{
+   // Not on disk: RFieldBase::Read() leaves the constructed value untouched, so there is nothing to read.
+   if (field.IsArtificial())
+      return true;
+
+   // A leaf is a simple field, or a fixed-size array of a simple field (one column, repeated per record)
+   const RFieldBase *leaf = nullptr;
+   std::size_t repetition = 1;
+   if (field.IsSimple()) {
+      leaf = &field;
+   } else if (auto arrayField = dynamic_cast<const RArrayField *>(&field)) {
+      leaf = field.GetConstSubfields()[0];
+      if (!leaf->IsSimple())
+         return false;
+      repetition = arrayField->GetLength();
+   }
+   if (leaf) {
+      // Simple fields are mappable: the in-memory column element is the field's value
+      auto column = RFieldBase::GetPrincipalColumnOf(*leaf)->ForReading();
+      fLeaves.push_back({column, offset, repetition, repetition * leaf->GetValueSize()});
+      return true;
+   }
+
+   auto classField = dynamic_cast<const RClassField *>(&field);
+   auto recordField = classField ? nullptr : dynamic_cast<const RRecordField *>(&field);
+   if (!classField && !recordField)
+      return false;
+   // Classes with I/O rules keep the generic path
+   if (classField && !classField->fRuleFuncs.empty())
+      return false;
+
+   const auto subfields = field.GetConstSubfields();
+   for (std::size_t i = 0; i < subfields.size(); ++i) {
+      const auto subfieldOffset = classField ? classField->fSubfieldsInfo[i].fOffset : recordField->GetOffsets()[i];
+      if (!AddLeaves(*subfields[i], offset + subfieldOffset))
+         return false;
+   }
+   return true;
+}
+
+bool ROOT::Internal::RSimpleRecordReader::TryRead(const RFieldBase &itemField, RNTupleLocalIndex first,
+                                                  ROOT::NTupleSize_t count, void *to)
+{
+   if (count == 0)
+      return true;
+
+   if (fState == EState::kUnknown) {
+      fState = AddLeaves(itemField, 0) ? EState::kSimple : EState::kNotSimple;
+      if (fState == EState::kNotSimple)
+         fLeaves.clear();
+   }
+   if (fState != EState::kSimple)
+      return false;
+
+   // Read each leaf's elements for the whole range in one go, then copy them into the records.
+   const std::size_t recordSize = itemField.GetValueSize();
+   auto records = static_cast<unsigned char *>(to);
+   for (const auto &leaf : fLeaves) {
+      // A leaf that fills the whole record, e.g. the item field std::array<float, N>, is read in place
+      if (leaf.fSize == recordSize) {
+         leaf.fColumn->ReadV(first * leaf.fRepetition, count * leaf.fRepetition, records);
+         continue;
+      }
+
+      if (fStaging.size() < count * leaf.fSize)
+         fStaging.resize(count * leaf.fSize);
+      leaf.fColumn->ReadV(first * leaf.fRepetition, count * leaf.fRepetition, fStaging.data());
+      // Copy with the record stride. Use local pointers: the compiler can't keep members in registers across the
+      // copies, which may alias anything. A compile-time size lets it inline the copy for the common leaf sizes.
+      const unsigned char *from = fStaging.data();
+      unsigned char *dst = records + leaf.fOffset;
+      auto fnScatter = [from, dst, count, recordSize](auto size) {
+         for (std::size_t i = 0; i < count; ++i)
+            std::memcpy(dst + i * recordSize, from + i * size, size);
+      };
+      switch (leaf.fSize) {
+      case 4: fnScatter(std::integral_constant<std::size_t, 4>{}); break;
+      case 8: fnScatter(std::integral_constant<std::size_t, 8>{}); break;
+      default: fnScatter(leaf.fSize);
+      }
+   }
+   return true;
+}
+
+//------------------------------------------------------------------------------
+
 ROOT::RRVecField::RRVecField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
    : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">",
                       ROOT::ENTupleStructure::kCollection, false /* isSimple */),
@@ -360,6 +449,9 @@ void ROOT::RRVecField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
       GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(collectionStart, nItems, begin);
       return;
    }
+
+   if (fSimpleRecordReader.TryRead(*fSubfields[0], collectionStart, nItems, begin))
+      return;
 
    // Read the new values into the collection elements
    for (std::size_t i = 0; i < nItems; ++i) {
@@ -700,6 +792,9 @@ void ROOT::RVectorField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to
    }
 
    ResizeVector(to, nItems, fItemSize, *fSubfields[0], fItemDeleter.get());
+
+   if (fSimpleRecordReader.TryRead(*fSubfields[0], collectionStart, nItems, typedValue->data()))
+      return;
 
    for (std::size_t i = 0; i < nItems; ++i) {
       CallReadOn(*fSubfields[0], collectionStart + i, typedValue->data() + (i * fItemSize));
