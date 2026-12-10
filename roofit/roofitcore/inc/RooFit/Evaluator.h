@@ -43,6 +43,7 @@ public:
    std::span<const double> run();
    void setInput(std::string const &name, std::span<const double> inputArray, bool isOnDevice);
    RooArgSet getParameters() const;
+   RooAbsReal const &topNode() const { return _topNode; }
    void print(std::ostream &os);
 
    void setNThreads(int nThreads);
