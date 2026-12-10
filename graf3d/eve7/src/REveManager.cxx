@@ -1264,9 +1264,11 @@ void REveManager::MIRExecThread()
          for (auto &scene : gMIRData.removedWatch)
             scene->RemoveSubscriber(mir->fConnId);
 
-
-         // connect and stream scenes to new clients
+         // connect and stream scenes to new clients; a scene of several viewers
+         // is subscribed and streamed once per connection
          for (auto &scene : gMIRData.addedWatch) {
+            if (scene->HasSubscriber(mir->fConnId))
+               continue;
             scene->AddSubscriber(std::make_unique<REveClient>(mir->fConnId, fWebWindow));
             scene->StreamElements();
             Send(mir->fConnId, scene->fOutputJson);
