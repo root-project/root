@@ -1474,7 +1474,6 @@ class TestDATATYPES:
         run(self, cppjit.gbl.sum_byte_data, buf, total)
 
     @mark.xfail(condition=IS_MAC, run=False, reason="Crashes on OSX")
-    @mark.xfail(condition=IS_WINDOWS, run=False, reason="Crashes on Windows")
     def test26_function_pointers(self):
         """Function pointer passing"""
 
