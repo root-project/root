@@ -169,7 +169,7 @@ jobs:
       - linux
       - x64
     container:
-      image: registry.cern.ch/root-ci/alma10:buildready
+      image: registry.cern.ch/root-ci/ubuntu2610:buildready
       options: '--security-opt label=disable --rm'
     concurrency:
       group: clang-tidy-${{ github.event.pull_request.number || github.ref }}
@@ -180,9 +180,10 @@ jobs:
     steps:
       - name: Get clang-tidy-diff
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/clang-tidy-diff.py" \
-            https://raw.githubusercontent.com/llvm/llvm-project/refs/tags/llvmorg-23.1.7/clang-tools-extra/clang-tidy/tool/clang-tidy-diff.py
-          echo "a73491b43e3a819531aa6b7eade262b8fc49824a1e1a97ff550764e8fce41ce9  $RUNNER_TEMP/clang-tidy-diff.py" | sha256sum -c
+          CLANG_TIDY_DIFF=$(find /usr/bin/ -name "clang-tidy-diff-*py" | tail -n 1)
+          echo "clang-tidy-diff: ${CLANG_TIDY_DIFF}"
+          test -x ${CLANG_TIDY_DIFF}
+          echo "CLANG_TIDY_DIFF=${CLANG_TIDY_DIFF}" >> "${GITHUB_ENV}"
 
       - uses: actions/checkout@v6
         with:
@@ -203,9 +204,10 @@ jobs:
         working-directory: src/
         run: |
           status=0
-          git diff -U0 --no-color HEAD~50 | python3 "$RUNNER_TEMP/clang-tidy-diff.py" -p1 -path "$RUNNER_TEMP/build/" -warnings-as-errors='*' -only-check-in-db -fix -quiet || status=$?
+          git diff -U0 --no-color HEAD~50 | ${CLANG_TIDY_DIFF} -p1 -path "$RUNNER_TEMP/build/" -warnings-as-errors='*' -only-check-in-db -fix -quiet || status=$?
           if [ "$status" -ne 0 ]; then
-            echo -e "\n\nClang-tidy check failed. The suggested fixes are:\n-----------------------------"
+            echo "::error title=clang-tidy::clang-tidy checks failed. Check logs for suggested fixes."
+            echo -e "\n\nSuggested fixes:\n-----------------------------\n"
             git diff
             echo -e "\n-----------------------------\n"
             git diff > "$GITHUB_WORKSPACE/clang-tidy-fixes.patch"
