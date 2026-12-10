@@ -383,7 +383,8 @@ public:
       kCBFullRebuild    =  kCBObjProps,
       kCBVisibility     =  BIT(3), // Rendering of self/children changed.
       kCBElementAdded   =  BIT(4), // Element was added to a new parent.
-      kCBRenderEntries  =  BIT(5)  // New contents of the stamped render data entries; same shapes, no rebuild.
+      kCBRenderEntries  =  BIT(5), // New contents of the stamped render data entries; same shapes, no rebuild.
+      kCBSwap           =  BIT(6)  // Content exchanged with another element; clients move the existing views instead of rebuilding them.
       // kCBElementRemoved = BIT() // Element was removed from a parent.
 
       // Deletions are handled in a special way in REveManager::PreDeleteElement().

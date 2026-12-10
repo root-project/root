@@ -37,7 +37,7 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          this.global_highlight_id = null;
 
          this.EChangeBits = { "kCBCoreJson": 1, "kCBTrans": 2, "kCBObjProps": 4, "kCBVisibility": 8,  "kCBAdded": 16,
-                              "kCBRenderEntries": 32 };
+                              "kCBRenderEntries": 32, "kCBSwap": 64 };
 
          this.controllers = [];
          this.gl_controllers = [];
