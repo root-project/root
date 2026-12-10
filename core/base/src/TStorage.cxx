@@ -67,6 +67,23 @@ void         *TStorage::fgFreeHookData;
 ReAllocCFun_t TStorage::fgReAllocCHook;
 Bool_t        TStorage::fgHasCustomNewDelete;
 
+size_t TStorage::GetMaxBlockSize()
+{
+   return fgMaxBlockSize.load(std::memory_order_relaxed);
+}
+
+void TStorage::SetMaxBlockSize(size_t size)
+{
+   fgMaxBlockSize.store(size, std::memory_order_relaxed);
+}
+
+void TStorage::UpdateMaxBlockSize(size_t size)
+{
+   size_t cur = fgMaxBlockSize.load(std::memory_order_relaxed);
+   while (size > cur && !fgMaxBlockSize.compare_exchange_weak(cur, size, std::memory_order_relaxed)) {
+   }
+}
+
 
 
 //------------------------------------------------------------------------------

@@ -128,23 +128,6 @@ R__NEVER_INLINE void TStorage::UpdateIsOnHeap(volatile const UInt_t &uniqueID, v
       bits = bits & ~kIsOnHeap;
 }
 
-inline size_t TStorage::GetMaxBlockSize()
-{
-   return fgMaxBlockSize.load(std::memory_order_relaxed);
-}
-
-inline void TStorage::SetMaxBlockSize(size_t size)
-{
-   fgMaxBlockSize.store(size, std::memory_order_relaxed);
-}
-
-inline void TStorage::UpdateMaxBlockSize(size_t size)
-{
-   size_t cur = fgMaxBlockSize.load(std::memory_order_relaxed);
-   while (size > cur && !fgMaxBlockSize.compare_exchange_weak(cur, size, std::memory_order_relaxed)) {
-   }
-}
-
 inline FreeHookFun_t TStorage::GetFreeHook() { return fgFreeHook; }
 
 namespace ROOT {
