@@ -14,6 +14,8 @@
 #include <RooVectorDataStore.h>
 #include <RooWorkspace.h>
 
+#include <ROOT/TestSupport.hxx>
+
 #include <TBufferFile.h>
 #include <TChain.h>
 #include <TCut.h>
@@ -892,4 +894,45 @@ TEST(RooDataSet, GetClonedTree)
    // The tree must be independent of the dataset
    tree.reset();
    EXPECT_DOUBLE_EQ(data.get(3)->getRealValue("x"), 3.);
+}
+
+// ROOT I/O can't read back an object that is larger than 1 GB, so writing such a dataset is a fatal error.
+TEST(RooDataSet, WriteLargerThan1GB)
+{
+   if (sizeof(void *) < 8) {
+      GTEST_SKIP() << "Not enough address space for the 1 GB buffer that this test needs.";
+   }
+
+   RooRealVar x("x", "x", 0, 1000);
+   RooDataSet data("data", "data", x);
+   for (int i = 0; i < 1000; ++i) {
+      x.setVal(i);
+      data.add(x);
+   }
+
+   // Count the diagnostics instead of aborting on the fatal error
+   static int nFatal = 0;
+   static int nOther = 0;
+   ROOT::TestSupport::FilterDiagsRAII filter{[](int level, Bool_t, const char *location, const char *) {
+      if (level == kFatal && std::string(location) == "RooVectorDataStore::Streamer") {
+         ++nFatal;
+      } else if (level >= kWarning) {
+         ++nOther;
+      }
+   }};
+
+   // The dataset is small, but there is not enough space left for it in the buffer. Only the memory that is
+   // written to is actually used.
+   const Int_t limit = 0x3FFFFFFE;
+   TBufferFile buffer{TBuffer::kWrite, limit + 1024};
+
+   buffer.SetBufferOffset(limit - 64 * 1024);
+   buffer.WriteObjectAny(&data, RooDataSet::Class());
+   EXPECT_EQ(nFatal, 0);
+
+   buffer.ResetMap();
+   buffer.SetBufferOffset(limit - 4 * 1024);
+   buffer.WriteObjectAny(&data, RooDataSet::Class());
+   EXPECT_EQ(nFatal, 1);
+   EXPECT_EQ(nOther, 0);
 }

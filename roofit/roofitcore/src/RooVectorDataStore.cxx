@@ -780,6 +780,23 @@ void RooVectorDataStore::Streamer(TBuffer &R__b)
     }
 
   } else {
+    // ROOT I/O can't read back an object that is larger than 1 GB, but TBufferFile only refuses to write beyond
+    // 2 GB. Only the columns can make a dataset that large. To be removed once ROOT I/O supports larger objects.
+    std::size_t nBytes = R__b.Length();
+    for (auto elm : _realStoreList) {
+      nBytes += elm->size() * sizeof(double);
+    }
+    for (auto elm : _realfStoreList) {
+      nBytes += (elm->size() + elm->dataE().size() + elm->dataEL().size() + elm->dataEH().size()) * sizeof(double);
+    }
+    for (auto elm : _catStoreList) {
+      nBytes += elm->size() * sizeof(RooAbsCategory::value_type);
+    }
+    if (nBytes > 0x3FFFFFFE) { // kMaxMapCount in TBufferFile.cxx
+      Fatal("Streamer", "Can't write the %zu bytes of \"%s\": ROOT I/O supports at most 1 GB per object.", nBytes,
+            GetName());
+      return; // In case the error handler doesn't abort
+    }
     R__b.WriteClassBuffer(RooVectorDataStore::Class(),this);
   }
 }
