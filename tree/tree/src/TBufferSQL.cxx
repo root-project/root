@@ -745,9 +745,12 @@ void TBufferSQL::ReadFastArray(Char_t *c, Long64_t n)
 ////////////////////////////////////////////////////////////////////////////////
 /// ReadFastArray SQL implementation.
 
-void TBufferSQL::ReadFastArrayString(Char_t *c, Long64_t /* n */)
+void TBufferSQL::ReadFastArrayString(Char_t *c, Long64_t n)
 {
-   strcpy(c,((*fRowPtr)->GetField(*fIter)));
+   if (n > 0) {
+      strncpy(c, ((*fRowPtr)->GetField(*fIter)), n);
+      c[n - 1] = '\0';
+   }
    ++fIter;
 }
 

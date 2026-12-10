@@ -4203,18 +4203,35 @@ void TBufferJSON::JsonWriteBasic(ULong64_t value)
 
 void TBufferJSON::JsonWriteConstChar(const char *value, Long64_t len, const char * /* typname */)
 {
+   // fValue is a TString, whose maximum size is (at most) kMaxInt - 1.
+   constexpr Long64_t kMaxValueSize = kMaxInt - 1;
+   // Longest output for one iteration of the loop below (an escaped 4-byte UTF-8 sequence) plus the closing quote.
+   constexpr Long64_t kMaxStepSize  = 13;
+
    if (!value) {
 
       fValue.Append("\"\"");
 
    } else {
 
-      fValue.Append("\"");
-
       if (len < 0)
          len = strlen(value);
 
+      // Each character is written as at least one character, plus the two quotes.
+      if (len + 2 > kMaxValueSize - fValue.Length()) {
+         Fatal("JsonWriteConstChar", "String of %lld characters (larger than %lld) cannot be stored in JSON", len,
+               kMaxValueSize - fValue.Length() - 2);
+         return; // In case the user re-routes the error handler to not die when Fatal is called
+      }
+
+      fValue.Append("\"");
+
       for (Long64_t n = 0; n < len; n++) {
+         // Escaped characters take more space than in the input string.
+         if (R__unlikely(fValue.Length() > kMaxValueSize - kMaxStepSize)) {
+            Fatal("JsonWriteConstChar", "Escaped string of %lld characters cannot be stored in JSON", len);
+            return; // In case the user re-routes the error handler to not die when Fatal is called
+         }
          unsigned char c = value[n];
          switch (c) {
          case 0: n = len; break;
