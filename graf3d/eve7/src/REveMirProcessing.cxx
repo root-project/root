@@ -35,7 +35,8 @@
 // A public non-static method may be called when one of these holds:
 // - It is an automatic setter: named Set and an upper-case letter, returning
 //   void, with at least one parameter, all of them fundamental or enum types,
-//   and declared by a REve class, TAttLine or TAttMarker.
+//   and declared by a REve class, TAttLine or TAttMarker. A setter that takes
+//   an index checks it.
 // - Its declaration has a trailing comment with MIR{...}, or the method of the
 //   same name and parameter types in a base class has one:
 //     MIR{}      a plain call;

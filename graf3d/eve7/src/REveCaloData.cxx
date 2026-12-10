@@ -14,6 +14,7 @@
 #include "ROOT/REveUtil.hxx"
 #include "ROOT/REveManager.hxx"
 #include "ROOT/REveSelection.hxx"
+#include <ROOT/RLogger.hxx>
 
 #include "TAxis.h"
 #include "THStack.h"
@@ -172,6 +173,10 @@ void REveCaloData::FillImpliedSelectedSet(Set_t& impSelSet, const std::set<int>&
 
 void REveCaloData::SetSliceThreshold(Int_t slice, Float_t val)
 {
+   if (slice < 0 || slice >= (Int_t)fSliceInfos.size()) {
+      R__LOG_ERROR(REveLog()) << "REveCaloData::SetSliceThreshold(): no slice " << slice;
+      return;
+   }
    fSliceInfos[slice].fThreshold = val;
    InvalidateUsersCellIdCache();
 }
@@ -189,6 +194,10 @@ Float_t REveCaloData::GetSliceThreshold(Int_t slice) const
 
 void REveCaloData::SetSliceColor(Int_t slice, Color_t col)
 {
+   if (slice < 0 || slice >= (Int_t)fSliceInfos.size()) {
+      R__LOG_ERROR(REveLog()) << "REveCaloData::SetSliceColor(): no slice " << slice;
+      return;
+   }
    fSliceInfos[slice].fColor = col;
    for (auto &c : fNieces)
    {
@@ -210,6 +219,10 @@ Color_t REveCaloData::GetSliceColor(Int_t slice) const
 
 void REveCaloData::SetSliceTransparency(Int_t slice, Char_t t)
 {
+   if (slice < 0 || slice >= (Int_t)fSliceInfos.size()) {
+      R__LOG_ERROR(REveLog()) << "REveCaloData::SetSliceTransparency(): no slice " << slice;
+      return;
+   }
    fSliceInfos[slice].fTransparency = t;
    for (auto &c : fNieces)
    {

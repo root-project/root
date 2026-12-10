@@ -15,6 +15,7 @@
 #include <ROOT/REveCompound.hxx>
 #include <ROOT/REveScene.hxx>
 #include <ROOT/REveTrans.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include "TBuffer3D.h"
 #include "TBuffer3DTypes.h"
@@ -179,6 +180,11 @@ void REveProjectionManager::UpdateName()
 void REveProjectionManager::SetProjection(REveProjection::EPType_e type)
 {
    static const REveException eH("REveProjectionManager::SetProjection ");
+
+   if (type <= REveProjection::kPT_Unknown || type >= REveProjection::kPT_End) {
+      R__LOG_ERROR(REveLog()) << "REveProjectionManager::SetProjection(): no projection type " << (int)type;
+      return;
+   }
 
    if (fProjections[type] == nullptr)
    {

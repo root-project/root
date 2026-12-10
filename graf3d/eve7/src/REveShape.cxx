@@ -179,13 +179,13 @@ Int_t REveShape::FindConvexHull(const vVector2_t& pin, vVector2_t& pout, REveEle
          while (i < N)
          {
             Int_t n = hull.size() - 1;
-            if ((pin[hull[n]] - pin[hull[n-1]]).Cross(pin[idcs[i]] - pin[hull[n]]) > 0)
-            {
+            // Keep at least two points. With non-finite points the cross
+            // product is never positive, and the pops would run past the start
+            // of hull.
+            if (n < 2 || (pin[hull[n]] - pin[hull[n - 1]]).Cross(pin[idcs[i]] - pin[hull[n]]) > 0) {
                hull.push_back(idcs[i]);
                ++i;
-            }
-            else
-            {
+            } else {
                hull.pop_back();
             }
          }

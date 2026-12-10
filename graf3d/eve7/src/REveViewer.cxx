@@ -17,6 +17,7 @@
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveSelection.hxx>
 #include <ROOT/REveText.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include <ROOT/REveJson.hxx>
 #include "TROOT.h"
@@ -559,10 +560,17 @@ void REveViewer::SetCameraType(REveCamera::ECameraType type)
    for (auto &cam : fCameraList) {
       if (cam->GetType() == type) {
          fCamera = cam;
+         StampObjProps();
+         return;
       }
    }
 
-   fCamera = CreateCamera(type);
+   REveCamera *cam = CreateCamera(type);
+   if (!cam) {
+      R__LOG_ERROR(REveLog()) << "REveViewer::SetCameraType(): no camera type " << (int)type;
+      return;
+   }
+   fCamera = cam;
    fCameraList.push_back(fCamera);
    StampObjProps();
 }

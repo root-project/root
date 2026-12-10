@@ -31,6 +31,7 @@
 
 #include <cassert>
 #include <cctype>
+#include <cstdio>
 #include <algorithm>
 #include <limits>
 #include <mutex>
@@ -493,11 +494,27 @@ void REveElement::WriteVizParams(std::ostream& out, const TString& var)
 {
    TString t = "   " + var + "->";
 
-   out << t << "SetElementName(\""  << fName  << "\");\n";
-   out << t << "SetElementTitle(\"" << fTitle << "\");\n";
-   out << t << "SetEditMainColor("  << fCanEditMainColor << ");\n";
-   out << t << "SetEditMainTransparency(" << fCanEditMainTransparency << ");\n";
-   out << t << "SetMainTransparency("     << fMainTransparency << ");\n";
+   // The name and the title become C++ string literals: quotes, backslashes
+   // and control characters are escaped.
+   auto literal = [](const std::string &str) {
+      std::string lit = "\"";
+      for (unsigned char c : str) {
+         if (c == '"' || c == '\\') {
+            lit += '\\';
+            lit += c;
+         } else if (c < 0x20 || c == 0x7f) {
+            char oct[5];
+            snprintf(oct, sizeof(oct), "\\%03o", c);
+            lit += oct;
+         } else {
+            lit += c;
+         }
+      }
+      return lit + "\"";
+   };
+   out << t << "SetName(" << literal(fName) << ");\n";
+   out << t << "SetTitle(" << literal(fTitle) << ");\n";
+   out << t << "SetMainTransparency(" << (int)fMainTransparency << ");\n";
 }
 
 ////////////////////////////////////////////////////////////////////////////////

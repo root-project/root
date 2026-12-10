@@ -12,6 +12,7 @@
 #include <ROOT/REveStraightLineSet.hxx>
 #include <ROOT/REveRenderData.hxx>
 #include <ROOT/REveProjectionManager.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include "TClass.h"
 
@@ -87,6 +88,10 @@ REveStraightLineSet::SetLine(int idx,
                              Float_t x1, Float_t y1, Float_t z1,
                              Float_t x2, Float_t y2, Float_t z2)
 {
+   if (idx < 0 || idx >= fLinePlex.Size()) {
+      R__LOG_ERROR(REveLog()) << "REveStraightLineSet::SetLine(): no line " << idx;
+      return;
+   }
    Line_t* l = (Line_t*) fLinePlex.Atom(idx);
 
    l->fV1[0] = x1; l->fV1[1] = y1; l->fV1[2] = z1;

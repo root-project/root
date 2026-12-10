@@ -89,10 +89,10 @@ public:
    void SetAxesMode(EAxesMode_e m) { fAxesMode = m; StampObjProps(); }
 
    Int_t GetNdivisions() const { return fNdivisions; }
-   void SetNdivisions(Int_t n) { fNdivisions = n; StampObjProps(); }
+   void SetNdivisions(Int_t n) { fNdivisions = n; StampObjProps(); } // MIR{range=0:9999}
 
    Float_t GetRangeFactor() const { return fRangeFactor; }
-   void SetRangeFactor(Float_t f) { fRangeFactor = f; StampObjProps(); }
+   void SetRangeFactor(Float_t f) { fRangeFactor = f; StampObjProps(); } // MIR{range=1:10}
 
    Bool_t GetUseFgColor() const { return fUseFgColor; }
    void SetUseFgColor(Bool_t x) { fUseFgColor = x; StampObjProps(); }

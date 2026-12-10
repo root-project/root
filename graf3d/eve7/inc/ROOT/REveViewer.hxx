@@ -163,23 +163,23 @@ public:
    /// Cap on how often the animation loop redraws this viewer, in frames per
    /// second, clamped to [0, 240]. Zero means uncapped.
    Float_t GetRenderMaxHz() const { return fRenderMaxHz; }
-   void    SetRenderMaxHz(Float_t);
+   void    SetRenderMaxHz(Float_t); // MIR{range=0:120}
    // clang-format on
 
    bool GetBlackBackground() const { return fBlackBackground; }
    void SetBlackBackground(bool);
 
    Float_t GetAxesAtten() const { return fAxesAtten; }
-   void SetAxesAtten(Float_t a);
+   void SetAxesAtten(Float_t a); // MIR{range=0:4}
 
    Float_t GetAxesFontSize() const { return fAxesFontSize; }
-   void SetAxesFontSize(Float_t s);
+   void SetAxesFontSize(Float_t s); // MIR{range=0.004:0.05}
 
    Float_t GetTooltipFontSize() const { return fTooltipFontSize; }
-   void SetTooltipFontSize(Float_t s);
+   void SetTooltipFontSize(Float_t s); // MIR{range=0.004:0.05}
 
    Float_t GetTooltipAlpha() const { return fTooltipAlpha; }
-   void SetTooltipAlpha(Float_t a);
+   void SetTooltipAlpha(Float_t a); // MIR{range=0:1}
 
    Float_t GetLightScale() const { return fLightScale; }
    void SetLightScale(Float_t s);
@@ -195,7 +195,7 @@ public:
    void DisconnectClient(); // MIR{}
    void ConnectClient();    // MIR{}
 
-   void SetMandatory(bool x);
+   void SetMandatory(bool x); // MIR{refuse}
    bool GetMandatory() { return fMandatory; }
 
    void RemoveElementLocal(REveElement *el) override;

@@ -156,13 +156,10 @@ REveManager::REveManager()
    fSelectionList->SetChildClass(TClass::GetClass<REveSelection>());
    fSelectionList->IncDenyDestroy();
    fWorld->AddElement(fSelectionList);
-   fSelection = new REveSelection("Global Selection", "", kRed, kViolet);
-   fSelection->SetIsMaster(true);
+   fSelection = new REveSelection("Global Selection", "", kRed, kViolet, REveSelection::kRoleSelection);
    fSelection->IncDenyDestroy();
    fSelectionList->AddElement(fSelection);
-   fHighlight = new REveSelection("Global Highlight", "", kGreen, kCyan);
-   fHighlight->SetIsMaster(true);
-   fHighlight->SetIsHighlight(true);
+   fHighlight = new REveSelection("Global Highlight", "", kGreen, kCyan, REveSelection::kRoleHighlight);
    fHighlight->IncDenyDestroy();
    fSelectionList->AddElement(fHighlight);
 

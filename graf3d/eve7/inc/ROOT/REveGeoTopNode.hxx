@@ -97,8 +97,12 @@ public:
 
 class REveGeoTopNodeData : public REveElement, public REveAuntAsList {
    friend class REveGeoTopNodeViz;
+   friend class REveManager;
+
 private:
    std::shared_ptr<REveGeomHierarchy> fWebHierarchy; ///<! web handle for hierarchy part
+
+   void SetChannel(unsigned connid, int chid);
 
 protected:
    REveGeoTopNodeData(const REveGeoTopNodeData &) = delete;
@@ -114,7 +118,6 @@ public:
    void ProcessSignal(const std::string &);
    REveGeomDescription& RefDescription() {return fDesc;}
 
-   void SetChannel(unsigned connid, int chid);
    void VisibilityChanged(bool on, REveGeomDescription::ERnrFlags flag, const std::vector<int>& path);
    void InitPath(const std::string& path);
 };

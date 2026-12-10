@@ -391,9 +391,9 @@ sap.ui.define([
                                     + "pixel size, 1 = realistic (shrinks exactly "
                                     + "like geometry), above that exaggerates. The "
                                     + "setter clamps to [-4, 8], so inverse "
-                                    + "perspective -- far labels largest -- is "
-                                    + "reachable from a macro or a MIR, just not "
-                                    + "from this slider." });
+                                    + "perspective, with far labels largest, is "
+                                    + "reachable from a macro, not from this "
+                                    + "slider or a MIR." });
          this.makeSliderSetter(el.AxesFontSize, "AxesFontSize", "SetAxesFontSize",
                                { min: 0.004, max: 0.05, step: 0.001,
                                  tip: "Label height as a fraction of the viewport. "

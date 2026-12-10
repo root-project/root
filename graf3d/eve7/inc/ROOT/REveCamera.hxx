@@ -51,6 +51,9 @@ private:
    Bool_t      fInitialized{kFALSE};
    float       fOrthoZoom{1.f};
 
+protected:
+   void SetInitialized(Bool_t val) { fInitialized = val; }
+
 public:
    REveCamera();
    REveCamera(const std::string &name);
@@ -80,7 +83,6 @@ public:
    void SetOrthoZoom(float);
 
    Bool_t IsInitialized() const { return fInitialized; }
-   void SetInitialized(Bool_t val) { fInitialized = val; }
 
    void BuildRenderData() override{};
 

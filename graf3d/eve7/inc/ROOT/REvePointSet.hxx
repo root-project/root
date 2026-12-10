@@ -103,6 +103,8 @@ protected:
    Double_t       fBinWidth;            //  Separating quantity bin-width.
    std::string    fQuantName;           //  Name of the separating quantity.
 
+   void SetDefPointSetCapacity(Int_t c) { fDefPointSetCapacity = c; }
+
 public:
    REvePointSetArray(const std::string &name = "REvePointSetArray", const std::string &title = "");
    ~REvePointSetArray() override;
@@ -120,8 +122,7 @@ public:
    Bool_t Fill(Double_t x, Double_t y, Double_t z, Double_t quant);
    void CloseBins();
 
-   Int_t GetDefPointSetCapacity()  const { return fDefPointSetCapacity; }
-   void  SetDefPointSetCapacity(Int_t c) { fDefPointSetCapacity = c; }
+   Int_t GetDefPointSetCapacity() const { return fDefPointSetCapacity; }
 
    Int_t GetNBins() const { return fNBins; }
    REvePointSet *GetBin(Int_t bin) const { return fBins[bin]; }

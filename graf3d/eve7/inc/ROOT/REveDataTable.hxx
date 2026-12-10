@@ -67,7 +67,7 @@ public:
    void SetExpressionAndType(const std::string &expr, FieldType_e type);
    void SetExpressionAndType(const std::string &expr, FieldType_e type, TClass* c);
    std::string GetFunctionExpressionString() const;
-   void SetPrecision(Int_t prec);
+   void SetPrecision(Int_t prec); // MIR{range=0:15}
 
    std::string EvalExpr(void *iptr) const;
    bool hasValidExpression() const;

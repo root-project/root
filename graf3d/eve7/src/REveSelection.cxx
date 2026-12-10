@@ -35,11 +35,13 @@ selection type (select/highlight).
 ////////////////////////////////////////////////////////////////////////////////
 /// Constructor.
 
-REveSelection::REveSelection(const std::string& n, const std::string& t,
-                             Color_t col_visible, Color_t col_hidden) :
-   REveElement       (n, t),
-   fVisibleEdgeColor (col_visible),
-   fHiddenEdgeColor  (col_hidden)
+REveSelection::REveSelection(const std::string &n, const std::string &t, Color_t col_visible, Color_t col_hidden,
+                             ERole role)
+   : REveElement(n, t),
+     fVisibleEdgeColor(col_visible),
+     fHiddenEdgeColor(col_hidden),
+     fIsMaster(role != kRolePlain),
+     fIsHighlight(role == kRoleHighlight)
 {
    // Managing complete selection state on element level.
    //
@@ -685,7 +687,7 @@ Int_t REveSelection::WriteCoreJson(REveJson &j, Int_t /* rnr_offset */)
 
    j["fVisibleEdgeColor"] = fVisibleEdgeColor;
    j["fHiddenEdgeColor"]  = fHiddenEdgeColor;
-   j["fIsMater"] = fIsMaster;
+   j["fIsMaster"] = fIsMaster;
    j["fIsHighlight"] = fIsHighlight;
 
    REveJson sel_list = REveJson::array();

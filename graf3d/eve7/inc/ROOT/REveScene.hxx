@@ -82,6 +82,8 @@ protected:
    bool fIsOverlay{false};
    // void RetransHierarchicallyRecurse(REveElement* el, const REveTrans& tp);
 
+   void SetHierarchical(Bool_t h) { fHierarchical = h; }
+
 public:
    REveScene(const std::string &n = "REveScene", const std::string &t = "");
    ~REveScene() override;
@@ -89,7 +91,6 @@ public:
    Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
    Bool_t SingleRnrState() const override { return kTRUE; }
 
-   void   SetHierarchical(Bool_t h) { fHierarchical = h; }
    Bool_t GetHierarchical() const { return fHierarchical; }
 
    bool IsChanged() const;
@@ -118,7 +119,7 @@ public:
    void RemoveSubscriber(unsigned int);
 
    bool GetMandatory() { return fMandatory; }
-   void SetMandatory(bool x) { fMandatory = x; }
+   void SetMandatory(bool x) { fMandatory = x; } // MIR{refuse}
 
    bool GetIsOverlay() { return fIsOverlay; }
    void SetIsOverlay(bool x) { fIsOverlay = x; }

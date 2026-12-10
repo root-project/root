@@ -16,6 +16,7 @@
 #include "ROOT/REveRGBAPalette.hxx"
 #include "ROOT/REveRenderData.hxx"
 #include "ROOT/REveTrans.hxx"
+#include "ROOT/RLogger.hxx"
 
 #include "TClass.h"
 #include "TMathBase.h"
@@ -145,6 +146,10 @@ REveElement* REveCaloViz::ForwardEdit()
 
 void REveCaloViz::SetDataSliceThreshold(Int_t slice, Float_t val)
 {
+   if (!fData) {
+      R__LOG_ERROR(REveLog()) << "REveCaloViz::SetDataSliceThreshold(): no data";
+      return;
+   }
    fData->SetSliceThreshold(slice, val);
 }
 
@@ -161,6 +166,10 @@ Color_t REveCaloViz::GetDataSliceColor(Int_t slice) const
 
 void REveCaloViz::SetDataSliceColor(Int_t slice, Color_t col)
 {
+   if (!fData) {
+      R__LOG_ERROR(REveLog()) << "REveCaloViz::SetDataSliceColor(): no data";
+      return;
+   }
    fData->SetSliceColor(slice, col);
 }
 

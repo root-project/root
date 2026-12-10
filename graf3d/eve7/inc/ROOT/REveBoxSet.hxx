@@ -79,6 +79,8 @@ protected:
    unsigned int GetColorFromDigit(REveDigitSet::DigitBase_t &digit);
    float GetColorFromDigitAsFloat(REveDigitSet::DigitBase_t &digit);
 
+   void SetBoxSkip(Int_t bs) { fBoxSkip = bs; }
+
 public:
    REveBoxSet(const char* n="REveBoxSet", const char* t="");
    ~REveBoxSet() override {}
@@ -115,12 +117,12 @@ public:
    Float_t GetDefHalfHeight() const { return fDefHalfHeight; }
    Float_t GetDefHalfDepth() const { return fDefHalfDepth; }
 
-   void SetDefWidth(Float_t v) { fDefHalfWidth = 0.5f * v; }
-   void SetDefHeight(Float_t v) { fDefHalfHeight = 0.5f * v; }
-   void SetDefDepth(Float_t v) { fDefHalfDepth = 0.5f * v; }
-   void SetDefHalfWidth(Float_t v) { fDefHalfWidth = v; }
-   void SetDefHalfHeight(Float_t v) { fDefHalfHeight = v; }
-   void SetDefHalfDepth(Float_t v) { fDefHalfDepth = v; }
+   void SetDefWidth(Float_t v) { fDefHalfWidth = 0.5f * v; }   // MIR{refuse}
+   void SetDefHeight(Float_t v) { fDefHalfHeight = 0.5f * v; } // MIR{refuse}
+   void SetDefDepth(Float_t v) { fDefHalfDepth = 0.5f * v; }   // MIR{refuse}
+   void SetDefHalfWidth(Float_t v) { fDefHalfWidth = v; }      // MIR{refuse}
+   void SetDefHalfHeight(Float_t v) { fDefHalfHeight = v; }    // MIR{refuse}
+   void SetDefHalfDepth(Float_t v) { fDefHalfDepth = v; }      // MIR{refuse}
 
    Bool_t GetDrawConeCap() const { return fDrawConeCap; }
    void SetDrawConeCap(Bool_t x)
@@ -129,8 +131,7 @@ public:
       StampObjProps();
    }
 
-   Int_t GetBoxSkip()   const { return fBoxSkip; }
-   void  SetBoxSkip(Int_t bs) { fBoxSkip = bs; }
+   Int_t GetBoxSkip() const { return fBoxSkip; }
 
    Int_t WriteCoreJson(REveJson &j, Int_t rnr_offset) override;
    void  BuildRenderData() override;

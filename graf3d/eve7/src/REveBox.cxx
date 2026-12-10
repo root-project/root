@@ -13,6 +13,7 @@
 #include <ROOT/REveProjectionManager.hxx>
 #include <ROOT/REveRenderData.hxx>
 #include <ROOT/REveTrans.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include "TClass.h"
 
@@ -57,6 +58,10 @@ REveBox::~REveBox()
 
 void REveBox::SetVertex(Int_t i, Float_t x, Float_t y, Float_t z)
 {
+   if (i < 0 || i >= 8) {
+      R__LOG_ERROR(REveLog()) << "REveBox::SetVertex(): no vertex " << i;
+      return;
+   }
    fVertices[i][0] = x;
    fVertices[i][1] = y;
    fVertices[i][2] = z;

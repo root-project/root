@@ -13,6 +13,7 @@
 #include "ROOT/REveManager.hxx"
 #include "ROOT/REveTrans.hxx"
 #include "ROOT/REveSelection.hxx"
+#include <ROOT/RLogger.hxx>
 
 #include "TRefArray.h"
 
@@ -273,6 +274,10 @@ void REveDigitSet::ScanMinMaxValues(Int_t& min, Int_t& max)
 
 void REveDigitSet::SetCurrentDigit(Int_t idx)
 {
+   if (idx < 0 || idx >= fPlex.Size()) {
+      R__LOG_ERROR(REveLog()) << "REveDigitSet::SetCurrentDigit(): no digit " << idx;
+      return;
+   }
    fLastIdx   = idx;
    fLastDigit = GetDigit(idx);
 }

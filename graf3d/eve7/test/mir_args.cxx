@@ -27,18 +27,28 @@
 #include <ROOT/REveUtil.hxx>
 #include <ROOT/REveBox.hxx>
 #include <ROOT/REveBoxSet.hxx>
+#include <ROOT/REveCalo.hxx>
+#include <ROOT/REveDataCollection.hxx>
+#include <ROOT/REveDataTable.hxx>
+#include <ROOT/REveLine.hxx>
+#include <ROOT/REveTrackPropagator.hxx>
+#include <ROOT/REveProjectionManager.hxx>
+#include <ROOT/REveStraightLineSet.hxx>
+#include <ROOT/REveTrackSet.hxx>
 #include <ROOT/RLogger.hxx>
 
 #include "TClass.h"
 #include "TClassTable.h"
 #include "TColor.h"
 #include "TH2F.h"
+#include "TNamed.h"
 #include "TInterpreter.h"
 #include "TMethod.h"
 #include "TMethodArg.h"
 #include "TString.h"
 
 #include <memory>
+#include <sstream>
 #include <set>
 #include <string>
 #include <string_view>
@@ -544,13 +554,6 @@ namespace {
 const char *kAutomaticSetters[] = {
    "REveBox::SetVertex(Int_t, Float_t, Float_t, Float_t)",
    "REveBoxProjected::SetDebugCornerPoints(Bool_t)",
-   "REveBoxSet::SetBoxSkip(Int_t)",
-   "REveBoxSet::SetDefDepth(Float_t)",
-   "REveBoxSet::SetDefHalfDepth(Float_t)",
-   "REveBoxSet::SetDefHalfHeight(Float_t)",
-   "REveBoxSet::SetDefHalfWidth(Float_t)",
-   "REveBoxSet::SetDefHeight(Float_t)",
-   "REveBoxSet::SetDefWidth(Float_t)",
    "REveBoxSet::SetDrawConeCap(Bool_t)",
    "REveBoxSet::SetInstanceShape(ROOT::Experimental::REveBoxSet::EInstanceShape_e)",
    "REveCalo2D::SetScaleAbs(Bool_t)",
@@ -564,7 +567,6 @@ const char *kAutomaticSetters[] = {
    "REveCaloData::SetSliceThreshold(Int_t, Float_t)",
    "REveCaloData::SetSliceTransparency(Int_t, Char_t)",
    "REveCaloData::SetWrapTwoPi(Bool_t)",
-   "REveCaloDataVec::SetAxisFromBins(Double_t, Double_t)",
    "REveCaloLego::SetAutoRebin(Bool_t)",
    "REveCaloLego::SetBoxMode(ROOT::Experimental::REveCaloLego::EBoxMode_e)",
    "REveCaloLego::SetCellPixelFontSize(Int_t)",
@@ -589,38 +591,31 @@ const char *kAutomaticSetters[] = {
    "REveCaloViz::SetEndCapPos(Float_t)",
    "REveCaloViz::SetEta(Float_t, Float_t)",
    "REveCaloViz::SetForwardEndCapPos(Float_t)",
-   "REveCaloViz::SetMaxTowerH(Float_t)",
-   "REveCaloViz::SetMaxValAbs(Float_t)",
+   "REveCaloViz::SetMaxTowerH(Float_t) range=0:10000",
+   "REveCaloViz::SetMaxValAbs(Float_t) range=0.001:1e+09",
    "REveCaloViz::SetPhi(Float_t)",
    "REveCaloViz::SetPhiRng(Float_t)",
    "REveCaloViz::SetPhiWithRng(Float_t, Float_t)",
    "REveCaloViz::SetPlotEt(Bool_t)",
    "REveCaloViz::SetScaleAbs(Bool_t)",
    "REveCaloViz::SetValueIsColor(Bool_t)",
-   "REveCamera::SetInitialized(Bool_t)",
    "REveCamera::SetOrthoZoom(float)",
    "REveCompound::SetMainColor(Color_t)",
    "REveCompound::SetMainTransparency(Char_t)",
    "REveCompoundProjected::SetMainColor(Color_t)",
    "REveDataCollection::SetLayer(int)",
    "REveDataCollection::SetMainColor(Color_t)",
-   "REveDataColumn::SetPrecision(Int_t)",
+   "REveDataColumn::SetPrecision(Int_t) range=0:15",
    "REveDataItemList::SetItemColorRGB(Int_t, UChar_t, UChar_t, UChar_t)",
    "REveDataItemList::SetItemVisible(Int_t, Bool_t)",
    "REveDigitSet::SetAntiFlick(Bool_t)",
-   "REveDigitSet::SetCurrentDigit(Int_t)",
    "REveDigitSet::SetDetIdsAsSecondaryIndices(Bool_t)",
    "REveDigitSet::SetDisableLighting(Bool_t)",
-   "REveDigitSet::SetEmitSignals(Bool_t)",
    "REveDigitSet::SetHighlightFrame(Bool_t)",
    "REveDigitSet::SetHistoButtons(Bool_t)",
    "REveDigitSet::SetMainColor(Color_t)",
    "REveDigitSet::SetRenderMode(ROOT::Experimental::REveDigitSet::ERenderMode_e)",
    "REveDigitSet::SetSelectViaFrame(Bool_t)",
-   "REveElement::SetCSCBits(UChar_t)",
-   "REveElement::SetDestroyOnZeroRefCnt(Bool_t)",
-   "REveElement::SetEditMainColor(Bool_t)",
-   "REveElement::SetEditMainTransparency(Bool_t)",
    "REveElement::SetMainAlpha(Float_t)",
    "REveElement::SetMainColor(Color_t)",
    "REveElement::SetMainColorPixel(Pixel_t)",
@@ -628,14 +623,13 @@ const char *kAutomaticSetters[] = {
    "REveElement::SetMainTransparency(Char_t)",
    "REveElement::SetPickable(Bool_t)",
    "REveElement::SetPickableRecursively(Bool_t)",
-   "REveEllipsoid::SetPhiStep(float)",
+   "REveEllipsoid::SetPhiStep(float) range=0.001:1",
    "REveGeoOverlapTable::SetCrossSize(float)",
    "REveGeoOverlapTable::SetMarkerSize(float)",
    "REveGeoOverlapTable::SetPrecision(double)",
-   "REveGeoShape::SetNSegments(Int_t)",
-   "REveGeoTopNodeData::SetChannel(unsigned int, int)",
+   "REveGeoShape::SetNSegments(Int_t) range=0:1000",
    "REveJetCone::SetCylinder(Float_t, Float_t)",
-   "REveJetCone::SetNDiv(Int_t)",
+   "REveJetCone::SetNDiv(Int_t) range=4:720",
    "REveJetCone::SetRadius(Float_t)",
    "REveLine::SetLineColor(Color_t)",
    "REveLine::SetLineStyle(Style_t)",
@@ -652,7 +646,6 @@ const char *kAutomaticSetters[] = {
    "REvePointSet::SetMarkerColor(Color_t)",
    "REvePointSet::SetMarkerSize(Size_t)",
    "REvePointSet::SetMarkerStyle(Style_t)",
-   "REvePointSetArray::SetDefPointSetCapacity(Int_t)",
    "REvePointSetArray::SetMarkerColor(Color_t)",
    "REvePointSetArray::SetMarkerSize(Size_t)",
    "REvePointSetArray::SetMarkerStyle(Style_t)",
@@ -662,8 +655,8 @@ const char *kAutomaticSetters[] = {
    "REveProjectionAxis::SetDrawCenter(Bool_t)",
    "REveProjectionAxis::SetDrawOrigin(Bool_t)",
    "REveProjectionAxis::SetLabMode(ROOT::Experimental::REveProjectionAxis::ELabMode_e)",
-   "REveProjectionAxis::SetNdivisions(Int_t)",
-   "REveProjectionAxis::SetRangeFactor(Float_t)",
+   "REveProjectionAxis::SetNdivisions(Int_t) range=0:9999",
+   "REveProjectionAxis::SetRangeFactor(Float_t) range=1:10",
    "REveProjectionAxis::SetUseFgColor(Bool_t)",
    "REveProjectionManager::SetCenter(Float_t, Float_t, Float_t)",
    "REveProjectionManager::SetCurrentDepth(Float_t)",
@@ -689,29 +682,25 @@ const char *kAutomaticSetters[] = {
    "REveRGBAPalette::SetUnderColorPixel(Pixel_t)",
    "REveRGBAPalette::SetUnderColorRGBA(UChar_t, UChar_t, UChar_t, UChar_t)",
    "REveRGBAPalette::SetUnderflowAction(Int_t)",
-   "REveSMorph::SetCx(Float_t)",
+   "REveSMorph::SetCx(Float_t) range=-2:2",
    "REveSMorph::SetEquiSurf(Bool_t)",
-   "REveSMorph::SetPLevel(Int_t)",
-   "REveSMorph::SetPhiMean(Float_t)",
-   "REveSMorph::SetPhiRange(Float_t)",
+   "REveSMorph::SetPLevel(Int_t) range=3:100",
+   "REveSMorph::SetPhiMean(Float_t) range=0:1",
+   "REveSMorph::SetPhiRange(Float_t) range=0:1",
    "REveSMorph::SetRadius(Float_t)",
-   "REveSMorph::SetRz(Float_t)",
-   "REveSMorph::SetTLevel(Int_t)",
-   "REveSMorph::SetTexX0(Float_t)",
-   "REveSMorph::SetTexXC(Float_t)",
-   "REveSMorph::SetTexY0(Float_t)",
-   "REveSMorph::SetTexYC(Float_t)",
-   "REveSMorph::SetTexYOff(Float_t)",
-   "REveSMorph::SetThetaMax(Float_t)",
-   "REveSMorph::SetThetaMin(Float_t)",
-   "REveSMorph::SetTx(Float_t)",
-   "REveScene::SetHierarchical(Bool_t)",
+   "REveSMorph::SetRz(Float_t) range=-2:2",
+   "REveSMorph::SetTLevel(Int_t) range=2:100",
+   "REveSMorph::SetTexX0(Float_t) range=-2:2",
+   "REveSMorph::SetTexXC(Float_t) range=-8:8",
+   "REveSMorph::SetTexY0(Float_t) range=-2:2",
+   "REveSMorph::SetTexYC(Float_t) range=-8:8",
+   "REveSMorph::SetTexYOff(Float_t) range=-1:1",
+   "REveSMorph::SetThetaMax(Float_t) range=0:1",
+   "REveSMorph::SetThetaMin(Float_t) range=0:1",
+   "REveSMorph::SetTx(Float_t) range=-2:2",
    "REveScene::SetIsOverlay(bool)",
-   "REveScene::SetMandatory(bool)",
    "REveSecondarySelectable::SetAlwaysSecSelect(Bool_t)",
    "REveSelection::SetHiddenEdgeColorRGB(UChar_t, UChar_t, UChar_t)",
-   "REveSelection::SetIsHighlight(bool)",
-   "REveSelection::SetIsMaster(bool)",
    "REveSelection::SetVisibleEdgeColorRGB(UChar_t, UChar_t, UChar_t)",
    "REveShape::SetDrawFrame(Bool_t)",
    "REveShape::SetFillAlpha(UChar_t)",
@@ -738,12 +727,8 @@ const char *kAutomaticSetters[] = {
    "REveText::SetResizable(Bool_t)",
    "REveText::SetTextAlign(Int_t, Int_t)",
    "REveText::SetTextColor(Color_t)",
-   "REveTrack::SetCharge(Int_t)",
    "REveTrack::SetDpDs(Double_t)",
-   "REveTrack::SetIndex(Int_t)",
    "REveTrack::SetLabel(Int_t)",
-   "REveTrack::SetPdg(Int_t)",
-   "REveTrack::SetStatus(Int_t)",
    "REveTrackList::SetLineColor(Color_t)",
    "REveTrackList::SetLineStyle(Style_t)",
    "REveTrackList::SetLineWidth(Width_t)",
@@ -755,7 +740,7 @@ const char *kAutomaticSetters[] = {
    "REveTrackList::SetRnrLine(Bool_t)",
    "REveTrackList::SetRnrPoints(Bool_t)",
    "REveTrackListProjected::SetDepth(Float_t)",
-   "REveTrackPropagator::SetDelta(Double_t)",
+   "REveTrackPropagator::SetDelta(Double_t) range=0.0001:10",
    "REveTrackPropagator::SetEditPathMarks(Bool_t)",
    "REveTrackPropagator::SetFitCluster2Ds(Bool_t)",
    "REveTrackPropagator::SetFitDaughters(Bool_t)",
@@ -763,12 +748,11 @@ const char *kAutomaticSetters[] = {
    "REveTrackPropagator::SetFitLineSegments(Bool_t)",
    "REveTrackPropagator::SetFitReferences(Bool_t)",
    "REveTrackPropagator::SetMagField(Double_t, Double_t, Double_t)",
-   "REveTrackPropagator::SetMaxAng(Double_t)",
-   "REveTrackPropagator::SetMaxOrbs(Double_t)",
+   "REveTrackPropagator::SetMaxAng(Double_t) range=0.1:90",
+   "REveTrackPropagator::SetMaxOrbs(Double_t) range=0.01:100",
    "REveTrackPropagator::SetMaxR(Double_t)",
-   "REveTrackPropagator::SetMaxStep(Double_t)",
+   "REveTrackPropagator::SetMaxStep(Double_t) range=0.01:1000",
    "REveTrackPropagator::SetMaxZ(Double_t)",
-   "REveTrackPropagator::SetMinAng(Double_t)",
    "REveTrackPropagator::SetProjTrackBreaking(UChar_t)",
    "REveTrackPropagator::SetRnrCluster2Ds(Bool_t)",
    "REveTrackPropagator::SetRnrDaughters(Bool_t)",
@@ -779,14 +763,14 @@ const char *kAutomaticSetters[] = {
    "REveTrackPropagator::SetStepper(ROOT::Experimental::REveTrackPropagator::EStepper_e)",
    "REveTrackSet::SetLineWidth(Float_t)",
    "REveTrackSet::SetMainColor(Color_t)",
-   "REveTrackSet::SetSamples(Int_t)",
+   "REveTrackSet::SetSamples(Int_t) range=1:64",
    "REveTrackSet::SetScreenWidth(Bool_t)",
    "REveTrackSet::SetStrokeColor(int, Color_t)",
    "REveTrackSet::SetStrokeColorRGBA(int, UChar_t, UChar_t, UChar_t, UChar_t)",
    "REveTrackSet::SetStrokeVisible(int, bool)",
-   "REveViewer::SetAxesAtten(Float_t)",
+   "REveViewer::SetAxesAtten(Float_t) range=0:4",
    "REveViewer::SetAxesBBox(Float_t, Float_t, Float_t, Float_t, Float_t, Float_t)",
-   "REveViewer::SetAxesFontSize(Float_t)",
+   "REveViewer::SetAxesFontSize(Float_t) range=0.004:0.05",
    "REveViewer::SetAxesType(int)",
    "REveViewer::SetAxesUpAxis(int)",
    "REveViewer::SetBlackBackground(bool)",
@@ -795,12 +779,11 @@ const char *kAutomaticSetters[] = {
    "REveViewer::SetCameraType(ROOT::Experimental::REveCamera::ECameraType)",
    "REveViewer::SetExtrapolateMotion(bool)",
    "REveViewer::SetLightScale(Float_t)",
-   "REveViewer::SetMandatory(bool)",
-   "REveViewer::SetRenderMaxHz(Float_t)",
+   "REveViewer::SetRenderMaxHz(Float_t) range=0:120",
    "REveViewer::SetToneMapKnee(Float_t)",
    "REveViewer::SetToneMapMode(Int_t)",
-   "REveViewer::SetTooltipAlpha(Float_t)",
-   "REveViewer::SetTooltipFontSize(Float_t)",
+   "REveViewer::SetTooltipAlpha(Float_t) range=0:1",
+   "REveViewer::SetTooltipFontSize(Float_t) range=0.004:0.05",
    "REveViewerList::SetColorBrightness(Float_t)",
    "REveViewerList::SetShowTooltip(Bool_t)",
    "TAttLine::SetLineColorAlpha(Color_t, Float_t)",
@@ -879,4 +862,151 @@ TEST_F(MIRArgs, ManagerIsNoTarget)
    }
    EXPECT_TRUE(fEve->GetHttpPublic());
    fEve->SetHttpPublic(false);
+}
+
+// The automatic setters that take an index or a type check it, and a palette
+// keeps its colour array bounded.
+TEST_F(MIRArgs, IndexOutOfRange)
+{
+   auto box = Add(new REX::REveBox("box"));
+   EXPECT_TRUE(Rejected("SetVertex(8, 1, 2, 3)", box));
+   EXPECT_TRUE(Rejected("SetVertex(-1, 1, 2, 3)", box));
+   EXPECT_FALSE(Rejected("SetVertex(7, 1, 2, 3)", box));
+   EXPECT_FLOAT_EQ(box->GetVertex(7)[2], 3);
+
+   auto calo = Add(new REX::REveCaloDataHist());
+   calo->AddHistogram(new TH2F("mir_args_range_h", "", 10, -1, 1, 10, -1, 1));
+   EXPECT_TRUE(Rejected("SetSliceColor(1, 2)", calo));
+   EXPECT_TRUE(Rejected("SetSliceThreshold(-1, 1.5)", calo));
+   EXPECT_TRUE(Rejected("SetSliceTransparency(1, 50)", calo));
+   auto calo3d = Add(new REX::REveCalo3D(calo));
+   EXPECT_TRUE(Rejected("SetDataSliceColor(1, 2)", calo3d));
+   EXPECT_FALSE(Rejected("SetDataSliceColor(0, 2)", calo3d));
+   EXPECT_EQ(calo->GetSliceColor(0), 2);
+
+   auto coll = Add(new REX::REveDataCollection("coll"));
+   coll->SetItemClass(TNamed::Class());
+   static TNamed item("item", "");
+   coll->AddItem(&item, "item", "");
+   auto items = coll->GetItemList();
+   EXPECT_TRUE(Rejected("SetItemVisible(1, false)", items));
+   EXPECT_TRUE(Rejected("SetItemColorRGB(-1, 1, 2, 3)", items));
+   EXPECT_FALSE(Rejected("SetItemVisible(0, false)", items));
+
+   auto bs = Add(new REX::REveBoxSet("boxes"));
+   bs->Reset(REX::REveBoxSet::kBT_Vertices, kFALSE, 16);
+   Float_t verts[24] = {};
+   bs->AddVertices(verts);
+   EXPECT_TRUE(Rejected("SetCurrentDigit(0)", bs)); // MIR{refuse}, checked for C++ callers
+   {
+      ROOT::RLogScopedDiagCount diags(REX::REveLog());
+      bs->SetCurrentDigit(1);
+      EXPECT_TRUE(diags.HasErrorOccurred());
+   }
+
+   auto ls = Add(new REX::REveStraightLineSet("lines"));
+   ls->AddLine(0, 0, 0, 1, 1, 1);
+   EXPECT_TRUE(Rejected("SetLine(1, 0, 0, 0, 2, 2, 2)", ls));
+   EXPECT_FALSE(Rejected("SetLine(0, 0, 0, 0, 2, 2, 2)", ls));
+
+   auto ts = Add(new REX::REveTrackSet("tracks"));
+   EXPECT_TRUE(Rejected("SetStrokeColor(0, 2)", ts));
+   EXPECT_TRUE(Rejected("SetStrokeColorRGBA(0, 1, 2, 3, 4)", ts));
+   EXPECT_TRUE(Rejected("SetStrokeVisible(0, false)", ts));
+
+   auto pm = Add(new REX::REveProjectionManager(REX::REveProjection::kPT_RPhi));
+   for (const char *mir : {"SetProjection(0)", "SetProjection(8)", "SetProjection(-1)", "SetProjection(1000000)"})
+      EXPECT_TRUE(Rejected(mir, pm)) << mir;
+   EXPECT_EQ(pm->GetProjection()->GetType(), REX::REveProjection::kPT_RPhi);
+
+   auto viewer = fEve->GetDefaultViewer();
+   EXPECT_TRUE(Rejected("SetCameraType(99)", viewer));
+   EXPECT_NE(viewer->GetCamera(), nullptr);
+
+   // The colour array of a palette stays bounded, and a value outside the
+   // fixed colour range gets the colour at the nearer end.
+   auto pal = Add(new REX::REveRGBAPalette(0, 100));
+   EXPECT_FALSE(Rejected("SetFixColorRange(true)", pal));
+   EXPECT_FALSE(Rejected("SetMinMax(-1000, 1000)", pal));
+   const UChar_t *c = pal->ColorFromValue(-500);
+   EXPECT_EQ(c, pal->ColorFromValue(0));
+   EXPECT_FALSE(Rejected("SetFixColorRange(false)", pal));
+   EXPECT_FALSE(Rejected("SetMinMax(-2147483648, 2147483647)", pal));
+   EXPECT_NE(pal->ColorFromValue(0), nullptr);
+   EXPECT_FALSE(Rejected("SetMinMax(10, 5)", pal));
+   EXPECT_NE(pal->ColorFromValue(7), nullptr);
+}
+
+// An invalid column expression adds no column; the column is not leaked.
+TEST(REveSetterFixes, AddNewColumnInvalid)
+{
+   REX::REveManager::Create();
+   auto coll = new REX::REveDataCollection("coll");
+   coll->SetItemClass(TNamed::Class());
+   auto table = new REX::REveDataTable("table");
+   table->SetCollection(coll);
+   REX::gEve->GetEventScene()->AddElement(coll);
+   REX::gEve->GetEventScene()->AddElement(table);
+   table->AddNewColumn("i.GetUniqueID()", "id");
+   EXPECT_EQ(table->NumChildren(), 1);
+   ROOT::RLogScopedDiagCount diags(REX::REveLog());
+   table->AddNewColumn("i.NoSuchMethod()", "bad");
+   EXPECT_EQ(table->NumChildren(), 1);
+   REX::gEve->GetEventScene()->DestroyElements();
+}
+
+namespace {
+/// Reaches the field of the propagator.
+struct Propagator : REX::REveTrackPropagator {
+   REX::REveMagField *Field() const { return fMagFieldObj; }
+};
+} // namespace
+
+// SetMagField() gives an owned constant field the new value instead of a new
+// field object.
+TEST(REveSetterFixes, SetMagFieldReuses)
+{
+   Propagator prop;
+   prop.SetMagField(0, 0, 2);
+   REX::REveMagField *field = prop.Field();
+   prop.SetMagField(0, 0, 3);
+   EXPECT_EQ(prop.Field(), field);
+   EXPECT_DOUBLE_EQ(prop.GetMagField(0, 0, 0).fZ, 3);
+}
+
+namespace {
+/// Reaches the protected DoubleToInt().
+struct Palette : REX::REveRGBAPalette {
+   using REX::REveRGBAPalette::DoubleToInt;
+   using REX::REveRGBAPalette::REveRGBAPalette;
+};
+} // namespace
+
+// SetUIDoubleRep() refuses a factor of 0, by which DoubleToInt() would divide.
+TEST(REveSetterFixes, SetUIDoubleRepFactor)
+{
+   Palette pal(0, 100);
+   ROOT::RLogScopedDiagCount diags(REX::REveLog());
+   pal.SetUIDoubleRep(true, 0, 1);
+   EXPECT_TRUE(diags.HasErrorOccurred());
+   EXPECT_EQ(pal.DoubleToInt(7), 7);
+   pal.SetUIDoubleRep(true, 2, 1);
+   EXPECT_EQ(pal.DoubleToInt(7), 3);
+}
+
+// The code WriteVizParams() writes runs, with a name that has quotes,
+// backslashes and a line break.
+TEST(REveSetterFixes, VizParamsRun)
+{
+   REX::REveManager::Create();
+   auto line = new REX::REveLine("a \"quoted\" \\ name\n", "title");
+   line->SetMainTransparency(30);
+   std::ostringstream out;
+   line->WriteVizParams(out, "x");
+   std::string code = "[]{ auto *x = new ROOT::Experimental::REveLine(); " + out.str() + " return (Longptr_t)x; }()";
+   auto copy = (REX::REveLine *)gInterpreter->Calc(code.c_str());
+   ASSERT_NE(copy, nullptr) << out.str();
+   EXPECT_EQ(copy->GetName(), line->GetName());
+   EXPECT_EQ(copy->GetTitle(), "title");
+   EXPECT_EQ(copy->GetMainTransparency(), 30);
 }
