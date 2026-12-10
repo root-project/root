@@ -10,6 +10,8 @@ sap.ui.define([
    'sap/m/Input',
    'sap/m/Text',
    'sap/m/Button',
+   'sap/m/ToolbarSeparator',
+   'sap/m/ToolbarSpacer',
    'sap/m/library',
    'sap/ui/layout/SplitterLayoutData',
    'rootui5/browser/controller/FileDialog.controller'
@@ -24,6 +26,8 @@ sap.ui.define([
              Input,
              Text,
              Button,
+             ToolbarSeparator,
+             ToolbarSpacer,
              mLibrary,
              SplitterLayoutData,
              FileDialogController) {
@@ -74,6 +78,7 @@ sap.ui.define([
 
             cp.onCanvasUpdated = this.onCanvasUpdated.bind(this);
             cp.hasMenuBar = this.isMenuBarShow.bind(this);
+            cp.fillMenuBar = this.fillMenuBar.bind(this);
             cp.actiavteMenuBar = this.toggleMenuBar.bind(this);
             cp.hasEventStatus = this.isStatusShown.bind(this);
             cp.activateStatusBar = this.toggleShowStatus.bind(this);
@@ -304,35 +309,41 @@ sap.ui.define([
             case canname + '.C':
                p.sendSaveCommand(name);
                break;
-            case 'Save as ...': {
-               let filters = ['Png files (*.png)', 'Jpeg files (*.jpeg)', 'SVG files (*.svg)', 'PDF files (*.pdf)', 'WEBP files (*.webp)', 'ROOT files (*.root)' ];
-               if (!p?.v7canvas) {
-                  filters.push('HTML files (*.html)');
-                  filters.push('C++ (*.cxx *.cpp *.c)');
-               }
-
-               FileDialogController.SaveAs({
-                  websocket: p.getWebsocket(),
-                  filename: canname + '.png',
-                  title: 'Select file name to save canvas',
-                  filter: 'Png files',
-                  filters,
-                  // working_path: '/Home',
-                  onOk: fname => {
-                     if (fname.endsWith('.png') || fname.endsWith('.jpeg') || fname.endsWith('.html') || fname.endsWith('.svg') || fname.endsWith('.pdf') || fname.endsWith('.webp'))
-                        p.saveCanvasAsFile(fname);
-                     else
-                        p.sendSaveCommand(fname);
-                  },
-                  onCancel: () => {},
-                  onFailure: () => {}
-               });
-
+            case 'Save as ...':
+               this.onFileSaveAs();
                break;
-           }
          }
 
          MessageToast.show(`Action triggered on item: ${name}`);
+      },
+
+      onFileSaveAs() {
+         let p = this.getCanvasPainter(),
+             canname = this.getView().getModel().getProperty('/CanvasName');
+         if (!p) return;
+
+         let filters = ['Png files (*.png)', 'Jpeg files (*.jpeg)', 'SVG files (*.svg)', 'PDF files (*.pdf)', 'WEBP files (*.webp)', 'ROOT files (*.root)' ];
+         if (!p?.v7canvas) {
+            filters.push('HTML files (*.html)');
+            filters.push('C++ (*.cxx *.cpp *.c)');
+         }
+
+         FileDialogController.SaveAs({
+            websocket: p.getWebsocket(),
+            filename: canname + '.png',
+            title: 'Select file name to save canvas',
+            filter: 'Png files',
+            filters,
+            // working_path: '/Home',
+            onOk: fname => {
+               if (fname.endsWith('.png') || fname.endsWith('.jpeg') || fname.endsWith('.html') || fname.endsWith('.svg') || fname.endsWith('.pdf') || fname.endsWith('.webp'))
+                  p.saveCanvasAsFile(fname);
+               else
+                  p.sendSaveCommand(fname);
+            },
+            onCancel: () => {},
+            onFailure: () => {}
+         });
       },
 
       onCloseCanvasPress() {
@@ -633,6 +644,83 @@ sap.ui.define([
 
          if (this.isMenuBarShow() != new_state)
             this._Page.setShowHeader(new_state);
+      },
+
+      fillMenuBar(btns) {
+         const toolbar = this.getView().byId('otb2');
+
+         // remove any previous content
+         toolbar.removeAllContent();
+
+         let last_separ = false;
+         for (let cnt = 0; cnt < btns.length; cnt++) {
+            if (btns[cnt] === '|') {
+               toolbar.addContent(new ToolbarSeparator());
+               last_separ = true;
+               continue;
+            }
+
+            const name = btns[cnt++],
+                  new_class = btns[cnt++],
+                  pixmap = btns[cnt];
+
+            let theButton = new Button({
+               tooltip: name,
+               press: this.onToolButtonPressed.bind(this, name, new_class)
+            });
+            if ((cnt > 0) && !last_separ)
+               theButton.addStyleClass('sapUiNoMarginBegin');
+            if (cnt < btns.length - 3)
+               theButton.addStyleClass('sapUiNoMarginEnd');
+
+            last_separ = false;
+
+            toolbar.addContent(theButton);
+
+            const img = new Image();
+            img.onload = function () {
+               const canvas = document.createElement("canvas");
+               canvas.width = this.width;
+               canvas.height = this.height;
+               const ctx = canvas.getContext("2d");
+               ctx.drawImage(this, 0, 0);
+               const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+               const data = imgData.data;
+
+               // make all dummy XPM symbols transparent
+               for (let i = 0; i < data.length; i += 4) {
+                  if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1) {
+                     data[i + 3] = 0;
+                  }
+               }
+
+               ctx.putImageData(imgData, 0, 0);
+               this.theButton.setIcon(canvas.toDataURL("image/png"));
+            };
+            img.theButton = theButton;
+            img.src = 'data:image/png;base64,' + pixmap;
+         }
+
+         toolbar.addContent(new ToolbarSpacer());
+      },
+
+      onToolButtonPressed(name, new_class, oEvent) {
+         // prevent button stay active
+         oEvent.getSource().$().blur();
+
+         let cp = this.getCanvasPainter();
+
+         if (name === 'Save As')
+            this.onFileSaveAs();
+         else if (!new_class)
+            cp?.sendWebsocket('TOOLBTN:' + name);
+         else {
+            const pp = cp?.findActivePad() || cp;
+            if (pp?.startInsert)
+               pp.startInsert(new_class);
+            else
+               console.log('Fail start inserting of new class', new_class);
+         }
       },
 
       onDivideDialog() {

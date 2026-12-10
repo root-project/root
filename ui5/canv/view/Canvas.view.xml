@@ -116,7 +116,7 @@
          </OverflowToolbar>
       </customHeader>
       <subHeader>
-         <OverflowToolbar>
+         <OverflowToolbar id="otb2">
             <Button icon="sap-icon://user-edit" type="Transparent"
                press="toggleGedEditor" tooltip="Toggle graphics attribute editor"/>
             <Button icon="sap-icon://decline" type="Transparent"
