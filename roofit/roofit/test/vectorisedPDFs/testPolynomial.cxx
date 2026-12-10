@@ -16,6 +16,7 @@
 
 #include "VectorisedPDFTests.h"
 #include "RooPolynomial.h"
+#include "RooPolyVar.h"
 
 class TestPolynomial2 : public PDFTest {
 protected:
@@ -76,3 +77,78 @@ COMPARE_FIXED_VALUES_UNNORM(TestPolynomial5, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestPolynomial5, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestPolynomial5, CompareFixedNormLog)
 FIT_TEST_BATCH(TestPolynomial5, RunBatch)
+
+namespace {
+
+// Compares the batched with the scalar evaluation of `makeFunc(x)` for several values of x, including zero and
+// negative ones. Each call uses a fresh observable.
+template <class MakeFunc>
+void compareBatchedWithScalar(MakeFunc makeFunc, int lowestOrder, bool normalise = false)
+{
+   RooRealVar x("x", "x", 0, -10, 10);
+   RooDataSet data("data", "data", x);
+   for (double val : {-3.0, -1.0, 0.0, 0.5, 1.0, 5.0}) {
+      x.setVal(val);
+      data.add(x);
+   }
+
+   std::unique_ptr<RooAbsReal> func = makeFunc(x);
+   const RooArgSet normSet = normalise ? RooArgSet{x} : RooArgSet{};
+   std::vector<double> batched = getValues(*func, data, &normSet);
+   for (int i = 0; i < data.numEntries(); ++i) {
+      x.setVal(data.get(i)->getRealValue("x"));
+      EXPECT_NEAR(batched[i], func->getVal(normSet), 1e-12)
+         << func->GetName() << ", lowestOrder = " << lowestOrder << ", x = " << x.getVal();
+   }
+}
+
+} // namespace
+
+// The batched code must put the skipped orders below lowestOrder at the right powers of x, and only RooPolynomial
+// (not RooPolyVar) has an implied constant term of one if lowestOrder > 0.
+TEST(Polynomial, BatchedLowestOrder)
+{
+   RooRealVar a0("a0", "a0", -1.0);
+   RooRealVar a1("a1", "a1", 0.0);
+   RooRealVar a2("a2", "a2", 0.02);
+
+   for (int lowestOrder : {0, 1, 2, 3}) {
+      compareBatchedWithScalar(
+         [&](RooRealVar &x) {
+            return std::make_unique<RooPolynomial>("pdf", "pdf", x, RooArgList{a0, a1, a2}, lowestOrder);
+         },
+         lowestOrder);
+      compareBatchedWithScalar(
+         [&](RooRealVar &x) {
+            return std::make_unique<RooPolynomial>("pdfNoCoefs", "pdfNoCoefs", x, RooArgList{}, lowestOrder);
+         },
+         lowestOrder);
+   }
+
+   // Normalised over x.
+   RooRealVar b0("b0", "b0", 0.3);
+   RooRealVar b1("b1", "b1", 0.01);
+   compareBatchedWithScalar(
+      [&](RooRealVar &x) { return std::make_unique<RooPolynomial>("pdfNorm", "pdfNorm", x, RooArgList{b0, b1}, 2); }, 2,
+      /*normalise=*/true);
+}
+
+TEST(PolyVar, BatchedLowestOrder)
+{
+   RooRealVar a0("a0", "a0", 0.5);
+   RooRealVar a1("a1", "a1", -0.1);
+   RooRealVar a2("a2", "a2", 0.02);
+
+   for (int lowestOrder : {0, 1, 2, 3}) {
+      compareBatchedWithScalar(
+         [&](RooRealVar &x) {
+            return std::make_unique<RooPolyVar>("func", "func", x, RooArgList{a0, a1, a2}, lowestOrder);
+         },
+         lowestOrder);
+      compareBatchedWithScalar(
+         [&](RooRealVar &x) {
+            return std::make_unique<RooPolyVar>("funcNoCoefs", "funcNoCoefs", x, RooArgList{}, lowestOrder);
+         },
+         lowestOrder);
+   }
+}

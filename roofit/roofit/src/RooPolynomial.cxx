@@ -113,7 +113,7 @@ double RooPolynomial::evaluate() const
 /// Compute multiple values of Polynomial.
 void RooPolynomial::doEval(RooFit::EvalContext &ctx) const
 {
-   return RooPolyVar::doEvalImpl(this, ctx, _x.arg(), _coefList, _lowestOrder);
+   return RooPolyVar::doEvalImpl(this, ctx, _x.arg(), _coefList, _lowestOrder, /*pdfMode=*/true);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
