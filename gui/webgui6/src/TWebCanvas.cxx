@@ -57,6 +57,7 @@
 #include "TMath.h"
 #include "TTimer.h"
 #include "TThread.h"
+#include "TImage.h"
 
 #include <cstdio>
 #include <cstring>
@@ -97,6 +98,44 @@ public:
          SetSlow(kTRUE);
       }
    }
+};
+
+struct WebToolBarData_t {
+   const char *fPixmap;
+   const char *fTipText;
+   const char *fNewClass;
+};
+
+
+static WebToolBarData_t webToolBarData[] = {
+// { filename,      tooltip,            newclass}
+   { "newcanvas.xpm",  "New",              "" },
+ //  { "open.xpm",       "Open",             "" },
+   { "save.xpm",       "Save As",          ""},
+ //  { "printer.xpm",    "Print",            ""},
+   { "interrupt.xpm",  "Interrupt",        "" },
+   { "refresh2.xpm",   "Refresh",          "" },
+//   { "inspect.xpm",    "Inspect",          "" },
+   { "browser.xpm",    "Browser",          "" },
+   { "",               "",                 "" },
+//   { "pointer.xpm",    "Modify",           "" },
+   { "arc.xpm",        "Arc",              "TArc" },
+   { "line.xpm",       "Line",             "TLine" },
+   { "arrow.xpm",      "Arrow",            "TArrow" },
+   { "diamond.xpm",    "Diamond",          "TDiamond" },
+   { "ellipse.xpm",    "Ellipse",          "TEllipse" },
+   { "pad.xpm",        "Pad",              "TPad" },
+   { "pave.xpm",       "Pave",             "TPave" },
+   { "pavelabel.xpm",  "Pave Label",       "TPaveLabel" },
+   { "pavetext.xpm",   "Pave Text",        "TPaveText" },
+   { "pavestext.xpm",  "Paves Text",       "TPavesText" },
+   { "graph.xpm",      "Graph",            "TGraph" },
+//   { "curlyline.xpm",  "Curly Line",       "" },
+//   { "curlyarc.xpm",   "Curly Arc",        "" },
+   { "latex.xpm",      "Text/Latex",       "TLatex" },
+   { "marker.xpm",     "Marker",           "TMarker" },
+   { "cut.xpm",        "Graphical Cut",    "TCutG" },
+   { nullptr,          nullptr,            nullptr }
 };
 
 
@@ -1250,6 +1289,58 @@ void TWebCanvas::AddSendQueue(unsigned connid, const std::string &msg)
 
 
 //////////////////////////////////////////////////////////////////////////////////////////////////
+/// Provide init message to newly established connection
+/// Currently provides list of toolbar icons with correspondent commands
+
+void TWebCanvas::AddInitMessage(unsigned connid)
+{
+   std::vector<std::string> btns;
+
+   for (int i = 0; webToolBarData[i].fPixmap; i++) {
+      auto btn = &(webToolBarData[i]);
+
+      if (!*btn->fPixmap) {
+         // separator
+         btns.emplace_back("|");
+         continue;
+      }
+
+      TString iconname = TROOT::GetIconPath();
+      iconname.Append("/");
+      iconname.Append(btn->fPixmap);
+
+      std::unique_ptr<TImage> img(TImage::Open(iconname, TImage::kXpm));
+      if (!img || !img->IsValid()) {
+         Error("AddInitMessage", "Image %s not found", iconname.Data());
+         continue;
+      }
+
+      // 2. Export the image into an in-memory PNG buffer
+      char* pngBuffer = nullptr;
+      int bufferSize = 0;
+      img->GetImageBuffer(&pngBuffer, &bufferSize, TImage::kPng);
+
+      if (!pngBuffer || bufferSize <= 0) {
+         Error("AddInitMessage", "Image %s PNG buffer not created", iconname.Data());
+         continue;
+      }
+
+      TString base64Data = TBase64::Encode(pngBuffer, bufferSize);
+
+      free(pngBuffer);
+
+      btns.emplace_back(btn->fTipText);
+      btns.emplace_back(btn->fNewClass);
+      btns.emplace_back(base64Data.Data());
+   }
+
+   std::string msg = "TOOLBTNS:"s + TBufferJSON::ToJSON(&btns, 103).Data();
+
+   AddSendQueue(connid, msg);
+}
+
+
+//////////////////////////////////////////////////////////////////////////////////////////////////
 /// Check if any data should be send to client
 /// If connid != 0, only selected connection will be checked
 
@@ -1363,6 +1454,7 @@ void TWebCanvas::CreateWebWindow()
             fWebConn.emplace(fWebConn.begin() + 1, connid);
          else
             fWebConn.emplace_back(connid);
+         AddInitMessage(connid);
          CheckDataToSend(connid);
       },
       // data
@@ -1979,6 +2071,20 @@ Bool_t TWebCanvas::ProcessData(unsigned connid, const std::string &arg)
             }
          }
       }
+
+   } else if (arg.compare(0, 8, "TOOLBTN:") == 0) {
+
+      std::string name = arg.substr(8);
+
+      if (name == "Interrupt")
+         gROOT->SetInterrupt();
+      else if (name == "Refresh") {
+         Canvas()->Modified(kTRUE);
+         CheckCanvasModified();
+      } else if (name == "Browser")
+         gROOT->ProcessLine("new TBrowser;");
+      else if (name == "New")
+         gROOT->ProcessLine("new TCanvas;");
 
    } else if (ROOT::RWebWindow::IsFileDialogMessage(arg)) {
 

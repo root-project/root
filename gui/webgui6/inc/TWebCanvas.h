@@ -151,6 +151,8 @@ protected:
 
    void AddSendQueue(unsigned connid, const std::string &msg);
 
+   void AddInitMessage(unsigned connid);
+
    Bool_t CheckDataToSend(unsigned connid = 0);
 
    Bool_t WaitWhenCanvasPainted(Long64_t ver);
