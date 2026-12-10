@@ -351,6 +351,7 @@ public:
    void Frac(double f) { fCalls = (int)(f * 1000); } // MIR{range=0:1}
    void Pair(int a, int b) { fCalls = a + b; }        // MIR{range=0:1}
    void Backwards(int n) { fCalls = n; }              // MIR{range=5:1}
+   void Throw(int n) { fCalls = n; throw std::runtime_error("MIRTest"); } // MIR{}
 };
 class Derived : public Calls {
 public:
@@ -490,6 +491,26 @@ TEST_F(MIRArgs, CallableMethods)
    EXPECT_EQ(parent->NumChildren(), 1);
    EXPECT_FALSE(Rejected("DestroyElements()", parent));
    EXPECT_EQ(parent->NumChildren(), 0);
+}
+
+namespace {
+/// Reads the element of the MIR running on this thread.
+struct MirContext : REX::REveElement {
+   static REX::REveElement *Alpha() { return GetMirContext(); }
+};
+} // namespace
+
+// A MIR whose call throws leaves no MIR context behind.
+TEST_F(MIRArgs, ThrowingCallClearsTheContext)
+{
+#ifdef _WIN32
+   GTEST_SKIP() << "On Windows an exception does not unwind through the interpreter's call wrapper.";
+#endif
+   Marked m;
+   Add(m.fEl);
+   EXPECT_TRUE(Rejected("Throw(7)", m.fEl, "MIRTest::Derived"));
+   EXPECT_EQ(m.Calls(), 7);
+   EXPECT_EQ(MirContext::Alpha(), nullptr);
 }
 
 // The check of filter and table expressions, which are compiled as code.

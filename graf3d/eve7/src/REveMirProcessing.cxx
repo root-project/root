@@ -920,21 +920,23 @@ void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
       if (fHttpPublic && specs.fTags.count("file"))
          throw eh + "MIR rejected, " + tag + " takes a file and is not called in public mode.";
 
-      REveElement::SetMirContext(el);
+      // The guard clears the MIR context also when the call throws, so the
+      // context never outlives the MIR.
+      struct MirContextGuard {
+         MirContextGuard(REveElement *e) { REveElement::SetMirContext(e); }
+         ~MirContextGuard() { REveElement::ClearMirContext(); }
+      } context_guard(el);
 
       MIRArgStore store;
       std::string err = SetMIRArgs(*mc, specs, args, store);
-      if (!err.empty()) {
-         REveElement::ClearMirContext();
+      if (!err.empty())
          throw eh + "MIR rejected, " + err + ".";
-      }
       mc->Execute(obj);
 
       if (REveElement::stlMirError) {
          R__LOG_ERROR(REveLog()) << eh << "error executing " << tag << ":" << REveElement::stlMirErrorString
                                  << " (code " << REveElement::stlMirError << ").";
       }
-      REveElement::ClearMirContext();
    } catch (std::exception &e) {
       R__LOG_ERROR(REveLog()) << "caught exception executing " << tag << ": " << e.what();
    } catch (...) {

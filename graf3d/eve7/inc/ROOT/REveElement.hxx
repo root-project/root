@@ -400,6 +400,7 @@ protected:
    static thread_local std::string  stlMirErrorString;
    static void ClearMirContext();
    static void SetMirContext(REveElement *el);
+   static REveElement *GetMirContext();
    static void SetMirError(int error, std::string_view err_str="");
    static void AppendMirErrorString(std::string_view err_str);
 

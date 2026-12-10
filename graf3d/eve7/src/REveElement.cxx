@@ -142,6 +142,13 @@ void REveElement::SetMirContext(REveElement *el) {
    stlMirAlpha = el;
 }
 
+/// The element of the MIR that runs on this thread. A function, because a
+/// thread_local member cannot be read from outside the library on Windows.
+REveElement *REveElement::GetMirContext()
+{
+   return stlMirAlpha;
+}
+
 void REveElement::SetMirError(int error, std::string_view err_str) {
    stlMirError = error;
    if ( ! err_str.empty()) {
