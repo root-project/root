@@ -34,10 +34,13 @@ class REveManager;
 class REveScene : public REveElement
 {
    friend class REveManager;
+   friend class REveSceneList;
 
 private:
    REveScene(const REveScene &) = delete;
    REveScene &operator=(const REveScene &) = delete;
+
+   void StampAddedIn(REveScene *world);
 
 protected:
    struct SceneCommand
@@ -143,7 +146,13 @@ private:
    REveSceneList(const REveSceneList &) = delete;
    REveSceneList &operator=(const REveSceneList &) = delete;
 
+   std::vector<ElementId_t> fAddedScenes; ///<! Scenes added in this change cycle, see AnnounceAddedScenes().
+
 protected:
+   void OnAddElement(REveElement *el) override;
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveSceneList(const std::string &n = "REveSceneList", const std::string &t = "");
    ~REveSceneList() override {}
@@ -153,6 +162,8 @@ public:
    void BeginAcceptingChanges();
    void EndAcceptingChanges();
    bool AnyChanges() const;
+
+   std::vector<REveScene *> AnnounceAddedScenes(REveScene *world);
 };
 
 } // namespace Experimental

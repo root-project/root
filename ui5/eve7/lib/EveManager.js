@@ -402,7 +402,22 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             if (elem.render_data)
                ElementMaker.forRenderData(elem.render_data).release(elem.render_data);
             delete this.map[elId];
+            // Descendants still here go too: the server reports a removed
+            // scene alone, its contents came in the scene's own stream.
+            this.dropDescendants(elem);
          }
+      }
+
+      /** Remove the descendants of `elem` from the element map and release their render data */
+      dropDescendants(elem)
+      {
+         for (let c of elem.childs || []) {
+            this.dropDescendants(c);
+            if (c.render_data)
+               ElementMaker.forRenderData(c.render_data).release(c.render_data);
+            delete this.map[c.fElementId];
+         }
+         elem.childs = [];
       }
 
       recursiveDestroy(el) {
@@ -625,8 +640,24 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
       }
 
 
+      /** A scene was imported whole. The initial load, the world and the mandatory scenes streamed at connect, ends
+       *  with the last mandatory scene and calls onEveManagerInit() of the controllers. A scene streamed later, a
+       *  new scene or the contents of a scene a viewer subscribes to, calls their onSceneArrived(scene). */
       sceneImportComplete(msg)
       {
+         // the world comes first in a load, also after a reconnect
+         if (msg.fSceneId == 1)
+            this.initialLoadDone = false;
+
+         if (this.initialLoadDone) {
+            let scene = this.GetElement(msg.fSceneId);
+            this.controllers.forEach(ctrl => {
+               if (ctrl.onSceneArrived)
+                  ctrl.onSceneArrived(scene);
+            });
+            return;
+         }
+
          // call controllers when all the last scene is imported
          let world     = this.map[1];
          let scenes    = world.childs[2];
@@ -637,11 +668,13 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          }
 
          // AMT:: TODO rename nEveManagerInit in the controllers
-         if (scenes.childs[lastChild].fElementId == msg.fSceneId)
+         if (scenes.childs[lastChild].fElementId == msg.fSceneId) {
+            this.initialLoadDone = true;
             this.controllers.forEach(ctrl => {
                if (ctrl.onEveManagerInit)
                   ctrl.onEveManagerInit();
             });
+         }
       }
 
       //------------------------------------------------------------------------------

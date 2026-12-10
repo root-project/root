@@ -138,6 +138,27 @@ sap.ui.define([
          for (let i = 0; i < scenes.length; ++i) {
             this.mgr.RegisterSceneReceiver(scenes[i].fElementId, this);
          }
+
+         // The world holds the viewers and the scenes; other world changes,
+         // such as selections and cameras, do not rebuild the tree.
+         if (!this.worldReceiver) {
+            const shown = el => /::REve(Viewer|Scene|SceneInfo)$/.test(el?._typename || "");
+            this.worldReceiver = {
+               elementAdded: el => { if (shown(el)) this.rebuild = true; },
+               elementsRemoved: ids => { if (ids.some(id => shown(this.mgr.GetElement(id)))) this.rebuild = true; },
+               endChanges: () => { if (this.rebuild) this.endChanges(); }
+            };
+         }
+         this.mgr.RegisterSceneReceiver(1, this.worldReceiver);
+      },
+
+      /** A scene streamed after the initial load, see EveManager.sceneImportComplete(): listen to it and show it.
+       *  An open editor stays open. */
+      onSceneArrived: function(scene) {
+         if (scene)
+            this.mgr.RegisterSceneReceiver(scene.fElementId, this);
+         this.rebuild = true;
+         this.endChanges();
       },
 
       onToggleOpenState: function(oEvent) {

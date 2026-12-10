@@ -213,6 +213,91 @@ TEST(REveChangeCycle, InsertAtPositionSendsOrder)
    EXPECT_FALSE(EndChangeKeepingOutput(s).fJson["header"].contains("containerRays"));
 }
 
+// A scene added to the scene list while clients are connected is announced.
+// A scene that is not mandatory is an added element of the world's changes, a
+// mandatory one is returned for streaming to every connection, and a scene
+// destroyed in the same cycle is not announced.
+TEST(REveChangeCycle, AddedSceneIsAnnounced)
+{
+   auto eve = REX::REveManager::Create();
+   auto world = eve->GetWorld();
+   auto win = eve->GetWebWindow();
+   world->AddSubscriber(std::make_unique<REX::REveClient>(999998u, win));
+
+   eve->BeginChange();
+   auto plain = eve->SpawnNewScene("cc_added_plain");
+   plain->SetMandatory(false);
+   auto mandatory = eve->SpawnNewScene("cc_added_mandatory");
+   eve->SpawnNewScene("cc_added_doomed")->Destroy();
+   EXPECT_EQ(eve->GetScenes()->AnnounceAddedScenes(world), std::vector<REX::REveScene *>{mandatory});
+   auto out = EndChangeKeepingOutput(world).fJson;
+   EXPECT_TRUE(out["header"]["removedElements"].empty());
+   auto arr = out["arr"];
+
+   std::vector<REX::ElementId_t> added;
+   for (auto &e : arr)
+      if (e["changeBit"].get<int>() & REX::REveElement::kCBElementAdded)
+         added.push_back(e["fElementId"]);
+   EXPECT_EQ(added, std::vector<REX::ElementId_t>{plain->GetElementId()});
+   for (auto &e : arr) {
+      if (e["fElementId"] == plain->GetElementId()) {
+         EXPECT_EQ(e["fMotherId"], eve->GetScenes()->GetElementId());
+      }
+   }
+
+   world->RemoveSubscriber(999998u);
+   plain->Destroy();
+   mandatory->Destroy();
+}
+
+// A scene removed from the scene list while clients are connected is reported
+// as removed from the world, when destroyed and when only removed.
+TEST(REveChangeCycle, RemovedSceneIsReported)
+{
+   auto eve = REX::REveManager::Create();
+   auto world = eve->GetWorld();
+   auto win = eve->GetWebWindow();
+   world->AddSubscriber(std::make_unique<REX::REveClient>(999998u, win));
+   auto doomed = eve->SpawnNewScene("cc_removed_doomed");
+   doomed->AddElement(MakePoints("cc_removed_points", 3));
+   auto kept = eve->SpawnNewScene("cc_removed_kept");
+   kept->IncDenyDestroy();
+   const auto doomed_id = doomed->GetElementId(), kept_id = kept->GetElementId();
+
+   eve->BeginChange();
+   doomed->Destroy();
+   eve->GetScenes()->RemoveElement(kept);
+   auto removed = EndChangeKeepingOutput(world).fJson["header"]["removedElements"];
+   EXPECT_EQ(removed, nlohmann::json({doomed_id, kept_id}));
+
+   world->RemoveSubscriber(999998u);
+   kept->DecDenyDestroy();
+}
+
+// The world keeps the stamp of a scene added in a cycle whose changes are held.
+// A scene destroyed after the last client left, when the world accepts no
+// changes, leaves no stamp behind: the next streaming of the world would read
+// the deleted scene.
+TEST(REveChangeCycle, HeldAddedSceneLeavesNoStamp)
+{
+   auto eve = REX::REveManager::Create();
+   auto world = eve->GetWorld();
+   auto win = eve->GetWebWindow();
+   world->AddSubscriber(std::make_unique<REX::REveClient>(999998u, win));
+   ASSERT_FALSE(world->IsChanged());
+
+   world->BeginAcceptingChanges();
+   auto held = eve->SpawnNewScene("cc_held");
+   held->SetMandatory(false);
+   eve->GetScenes()->AnnounceAddedScenes(world);
+   world->EndAcceptingChanges();
+   EXPECT_TRUE(world->IsChanged());
+
+   world->RemoveSubscriber(999998u);
+   held->Destroy();
+   EXPECT_FALSE(world->IsChanged());
+}
+
 // A transformation-only change leaves the change cycle and goes to the motion
 // channel; other changes in the same cycle are streamed as usual.
 TEST(REveChangeCycle, TransOnlyGoesToMotion)

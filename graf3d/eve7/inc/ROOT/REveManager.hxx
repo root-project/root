@@ -188,6 +188,7 @@ protected:
    void StreamSceneChangesToJson();
    void SendMotionChanges();
    void SendSceneChanges();
+   void StreamAddedScenes(const std::vector<REveScene *> &scenes);
 
 public:
    REveManager(); // (Bool_t map_window=kTRUE, Option_t* opt="FI");

@@ -924,6 +924,39 @@ void REveManager::StreamToNewConnection(unsigned connid)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Subscribe every connection to each of the mandatory `scenes`, added to the
+/// scene list in the last change cycle, and stream the scene to it, as
+/// StreamToNewConnection() does for the scenes that exist at connect time. The
+/// stream carries the scene element too. A connection already subscribed is
+/// skipped. Call with fServerState.fMutex held, before the scene changes of the
+/// cycle are sent.
+
+void REveManager::StreamAddedScenes(const std::vector<REveScene *> &scenes)
+{
+   for (auto scene : scenes) {
+      std::vector<unsigned> conns;
+      for (auto &conn : fConnList) {
+         if (scene->HasSubscriber(conn.fId))
+            continue;
+         scene->AddSubscriber(std::make_unique<REveClient>(conn.fId, fWebWindow));
+         conns.push_back(conn.fId);
+      }
+      if (conns.empty())
+         continue;
+      scene->StreamElements();
+      for (auto id : conns) {
+         REveUtil::StampServerTime(scene->fOutputJson);
+         Send(id, scene->fOutputJson);
+         if (scene->fTotalBinarySize > 0)
+            SendBinary(id, &scene->fOutputBinary[0], scene->fTotalBinarySize);
+      }
+      // Sent to these connections only; SendSceneChanges() must not send it
+      // to every subscriber.
+      scene->ClearOutput();
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Process disconnect of web window
 
 void REveManager::WindowDisconnect(unsigned connid)
@@ -1251,6 +1284,8 @@ void REveManager::MIRExecThread()
 
          ExecuteMIR(mir);
 
+         auto added_scenes = gEve->GetScenes()->AnnounceAddedScenes(gEve->GetWorld());
+
          gEve->GetScenes()->EndAcceptingChanges();
          gEve->GetWorld()->EndAcceptingChanges();
 
@@ -1259,6 +1294,8 @@ void REveManager::MIRExecThread()
          // send changes (need to access client connection list) and set the state under lock
          //
          lock.lock();
+
+         StreamAddedScenes(added_scenes);
 
          // disconnect requested scene from clients
          for (auto &scene : gMIRData.removedWatch)
@@ -1407,11 +1444,16 @@ void REveManager::BeginChange()
 
 void REveManager::EndChange()
 {
+   auto added_scenes = GetScenes()->AnnounceAddedScenes(GetWorld());
+
    // tag scene to disable accepting chages, write the change json
    GetScenes()->EndAcceptingChanges();
    GetWorld()->EndAcceptingChanges();
 
    std::unique_lock<std::mutex> lock(fServerState.fMutex);
+
+   // A new scene is streamed whole, independent of the held changes.
+   StreamAddedScenes(added_scenes);
 
    // Motion is outside the change cycle, so it is sent even when changes
    // are held. What cannot be sent now stays stamped and goes with them.
