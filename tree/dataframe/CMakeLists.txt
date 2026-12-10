@@ -83,6 +83,7 @@ set(RDATAFRAME_HEADERS
   ROOT/RDF/RJittedVariation.hxx
   ROOT/RDF/RLazyDSImpl.hxx
   ROOT/RDF/RLoopManager.hxx
+  ROOT/RDF/RMaskedEntryRange.hxx
   ROOT/RDF/RMergeableValue.hxx
   ROOT/RDF/RMetaData.hxx
   ROOT/RDF/RNodeBase.hxx
@@ -151,6 +152,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTDataFrame
     src/RDFDescription.cxx
     src/RNTupleDS.cxx
     src/RNTupleProcessorDS.cxx
+    src/RVecDS.cxx
   DICTIONARY_OPTIONS
     -writeEmptyRootPCM
     ${RDATAFRAME_EXTRA_INCLUDES}

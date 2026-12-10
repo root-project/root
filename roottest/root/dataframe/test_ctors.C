@@ -43,10 +43,9 @@ int test_ctors()
    auto copy_ctor_calls = Sentinel::GetCopyCtorCalls();
    auto dtor_calls = Sentinel::GetDtorCalls();
 
-   // Exactly 2 Sentinel objects should have been constructed/destroyed: one in the FillTree function and one by the
-   // TTreeReaderValue associated with the column reader for "obj", since the readers keeps the same TTreeReaderValue
-   // alive for the duration of the computation graph run, the same Sentinel object can be re-used.
-   if (entries == 2 && ctor_calls == 2 && dtor_calls == 2 && copy_ctor_calls == 0)
+   // Exactly 3 Sentinel objects should have been constructed/destroyed: one in the FillTree function and one for each
+   // entry read by the RDataFrame column reader (in a bulk).
+   if (entries == 2 && ctor_calls == 3 && dtor_calls == 3 && copy_ctor_calls == 0)
       return 0;
 
    return 1;
