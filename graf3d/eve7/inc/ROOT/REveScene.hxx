@@ -118,6 +118,7 @@ public:
    const std::vector<char> &GetOutputBinary() const { return fOutputBinary; }
 
    Bool_t HasSubscribers() const { return !fSubscribers.empty(); }
+   bool HasSubscriber(unsigned int id) const;
    void AddSubscriber(std::unique_ptr<REveClient> &&sub);
    void RemoveSubscriber(unsigned int);
 

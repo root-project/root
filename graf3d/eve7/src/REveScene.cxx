@@ -86,6 +86,11 @@ void REveScene::AddSubscriber(std::unique_ptr<REveClient> &&sub)
    // Keep streamed data until next begin change, maybe.
 }
 
+bool REveScene::HasSubscriber(unsigned id) const
+{
+   return std::any_of(fSubscribers.begin(), fSubscribers.end(), [id](auto &client) { return client->fId == id; });
+}
+
 void REveScene::RemoveSubscriber(unsigned id)
 {
    auto pred = [&](std::unique_ptr<REveClient> &client) {
