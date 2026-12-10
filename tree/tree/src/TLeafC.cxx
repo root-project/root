@@ -174,15 +174,7 @@ void TLeafC::ReadBasket(TBuffer &b)
 
 void TLeafC::ReadBasketExport(TBuffer &b, TClonesArray *list, Int_t n)
 {
-   UChar_t len;
-   b >> len;
-   if (len) {
-      if (len >= fLen) len = fLen-1;
-      b.ReadFastArray(fValue,len);
-      fValue[len] = 0;
-   } else {
-      fValue[0] = 0;
-   }
+   b.ReadFastArrayString(fValue, fLen);
 
    Int_t j = 0;
    for (Int_t i=0;i<n;i++) {

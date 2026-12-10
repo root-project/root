@@ -1,6 +1,9 @@
 #include "TFile.h"
 #include "TTree.h"
 #include "TBranch.h"
+#include "TBufferFile.h"
+#include "TClonesArray.h"
+#include "TLeafC.h"
 #include "TInterpreter.h"
 #include "TMemFile.h"
 #include "TRandom.h"
@@ -249,4 +252,41 @@ TEST(TBranch, EnumsParameters)
    const auto bName = "EnumsParametersNamespace::MyClass<EnumsParametersNamespace::MyEnum::ZERO>";
    auto branch = tree->Branch(bName, bName, &e);
    ASSERT_NE(branch, nullptr);
+}
+
+// TLeafC::ReadBasketExport must read the same string format as TLeafC::ReadBasket: lengths of 255 characters or
+// more are written as 255 followed by the length, and characters beyond the leaf length must be skipped.
+TEST(TBranch, LeafCReadBasketExport)
+{
+   const std::string longStr(300, 'x');
+   TBufferFile       wbuf(TBuffer::kWrite);
+   wbuf.WriteFastArrayString(longStr.c_str(), longStr.size());
+   wbuf.WriteInt(42);
+   wbuf.WriteFastArrayString("abcdefghij", 10);
+   wbuf.WriteInt(43);
+
+   TBufferFile  rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TClonesArray list("TNamed");
+   {
+      TLeafC            leaf(nullptr, "s", "C");
+      leaf.SetLen(400);
+      std::vector<char> value(400);
+      leaf.SetAddress(value.data());
+      leaf.ReadBasketExport(rbuf, &list, 0);
+      EXPECT_EQ(std::string(value.data()), longStr);
+      Int_t next = 0;
+      rbuf >> next;
+      EXPECT_EQ(next, 42);
+   }
+   {
+      TLeafC            leaf(nullptr, "s", "C");
+      leaf.SetLen(4);
+      std::vector<char> value(4);
+      leaf.SetAddress(value.data());
+      leaf.ReadBasketExport(rbuf, &list, 0);
+      EXPECT_EQ(std::string(value.data()), "abc");
+      Int_t next = 0;
+      rbuf >> next;
+      EXPECT_EQ(next, 43);
+   }
 }
