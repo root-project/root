@@ -2,12 +2,11 @@
 #include "TBranch.h"
 #include "TFile.h"
 #include "TROOT.h"
-#include "TSystem.h"
 #include "TTree.h"
 #include "TTreeCache.h"
 
 #include <iostream>
-
+#include <memory>
 
 const std::string kDefaultFileName("./ttree_read_imt.root");
 
@@ -90,7 +89,7 @@ int main(int argc, char** argv) {
   auto const filename = std::get<2>(options);
   const bool reuse = std::get<3>(options);
 
-  TFile *file = TFile::Open(filename.c_str());
+  std::unique_ptr<TFile> file{TFile::Open(filename.c_str())};
   if (!file || file->IsZombie())
     return 1;
   
