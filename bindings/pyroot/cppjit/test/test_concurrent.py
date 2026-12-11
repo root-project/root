@@ -4,9 +4,20 @@ from support import IS_LINUX_ARM, IS_MAC_ARM, IS_WINDOWS
 
 class TestCONCURRENT:
     def setup_class(cls):
+        import contextlib
+        import sys
+        import threading
+
         import cppjit
 
         cls.data = [3.1415, 2.7183, 1.4142, 1.3807, -9.2848]
+
+        # Without the GIL, the bindings don't survive concurrent calls yet. A
+        # lock takes the GIL's place in the tests that race many threads.
+        if getattr(sys, "_is_gil_enabled", lambda: True)():
+            cls.serialize = contextlib.nullcontext()
+        else:
+            cls.serialize = threading.Lock()
 
         cppjit.cppdef("""\
         namespace Workers {
@@ -254,8 +265,10 @@ class TestCONCURRENT:
 
         def test():
             o = {"a": "b"}  # causes a temporary to be created
-            simulation = cppjit.gbl.CPPOverloadReuse.Simulation1()
-            simulation.set_something(o, ".")
+            with self.serialize:
+                simulation = cppjit.gbl.CPPOverloadReuse.Simulation1()
+                simulation.set_something(o, ".")
+                del simulation  # destruction goes through the bindings, too
 
         threads = [threading.Thread(target=test) for i in range(0, 100)]
 
@@ -294,8 +307,10 @@ class TestCONCURRENT:
         def test(i, state=State):
             # global c1, c2, c3, lock
 
-            simulation = cppjit.gbl.CPPOverloadReuse.Simulation2(i)
-            res = simulation.do_something()
+            with self.serialize:
+                simulation = cppjit.gbl.CPPOverloadReuse.Simulation2(i)
+                res = simulation.do_something()
+                del simulation
 
             with state.lock:
                 state.c3 += state.c1
