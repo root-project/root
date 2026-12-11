@@ -14,7 +14,7 @@ int outerPair()
       return 1;
    }
    if (cl->GetClassSize() != sizeof(p)) {
-      Error("emulatePairs", "TClass for %s has the wrong size: %d instead of %d", typeid(p).name(), cl->GetClassSize(), (int)sizeof(p));
+      Error("emulatePairs", "TClass for %s has the wrong size: %lld instead of %d", typeid(p).name(), cl->GetClassSize(), (int)sizeof(p));
       return 2;
    }
    auto offset = ((char*)&(p.second)) - (char*)&p;

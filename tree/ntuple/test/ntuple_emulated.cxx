@@ -551,7 +551,7 @@ TEST(RNTupleEmulated, CollectionProxy)
                return new SimpleCollectionProxyForEmuTest<CollectionT>(*this);
             }
             Int_t GetCollectionType() const override { return ROOT::kSTLvector; }
-            ULong_t GetIncrement() const override { return sizeof(typename CollectionT::ValueType); }
+            ULong64_t GetIncrement() const override { return sizeof(typename CollectionT::ValueType); }
             size_type Sizeof() const override { return sizeof(CollectionT); }
             bool HasPointers() const override { return false; }
 

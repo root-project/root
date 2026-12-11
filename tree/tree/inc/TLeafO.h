@@ -42,7 +42,7 @@ public:
    Int_t           GetMaximum() const override {return fMaximum;}
    Int_t           GetMinimum() const override {return fMinimum;}
    const char     *GetTypeName() const override;
-   Double_t        GetValue(Int_t i=0) const override;
+   Double_t        GetValue(Long64_t i=0) const override;
    void           *GetValuePointer() const override { return fValue; }
    bool            IncludeRange(TLeaf *) override;
    void            Import(TClonesArray *list, Int_t n) override;
@@ -61,6 +61,6 @@ public:
    ClassDefOverride(TLeafO,1);  //A TLeaf for an 8 bit Integer data type.
 };
 
-inline Double_t TLeafO::GetValue(Int_t i) const { return fValue[i]; }
+inline Double_t TLeafO::GetValue(Long64_t i) const { return fValue[i]; }
 
 #endif

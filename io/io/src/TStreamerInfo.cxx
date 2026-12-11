@@ -79,12 +79,19 @@ element type.
 #include <memory>
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <new>
 
 std::atomic<Int_t> TStreamerInfo::fgCount{0};
 
 const Int_t kMaxLen = 1024;
 
+static bool CanSetStreamerElementSize(Long64_t unitSize, Int_t arrayLength)
+{
+   if (arrayLength <= 0) return false;
+   return unitSize >= std::numeric_limits<Int_t>::min() / arrayLength &&
+          unitSize <= std::numeric_limits<Int_t>::max() / arrayLength;
+}
 
 static void R__TObjArray_InsertAt(TObjArray *arr, TObject *obj, Int_t at)
 {
@@ -97,17 +104,34 @@ static void R__TObjArray_InsertAt(TObjArray *arr, TObject *obj, Int_t at)
    arr->AddAt( obj, at);
 }
 
-static void R__TObjArray_InsertAt(TObjArray *arr, std::vector<TStreamerArtificial*> &objs, Int_t at)
+static void R__TObjArray_InsertAt(TObjArray *arr, std::vector<TStreamerArtificial *> &objs, Int_t at)
 {
    // Slide by enough.
-   Int_t offset = objs.size();
-   Int_t last = arr->GetLast();
-   arr->AddAtAndExpand(arr->At(last),last+offset);
-   for(Int_t ind = last-1; ind >= at; --ind) {
-      arr->AddAt( arr->At(ind), ind+offset);
+   const size_t count = objs.size();
+   if (count == 0) return;
+
+   const Int_t last = arr->GetLast();
+   const Int_t maxIndex = std::numeric_limits<Int_t>::max() - 1;
+   if (count > static_cast<size_t>(std::numeric_limits<Int_t>::max())) {
+      Error("R__TObjArray_InsertAt", "Cannot insert %zu elements: insertion count exceeds Int_t range", count);
+      for (auto *obj : objs) delete obj;
+      return;
+   }
+
+   const Int_t offset = static_cast<Int_t>(count);
+   if (last > maxIndex - offset || at < 0 || at > maxIndex - (offset - 1)) {
+      Error("R__TObjArray_InsertAt", "Insertion of %d elements at index %d would overflow TObjArray indices",
+            offset, at);
+      for (auto *obj : objs) delete obj;
+      return;
+   }
+
+   arr->AddAtAndExpand(arr->At(last), last + offset);
+   for (Int_t ind = last - 1; ind >= at; --ind) {
+      arr->AddAt(arr->At(ind), ind + offset);
    };
-   for(size_t ins = 0; ins < objs.size(); ++ins) {
-      arr->AddAt(objs[ins], at+ins);
+   for (Int_t ins = 0; ins < offset; ++ins) {
+      arr->AddAt(objs[static_cast<size_t>(ins)], at + ins);
    }
 }
 
@@ -247,20 +271,25 @@ TStreamerInfo::~TStreamerInfo()
 namespace {
    using ROOT::Internal::AlignUp;
 
+   struct ArrayCookie {
+      ULong64_t size;
+      Long64_t nElements;
+   };
+
    /// Layout of the cookie header that NewArray writes before the data and
    /// DeleteArray reads back.  Both functions must use exactly this struct to
    /// stay in sync;
-   /// The header holds two Long_t cookie values (size and nElements).
+   /// The header holds the array size and element count.
    /// Round the header size up to the next multiple of 'align' so that
    /// dataBegin (= p + headerSize) is itself aligned to 'align'.
    struct ArrayCookieLayout {
       std::size_t align;       ///< Alignment of the class (and of the whole block).
-      std::size_t cookieSize;  ///< Raw size of the two Long_t cookie fields.
+      std::size_t cookieSize;  ///< Raw size of the array cookie.
       std::size_t headerSize;  ///< Padded header size (cookieSize rounded up to align).
 
       explicit ArrayCookieLayout(const TClass *cl)
-         : align(std::max(cl->GetClassAlignment(), alignof(Long_t))),
-           cookieSize(sizeof(Long_t) * 2),
+         : align(std::max(cl->GetClassAlignment(), alignof(ArrayCookie))),
+           cookieSize(sizeof(ArrayCookie)),
            headerSize(AlignUp(cookieSize, align))
       {
          assert(ROOT::Internal::IsValidAlignment(align));
@@ -285,7 +314,7 @@ namespace {
       Int_t ndim = 0;
       Int_t totaldim = 0;
       Int_t memType = TVirtualStreamerInfo::kNoType;
-      Int_t datasize = 1;
+      Long64_t datasize = 1;
       auto memClass = TClass::GetClass(localtypename.c_str());
       std::vector<Int_t> dimensions;
       static TClassRef string_classref("string");
@@ -374,6 +403,13 @@ namespace {
    void UpdateFromRule(const TStreamerInfo *info, const ROOT::TSchemaRule::TSources *s, TStreamerElement *element)
    {
       auto [memClass, memType, datasize, dimensions, totaldim] = GetSourceType(s, element);
+      Int_t arrayLength = totaldim ? totaldim : 1;
+      if (!CanSetStreamerElementSize(datasize, arrayLength)) {
+         Error("UpdateFromRule", "Data member %s of %s is too large for a TStreamerElement",
+               element->GetName(), info->GetName());
+         element->SetNewType(TVirtualStreamerInfo::kNoType);
+         return;
+      }
       if (element->GetType() == TVirtualStreamerInfo::kObject && memClass != element->GetClassPointer()) {
          // If there is a change in the class type, we can't use the TObject::Streamer
          // virtual function: it would streame the data using the in-memory type rather
@@ -390,7 +426,7 @@ namespace {
                "StreamerElement (%d)",
                info->GetName(), element->GetFullName(), totaldim, element->GetArrayLength());
       }
-      element->SetSize(totaldim ? totaldim * datasize : datasize);
+      element->SetSize(static_cast<Int_t>(totaldim ? totaldim * datasize : datasize));
    }
 }
 
@@ -543,7 +579,7 @@ void TStreamerInfo::Build(Bool_t isTransient)
    // Iterate over data members.
    //
 
-   Int_t dsize;
+   Long64_t dsize;
    TDataMember* dm = 0;
    std::string typeNameBuf;
    std::string trueTypeNameBuf;
@@ -780,7 +816,13 @@ void TStreamerInfo::Build(Bool_t isTransient)
       if (!narr) {
          narr = 1;
       }
-      element->SetSize(dsize*narr);
+      if (!CanSetStreamerElementSize(dsize, narr)) {
+         Error("Build", "Data member %s of %s is too large for a TStreamerElement",
+               dmName, GetName());
+         delete element;
+         continue;
+      }
+      element->SetSize(static_cast<Int_t>(dsize * narr));
       element->SetStreamer(streamer);
       if (!streamer) {
          Int_t k = element->GetType();
@@ -1946,8 +1988,27 @@ void TStreamerInfo::BuildOld()
 
    TIter next(fElements);
    TStreamerElement* element;
-   Int_t offset = 0;
+   Long64_t offset = 0;
    TMemberStreamer* streamer = 0;
+
+   // An element without a valid in-memory location must never be read into.
+   auto setMissing = [](TStreamerElement *target) {
+      target->SetOffset(kMissing);
+      target->SetNewType(TVirtualStreamerInfo::kNoType);
+   };
+
+   auto setCheckedOffset = [this, &setMissing](TStreamerElement *target, Long64_t value) {
+      if (value < 0 || value == kMissing || value > std::numeric_limits<Int_t>::max()) {
+         Error("BuildOld", "Element %s of class %s has offset %lld, which %s",
+               target->GetName(), GetName(), value,
+               value == kMissing ? "is reserved as kMissing and cannot be streamed"
+                                 : "cannot be represented as a valid streamer offset");
+         setMissing(target);
+         return false;
+      }
+      target->SetOffset(static_cast<Int_t>(value));
+      return true;
+   };
 
    int nBaze = 0;
 
@@ -2029,6 +2090,7 @@ void TStreamerInfo::BuildOld()
 
                if( !rule ) {
                   Error("BuildOld", "Could not find base class: %s for %s and could not find any matching rename rule\n", base->GetName(), GetName());
+                  setMissing(element);
                   continue;
                }
 
@@ -2039,6 +2101,8 @@ void TStreamerInfo::BuildOld()
                const TObjArray* targets = rule->GetTarget();
                if( !targets ) {
                   Error("BuildOld", "Could not find base class: %s for %s, renaming rule was found but is malformed\n", base->GetName(), GetName());
+                  setMissing(element);
+                  continue;
                }
                TString newBaseClass = ((TObjString*)targets->At(0))->GetString();
                baseclass = TClass::GetClass( newBaseClass );
@@ -2110,6 +2174,14 @@ void TStreamerInfo::BuildOld()
                infobase->BuildOld();
             }
 
+            if (baseOffset < 0) {
+               element->SetOffset(baseOffset);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            if (!setCheckedOffset(element, baseOffset))
+               continue;
+
             if (infobase && shouldHaveInfoLoc && baseclass->GetState() == TClass::kEmulated ) {
                if ( (fNVirtualInfoLoc + infobase->fNVirtualInfoLoc) > virtualInfoLocAlloc ) {
                   ULong_t *store = fVirtualInfoLoc;
@@ -2126,32 +2198,27 @@ void TStreamerInfo::BuildOld()
                fNVirtualInfoLoc += infobase->fNVirtualInfoLoc;
             }
 
-            if (baseOffset < 0) {
-               element->SetNewType(TVirtualStreamerInfo::kNoType);
-            } else {
-               auto align = baseclass->GetClassAlignment();
-               if (!ROOT::Internal::IsValidAlignment(align)) {
-                  // Print error only if this is meant to be the 'current'
-                  // class layout description.
-                  if (fClass->GetClassVersion() == fClassVersion) {
-                     Error("TStreamerInfo::BuildOld", "Cannot determine alignment for base class %s for element %s",
-                           baseclass->GetName(), GetName());
-                  }
-                  align = alignof(std::max_align_t);
+            auto align = baseclass->GetClassAlignment();
+            if (!ROOT::Internal::IsValidAlignment(align)) {
+               // Print error only if this is meant to be the 'current'
+               // class layout description.
+               if (fClass->GetClassVersion() == fClassVersion) {
+                  Error("TStreamerInfo::BuildOld", "Cannot determine alignment for base class %s for element %s",
+                        baseclass->GetName(), GetName());
                }
-               fAlignment = std::max(fAlignment, align);
+               align = alignof(std::max_align_t);
             }
-            element->SetOffset(baseOffset);
+            fAlignment = std::max(fAlignment, align);
             // We might be treating the base classes out of memory order.
-            offset = std::max(offset, baseOffset + baseclass->Size());
+            offset = std::max(offset, static_cast<Long64_t>(baseOffset) + baseclass->Size());
 
             continue;
          } else {
             // Not a base elem but still base, string or STL as a base
             nBaze++;
             TList* listOfBases = fClass->GetListOfBases();
-            Int_t baseOffset = -1;
-            Int_t asize = 0;
+            Long64_t baseOffset = -1;
+            Long64_t asize = 0;
             if (listOfBases) {
                // Do a search for the classname and some of its alternatives spelling.
 
@@ -2169,7 +2236,6 @@ void TStreamerInfo::BuildOld()
 
                if (!bc) {
                   // Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
-                  offset = kMissing;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2177,7 +2243,6 @@ void TStreamerInfo::BuildOld()
                           && !bc->GetClassPointer()->IsLoaded()
                           && bc->GetClassPointer()->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                   Error("BuildOld","The class \"%s\" is compiled and its base class \"%s\" is a collection and we do not have a dictionary for it, we will not be able to read or write this base class.",GetName(),bc->GetName());
-                  offset = kMissing;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2207,16 +2272,22 @@ void TStreamerInfo::BuildOld()
                   }
                   if (!newElement) {
                      Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
+                     setMissing(element);
                      continue;
                   }
                   baseOffset = newElement->GetOffset();
+                  if (baseOffset == kMissing) {
+                     element->SetOffset(kMissing);
+                     element->SetNewType(TVirtualStreamerInfo::kNoType);
+                     continue;
+                  }
                   asize = newElement->GetSize();
                }
             }
             if (baseOffset == -1) {
                TClass* cb = element->GetClassPointer();
                if (!cb) {
-                  element->SetNewType(TVirtualStreamerInfo::kNoType);
+                  setMissing(element);
                   continue;
                }
                asize = cb->Size();
@@ -2225,9 +2296,14 @@ void TStreamerInfo::BuildOld()
 
             //  we know how to read but do we know where to read?
             if (baseOffset < 0) {
+               element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
             }
+            const bool calculatedBaseOffset = !listOfBases && fClass->GetState() == TClass::kEmulated &&
+                                              fClass->GetStreamerInfos()->At(fClass->GetClassVersion()) == this;
+            if (!setCheckedOffset(element, baseOffset) && !calculatedBaseOffset)
+               continue;
 
             auto align = element->GetAlignment();
             if (!ROOT::Internal::IsValidAlignment(align)) {
@@ -2241,7 +2317,6 @@ void TStreamerInfo::BuildOld()
             }
             fAlignment = std::max(fAlignment, align);
 
-            element->SetOffset(baseOffset);
             // We might be treating the base classes out of memory order.
             offset = std::max(offset, baseOffset + asize);
             element->Init(this);
@@ -2289,7 +2364,13 @@ void TStreamerInfo::BuildOld()
             fClass->BuildRealData();
             streamer = 0;
             offset = GetDataMemberOffset(dm, streamer);
-            element->SetOffset(offset);
+            if (offset == kMissing) {
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            if (!setCheckedOffset(element, offset))
+               continue;
             element->Init(this);
 
             // Treat unique pointers and std arrays
@@ -2324,22 +2405,30 @@ void TStreamerInfo::BuildOld()
                 && !elemDm->IsLoaded()
                 && elemDm->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                Error("BuildOld","The class \"%s\" is compiled and for its data member \"%s\", we do not have a dictionary for the collection \"%s\", we will not be able to read or write this data member.",GetName(),dm->GetName(),elemDm->GetName());
-               offset = kMissing;
                element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
             }
             element->SetStreamer(streamer);
             int narr = element->GetArrayLength();
             if (!narr) {
                narr = 1;
             }
-            int dsize = dm->GetUnitSize();
-            element->SetSize(dsize*narr);
+            Long64_t dsize = dm->GetUnitSize();
+            if (!CanSetStreamerElementSize(dsize, narr)) {
+               Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
+                     dm->GetName(), GetName());
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            element->SetSize(static_cast<Int_t>(dsize * narr));
          } else {
             // We did not find it, let's look for it in the base classes via TRealData
             TRealData* rd = fClass->GetRealData(element->GetName());
             if (rd && rd->GetDataMember()) {
-               element->SetOffset(rd->GetThisOffset());
+               if (!setCheckedOffset(element, rd->GetThisOffset()))
+                  continue;
                element->Init(this);
                dm = rd->GetDataMember();
                dmType = dm->GetTypeName();
@@ -2348,17 +2437,30 @@ void TStreamerInfo::BuildOld()
                if (!narr) {
                   narr = 1;
                }
-               int dsize = dm->GetUnitSize();
-               element->SetSize(dsize*narr);
+               Long64_t dsize = dm->GetUnitSize();
+               if (!CanSetStreamerElementSize(dsize, narr)) {
+                  Error("BuildOld", "Data member %s of %s is too large for a TStreamerElement",
+                        dm->GetName(), GetName());
+                  element->SetOffset(kMissing);
+                  element->SetNewType(TVirtualStreamerInfo::kNoType);
+                  continue;
+               }
+               element->SetSize(static_cast<Int_t>(dsize * narr));
             } else if (fClass->IsSyntheticPair()) {
                auto pattern = (TStreamerInfo*)fClass->GetStreamerInfos()->At(fClass->GetClassVersion());
                streamer = 0;
                element->Init(this);
                if (pattern && pattern != this && pattern->IsBuilt()) {
                   int pair_element_offset = kMissing;
-                  pattern->GetStreamerElement(element->GetName(), pair_element_offset);
-                  if (pair_element_offset != kMissing) {
-                     element->SetOffset(pair_element_offset);
+                  auto *pairElement = pattern->GetStreamerElement(element->GetName(), pair_element_offset);
+                  if (pairElement) {
+                     if (pair_element_offset == kMissing) {
+                        element->SetOffset(kMissing);
+                        element->SetNewType(TVirtualStreamerInfo::kNoType);
+                        continue;
+                     }
+                     if (!setCheckedOffset(element, pair_element_offset))
+                        continue;
                   }
                }
             } else if (strcmp(element->GetName(), "fData") == 0 && strncmp(GetName(), "ROOT::VecOps::RVec", 18) == 0) {
@@ -2386,6 +2488,7 @@ void TStreamerInfo::BuildOld()
          fAlignment = std::max(fAlignment, align);
       }
 
+      Bool_t offsetIsMissing = kFALSE;
       // Now let's deal with Schema evolution
       Int_t newType = -1;
       TClassRef newClass;
@@ -2690,11 +2793,11 @@ void TStreamerInfo::BuildOld()
          }
       } else {
          element->SetNewType(TVirtualStreamerInfo::kNoType);
-         offset = kMissing;
+         offsetIsMissing = kTRUE;
          element->SetOffset(kMissing);
       }
 
-      if (offset != kMissing && fClass->GetState() <= TClass::kEmulated && !fClass->fIsSyntheticPair) {
+      if (!offsetIsMissing && fClass->GetState() <= TClass::kEmulated && !fClass->fIsSyntheticPair) {
          // Note the initialization in this case are
          // delayed until __after__ the schema evolution
          // section, just in case the info has changed.
@@ -2702,7 +2805,7 @@ void TStreamerInfo::BuildOld()
          // The class is NOT known to Cling, i.e. is emulated,
          // and we need to use the calculated offset.
 
-         Int_t asize;
+         Long64_t asize;
          if (element->GetType() == TStreamerInfo::kSTL &&
              strcmp(element->GetName(),"This") == 0 &&
              strcmp(element->GetTypeName(),GetName()) == 0 &&
@@ -2720,8 +2823,8 @@ void TStreamerInfo::BuildOld()
          // (e.g. forward declared classes, or classes with incomplete types info, etc..)
          const std::size_t align = element->GetAlignment();
          assert(ROOT::Internal::IsValidAlignment(align));
-         offset = (Int_t)AlignUp((std::size_t)offset, align);
-         element->SetOffset(offset);
+         offset = AlignUp(static_cast<std::size_t>(offset), align);
+         setCheckedOffset(element, offset);
          offset += asize;
          fAlignment = std::max(fAlignment, align);
       }
@@ -2788,7 +2891,15 @@ void TStreamerInfo::BuildOld()
 
             UpdateFromRule(this, s, element);
 
-            element->SetOffset(infoalloc ? infoalloc->GetOffset(element->GetName()) : 0);
+            auto *cachedElement = infoalloc ? static_cast<TStreamerElement *>(
+                                                 infoalloc->GetElements()->FindObject(element->GetName()))
+                                            : nullptr;
+            if (cachedElement && cachedElement->GetOffset() == kMissing) {
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+            } else {
+               setCheckedOffset(element, cachedElement ? cachedElement->GetOffset() : 0);
+            }
          } else if (rules.HasRuleWithTarget( element->GetName(), kTRUE ) ) {
             // The data member exist in the onfile StreamerInfo and there is a rule
             // that has the same member 'only' has a target ... so this means we are
@@ -2798,7 +2909,7 @@ void TStreamerInfo::BuildOld()
                // other data member, so let's do so (by not disabling it) even
                // if the value will be over-written by a rule.
             } else {
-               element->SetOffset(kMissing);
+               setMissing(element);
             }
          }
       } else if (rules && rules.HasRuleWithTarget( element->GetName(), kTRUE ) ) {
@@ -2810,7 +2921,7 @@ void TStreamerInfo::BuildOld()
             // other data member, so let's do so (by not disabling it) even
             // if the value will be over-written by a rule.
          } else {
-            element->SetOffset(kMissing);
+            setMissing(element);
          }
       }
 
@@ -3392,7 +3503,12 @@ void TStreamerInfo::ComputeSize()
 {
    if (this == fClass->GetCurrentStreamerInfo()) {
       if (fClass->GetState() >= TClass::kInterpreted || fClass->fIsSyntheticPair) {
-         fSize = fClass->GetClassSize();
+         if (fClass->GetClassSize() > std::numeric_limits<Int_t>::max()) {
+            Error("ComputeSize", "Class %s is too big to be streamed (size=%lld).", fClass->GetName(), fClass->GetClassSize());
+            fSize = 0;
+         } else {
+            fSize = static_cast<Int_t>(fClass->GetClassSize());
+         }
          fAlignment = fClass->GetClassAlignment();
          return;
       }
@@ -3405,10 +3521,23 @@ void TStreamerInfo::ComputeSize()
    // However this is per se a non issue as this size will not be used for
    // anything.
 
-   TStreamerElement *element = (TStreamerElement*)fElements->Last();
-   //faster and more precise to use last element offset +size
-   //on 64 bit machines, offset may be forced to be a multiple of 8 bytes
-   fSize = element ? element->GetOffset() + element->GetSize() : 0;
+   // Use the last element that has storage in the object: faster and more
+   // precise to use its offset + size (on 64 bit machines, offset may be
+   // forced to be a multiple of 8 bytes).
+   TStreamerElement *element = nullptr;
+   for (Int_t i = fElements->GetLast(); i >= 0; --i) {
+      element = (TStreamerElement *)fElements->UncheckedAt(i);
+      if (element && element->GetOffset() != kMissing)
+         break;
+      element = nullptr;
+   }
+   auto sz = element ? element->GetOffset() + element->GetSize() : 0;
+   if (sz > std::numeric_limits<Int_t>::max()) {
+      Error("ComputeSize", "Computed size %llu exceeds maximum %d", sz, std::numeric_limits<Int_t>::max());
+      fSize = 0;
+   } else {
+      fSize = static_cast<Int_t>(sz);
+   }
    if (fNVirtualInfoLoc > 0 && (fVirtualInfoLoc[0]+sizeof(TStreamerInfo*)) >= (ULong_t)fSize) {
       fSize = fVirtualInfoLoc[0] + sizeof(TStreamerInfo*);
    }
@@ -3696,7 +3825,7 @@ static void R__WriteConstructorBody(FILE *file, TIter &next)
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   %s = 0;\n",element->GetName());
          } else {
-            fprintf(file,"   memset(%s,0,%d);\n",element->GetName(),element->GetSize());
+            fprintf(file,"   memset(%s,0,%lld);\n",element->GetName(),element->GetSize());
          }
       }
       if (TVirtualStreamerInfo::kOffsetP <= element->GetType() && element->GetType() < TVirtualStreamerInfo::kObject ) {
@@ -3744,7 +3873,7 @@ static void R__WriteMoveBodyPointersArrays(FILE *file, const TString &protoname,
          if(element->GetArrayLength() <= 1) {
             fprintf(file,"   modrhs.%s = 0;\n",ename);
          } else {
-            fprintf(file,"   memset(modrhs.%s,0,%d);\n",ename,element->GetSize());
+            fprintf(file,"   memset(modrhs.%s,0,%lld);\n",ename,element->GetSize());
          }
       } else {
          const char *ename = element->GetName();
@@ -3871,13 +4000,13 @@ static void R__WriteDestructorBody(FILE *file, TIter &next)
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   %s = 0;\n",ename);
             } else {
-               fprintf(file,"   memset(%s,0,%d);\n",ename,element->GetSize());
+               fprintf(file,"   memset(%s,0,%lld);\n",ename,element->GetSize());
             }
          } else {
             if(element->GetArrayLength() <= 1) {
                fprintf(file,"   delete %s;   %s = 0;\n",ename,ename);
             } else {
-               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%d);\n",element->GetArrayLength(),ename,ename,element->GetSize());
+               fprintf(file,"   for (Int_t i=0;i<%d;i++) delete %s[i];   memset(%s,0,%lld);\n",element->GetArrayLength(),ename,ename,element->GetSize());
             }
          }
       }
@@ -4412,7 +4541,8 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
    TIter nextr(fClass->GetListOfRealData());
    char dmbracket[256];
    snprintf(dmbracket,255,"%s[",dm->GetName());
-   Int_t offset = kMissing;
+   Long64_t offset = kMissing;
+   Bool_t found = kFALSE;
    if (!fClass->IsLoaded()) {
       // If the 'class' is not loaded, we do not have a TClass bootstrap and thus
       // the 'RealData' might not have enough information because of the lack
@@ -4420,6 +4550,7 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (! (dm->Property() & kIsStatic) ) {
          // Give an offset only to non-static members.
          offset = dm->GetOffset();
+         found = kTRUE;
       }
    }
    TRealData *rdm;
@@ -4433,22 +4564,34 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (strcmp(rdmc,dm->GetName()) == 0) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
       if (strcmp(rdm->GetName(),dm->GetName()) == 0) {
          if (rdm->IsObject()) {
             offset = rdm->GetThisOffset();
             streamer = rdm->GetStreamer();
+            found = kTRUE;
             break;
          }
       }
       if (strstr(rdm->GetName(),dmbracket)) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
    }
-   return offset;
+   if (found && offset == kMissing) {
+      Error("GetDataMemberOffset",
+            "Data member %s of class %s has offset %lld, which is reserved as kMissing and cannot be streamed",
+            dm->GetName(), fClass->GetName(), offset);
+   } else if (found && (offset < 0 || offset > std::numeric_limits<Int_t>::max())) {
+      Error("GetDataMemberOffset", "Data member %s of class %s has offset %lld, which cannot be represented",
+            dm->GetName(), fClass->GetName(), offset);
+      return kMissing;
+   }
+   return static_cast<Int_t>(offset);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -4623,7 +4766,7 @@ TStreamerElement* TStreamerInfo::GetStreamerElementReal(Int_t i, Int_t j) const
 /// Get the value from inside a collection.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
+T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Long64_t k, Int_t len)
 {
    if (type>=kConv && type<kSTL) {
       type -= kConv;
@@ -4674,8 +4817,8 @@ T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
 
 #define READ_ARRAY(TYPE_t)                               \
          {                                               \
-            Int_t sub_instance, index;                   \
-            Int_t instance = k;                          \
+            Long64_t sub_instance, index;                \
+            Long64_t instance = k;                       \
             if (len) {                                   \
                index = instance / len;                   \
                sub_instance = instance % len;            \
@@ -4716,9 +4859,9 @@ T TStreamerInfo::GetTypedValueAux(Int_t type, void *ladd, Int_t k, Int_t len)
 
 
 
-template Double_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
-template Long64_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
-template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const;
+template Double_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
+template Long64_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
+template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object at pointer.
@@ -4727,7 +4870,7 @@ template LongDouble_t TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t
 ///   - method2 len >= 0: i is the type, address of variable is directly pointer.
 
 template <typename T>
-T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
+T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Long64_t j, Int_t len) const
 {
    char *ladd;
    Int_t atype;
@@ -4752,9 +4895,9 @@ T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
             // EDataType is a subset of TStreamerInfo::EReadWrite
             atype = (TStreamerInfo::EReadWrite)proxy->GetType();
             TVirtualCollectionProxy::TPushPop pop(proxy,ladd);
-            Int_t nc = proxy->Size();
-            if (j >= nc) return 0;
-            char *element_ptr = (char*)proxy->At(j);
+            ULong64_t nc = proxy->Size();
+            if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
+            char *element_ptr = (char*)proxy->At(static_cast<ULong64_t>(j));
             return GetTypedValueAux<T>(atype,element_ptr,0,1);
          }
       }
@@ -4764,57 +4907,57 @@ T TStreamerInfo::GetTypedValue(char *pointer, Int_t i, Int_t j, Int_t len) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-template Double_t TStreamerInfo::GetTypedValueClones<Double_t>(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueClones<Double_t>(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 template <typename T>
-T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueClones(TClonesArray *clones, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
    //  return value of element i in object number j in a TClonesArray and eventually
    // element k in a sub-array.
 
    Int_t nc = clones->GetEntriesFast();
-   if (j >= nc) return 0;
+   if (j < 0 || j >= static_cast<Long64_t>(nc)) return 0;
 
-   char *pointer = (char*)clones->UncheckedAt(j);
+   char *pointer = (char*)clones->UncheckedAt(static_cast<Int_t>(j));
    char *ladd    = pointer + eoffset + fCompFull[i]->fOffset;
    return GetTypedValueAux<T>(fCompFull[i]->fType,ladd,k,((TStreamerElement*)fCompFull[i]->fElem)->GetArrayLength());
 }
 
-template Double_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object number j in an STL container and eventually
 /// element k in a sub-array.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueSTL(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
-   Int_t nc = cont->Size();
-   if (j >= nc) return 0;
+   ULong64_t nc = cont->Size();
+   if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
 
    char *pointer = (char*)cont->At(j);
    char *ladd    = pointer + eoffset + fCompFull[i]->fOffset;
    return GetTypedValueAux<T>(fCompFull[i]->fType,ladd,k,((TStreamerElement*)fCompFull[i]->fElem)->GetArrayLength());
 }
 
-template Double_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template Long64_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
-template LongDouble_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const;
+template Double_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template Long64_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
+template LongDouble_t TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return value of element i in object number j in a pointer to STL container and eventually
 /// element k in a sub-array.
 
 template <typename T>
-T TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Int_t j, int k, Int_t eoffset) const
+T TStreamerInfo::GetTypedValueSTLP(TVirtualCollectionProxy *cont, Int_t i, Long64_t j, Long64_t k, Int_t eoffset) const
 {
-   Int_t nc = cont->Size();
+   ULong64_t nc = cont->Size();
 
-   if (j >= nc) return 0;
+   if (j < 0 || static_cast<ULong64_t>(j) >= nc) return 0;
 
    char **ptr = (char**)cont->At(j);
    char *pointer = *ptr;
@@ -5223,10 +5366,10 @@ void* TStreamerInfo::New(void *obj)
          case kTNamed + kOffsetL:
          case kSTL + kOffsetL:
          {
-            Int_t size = cle->Size();
+            ULong64_t size = cle->Size();
             char* r = eaddr;
-            Int_t len = element->GetArrayLength();
-            for (Int_t i = 0; i < len; ++i, r += size) {
+            ULong64_t len = element->GetArrayLength();
+            for (ULong64_t i = 0; i < len; ++i, r += size) {
                cle->New(r);
             }
          }
@@ -5245,14 +5388,14 @@ void* TStreamerInfo::New(void *obj)
 /// An array of emulated objects is created at address ary, if ary is null,
 /// we allocate memory for the array.
 
-void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
+void* TStreamerInfo::NewArray(Long64_t nElements, void *ary)
 {
    if (fClass == 0) {
       Error("NewArray", "TClass pointer is null!");
       return 0;
    }
 
-   Int_t size = fClass->Size();
+   ULong64_t size = fClass->Size();
 
    char* p = (char*) ary;
 
@@ -5261,7 +5404,7 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
 
    if (!p) {
 
-      Long_t len = nElements * size + layout.headerSize;
+      ULong64_t len = nElements * size + layout.headerSize;
 
       // Allocate and initialize the memory block.  Request alignment so
       // that the raw block starts on an 'align'-boundary; combined with
@@ -5270,14 +5413,14 @@ void* TStreamerInfo::NewArray(Long_t nElements, void *ary)
       memset(p, 0, len);
    }
 
-   Long_t* r = (Long_t*)(p + layout.headerSize - layout.cookieSize);
-   r[0] = size;
-   r[1] = nElements;
+   auto *cookie = reinterpret_cast<ArrayCookie *>(p + layout.headerSize - layout.cookieSize);
+   cookie->size = size;
+   cookie->nElements = nElements;
    char *dataBegin = p + layout.headerSize;
 
    // Do a placement new for each element.
    char *q = dataBegin;
-   for (Long_t cnt = 0; cnt < nElements; ++cnt) {
+   for (Long64_t cnt = 0; cnt < nElements; ++cnt) {
       New(q);
       q += size;
    } // for nElements
@@ -5415,10 +5558,9 @@ void TStreamerInfo::DestructorImpl(void* obj, Bool_t dtorOnly)
          // For a data member which is an array of objects, we
          // destroy the objects, but do not delete them.
          Int_t len = ele->GetArrayLength();
-         Int_t size = cle->Size();
-         char* r = eaddr + (size * (len - 1));
-         for (Int_t j = len - 1; j >= 0; --j, r -= size) {
-            cle->Destructor(r, kTRUE);
+         ULong64_t size = cle->Size();
+         for (Int_t j = len; j > 0; --j) {
+            cle->Destructor(eaddr + size * (j - 1), kTRUE);
          }
       }
    } // iter over elements
@@ -5475,18 +5617,18 @@ void TStreamerInfo::DeleteArray(void* ary, Bool_t dtorOnly)
 
    //???FIX ME: What about varying length arrays?
 
-   // Recover the cookie layout: the two Long_t values sit in the header
+   // Recover the cookie layout: the array cookie sits in the header
    // block immediately before dataBegin, with the same alignment-based
    // headerSize that NewArray used.
    const ArrayCookieLayout layout(fClass);
 
-   Long_t *r        = (Long_t *)((char *)ary - layout.cookieSize);
-   Long_t  arrayLen = r[1];
-   Long_t  size     = r[0];
+   auto *cookie     = reinterpret_cast<ArrayCookie *>((char *)ary - layout.cookieSize);
+   Long64_t arrayLen = cookie->nElements;
+   ULong64_t size    = cookie->size;
    char   *memBegin = (char *)ary - layout.headerSize;
 
    char* p = ((char*) ary) + ((arrayLen - 1) * size);
-   for (Long_t cnt = 0; cnt < arrayLen; ++cnt, p -= size) {
+   for (Long64_t cnt = 0; cnt < arrayLen; ++cnt, p -= size) {
       // Destroy each element, but do not delete it.
       Destructor(p, kTRUE);
    } // for arrayItemSize
@@ -5506,7 +5648,7 @@ void TStreamerInfo::DeleteArray(void* ary, Bool_t dtorOnly)
 ///           address of variable is directly pointer.
 ///           len is the number of elements to be printed starting at pointer.
 
-void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t len, Int_t lenmax) const
+void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t len, ULong64_t lenmax) const
 {
    char *ladd;
    Int_t atype,aleng;
@@ -5542,7 +5684,7 @@ void TStreamerInfo::PrintValue(const char *name, char *pointer, Int_t i, Int_t l
       aElement  = (TStreamerElement*)fCompFull[i]->fElem;
       count = (Int_t*)(pointer+fCompFull[i]->fMethod);
    }
-   if (aleng > lenmax) aleng = lenmax;
+   if (aleng > 0 && static_cast<ULong64_t>(aleng) > lenmax) aleng = static_cast<Int_t>(lenmax);
 
    PrintValueAux(ladd,atype,aElement,aleng,count);
    printf("\n");
@@ -5561,7 +5703,7 @@ void TStreamerInfo::PrintValueClones(const char *name, TClonesArray *clones, Int
    Int_t offset = eoffset + fCompFull[i]->fOffset;
    TStreamerElement *aElement  = (TStreamerElement*)fCompFull[i]->fElem;
    int aleng = fCompFull[i]->fLength;
-   if (aleng > lenmax) aleng = lenmax;
+   if (static_cast<ULong64_t>(aleng) > static_cast<ULong64_t>(lenmax)) aleng = lenmax;
 
    for (Int_t k=0;k < nc;k++) {
       char *pointer = (char*)clones->UncheckedAt(k);
@@ -5576,19 +5718,20 @@ void TStreamerInfo::PrintValueClones(const char *name, TClonesArray *clones, Int
 ////////////////////////////////////////////////////////////////////////////////
 /// Print value of element i in an STL container.
 
-void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, Int_t lenmax) const
+void TStreamerInfo::PrintValueSTL(const char *name, TVirtualCollectionProxy *cont, Int_t i, Int_t eoffset, ULong64_t lenmax) const
 {
    if (!cont) {printf(" %-15s = \n",name); return;}
    printf(" %-15s = ",name);
-   Int_t nc = cont->Size();
+   ULong64_t nc = cont->Size();
    if (nc > lenmax) nc = lenmax;
 
    Int_t offset = eoffset + fCompFull[i]->fOffset;
    TStreamerElement *aElement  = (TStreamerElement*)fCompFull[i]->fElem;
    int aleng = fCompFull[i]->fLength;
-   if (aleng > lenmax) aleng = lenmax;
+   if (static_cast<ULong64_t>(aleng) > static_cast<ULong64_t>(lenmax))
+      aleng = static_cast<int>(lenmax);
 
-   for (Int_t k=0;k < nc;k++) {
+   for (ULong64_t k = 0; k < nc; k++) {
       char *pointer = (char*)cont->At(k);
       char *ladd = pointer+offset;
       Int_t *count = (Int_t*)(pointer+fCompFull[i]->fMethod);
@@ -6140,6 +6283,16 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
    // This TStreamerInfo is then used as if it was read from a file to generate
    // and emulated TClass.
 
+   if (hint_pair_offset > static_cast<size_t>(std::numeric_limits<Int_t>::max())) {
+      Error("GenerateInfoForPair", "Pair offset %zu exceeds the maximum supported Int_t value %d.",
+            hint_pair_offset, std::numeric_limits<Int_t>::max());
+      return nullptr;
+   }
+   if (hint_pair_size > static_cast<size_t>(std::numeric_limits<Long64_t>::max())) {
+      Error("GenerateInfoForPair", "Pair size %zu exceeds the maximum supported Long64_t value %lld.",
+            hint_pair_size, std::numeric_limits<Long64_t>::max());
+      return nullptr;
+   }
    if (hint_pair_offset && hint_pair_offset >= hint_pair_size) {
       const char *msg = "problematic";
       if (hint_pair_offset == hint_pair_size)
@@ -6151,8 +6304,8 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
             msg = "smaller";
       }
       Error("GenerateInfoForPair",
-            "Called with inconsistent offset and size. For \"std::pair<%s,%s>\" the requested offset is %ld but the size is %s (%ld)",
-            firstname.c_str(), secondname.c_str(), (long)hint_pair_offset, msg, (long)hint_pair_offset);
+            "Called with inconsistent offset and size. For \"std::pair<%s,%s>\" the requested offset is %zu but the size is %s (%zu)",
+            firstname.c_str(), secondname.c_str(), hint_pair_offset, msg, hint_pair_size);
       return nullptr;
    }
    TStreamerInfo *i = (TStreamerInfo*)TClass::GetClass("pair<const int,int>")->GetStreamerInfo()->Clone();
@@ -6171,7 +6324,7 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
       return 0;
    }
    if (hint_pair_offset)
-      size = hint_pair_offset;
+      size = static_cast<Int_t>(hint_pair_offset);
    TStreamerElement *second =
       R__CreateEmulatedElement("second", secondname, size, silent, /*needAlign=*/!hint_pair_offset);
    if (second) {
@@ -6199,14 +6352,14 @@ TVirtualStreamerInfo *TStreamerInfo::GenerateInfoForPair(const std::string &firs
    // Note: we should consider adding a new state just for this (the hints indicates that we are mapping a compiled class but
    // then we would have to investigate all use of the state with <= and >= condition to make sure they are still appropriate).
    if (hint_pair_size) {
-      i->GetClass()->SetClassSize(hint_pair_size);
+      i->GetClass()->SetClassSize(static_cast<Long64_t>(hint_pair_size));
       i->GetClass()->fIsSyntheticPair = kTRUE;
    }
 
    i->BuildOld();
 
    if (hint_pair_size)
-      i->GetClass()->SetClassSize(hint_pair_size);
+      i->GetClass()->SetClassSize(static_cast<Long64_t>(hint_pair_size));
    return i;
 }
 

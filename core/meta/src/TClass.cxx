@@ -717,7 +717,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
    static TClassRef stdClass("std::string");
    Bool_t isStdString = (dataClass == stdClass);
 
-   Int_t i;
+   size_t i;
    for (i = 0;i < kline; i++) line[i] = ' ';
    line[kline-1] = 0;
    snprintf(line,kline,"%s%s ",pname,mname);
@@ -740,7 +740,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
             i = strlen(*ppointer);
             if (kvalue+i > kline) i=kline-1-kvalue;
             Bool_t isPrintable = kTRUE;
-            for (Int_t j = 0; j < i; j++) {
+            for (size_t j = 0; j < i; j++) {
                if (!std::isprint((*ppointer)[j])) {
                   isPrintable = kFALSE;
                   break;
@@ -762,7 +762,7 @@ void TDumpMembers::Inspect(TClass *cl, const char *pname, const char *mname, con
          i = strlen(*ppointer);
          if (kvalue+i >= kline) i=kline-1-kvalue;
          Bool_t isPrintable = kTRUE;
-         for (Int_t j = 0; j < i; j++) {
+         for (size_t j = 0; j < i; j++) {
             if (!std::isprint((*ppointer)[j])) {
                isPrintable = kFALSE;
                break;
@@ -1031,7 +1031,7 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
    if (prop & kIsEnum)             return;
    if (mname == "G__virtualinfo")  return;
 
-   int  size = sizeof(void*);
+   size_t size = sizeof(void*);
 
    int nmax = 1;
    if (prop & kIsArray) {
@@ -1077,10 +1077,11 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
           bwname.Length()==0 ||
           strcmp(bwname.Data(),actualClass->GetName())==0) {
          bwname = name;
-         int l = strcspn(bwname.Data(),"[ ");
-         if (l<bwname.Length() && bwname[l]=='[') {
+         size_t l = strcspn(bwname.Data(),"[ ");
+         const Ssiz_t length = bwname.Length();
+         if (l < static_cast<size_t>(length) && bwname[static_cast<Ssiz_t>(l)] == '[') {
             char cbuf[13]; snprintf(cbuf,13,"[%02d]",i);
-            ts.Replace(0,999,bwname,l);
+            ts.Replace(0,999,bwname,static_cast<Ssiz_t>(l));
             ts += cbuf;
             bwname = (const char*)ts;
          }
@@ -1101,12 +1102,12 @@ void TAutoInspector::Inspect(TClass *cl, const char *tit, const char *name,
             TVirtualCollectionProxy::TPushPop env(proxy, obj);
             TClass *actualCl = nullptr;
 
-            int sz = proxy->Size();
+            auto sz = proxy->Size();
 
             char fmt[] = {"#%09d"};
             fmt[3]  = '0'+(int)log10(double(sz))+1;
             char buf[20];
-            for (int ii=0;ii<sz;ii++) {
+            for (decltype(sz) ii = 0; ii < sz; ii++) {
                void *p = proxy->At(ii);
 
                if (proxy->HasPointers()) {
@@ -2147,6 +2148,9 @@ void TClass::BuildEmulatedRealData(const char *name, Longptr_t offset, TClass *c
       if (element->IsBase() || etype == TVirtualStreamerInfo::kBase) {
          //base class are skipped in this loop, they will be added at the end.
          continue;
+      } else if (eoffset == TVirtualStreamerInfo::kMissing) {
+         // The member has no storage in the emulated object.
+         continue;
       } else if (etype == TVirtualStreamerInfo::kTObject ||
                  etype == TVirtualStreamerInfo::kTNamed ||
                  etype == TVirtualStreamerInfo::kObject ||
@@ -2179,6 +2183,8 @@ void TClass::BuildEmulatedRealData(const char *name, Longptr_t offset, TClass *c
       if (element->IsBase() || etype == TVirtualStreamerInfo::kBase) {
          //base class
          Longptr_t eoffset = element->GetOffset();
+         if (eoffset == TVirtualStreamerInfo::kMissing)
+            continue;
          TClass *cle    = element->GetClassPointer();
          if (cle) cle->BuildEmulatedRealData(name,offset+eoffset,cl, isTransient);
       }
@@ -5872,7 +5878,7 @@ size_t TClass::GetClassAlignment() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Return size of object of this class.
 
-Int_t TClass::Size() const
+Long64_t TClass::Size() const
 {
    auto size = fSizeof.load(std::memory_order_relaxed);
    if (size != -1) return size;
@@ -5894,7 +5900,7 @@ TClass *TClass::Load(TBuffer &b)
    UInt_t maxsize = 256;
    char *s = new char[maxsize];
 
-   Int_t pos = b.Length();
+   auto pos = b.Length64();
 
    b.ReadString(s, maxsize); // Reads at most maxsize - 1 characters, plus null at end.
    while (strlen(s) == (maxsize - 1)) {

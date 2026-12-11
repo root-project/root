@@ -55,7 +55,7 @@ protected:
    static R__ALWAYS_INLINE ULong_t Void_Hash(const void *ptr) { return TString::Hash(&ptr, sizeof(void *)); }
 
    // method used in TBufferFile, keep here for full compatibility
-   virtual void CheckCount(UInt_t) {}
+   virtual void CheckCount(ULong64_t) {}
 
    Long64_t GetObjectTag(const void *obj);
 
@@ -82,7 +82,7 @@ public:
    void SetPidOffset(UShort_t offset) override;
    Int_t GetBufferDisplacement() const override { return fDisplacement; }
    void SetBufferDisplacement() override { fDisplacement = 0; }
-   void SetBufferDisplacement(Long64_t skipped) override { assert(skipped <= kMaxInt); fDisplacement = (Int_t)(Length() - skipped); }
+   void SetBufferDisplacement(Long64_t skipped) override { assert(skipped <= kMaxInt); fDisplacement = (Int_t)(Length64() - skipped); }
 
    // Utilities for objects map
    void SetReadParam(Int_t mapsize) override;
@@ -95,7 +95,7 @@ public:
    void MapObject(const void *obj, const TClass *cl, ULong64_t offset = 1) override;
    Bool_t CheckObject(const TObject *obj) override;
    Bool_t CheckObject(const void *obj, const TClass *ptrClass) override;
-   void GetMappedObject(UInt_t tag, void *&ptr, TClass *&ClassPtr) const override;
+   void GetMappedObject(Long64_t tag, void *&ptr, TClass *&ClassPtr) const override;
 
    // Utilities for TStreamerInfo
    void ForceWriteInfo(TVirtualStreamerInfo *info, Bool_t force) override;

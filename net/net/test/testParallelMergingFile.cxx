@@ -72,10 +72,10 @@ static void Server(std::unique_ptr<TServerSocket> ss, const std::string &outFile
          // Note that we don't care about minimizing its scope since we are not testing multithreaded scaling here
          // and it's fine if the client's and server's operations get serialized by the mutexes.
          std::scoped_lock<std::mutex> lock(gMutex);
-         auto input = std::make_unique<TMemFile>((std::string("server_") + filename), msg->Buffer() + msg->Length(),
+         auto input = std::make_unique<TMemFile>((std::string("server_") + filename), msg->Buffer() + msg->Length64(),
                                                  length, "READ");
 
-         msg->SetBufferOffset(msg->Length() + length);
+         msg->SetBufferOffset(msg->Length64() + length);
 
          EXPECT_NE(input->Get<ROOT::RNTuple>("ntpl"), nullptr);
 

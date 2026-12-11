@@ -861,7 +861,7 @@ Bool_t TGListTree::HandleMotion(Event_t *event)
                         fDNDData.fDataType = fDNDTypeList[0];
                         fBuf->WriteObject((TObject *)item->GetUserData());
                         fDNDData.fData = fBuf->Buffer();
-                        fDNDData.fDataLength = fBuf->Length();
+                        fDNDData.fDataLength = fBuf->Length64();
                      }
                   }
                }

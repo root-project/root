@@ -253,6 +253,8 @@ private:
                                      Int_t netopt = 0);
 
 public:
+   using TObject::Write;
+
    /// TFile status bits. BIT(13) is taken up by TObject
    enum EStatusBits {
       // Produce files forward compatible with (unpatched) version older than

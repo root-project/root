@@ -25,6 +25,8 @@
 #include <algorithm>
 #include <string>
 #include <iostream>
+#include <limits>
+#include <type_traits>
 
 class TBranch;
 class TStreamerElement;
@@ -91,8 +93,8 @@ namespace Detail {
       TString           fClassName;     // class name of the object pointed to by the branch
       TClass           *fClass;         // class name of the object pointed to by the branch
       TStreamerElement *fElement;
-      Int_t             fMemberOffset;
-      Int_t             fOffset;        // Offset inside the object
+      Longptr_t         fMemberOffset;
+      Longptr_t         fOffset;        // Offset inside the object
       Int_t             fArrayLength;   // Number of element if the data is an array
 
       TBranch *fBranch;       // branch to read
@@ -406,7 +408,7 @@ public:
          return IsInitialized();
       }
 
-      virtual Int_t GetEntries() {
+      virtual ULong64_t GetEntries() {
          if (!ReadEntries()) return 0;
          if (fHasLeafCount) {
             return *(Int_t*)fLeafCount->GetValuePointer();
@@ -442,6 +444,11 @@ public:
          return nullptr;
       }
 
+      virtual void *GetAddressOfElement64(ULong64_t i) {
+         if (i > std::numeric_limits<UInt_t>::max()) return nullptr;
+         return GetAddressOfElement(static_cast<UInt_t>(i));
+      }
+
       TVirtualCollectionProxy *GetCollection() { return fCollection; }
 
       // protected:
@@ -460,7 +467,10 @@ public:
          }
       }
 
-      void *GetClaStart(UInt_t i=0) {
+      void *GetClaStart(UInt_t i) { return GetClaStart(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      void *GetClaStart(I i) { return GetClaStart(static_cast<ULong64_t>(i)); }
+      void *GetClaStart(ULong64_t i=0) {
          // return the address of the start of the object being proxied. Assumes
          // that Setup() has been called.  Assumes the object containing this data
          // member is held in TClonesArray.
@@ -472,9 +482,9 @@ public:
             TClonesArray *tca;
             tca = (TClonesArray*)GetStart();
 
-            if (!tca || tca->GetLast()<(Int_t)i) return nullptr;
+            if (!tca || tca->GetLast() < 0 || i > static_cast<ULong64_t>(tca->GetLast())) return nullptr;
 
-            location = (char*)tca->At(i);
+            location = (char*)tca->At(static_cast<Int_t>(i));
 
             return location;
 
@@ -490,9 +500,9 @@ public:
             TClonesArray *tca;
             tca = (TClonesArray*)tcaloc;
 
-            if (tca->GetLast()<(Int_t)i) return nullptr;
+            if (!tca || tca->GetLast() < 0 || i > static_cast<ULong64_t>(tca->GetLast())) return nullptr;
 
-            location = (char*)tca->At(i);
+            location = (char*)tca->At(static_cast<Int_t>(i));
          }
 
          if (location) location += fOffset;
@@ -506,7 +516,10 @@ public:
 
       }
 
-      void *GetStlStart(UInt_t i=0) {
+      void *GetStlStart(UInt_t i) { return GetStlStart(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      void *GetStlStart(I i) { return GetStlStart(static_cast<ULong64_t>(i)); }
+      void *GetStlStart(ULong64_t i=0) {
          // return the address of the start of the object being proxied. Assumes
          // that Setup() has been called.  Assumes the object containing this data
          // member is held in STL Collection.
@@ -515,7 +528,7 @@ public:
 
          if (fCollection) {
 
-            if (fCollection->Size()<i) return nullptr;
+            if (i >= fCollection->Size()) return nullptr;
 
             location = (char*)fCollection->At(i);
 
@@ -550,7 +563,7 @@ public:
 
       }
 
-      Int_t GetOffset() { return fOffset; }
+      Longptr_t GetOffset() { return fOffset; }
 
       bool GetSuppressErrorsForMissingBranch() const { return fSuppressMissingBranchError; }
 
@@ -578,15 +591,21 @@ namespace Internal {
       TArrayCharProxy() = default; // work around bug in GCC < 7
       ~TArrayCharProxy() override = default;
 
-      void *GetAddressOfElement(UInt_t i) final {
+      void *GetAddressOfElement(UInt_t i) final { return GetAddressOfElement64(i); }
+
+      void *GetAddressOfElement64(ULong64_t i) final {
          if (!Read()) return nullptr;
          unsigned char* str = (unsigned char*)GetStart();
-         return str + i;
+         if (!str || i > static_cast<ULong64_t>(std::numeric_limits<std::ptrdiff_t>::max())) return nullptr;
+         return str + static_cast<std::ptrdiff_t>(i);
       }
 
-      unsigned char At(UInt_t i) {
+      unsigned char At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      unsigned char At(I i) { return At(static_cast<ULong64_t>(i)); }
+      unsigned char At(ULong64_t i) {
          static unsigned char default_val = {};
-         if (unsigned char* elAddr = (unsigned char*)GetAddressOfElement(i)) {
+         if (unsigned char* elAddr = (unsigned char*)GetAddressOfElement64(i)) {
             // should add out-of bound test
             return *elAddr;
          }
@@ -600,6 +619,9 @@ namespace Internal {
       unsigned char operator [](UInt_t i) {
          return At(i);
       }
+
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      unsigned char operator [](I i) { return At(i); }
 
       operator const char*() {
          if (!Read()) return "";
@@ -648,14 +670,16 @@ namespace Internal {
          return (TClonesArray*)GetStart();
       }
 
-      Int_t GetEntries() override {
+      ULong64_t GetEntries() override {
          if (!ReadEntries()) return 0;
          TClonesArray *arr = (TClonesArray*)GetStart();
          if (arr) return arr->GetEntries();
          return 0;
       }
 
-      void *GetAddressOfElement(UInt_t i) final {
+      void *GetAddressOfElement(UInt_t i) final { return GetAddressOfElement64(i); }
+
+      void *GetAddressOfElement64(ULong64_t i) final {
          if (!Read()) return nullptr;
          if (!fWhere) return nullptr;
          return GetClaStart(i);
@@ -690,12 +714,15 @@ namespace Internal {
          return GetCollection();
       }
 
-      Int_t GetEntries() override {
+      ULong64_t GetEntries() override {
          if (!ReadEntries()) return 0;
-         return GetPtr()->Size();
+         auto *collection = GetPtr();
+         return collection ? collection->Size() : 0;
       }
 
-      void *GetAddressOfElement(UInt_t i) final {
+      void *GetAddressOfElement(UInt_t i) final { return GetAddressOfElement64(i); }
+
+      void *GetAddressOfElement64(ULong64_t i) final {
          if (!Read()) return nullptr;
          if (!fWhere) return nullptr;
          return GetStlStart(i);
@@ -772,27 +799,36 @@ namespace Internal {
          if (GetWhere()) std::cout << "value? " << *(type_t*)GetWhere() << std::endl;
       }
 
-      Int_t GetEntries() override {
+      ULong64_t GetEntries() override {
          return T::gSize;
       }
 
-      void *GetAddressOfElement(UInt_t i) final {
+      void *GetAddressOfElement(UInt_t i) final { return GetAddressOfElement64(i); }
+
+      void *GetAddressOfElement64(ULong64_t i) final {
          if (!Read()) return nullptr;
+         if (i > static_cast<ULong64_t>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(array_t))
+            return nullptr;
          if (array_t *arr = (array_t*)((type_t*)(GetStart())))
             return &arr[i];
          return nullptr;
       }
 
-      const array_t &At(UInt_t i) {
+      const array_t &At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const array_t &At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const array_t &At(ULong64_t i) {
          static array_t default_val;
          // should add out-of bound test
-         if (array_t *arr = (array_t*)GetAddressOfElement(i))
+         if (array_t *arr = (array_t*)GetAddressOfElement64(i))
             return *arr;
          return default_val;
       }
 
       const array_t &operator [](Int_t i) { return At(i); }
       const array_t &operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const array_t &operator [](I i) { return At(i); }
    };
 
    ////////////////////////////////////////////////////////////////////////////////
@@ -809,15 +845,20 @@ namespace Internal {
       TClaImpProxy() = default; // work around bug in GCC < 7
       ~TClaImpProxy() override = default;
 
-      const T& At(UInt_t i) {
+      const T& At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const T& At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const T& At(ULong64_t i) {
          static T default_val;
-         if (void* addr = GetAddressOfElement(i))
+         if (void* addr = GetAddressOfElement64(i))
             return *(T*)addr;
          return default_val;
       }
 
       const T& operator [](Int_t i) { return At(i); }
       const T& operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const T& operator [](I i) { return At(i); }
 
       // For now explicitly disable copying into the value (i.e. the proxy is read-only).
       TClaImpProxy(T) = delete;
@@ -839,15 +880,20 @@ namespace Internal {
       TStlImpProxy() = default; // work around bug in GCC < 7
       ~TStlImpProxy() override = default;
 
-      const T& At(UInt_t i) {
+      const T& At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const T& At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const T& At(ULong64_t i) {
          static T default_val;
-         if (void* addr = GetAddressOfElement(i))
+         if (void* addr = GetAddressOfElement64(i))
             return *(T*)addr;
          return default_val;
       }
 
       const T& operator [](Int_t i) { return At(i); }
       const T& operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const T& operator [](I i) { return At(i); }
 
       // For now explicitly disable copying into the value (i.e. the proxy is read-only).
       TStlImpProxy(T) = delete;
@@ -871,9 +917,12 @@ namespace Internal {
       TClaArrayProxy() = default; // work around bug in GCC < 7
       ~TClaArrayProxy() override = default;
 
-      /* const */  array_t *At(UInt_t i) {
+      /* const */  array_t *At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      /* const */  array_t *At(I i) { return At(static_cast<ULong64_t>(i)); }
+      /* const */  array_t *At(ULong64_t i) {
          static array_t default_val;
-         if (array_t* ptr = (array_t*)GetAddressOfElement(i))
+         if (array_t* ptr = (array_t*)GetAddressOfElement64(i))
             return ptr; // no de-ref!
 
          return &default_val;
@@ -881,6 +930,8 @@ namespace Internal {
 
       /* const */ array_t *operator [](Int_t i) { return At(i); }
       /* const */ array_t *operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      /* const */ array_t *operator [](I i) { return At(i); }
    };
 
 
@@ -900,15 +951,20 @@ namespace Internal {
       TStlArrayProxy() = default; // work around bug in GCC < 7
       ~TStlArrayProxy() override = default;
 
-      /* const */  array_t *At(UInt_t i) {
+      /* const */  array_t *At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      /* const */  array_t *At(I i) { return At(static_cast<ULong64_t>(i)); }
+      /* const */  array_t *At(ULong64_t i) {
          static array_t default_val;
-         if (array_t* ptr = (array_t*)GetAddressOfElement(i))
+         if (array_t* ptr = (array_t*)GetAddressOfElement64(i))
             return ptr; // no de-ref!
          return &default_val;
       }
 
       /* const */ array_t *operator [](Int_t i) { return At(i); }
       /* const */ array_t *operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      /* const */ array_t *operator [](I i) { return At(i); }
    };
 
    //TImpProxy<TObject> d;
@@ -1017,4 +1073,3 @@ using Detail::TBranchProxy;
 } // namespace ROOT
 
 #endif
-

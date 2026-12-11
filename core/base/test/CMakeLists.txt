@@ -6,6 +6,7 @@
 
 ROOT_ADD_GTEST(CoreBaseTests
   TNamedTests.cxx
+  TObjectTests.cxx
   TQObjectTests.cxx
   TExceptionHandlerTests.cxx
   TStringTest.cxx
@@ -29,6 +30,11 @@ ROOT_ADD_GTEST(CoreEnvTests TEnvTests.cxx LIBRARIES Core)
 ROOT_ADD_GTEST(CoreErrorTests TErrorTests.cxx LIBRARIES Core)
 
 ROOT_ADD_GTEST(CoreSystemTests TSystemTests.cxx LIBRARIES Core)
+
+ROOT_ADD_GTEST(CompileMacroPcmTest CompileMacroPcmTest.cxx LIBRARIES Core)
+if(ROOT_NEED_STDCXXFS)
+    target_link_libraries(CompileMacroPcmTest PRIVATE stdc++fs)
+endif()
 
 ROOT_ADD_GTEST(CoreCryptoRandomTest CryptoRandomTest.cxx LIBRARIES Core)
 

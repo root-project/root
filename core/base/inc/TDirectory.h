@@ -264,6 +264,7 @@ public:
            Int_t       Sizeof() const override {return 0;}
    virtual Int_t       Write(const char * /*name*/=nullptr, Int_t /*opt*/=0, Long64_t /*bufsize*/=0) override {return 0;}
    virtual Int_t       Write(const char * /*name*/=nullptr, Int_t /*opt*/=0, Long64_t /*bufsize*/=0) const override {return 0;}
+   using TObject::Write;
    virtual Int_t       WriteTObject(const TObject *obj, const char *name =nullptr, Option_t * /*option*/="", Long64_t /*bufsize*/ =0);
 private:
 /// \cond HIDDEN_SYMBOLS

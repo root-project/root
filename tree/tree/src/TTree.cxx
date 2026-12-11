@@ -2915,6 +2915,13 @@ Int_t TTree::CheckBranchAddressType(TBranch* branch, TClass* ptrClass, EDataType
       return kInternalError;
    }
    bool isBranchElement = branch->InheritsFrom( TBranchElement::Class() );
+   if (!isBranchElement && !expectedClass && isptr) {
+      Error("SetBranchAddress",
+            "The branch \"%s\" is a leaflist branch (data type \"%s\") and requires a direct data address, "
+            "not a pointer-to-pointer to a \"%s\".  Please remove the '&' in the SetBranchAddress call.",
+            branch->GetName(), TDataType::GetTypeName(expectedType), ptrClass ? ptrClass->GetName() : TDataType::GetTypeName(datatype));
+      return kMismatch;
+   }
    if (expectedClass && datatype == kOther_t && ptrClass == nullptr) {
       if (isBranchElement) {
          TBranchElement* bEl = (TBranchElement*)branch;
@@ -4804,7 +4811,7 @@ Int_t TTree::Fill()
                } else {
                   TBufferFile b(TBuffer::kWrite, 10000);
                   TTree::Class()->WriteBuffer(b, (TTree *)this);
-                  Long64_t total = b.Length();
+                  Long64_t total = b.Length64();
                   fAutoSave = TMath::Max(fAutoFlush, fEntries * ((-fAutoSave / total) / fEntries));
                }
             } else if (fAutoSave > 0) {
@@ -7580,7 +7587,7 @@ void TTree::Print(Option_t* option) const
    }
    TBufferFile b(TBuffer::kWrite, 10000);
    TTree::Class()->WriteBuffer(b, (TTree*) this);
-   total += b.Length();
+   total += b.Length64();
    Long64_t file = zipBytes + s;
    Float_t cx = 1;
    if (zipBytes) {

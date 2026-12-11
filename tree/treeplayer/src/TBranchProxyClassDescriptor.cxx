@@ -403,12 +403,15 @@ namespace Internal {
          if ( IsClones() ) {
             fprintf(hf,"%-*sconst %s* operator[](Int_t i) { return obj.At(i); }\n", offset+3," ",type);
             fprintf(hf,"%-*sconst %s* operator[](UInt_t i) { return obj.At(i); }\n", offset+3," ",type);
-            fprintf(hf,"%-*sInt_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
+            fprintf(hf,"%-*stemplate <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0> const %s* operator[](I i) { return obj.At(i); }\n", offset+3," ",type);
+            fprintf(hf,"%-*sULong64_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
             fprintf(hf,"%-*sconst TClonesArray* operator->() { return obj.GetPtr(); }\n", offset+3," ");
             fprintf(hf,"%-*sTClaObjProxy<%s > obj;\n", offset+3, " ", type);
          } else if ( IsSTL() ) {
             if (fContainerName.Length() && IsLoaded(fContainerName)) {
-               fprintf(hf,"%-*sconst %s& At(UInt_t i) {\n",offset+3," ",type);
+               fprintf(hf,"%-*sconst %s& At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }\n",offset+3," ",type);
+               fprintf(hf,"%-*stemplate <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0> const %s& At(I i) { return At(static_cast<ULong64_t>(i)); }\n",offset+3," ",type);
+               fprintf(hf,"%-*sconst %s& At(ULong64_t i) {\n",offset+3," ",type);
                TClass *stlCl = TClass::GetClass(fContainerName);
                TClass *cl = TClass::GetClass(GetTitle());
                if (cl->GetMethodWithPrototype(cl->GetName(),"TRootIOCtor*")) {
@@ -418,7 +421,9 @@ namespace Internal {
                }
                fprintf(hf,"%-*s   if (!obj.Read()) return default_val;\n",offset+3," ");
                if (stlCl->GetCollectionProxy()->GetValueClass() == cl) {
-                  fprintf(hf,"%-*s   %s *temp = & obj.GetPtr()->at(i);\n",offset+3," ",type);
+                  fprintf(hf,"%-*s   auto *container = obj.GetPtr();\n",offset+3," ");
+                  fprintf(hf,"%-*s   if (!container || i >= container->size()) return default_val;\n",offset+3," ");
+                  fprintf(hf,"%-*s   %s *temp = &container->at(i);\n",offset+3," ",type);
                } else {
                   fprintf(hf,"%-*s   %s *temp = (%s *)( obj.GetProxy()->GetStlStart(i) );\n",offset+3," ",type,type);
                }
@@ -429,14 +434,16 @@ namespace Internal {
 
                fprintf(hf,"%-*sconst %s& operator[](Int_t i) { return At(i); }\n", offset+3," ",type);
                fprintf(hf,"%-*sconst %s& operator[](UInt_t i) { return At(i); }\n", offset+3," ",type);
-               fprintf(hf,"%-*sInt_t GetEntries() { return obj.GetPtr()->size(); }\n",offset+3," ");
+               fprintf(hf,"%-*stemplate <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0> const %s& operator[](I i) { return At(i); }\n", offset+3," ",type);
+               fprintf(hf,"%-*sULong64_t GetEntries() { auto *p = obj.GetPtr(); return p ? static_cast<ULong64_t>(p->size()) : 0; }\n",offset+3," ");
                fprintf(hf,"%-*sconst %s* operator->() { return obj.GetPtr(); }\n", offset+3," ",fContainerName.Data());
                fprintf(hf,"%-*soperator %s*() { return obj.GetPtr(); }\n", offset+3," ",fContainerName.Data());
                fprintf(hf,"%-*sTObjProxy<%s > obj;\n", offset+3, " ", fContainerName.Data());
             } else {
                fprintf(hf,"%-*sconst %s& operator[](Int_t i) { return obj.At(i); }\n", offset+3," ",type);
                fprintf(hf,"%-*sconst %s& operator[](UInt_t i) { return obj.At(i); }\n", offset+3," ",type);
-               fprintf(hf,"%-*sInt_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
+               fprintf(hf,"%-*stemplate <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0> const %s& operator[](I i) { return obj.At(i); }\n", offset+3," ",type);
+               fprintf(hf,"%-*sULong64_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
                fprintf(hf,"%-*sTStlObjProxy<%s > obj;\n", offset+3, " ", type);
             }
          } else {
@@ -447,14 +454,14 @@ namespace Internal {
       } else if ( IsClones()) {
 
          fprintf(hf,"%-*sInjecTBranchProxyInterface();\n", offset+3," ");
-         fprintf(hf,"%-*sInt_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
+         fprintf(hf,"%-*sULong64_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
          fprintf(hf,"%-*sconst TClonesArray* operator->() { return obj.GetPtr(); }\n", offset+3," ");
          fprintf(hf,"%-*sTClaProxy obj;\n", offset+3," ");
 
       } else if ( IsSTL()) {
 
          fprintf(hf,"%-*sInjecTBranchProxyInterface();\n", offset+3," ");
-         fprintf(hf,"%-*sInt_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
+         fprintf(hf,"%-*sULong64_t GetEntries() { return obj.GetEntries(); }\n",offset+3," ");
          // fprintf(hf,"%-*sconst TClonesArray* operator->() { return obj.GetPtr(); }\n", offset+3," ");
          fprintf(hf,"%-*sTStlProxy obj;\n", offset+3," ");
 

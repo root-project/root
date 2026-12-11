@@ -26,7 +26,7 @@ private:
   int m_id;
   std::vector< std::vector< double > > m_data;
 
-  ClassDef(MyClass3,1) // analyse my data
+  ClassDefOverride(MyClass3,1) // analyse my data
 };
 
 #endif
