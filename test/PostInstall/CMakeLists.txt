@@ -46,6 +46,19 @@ if(BUILD_TESTING)
   set_tests_properties(read-hsimple-root-config-build   PROPERTIES FIXTURES_SETUP    HSIMPLE-ROOT-CONFIG)
   set_tests_properties(read-hsimple-root-config-run     PROPERTIES FIXTURES_REQUIRED "HSIMPLE;HSIMPLE-ROOT-CONFIG")
 
+  if(ROOT_runtime_cxxmodules_FOUND)
+    # Modules listed in the global module index (modules.idx) are loaded on
+    # demand, so the interpreter of an installed ROOT must not preload them at
+    # startup. The index is generated in the build tree; check that this still
+    # holds once the module files have moved.
+    add_test(NAME gmi-no-preload
+      COMMAND ${ROOT_BINDIR}/root.exe -l -b -q)
+    set_tests_properties(gmi-no-preload PROPERTIES
+      ENVIRONMENT ROOTDEBUG=3
+      PASS_REGULAR_EXPRESSION "Preloading module Core\\."
+      FAIL_REGULAR_EXPRESSION "Preloading module (Physics|Tree)\\.")
+  endif()
+
   if(ROOT_pyroot_FOUND)
 
     # FindPython only accepts interpreters whose ABI matches Python3_FIND_ABI, a
