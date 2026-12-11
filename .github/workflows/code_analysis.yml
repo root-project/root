@@ -48,7 +48,7 @@ jobs:
         PATH=/usr/lib/llvm-22/bin:${PATH}
         .ci/format_script.sh
 
-  clang-tidy:
+  clang-tidy-rnt:
     # For any event that is not a PR, the CI will always run. In PRs, the CI
     # can be skipped if the tag [skip-ci] is written in the title.
     if: |
@@ -162,3 +162,63 @@ jobs:
         else
           echo "No python files to format"
         fi
+
+  clang-tidy-diff:
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+    container:
+      image: registry.cern.ch/root-ci/ubuntu2610:buildready
+      options: '--security-opt label=disable --rm'
+    concurrency:
+      group: clang-tidy-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash  # enables pipefail
+    steps:
+      - name: Get clang-tidy-diff
+        run: |
+          CLANG_TIDY_DIFF=$(find /usr/bin/ -name "clang-tidy-diff-*py" | tail -n 1)
+          echo "clang-tidy-diff: ${CLANG_TIDY_DIFF}"
+          test -x ${CLANG_TIDY_DIFF}
+          echo "CLANG_TIDY_DIFF=${CLANG_TIDY_DIFF}" >> "${GITHUB_ENV}"
+
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 100  # HEAD~1 must exist
+          path: src/
+
+      - name: Configure and build builtins
+        run: |
+          cmake --fresh -S src/ -B "${RUNNER_TEMP}/build/" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -Dbuiltin_civetweb=ON -Dbuiltin_vdt=ON -Dbuiltin_jsroot=ON -Dbuiltin_openui5=ON -Dbuiltin_mathjax=ON
+          TARGETS=$(cmake --build "${RUNNER_TEMP}/build/" --target help | grep --only-matching "BUILTIN_.*$")
+          cmake --build "${RUNNER_TEMP}/build/" --target ${TARGETS}
+
+      - name: Run clang-tidy on changed lines
+        id: tidy-check
+        working-directory: src/
+        run: |
+          status=0
+          git diff -U0 --no-color HEAD~50 | ${CLANG_TIDY_DIFF} -p1 -path "$RUNNER_TEMP/build/" -warnings-as-errors='*' -only-check-in-db -fix -quiet || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=clang-tidy::clang-tidy checks failed. Check logs for suggested fixes."
+            echo -e "\n\nSuggested fixes:\n-----------------------------\n"
+            git diff
+            echo -e "\n-----------------------------\n"
+            git diff > "$GITHUB_WORKSPACE/clang-tidy-fixes.patch"
+            exit "$status"
+          fi
+
+      - name: Upload suggested fixes
+        if: failure() && steps.tidy-check.outcome == 'failure'
+        uses: actions/upload-artifact@v6
+        with:
+          name: clang-tidy-fixes
+          path: clang-tidy-fixes.patch
+          if-no-files-found: warn
+
