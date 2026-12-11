@@ -73,8 +73,8 @@ const Int_t kBIGGEST_RGB_VALUE = 65535;
 
 //---- globals
 
-static X11Drawable *gCws;      // gCws: pointer to the current window
-static X11Drawable *gTws;      // gTws: temporary pointer
+static X11Drawable *gCws = nullptr;      // gCws: pointer to the current window
+static X11Drawable *gTws = nullptr;      // gTws: temporary pointer
 
 static GC gGCecho;                 // Input echo
 
