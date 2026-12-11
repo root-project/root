@@ -776,17 +776,21 @@ time_t TTimeStamp::MktimeFromUTC(tm_t *tmstruct)
 
    Int_t &ref_tm_mon = tmstruct->tm_mon;
    Int_t &ref_tm_mday = tmstruct->tm_mday;
-   // count days in months past
-   tmstruct->tm_yday = 0;
-   for (Int_t imonth = 0; imonth < ref_tm_mon; imonth++) {
-      tmstruct->tm_yday += daysInMonth[imonth];
-   }
-   tmstruct->tm_yday += ref_tm_mday - 1;  // day [1-31] but yday [0-365]
+   if (ref_tm_mon >= 0 && ref_tm_mon < 12) {
+      // count days in months past
+      tmstruct->tm_yday = 0;
+      for (Int_t imonth = 0; imonth < ref_tm_mon; imonth++) {
+         tmstruct->tm_yday += daysInMonth[imonth];
+      }
+      tmstruct->tm_yday += ref_tm_mday - 1; // day [1-31] but yday [0-365]
 
-   // adjust if day in this month is more than the month has
-   while (ref_tm_mday > daysInMonth[ref_tm_mon]) {
-      ref_tm_mday -= daysInMonth[ref_tm_mon];
-      ref_tm_mon++;
+      // adjust if day in this month is more than the month has
+      while (ref_tm_mday > daysInMonth[ref_tm_mon]) {
+         ref_tm_mday -= daysInMonth[ref_tm_mon];
+         ref_tm_mon++;
+      }
+   } else {
+      Error("TTimeStamp::MktimeFromUTC", "invalid tm_t input timestamp");
    }
 
    // *should* calculate tm_wday (0-6) here ...

@@ -67,14 +67,6 @@ class hierarchies (watch out for overlaps).
 Longptr_t TObject::fgDtorOnly   = 0;
 Bool_t    TObject::fgObjectStat = kTRUE;
 
-#if defined(__clang__) || defined(__GNUC__)
-#define ATTRIBUTE_NO_SANITIZE_ADDRESS __attribute__((no_sanitize_address))
-#define ATTRIBUTE_NO_SANITIZE_THREAD __attribute__((no_sanitize_thread))
-#else
-#define ATTRIBUTE_NO_SANITIZE_ADDRESS
-#define ATTRIBUTE_NO_SANITIZE_THREAD
-#endif
-
 namespace ROOT {
 namespace Internal {
 
@@ -85,8 +77,6 @@ namespace Internal {
 // like TClonesArray, where we know the destructor will be called but not operator
 // delete, we can still use it to detect the cases where the destructor was called.
 
-ATTRIBUTE_NO_SANITIZE_ADDRESS
-ATTRIBUTE_NO_SANITIZE_THREAD
 bool DeleteChangesMemoryImpl()
 {
    static constexpr UInt_t kGoldenUUID = 0x00000021;
@@ -128,10 +118,10 @@ bool DeleteChangesMemoryImpl()
    // can guess this is always the case and we can rely on the changes to fBits made
    // by ~TObject to detect use-after-delete error (and print a message rather than
    // stop the program with a segmentation fault)
-#if defined(_MSC_VER) && defined(__SANITIZE_ADDRESS__)
-   // on Windows, even __declspec(no_sanitize_address) does not prevent catching
-   // heap-use-after-free errorswhen using the /fsanitize=address compiler flag
-   // so don't even try
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+   // With ASAN, freed memory is poisoned: accessing it is an error even if its content is unchanged.
+   // On Windows, even __declspec(no_sanitize_address) does not prevent catching
+   // heap-use-after-free errors when using the /fsanitize=address compiler flag.
    return true;
 #endif
    if (*o_fbits != 0x01000000) {

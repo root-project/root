@@ -203,25 +203,27 @@ if(NOT MSVC OR win_broken_tests)
 endif()
 
 if(imt)
-   ROOT_EXECUTABLE(ttree_read_imt ttree_read_imt.cpp LIBRARIES Core Imt Thread Tree RIO)
+   if(xrootd)
+      ROOT_EXECUTABLE(ttree_read_imt ttree_read_imt.cpp LIBRARIES Core Imt Thread Tree RIO)
 
-   ROOTTEST_ADD_TEST(ttree_read_imt
-                     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt.sh
-                     FAILREGEX "ERROR"
-                     OUTREF ttree_read_imt.ref)
+      ROOTTEST_ADD_TEST(ttree_read_imt
+                        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt.sh
+                        FAILREGEX "ERROR"
+                        OUTREF ttree_read_imt.ref)
 
 ### Keep this test for debugging purposes: even if ttree_read_imt makes it redundant, it can be useful to
 ### debug issues that are hard to reproduce locally but can eventually be observed on the test machines.
-#   ROOTTEST_GENERATE_EXECUTABLE(ttree_read_imt_allpar
-#                                ttree_read_imt_allpar.cpp
-#                                LIBRARIES Core Thread Tree
-#                                FIXTURES_SETUP root-multicore-ttree_read_imt_allpar-fixture)
+#     ROOTTEST_GENERATE_EXECUTABLE(ttree_read_imt_allpar
+#                                  ttree_read_imt_allpar.cpp
+#                                  LIBRARIES Core Thread Tree
+#                                  FIXTURES_SETUP root-multicore-ttree_read_imt_allpar-fixture)
 
-#   ROOTTEST_ADD_TEST(ttree_read_imt_allpar
-#                     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt_allpar.sh
-#                     FAILREGEX "ERROR"
-#                     OUTREF ttree_read_imt_allpar.ref
-#                     FIXTURES_REQUIRED root-multicore-ttree_read_imt_allpar-fixture)
+#      ROOTTEST_ADD_TEST(ttree_read_imt_allpar
+#                        COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ttree_read_imt_allpar.sh
+#                        FAILREGEX "ERROR"
+#                        OUTREF ttree_read_imt_allpar.ref
+#                        FIXTURES_REQUIRED root-multicore-ttree_read_imt_allpar-fixture)
+   endif(xrootd)
 
    ROOT_EXECUTABLE(ttree_write_imt
                    ttree_write_imt.cpp
