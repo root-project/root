@@ -111,6 +111,15 @@ public:
    Size_t   BufferSize() const { return fBufSize; }
    void     DetachBuffer() { fBuffer = nullptr; }
    Size_t   Length64()   const { return (Size_t)(fBufCur - fBuffer); }
+   Int_t    Length()     const
+   {
+      // Legacy interface, use Length64() to support buffers larger than 2GB.
+      const Size_t len = Length64();
+      if (R__unlikely(len > static_cast<Size_t>(kMaxInt)))
+         Fatal("Length", "Buffer length %zu exceeds the maximum of %d supported by this function, use Length64()", len,
+               kMaxInt);
+      return static_cast<Int_t>(len);
+   }
    void     Expand(ULong64_t newsize, Bool_t copy = kTRUE);  // expand buffer to newsize
    void     AutoExpand(ULong64_t size_needed);  // expand buffer to newsize
    Bool_t   ByteSwapBuffer(ULong64_t n, EDataType type);  // Byte-swap N primitive-elements in the buffer
