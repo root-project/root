@@ -330,7 +330,7 @@ void TGX11::CopyPixmap(int wid, int xpos, int ypos)
    gCws->CopyPixmap(wid, xpos, ypos);
 
    // TODO: maybe remove in ROOT7
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -651,7 +651,7 @@ void *TGX11::GetGC(Int_t which) const
 
 Int_t TGX11::GetDoubleBuffer(int wid)
 {
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    if (!gTws->fOpen)
       return -1;
    else
@@ -681,7 +681,7 @@ void TGX11::GetGeometry(int wid, int &x, int &y, unsigned int &w, unsigned int &
       unsigned int border, depth;
       unsigned int width, height;
 
-      gTws = fWindows[wid].get();
+      gTws = fWindows.at(wid).get();
       XGetGeometry((Display*)fDisplay, gTws->fWindow, &root, &x, &y,
                    &width, &height, &border, &depth);
       XTranslateCoordinates((Display*)fDisplay, gTws->fWindow, fRootWin,
@@ -805,7 +805,7 @@ Bool_t TGX11::GetTextExtentA(Font_t, Double_t, UInt_t &w, UInt_t &h, const wchar
 Window_t TGX11::GetWindowID(int wid)
 {
    if (fWindows.count(wid) == 0) return 0;
-   return (Window_t) fWindows[wid]->fWindow;
+   return (Window_t) fWindows.at(wid)->fWindow;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -817,7 +817,7 @@ Window_t TGX11::GetWindowID(int wid)
 
 void TGX11::MoveWindow(Int_t wid, Int_t x, Int_t y)
 {
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    if (!gTws->fOpen) return;
 
    XMoveWindow((Display*)fDisplay, gTws->fWindow, x, y);
@@ -991,7 +991,7 @@ Int_t TGX11::AddWindowHandle()
 
    CreateWindowHandle(maxid);
 
-   auto ctxt = fWindows[maxid].get();
+   auto ctxt = fWindows.at(maxid);
    ctxt->fOpen = 1;
    ctxt->drawMode = TVirtualX::kCopy;
    for (int n = 0; n < kMAXGC; ++n)
@@ -1031,7 +1031,7 @@ Int_t TGX11::OpenPixmap(unsigned int w, unsigned int h)
 
    // Select next free window number
    int wid = AddWindowHandle();
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
 
    gCws->fWindow = XCreatePixmap((Display*)fDisplay, fRootWin, wval, hval, fDepth);
    XGetGeometry((Display*)fDisplay, gCws->fWindow, &root, &xx, &yy, &ww, &hh, &border, &depth);
@@ -1076,7 +1076,7 @@ Int_t TGX11::InitWindow(ULong_t win)
    // Select next free window number
 
    int wid = AddWindowHandle();
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->fDoubleBuffer = 0;
 
    // Create window
@@ -1125,7 +1125,7 @@ Int_t TGX11::AddWindow(ULong_t qwid, UInt_t w, UInt_t h)
 {
    // Select next free window number
    int wid = AddWindowHandle();
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->fDoubleBuffer = 0;
 
    gCws->fWindow = qwid;
@@ -1542,7 +1542,7 @@ Int_t TGX11::RequestString(int x, int y, char *text)
 
 void TGX11::RescaleWindow(int wid, unsigned int w, unsigned int h)
 {
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    if (!gTws->fOpen) return;
 
    // don't do anything when size did not change
@@ -1583,7 +1583,7 @@ int TGX11::ResizePixmap(int wid, unsigned int w, unsigned int h)
    wval = w;
    hval = h;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 
    // don't do anything when size did not change
    //  if (gTws->fWidth == wval && gTws->fHeight == hval) return 0;
@@ -1624,7 +1624,7 @@ void TGX11::ResizeWindow(Int_t wid)
    Window win, root=0;
    unsigned int wval=0, hval=0, border=0, depth=0;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 
    win = gTws->fWindow;
 
@@ -1663,10 +1663,10 @@ void TGX11::SelectWindow(int wid)
    if ((wid == 0) || (fWindows.count(wid) == 0))
       return;
 
-   if (!fWindows[wid]->fOpen)
+   if (!fWindows.at(wid)->fOpen)
       return;
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
 
    if (gCws->fClip && !gCws->fIsPixmap && !gCws->fDoubleBuffer) {
       XRectangle region;
@@ -1708,7 +1708,7 @@ void TGX11::SetCharacterUp(Float_t chupx, Float_t chupy)
 
 void TGX11::SetClipOFF(int wid)
 {
-   gTws       = fWindows[wid].get();
+   gTws       = fWindows.at(wid).get();
    gTws->fClip = 0;
 
    for (int i = 0; i < kMAXGC; i++)
@@ -1724,7 +1724,7 @@ void TGX11::SetClipOFF(int wid)
 
 void TGX11::SetClipRegion(int wid, int x, int y, unsigned int w, unsigned int h)
 {
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    gTws->fXclip = x;
    gTws->fYclip = y;
    gTws->fWclip = w;
@@ -1822,7 +1822,7 @@ void TGX11::SetCurrentFont(X11Drawable *ctxt)
 
 void  TGX11::SetCursor(Int_t wid, ECursor cursor)
 {
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    XDefineCursor((Display*)fDisplay, gTws->fWindow, fCursors[cursor]);
 }
 
@@ -1852,7 +1852,7 @@ void TGX11::SetDoubleBuffer(int wid, int mode)
          }
       }
    } else {
-      gTws = fWindows[wid].get();
+      gTws = fWindows.at(wid).get();
       if (!gTws->fOpen)
          return;
       switch (mode) {
@@ -2338,7 +2338,7 @@ void TGX11::WritePixmap(int wid, unsigned int w, unsigned int h, char *pxname)
    wval = w;
    hval = h;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    XWriteBitmapFile((Display*)fDisplay, pxname, gTws->fDrawing, wval, hval, -1, -1);
 }
 
@@ -2563,7 +2563,7 @@ Int_t TGX11::AddPixmap(ULong_t pixid, UInt_t w, UInt_t h)
 {
    Int_t wid = AddWindowHandle();
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->fWindow = pixid;
    gCws->fDrawing = gCws->fWindow;
    gCws->fBuffer = 0;
@@ -2602,6 +2602,6 @@ std::shared_ptr<TVirtualX::XDrawable> TGX11::GetDrawable(Int_t wid)
    if ((wid < 0) || (fWindows.count(wid) == 0))
       return nullptr;
 
-   return fWindows[wid];
+   return fWindows.at(wid);
 }
 
