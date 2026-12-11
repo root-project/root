@@ -125,10 +125,6 @@ module "std" [system] {
     export *
     header "ctime"
   }
-//  module "ctype.h" {
-//    export *
-//    header "ctype.h"
-//  }
   module "cwchar" {
     export *
     header "cwchar"
@@ -172,18 +168,8 @@ module "std" [system] {
   }
   module "future" {
     export *
-    export bits_alloc_traits_h
     header "future"
   }
-/*  module "hash_map" {
-    export *
-    header "hash_map"
-  }
-  module "hash_set" {
-    export *
-    header "hash_set"
-  }
-  */
   module "initializer_list" {
     export *
     header "initializer_list"
@@ -204,10 +190,6 @@ module "std" [system] {
     export *
     header "iostream"
   }
-//  module "iostream.h" {
-//    export *
-//    header "iostream.h"
-//  }
   module "istream" {
     export *
     header "istream"
@@ -228,18 +210,10 @@ module "std" [system] {
     export *
     header "locale"
   }
-//  module "locale.h" {
-//    export *
-//    header "locale.h"
-//  }
   module "map" {
     export *
     header "map"
   }
-//  module "math.h" {
-//    export *
-//    header "math.h"
-//  }
   module "memory" {
     export *
     header "memory"
@@ -289,7 +263,6 @@ module "std" [system] {
   }
   module "regex" {
     export *
-    export vector
     header "regex"
   }
   module "scoped_allocator" {
@@ -300,10 +273,6 @@ module "std" [system] {
     export *
     header "set"
   }
-//  module "setjmp.h" {
-//    export *
-//    header "setjmp.h"
-//  }
   module "span" {
     requires cplusplus20
     export *
@@ -335,18 +304,10 @@ module "std" [system] {
     export *
     header "string_view"
   }
-//  module "string.h" {
-//    export *
-//    header "string.h"
- // }
   module "system_error" {
     export *
     header "system_error"
   }
-//  module "tgmath.h" {
-//    export *
-//    header "tgmath.h"
-//  }
   module "thread" {
     export *
     header "thread"
@@ -409,15 +370,6 @@ module "std" [system] {
     export *
     header "ext/functional"
   }
-/*  module "ext/hash_map" {
-    export *
-    header "ext/hash_map"
-  }
-  module "ext/hash_set" {
-    export *
-    header "ext/hash_set"
-  }
-*/
   module "ext/numeric" {
     export *
     header "ext/numeric"
@@ -425,139 +377,5 @@ module "std" [system] {
   module "ext/type_traits.h" {
     export *
     header "ext/type_traits.h"
-  }
-
-  module "bits_alloc_traits_h" {
-    export *
-    header "bits/alloc_traits.h"
-  }
-  module "bits/allocator.h" {
-    export *
-    header "bits/allocator.h"
-  }
-  module "bits/basic_ios.h" {
-    export *
-    header "bits/basic_ios.h"
-  }
-  module "bits/chrono.h" [optional] {
-    export *
-    header "bits/chrono.h"
-  }
-  module "bits/cpp_type_traits.h" {
-    export *
-    header "bits/cpp_type_traits.h"
-  }
-  module "bits/exception_defines.h" {
-    export *
-    header "bits/exception_defines.h"
-  }
-  module "bits_invoke_h" {
-    export *
-    export bits_move_h
-    header "bits/invoke.h"
-  }
-  module "bits/ios_base.h" {
-    export *
-    header "bits/ios_base.h"
-  }
-  module "bits/iterator_concepts.h" {
-    requires cplusplus20
-    export *
-    header "bits/iterator_concepts.h"
-  }
-  module "bits/locale_facets.h" {
-    export *
-    header "bits/locale_facets.h"
-  }
-  module "bits_move_h" {
-    export *
-    header "bits/move.h"
-  }
-  module "bits_stl_algobase_h" {
-    export *
-    header "bits/stl_algobase.h"
-  }
-  module "bits_stl_iterator_h" {
-    export bits_stl_algobase_h
-    export *
-    header "bits/stl_iterator.h"
-  }
-  module "bits/stl_iterator_base_funcs.h" {
-    export *
-    export bits_stl_iterator_base_types_h
-    header "bits/stl_iterator_base_funcs.h"
-  }
-  module "bits_stl_iterator_base_types_h" {
-    export *
-    export bits_stl_algobase_h
-    header "bits/stl_iterator_base_types.h"
-  }
-  module "bits/stl_map.h" {
-    export *
-    export bits_stl_tree_h
-    header "bits/stl_map.h"
-  }
-  module "bits/stl_pair.h" {
-    export *
-    header "bits/stl_pair.h"
-  }
-  explicit module "bits_stl_tree_h" {
-    export *
-    header "bits/stl_tree.h"
-  }
-  module "bits/range_access.h" {
-    export *
-    export bits_stl_iterator_h
-    header "bits/range_access.h"
-  }
-  module "bits/ranges_algo.h" {
-    requires cplusplus20
-    export *
-    export utility
-    export bits_stl_algo_h
-    header "bits/ranges_algo.h"
-  }
-   module "bits/ranges_algobase.h" {
-    requires cplusplus20
-    export *
-    export initializer_list
-    header "bits/ranges_algobase.h"
-  }
-  explicit module "bits_ranges_base_h" [optional] {
-    requires cplusplus20
-    export *
-    export bits_stl_iterator_h
-    export initializer_list
-    header "bits/ranges_base.h"
-  }
-  module "bits/ranges_util.h" [optional] {
-    requires cplusplus20
-    export *
-    export bits_invoke_h
-    export utility
-    header "bits/ranges_util.h"
-  }
-  module "bits_stl_algo_h" {
-    export *
-    header "bits/stl_algo.h"
-  }
-  module "bits/stl_construct.h" {
-    export *
-    export bits_stl_iterator_base_types_h
-    header "bits/stl_construct.h"
-  }
-  module "bits/uniform_int_dist.h" {
-    export *
-    export bits_stl_algobase_h
-    header "bits/uniform_int_dist.h"
-  }
-  module "bits/utility.h" [optional] {
-    export *
-    header "bits/utility.h"
-  }
-  module "bits/uses_allocator_args.h" [optional] {
-    requires cplusplus17
-    export *
-    header "bits/uses_allocator_args.h"
   }
 }
