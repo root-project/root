@@ -134,34 +134,42 @@ void TEllipse::Copy(TObject &obj) const
 Int_t TEllipse::DistancetoPrimitive(Int_t px, Int_t py)
 {
    if (!gPad) return 9999;
-   Double_t x = gPad->PadtoX(gPad->AbsPixeltoX(px));
-   Double_t y = gPad->PadtoY(gPad->AbsPixeltoY(py));
 
-   Double_t dxnr = x - fX1;
-   Double_t dynr = y - fY1;
+   const Double_t r1 = TMath::Abs(GetR1());
+   const Double_t r2 = TMath::Abs(GetR2());
+   if (r1 == 0 || r2 == 0) return 9999;
 
-   Double_t ct = TMath::Cos(kPI*GetTheta()/180.0);
-   Double_t st = TMath::Sin(kPI*GetTheta()/180.0);
+   const Double_t ct = TMath::Cos(GetTheta()*TMath::DegToRad());
+   const Double_t st = TMath::Sin(GetTheta()*TMath::DegToRad());
 
-   Double_t dx =  dxnr*ct + dynr*st;
-   Double_t dy = -dxnr*st + dynr*ct;
+   // Normalized radius of a pixel: <1 inside, 1 on the outline, >1 outside
+   auto rho = [&](Int_t ix, Int_t iy) {
+      const Double_t dx = gPad->PadtoX(gPad->AbsPixeltoX(ix)) - GetX1();
+      const Double_t dy = gPad->PadtoY(gPad->AbsPixeltoY(iy)) - GetY1();
+      return TMath::Hypot(( dx*ct + dy*st)/r1,
+                          (-dx*st + dy*ct)/r2);
+   };
 
-   Double_t r1 = fR1;
-   Double_t r2 = fR2;
+   const Double_t r  = rho(px, py);
+   const Double_t gx = 0.5*(rho(px+1, py) - rho(px-1, py));
+   const Double_t gy = 0.5*(rho(px, py+1) - rho(px, py-1));
+   const Double_t g  = TMath::Hypot(gx, gy);   // change of rho per pixel
 
-   if (dx == 0 || r1 == 0 || r2 == 0) return 9999;
-   Double_t distp = TMath::Sqrt(dx*dx + dy*dy);
+   const Double_t d = g > 0 ? TMath::Abs(r - 1)/g : 9999.;
+   if (d < 5) return 0;                        // close to the outline
 
-   Double_t tana = dy/dx;
-   tana *= tana;
-   Double_t distr = TMath::Sqrt((1+tana)/(1.0/(r1*r1) + tana/(r2*r2)));
-   Int_t dist = 9999;
-   if (GetFillColor() && GetFillStyle()) {
-      if (distr > distp) dist = 0;
-   } else {
-      if (TMath::Abs(distr-distp)/(r1+r2) < 0.01) dist = 0;
-   }
-   return dist;
+   const Int_t dline = TMath::Nint(TMath::Min(d, 9999.));
+   if (!GetFillStyle() || r > 1) return dline; // hollow, or outside
+
+   // Filled and inside: calculate pixel distance to the centre
+   // return value between 0..4 to let select other objects
+   const Double_t cx = gPad->XtoAbsPixel(gPad->XtoPad(GetX1()));
+   const Double_t cy = gPad->YtoAbsPixel(gPad->YtoPad(GetY1()));
+   const Double_t dist = TMath::Hypot(px - cx, py - cy);
+   const Double_t cx1 = gPad->XtoAbsPixel(gPad->XtoPad(GetX1() + GetR1()));
+   const Double_t cy1 = gPad->XtoAbsPixel(gPad->XtoPad(GetY1() + GetR2()));
+   const Double_t maxR = TMath::Max(TMath::Abs(cx1 - cx), TMath::Abs(cy1 - cy));
+   return maxR < 5 ? 0 : (dist > maxR ? 4 : TMath::Nint(dist / maxR * 4));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
