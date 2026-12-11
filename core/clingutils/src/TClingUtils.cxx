@@ -5319,8 +5319,8 @@ bool ROOT::TMetaUtils::IsHeaderName(const std::string &filename)
 
 const std::string ROOT::TMetaUtils::AST2SourceTools::Decls2FwdDecls(const std::vector<const clang::Decl *> &decls,
                                                                     cling::Interpreter::IgnoreFilesFunc_t ignoreFiles,
-                                                                    const cling::Interpreter &interp,
-                                                                    std::string *logs)
+                                                                    const cling::Interpreter &interp, std::string *logs,
+                                                                    const std::vector<std::string> &topLevelHeaders)
 {
    clang::Sema &sema = interp.getSema();
    cling::Transaction theTransaction(sema);
@@ -5336,7 +5336,7 @@ const std::string ROOT::TMetaUtils::AST2SourceTools::Decls2FwdDecls(const std::v
    std::string locallogs;
    llvm::raw_string_ostream llvmLogStr(locallogs);
    interp.forwardDeclare(theTransaction, sema.getPreprocessor(), sema.getASTContext(), llvmOstr, true,
-                         logs ? &llvmLogStr : nullptr, ignoreFiles);
+                         logs ? &llvmLogStr : nullptr, ignoreFiles, topLevelHeaders);
    llvmOstr.flush();
    llvmLogStr.flush();
    if (logs)
