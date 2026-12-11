@@ -1,0 +1,6 @@
+CMAKE_CXX_STANDARD=23
+bvh_DIR=/usr/lib/x86_64-linux-gnu/cmake/bvh/v2
+builtin_bvh=OFF
+builtin_cdt=OFF
+builtin_mathtext=OFF
+test_distrdf_pyspark=OFF
