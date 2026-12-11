@@ -518,7 +518,7 @@ else()
       etc/dictpch/allLinkDefs.h
     COMMAND
       ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/cmake/unix/makepchinput.py
-      ${CMAKE_SOURCE_DIR} . ${pyroot_legacy} ${__cling_pch}
+      ${CMAKE_SOURCE_DIR} . ${__cling_pch}
     COMMAND
       ${Python3_EXECUTABLE}
       ${CMAKE_SOURCE_DIR}/etc/dictpch/makepch.py etc/allDict.cxx.pch

@@ -30,8 +30,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTGraphicsPrimitives
     src/RLine.cxx
     src/RMarker.cxx
     src/RText.cxx
-  DICTIONARY_OPTIONS
-    -writeEmptyRootPCM
   DEPENDENCIES
     Core
     ROOTGpadv7

@@ -22,6 +22,7 @@
 
 #include "ROOT/RCanvas.hxx"
 #include "ROOT/RText.hxx"
+#include "ROOT/RFont.hxx"
 #include "ROOT/RPadPos.hxx"
 
 using namespace ROOT::Experimental;
