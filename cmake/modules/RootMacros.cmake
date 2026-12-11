@@ -1453,7 +1453,7 @@ endfunction()
 # for FILE_SETS:
 # - linkDef for LinkDef*.h files
 # - HEADERS for public headers
-# - extraHEADERS for public headers purposely excluded from dictionaries
+# - not4dict_headers for public headers purposely excluded from dictionaries
 #---------------------------------------------------------------------------------------------------
 function(ROOT_INSTALL_TARGET target)
   install(TARGETS ${target}
@@ -1466,7 +1466,7 @@ function(ROOT_INSTALL_TARGET target)
     FILE_SET HEADERS
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
-    FILE_SET extraHEADERS
+    FILE_SET not4dict_headers
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
     FILE_SET linkDef
