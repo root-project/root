@@ -63,9 +63,9 @@ class NullBuildCheckTest(unittest.TestCase):
         self.assertEqual(
             self.check(rebuild),
             [
-                ("lib/fresh.o", "created"),
-                ("lib/libCore.so", "modified"),
-                ("lib/stale.o", "deleted"),
+                ("lib/stale.o", "deleted", MTIME_FIRST_BUILD/1.E9),
+                ("lib/libCore.so", "modified", MTIME_SECOND_BUILD/1.E9),
+                ("lib/fresh.o", "created", MTIME_SECOND_BUILD/1.E9),
             ],
         )
 
@@ -76,7 +76,7 @@ class NullBuildCheckTest(unittest.TestCase):
             self.write("lib/module.pcm", content="same size", mtime_ns=MTIME_SECOND_BUILD)
             return 0
 
-        self.assertEqual(self.check(rebuild), [("lib/module.pcm", "modified")])
+        self.assertEqual(self.check(rebuild), [("lib/module.pcm", "modified", MTIME_SECOND_BUILD/1.E9)])
 
     def test_allowed_files_are_not_reported(self):
         allowed = (
@@ -107,7 +107,7 @@ class NullBuildCheckTest(unittest.TestCase):
             self.write("subproject/etc/gitinfo.txt", mtime_ns=MTIME_SECOND_BUILD)
             return 0
 
-        self.assertEqual(self.check(rebuild), [("subproject/etc/gitinfo.txt", "created")])
+        self.assertEqual(self.check(rebuild), [("subproject/etc/gitinfo.txt", "created", MTIME_SECOND_BUILD/1.E9)])
 
     def test_pruned_directories_are_ignored(self):
         self.write("builtins/openssl/.git/index")
@@ -126,7 +126,7 @@ class NullBuildCheckTest(unittest.TestCase):
     def test_report_lists_the_offending_files(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            null_build_check.report(self.builddir, [("lib/libCore.so", "modified")])
+            null_build_check.report(self.builddir, [("lib/libCore.so", "modified", MTIME_SECOND_BUILD/1.E9)])
 
         self.assertIn("1 file(s) were written", output.getvalue())
         self.assertIn("lib/libCore.so", output.getvalue())
