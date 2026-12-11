@@ -12,3 +12,8 @@ add_subdirectory(cppjit/python)
 ROOT_ADD_TEST_SUBDIRECTORY(cppjit/test)
 
 add_subdirectory(pythonizations)
+
+# In a wheel, the libraries that depend on the Python version have it in their file name
+if(_wheel_build AND NOT MSVC)
+  set_target_properties(cpyrt cppjit ROOTPythonizations PROPERTIES SUFFIX ".${Python3_SOABI}${libsuffix}")
+endif()
