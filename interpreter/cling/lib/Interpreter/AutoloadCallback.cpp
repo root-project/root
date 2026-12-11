@@ -215,7 +215,10 @@ namespace cling {
       if (!D->hasAttr<AnnotateAttr>())
         return true;
 
-      Annotations_t annotations;
+      // The ForwardDeclPrinter writes the direct header first, if it differs
+      // from the top-level header, and the top-level header last; clang keeps
+      // the attributes in source order.
+      Annotations_t annotations; // {top-level header, direct header}
       for(auto attr = D->specific_attr_begin<AnnotateAttr> (),
           end = D->specific_attr_end<AnnotateAttr> ();
           attr != end;
@@ -224,11 +227,8 @@ namespace cling {
         if (!attr->isInherited()) {
           auto annot = attr->getAnnotation();
           if (annot.starts_with(llvm::StringRef(annoTag, lenAnnoTag))) {
-            if (annotations.first.empty()) {
-              annotations.first = annot.drop_front(lenAnnoTag);
-            } else {
-              annotations.second = annot.drop_front(lenAnnoTag);
-            }
+            annotations.second = annotations.first;
+            annotations.first = annot.drop_front(lenAnnoTag);
           }
         }
       }

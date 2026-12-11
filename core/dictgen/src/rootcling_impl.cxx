@@ -3139,10 +3139,11 @@ void ExtractHeadersForDecls(const RScanner::ClassColl_t &annotatedRcds,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Generate the fwd declarations of the selected entities
+/// Generate the fwd declarations of the selected entities, annotated with
+/// the dictionary headers as given in `headers`.
 
-static std::string GenerateFwdDeclString(const RScanner &scan,
-                                         const cling::Interpreter &interp)
+static std::string
+GenerateFwdDeclString(const RScanner &scan, const cling::Interpreter &interp, const std::vector<std::string> &headers)
 {
    std::string newFwdDeclString;
 
@@ -3190,7 +3191,8 @@ static std::string GenerateFwdDeclString(const RScanner &scan,
    // The "R\"DICTFWDDCLS(\n" ")DICTFWDDCLS\"" pieces have been moved to
    // TModuleGenerator to be able to make the diagnostics more telling in presence
    // of an issue ROOT-6752.
-   fwdDeclString += Decls2FwdDecls(selectedDecls,IsLinkdefFile,interp, genreflex::verbose ? &fwdDeclLogs : nullptr);
+   fwdDeclString +=
+      Decls2FwdDecls(selectedDecls, IsLinkdefFile, interp, genreflex::verbose ? &fwdDeclLogs : nullptr, headers);
 
    if (genreflex::verbose && !fwdDeclLogs.empty())
       std::cout << "Logs from forward decl printer: \n"
@@ -4872,7 +4874,7 @@ int RootClingMain(int argc,
                                                                      true);
       if (!gDriverConfig->fBuildingROOTStage1) {
          if (!gOptWriteEmptyRootPCM)
-            fwdDeclsString = GenerateFwdDeclString(scan, interp);
+            fwdDeclsString = GenerateFwdDeclString(scan, interp, modGen.GetHeaders());
       }
    }
    modGen.WriteRegistrationSource(dictStream, fwdDeclnArgsToKeepString, headersClassesMapString, fwdDeclsString,
