@@ -500,7 +500,13 @@ TEST_F(TClingTests, VeryLongExpression)
    std::string expression = R"(
 namespace R_rdf {
 auto func0(const int var0){return var0 )";
-   for (unsigned short  i = 0; i < 4096; ++i)
+#if defined(__SANITIZE_ADDRESS__)
+   // The ASAN-instrumented clang needs much more stack per recursion level than the default 8 MB allow for 4096.
+   constexpr unsigned short nTerms = 256;
+#else
+   constexpr unsigned short nTerms = 4096;
+#endif
+   for (unsigned short i = 0; i < nTerms; ++i)
       expression += "+ var0 ";
    expression += R"( > 0
 ;}
