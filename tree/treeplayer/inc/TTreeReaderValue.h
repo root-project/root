@@ -131,6 +131,13 @@ protected:
 
    bool fHaveLeaf : 1;                         ///< Whether the data is in a leaf
    bool fHaveStaticClassOffsets : 1;           ///< Whether !fStaticClassOffsets.empty()
+   /**
+    * If true, the reader will not do any type-checking against the actual
+    * type held by the branch. Useful to just check if the current entry can
+    * be read or not without caring about its value.
+    * \note Only used by TTreeReaderOpaqueValue.
+    */
+   bool fOpaqueRead : 1;
    EReadStatus fReadStatus : 2;                ///< Read status of this data access
    ESetupStatus fSetupStatus = kSetupNotSetup; ///< Setup status of this data access
    TString fBranchName;                        ///< Name of the branch to read data from.
@@ -159,13 +166,6 @@ protected:
    std::vector<Long64_t> fStaticClassOffsets;
    typedef EReadStatus (TTreeReaderValueBase::*Read_t)();
    Read_t fProxyReadFunc = &TTreeReaderValueBase::ProxyReadDefaultImpl; ///<! Pointer to the Read implementation to use.
-   /**
-    * If true, the reader will not do any type-checking against the actual
-    * type held by the branch. Useful to just check if the current entry can
-    * be read or not without caring about its value.
-    * \note Only used by TTreeReaderOpaqueValue.
-    */
-   bool fOpaqueRead{false};
 
    // FIXME: re-introduce once we have ClassDefInline!
    // ClassDefOverride(TTreeReaderValueBase, 0);//Base class for accessors to data via TTreeReader

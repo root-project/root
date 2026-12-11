@@ -58,12 +58,12 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
                                                            TDictionary *dict /*= 0*/, bool opaqueRead)
    : fHaveLeaf(false),
      fHaveStaticClassOffsets(false),
+     fOpaqueRead(opaqueRead),
      fReadStatus(kReadNothingYet),
      fBranchName(branchname),
      fTreeReader(reader),
      fUserRequestedDict(dict),
-     fOnFileDict(nullptr),
-     fOpaqueRead(opaqueRead)
+     fOnFileDict(nullptr)
 {
    auto * cl = dynamic_cast<TClass *>(dict);
    using namespace ROOT::Internal::TEmulatedProxyHelpers;
@@ -79,6 +79,7 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
 ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(const TTreeReaderValueBase &rhs)
    : fHaveLeaf(rhs.fHaveLeaf),
      fHaveStaticClassOffsets(rhs.fHaveStaticClassOffsets),
+     fOpaqueRead(rhs.fOpaqueRead),
      fReadStatus(rhs.fReadStatus),
      fSetupStatus(rhs.fSetupStatus),
      fBranchName(rhs.fBranchName),
