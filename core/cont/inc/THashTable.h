@@ -34,7 +34,8 @@ class THashTableIter;
 
 class THashTable : public TCollection {
 
-friend class  THashTableIter;
+   friend class THashTableIter;
+   friend class TMap;
 
 private:
    TList     **fCont;          //Hash table (table of lists)
@@ -48,6 +49,7 @@ private:
    Int_t       GetHashValue(const char *str) const { return ::Hash(str) % fSize; }
 
    void        AddImpl(Int_t slot, TObject *object);
+   void AddObject(TObject *obj, Bool_t checkHash);
 
    THashTable(const THashTable&) = delete;
    THashTable& operator=(const THashTable&) = delete;

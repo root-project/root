@@ -206,6 +206,7 @@ TEST(HashRecursiveRemove, RootClasses)
 {
    EXPECT_TRUE(TClass::GetClass("TObject")->HasConsistentHashMember());
    EXPECT_TRUE(TClass::GetClass("TNamed")->HasConsistentHashMember());
+   EXPECT_TRUE(TClass::GetClass("TObjString")->HasConsistentHashMember());
    EXPECT_TRUE(TClass::GetClass("TH1")->HasConsistentHashMember());
    EXPECT_TRUE(TClass::GetClass("TH1F")->HasConsistentHashMember());
 
@@ -261,6 +262,7 @@ TEST(HashRecursiveRemove, CheckedHashRootClasses)
 {
    EXPECT_TRUE(CallCheckedHash("TObject"));
    EXPECT_TRUE(CallCheckedHash("TNamed"));
+   EXPECT_TRUE(CallCheckedHash("TObjString"));
    EXPECT_TRUE(CallCheckedHash("TH1F"));
 
    EXPECT_TRUE(CallCheckedHash("TEnvRec"));
