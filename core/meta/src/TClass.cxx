@@ -5900,7 +5900,7 @@ TClass *TClass::Load(TBuffer &b)
    UInt_t maxsize = 256;
    char *s = new char[maxsize];
 
-   auto pos = b.Length();
+   auto pos = b.Length64();
 
    b.ReadString(s, maxsize); // Reads at most maxsize - 1 characters, plus null at end.
    while (strlen(s) == (maxsize - 1)) {

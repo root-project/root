@@ -1459,7 +1459,7 @@ TString *TString::ReadString(TBuffer &b, const TClass *clReq)
    b.InitMap();
 
    // Before reading object save start position
-   ULong64_t startpos = ULong64_t(b.Length());
+   ULong64_t startpos = ULong64_t(b.Length64());
 
    ULong64_t tag;
    TClass *clRef = b.ReadClass(clReq, &tag);

@@ -273,7 +273,7 @@ public:
          if (!fBuf) fBuf = new TBufferFile(TBuffer::kWrite);
          fBuf->WriteObject(object);
          fDNDData.fData = fBuf->Buffer();
-         fDNDData.fDataLength = fBuf->Length();
+         fDNDData.fDataLength = fBuf->Length64();
       }
       fDNDData.fDataType = gVirtualX->InternAtom("application/root", kFALSE);
       return &fDNDData;

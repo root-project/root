@@ -155,7 +155,7 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
                   printf("WriteBuffer, class:%s, name=%s, fType[%d]=%d,"
                          " %s, bufpos=%zu, arr=%p, eoffset=%lld, Redirect=%p\n",
                          fClass->GetName(), aElement->GetName(), i, compinfo[i]->fType, aElement->ClassName(),
-                         b.Length(), arr[0], eoffset, b.PeekDataCache()->GetObjectAt(0));
+                         b.Length64(), arr[0], eoffset, b.PeekDataCache()->GetObjectAt(0));
                }
                WriteBufferAux(b, *b.PeekDataCache(), compinfo, i, i + 1, narr, eoffset, arrayMode);
             }
@@ -165,7 +165,7 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
                printf("WriteBuffer, class:%s, name=%s, fType[%d]=%d,"
                       " %s, bufpos=%zu, arr=%p, eoffset=%lld, not a write rule, skipping.\n",
                       fClass->GetName(),aElement->GetName(),i,compinfo[i]->fType,
-                      aElement->ClassName(),b.Length(),arr[0], eoffset);
+                      aElement->ClassName(),b.Length64(),arr[0], eoffset);
             }
             // The rule was a cached element for a read, rule, the real offset is in the
             // next element (the one for the rule itself).
@@ -179,7 +179,7 @@ Int_t TStreamerInfo::WriteBufferAux(TBuffer &b, const T &arr,
          printf("WriteBuffer, class:%s, name=%s, fType[%d]=%d, %s, "
                "bufpos=%zu, arr=%p, offset=%lld\n",
                 fClass->GetName(),aElement->GetName(),i,compinfo[i]->fType,aElement->ClassName(),
-                b.Length(),arr[0],ioffset);
+                b.Length64(),arr[0],ioffset);
       }
 
       switch (compinfo[i]->fType+typeOffset) {

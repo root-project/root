@@ -685,7 +685,7 @@ void TMapFile::Update(TObject *obj)
          mr->fObject->Streamer(*b);
          mr->fBufSize = b->BufferSize() + 8; // extra space at end of buffer (used for free block count) there on
          mr->fBuffer  = b->Buffer();
-         SumBuffer(b->Length());
+         SumBuffer(b->Length64());
          b->DetachBuffer();
          delete b;
       }

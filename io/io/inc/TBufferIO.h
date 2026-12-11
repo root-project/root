@@ -82,7 +82,7 @@ public:
    void SetPidOffset(UShort_t offset) override;
    Int_t GetBufferDisplacement() const override { return fDisplacement; }
    void SetBufferDisplacement() override { fDisplacement = 0; }
-   void SetBufferDisplacement(Long64_t skipped) override { assert(skipped <= kMaxInt); fDisplacement = (Int_t)(Length() - skipped); }
+   void SetBufferDisplacement(Long64_t skipped) override { assert(skipped <= kMaxInt); fDisplacement = (Int_t)(Length64() - skipped); }
 
    // Utilities for objects map
    void SetReadParam(Int_t mapsize) override;

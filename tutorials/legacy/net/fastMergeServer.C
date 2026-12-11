@@ -121,8 +121,8 @@ void fastMergeServer(bool cache = false) {
          Info("fastMergeServer","Receive input from client %d for %s",clientId,filename.Data());
 
          delete transient;
-         transient = new TMemFile(filename,mess->Buffer() + mess->Length(),length);
-         mess->SetBufferOffset(mess->Length()+length);
+         transient = new TMemFile(filename,mess->Buffer() + mess->Length64(),length);
+         mess->SetBufferOffset(mess->Length64()+length);
          merger.OutputFile(filename,"UPDATE");
          merger.AddAdoptFile(transient);
 

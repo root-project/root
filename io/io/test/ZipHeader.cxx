@@ -264,7 +264,7 @@ TEST(RZip, CorruptHeaderMessage)
    frombuf(bufcur, &what);
    EXPECT_EQ(kMESS_OBJECT | kMESS_ZIP, what);
    frombuf(bufcur, &length);
-   EXPECT_EQ(length, msg.Length());
+   EXPECT_EQ(length, msg.Length64());
 
    {
       ROOT::TestSupport::CheckDiagsRAII checkDiag;
@@ -357,7 +357,7 @@ TEST(RZip, JustAboveBlockSizeMessage)
       probe.SetName(std::string(1000, 'x').c_str());
       TMessage msg(kMESS_OBJECT | kMESS_ZIP);
       msg.WriteObject(&probe);
-      overhead = msg.Length() - 2 * sizeof(UInt_t) - 1000;
+      overhead = msg.Length64() - 2 * sizeof(UInt_t) - 1000;
    }
    ASSERT_GT(overhead, 0);
 
@@ -366,10 +366,10 @@ TEST(RZip, JustAboveBlockSizeMessage)
    TMessage msg(kMESS_OBJECT | kMESS_ZIP);
    msg.SetCompressionSettings(505);
    msg.WriteObject(&named);
-   EXPECT_EQ(kMAXZIPBUF + 1, msg.Length() - 2 * static_cast<int>(sizeof(UInt_t)));
+   EXPECT_EQ(kMAXZIPBUF + 1, msg.Length64() - 2 * static_cast<int>(sizeof(UInt_t)));
 
    EXPECT_EQ(0, msg.Compress());
    EXPECT_TRUE(msg.CompBuffer());
-   EXPECT_LT(msg.CompLength(), msg.Length()); // compressed
+   EXPECT_LT(msg.CompLength(), msg.Length64()); // compressed
    EXPECT_EQ(0, msg.Uncompress());
 }

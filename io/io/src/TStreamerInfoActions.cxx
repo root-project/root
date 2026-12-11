@@ -122,7 +122,7 @@ namespace TStreamerInfoActions
          printf("StreamerInfoAction, class:%s, name=%s, fType[%d]=%d,"
                 " %s, bufpos=%zu, arr=%p, offset=%lld (%s)\n",
                 info->GetClass()->GetName(), aElement->GetName(), fElemId, fCompInfo->fType,
-                aElement->ClassName(), buf.Length(), addr, fOffset, sequenceType.Data());
+                aElement->ClassName(), buf.Length64(), addr, fOffset, sequenceType.Data());
       }
    }
 
@@ -1283,7 +1283,7 @@ namespace TStreamerInfoActions
          if (gDebug > 1) {
             TStreamerInfo *info = (TStreamerInfo*)fInfo;
             printf("StreamerInfoAction, class:%s, %sDataCache, bufpos=%zu, arr=%p, offset=%lld, onfileObject=%p\n",
-                  info->GetClass()->GetName(), fOnfileObject ? "Push" : "Pop", buffer.Length(), object, fOffset, fOnfileObject);
+                  info->GetClass()->GetName(), fOnfileObject ? "Push" : "Pop", buffer.Length64(), object, fOffset, fOnfileObject);
 
          }
       }
@@ -1360,7 +1360,7 @@ namespace TStreamerInfoActions
             fprintf(stdout,"StreamerInfoAction, class:%s, name=%s, fType[%d]=%d,"
                    " %s, bufpos=%zu, arr=%p, eoffset=%d, Redirect=%p\n",
                    info->GetClass()->GetName(),aElement->GetName(),fElemId,fCompInfo->fType,
-                   aElement->ClassName(),b.Length(),addr, 0,b.PeekDataCache() ? b.PeekDataCache()->GetObjectAt(0) : 0);
+                   aElement->ClassName(),b.Length64(),addr, 0,b.PeekDataCache() ? b.PeekDataCache()->GetObjectAt(0) : 0);
          }
 
       }
@@ -1377,7 +1377,7 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      auto bufpos = b.Length();
+      auto bufpos = b.Length64();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = conf->fCompInfo->fElem;
@@ -1398,7 +1398,7 @@ namespace TStreamerInfoActions
    inline Int_t UseCacheVectorPtrLoop(TBuffer &b, void *start, const void *end, const TConfiguration *conf)
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
-      auto bufpos = b.Length();
+      auto bufpos = b.Length64();
 
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
@@ -1425,7 +1425,7 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      auto bufpos = b.Length();
+      auto bufpos = b.Length64();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = config->fCompInfo->fElem;
@@ -1451,7 +1451,7 @@ namespace TStreamerInfoActions
    {
       TConfigurationUseCache *config = (TConfigurationUseCache*)conf;
 
-      auto bufpos = b.Length();
+      auto bufpos = b.Length64();
       TVirtualArray *cached = b.PeekDataCache();
       if (cached==0) {
          TStreamerElement *aElement = config->fCompInfo->fElem;

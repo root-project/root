@@ -110,7 +110,7 @@ public:
    char    *GetCurrent() const { return fBufCur; }
    Size_t   BufferSize() const { return fBufSize; }
    void     DetachBuffer() { fBuffer = nullptr; }
-   Size_t   Length()     const { return (Size_t)(fBufCur - fBuffer); }
+   Size_t   Length64()   const { return (Size_t)(fBufCur - fBuffer); }
    void     Expand(ULong64_t newsize, Bool_t copy = kTRUE);  // expand buffer to newsize
    void     AutoExpand(ULong64_t size_needed);  // expand buffer to newsize
    Bool_t   ByteSwapBuffer(ULong64_t n, EDataType type);  // Byte-swap N primitive-elements in the buffer

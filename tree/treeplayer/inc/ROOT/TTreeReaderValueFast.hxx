@@ -94,7 +94,7 @@ class TTreeReaderValueFastBase {
 
       // Adjust the current buffer offset forward N events.
       virtual bool Adjust(ULong64_t eventCount) {
-         const auto bufOffset = static_cast<ULong64_t>(fBuffer.Length());
+         const auto bufOffset = static_cast<ULong64_t>(fBuffer.Length64());
          if (eventCount > (std::numeric_limits<ULong64_t>::max() - bufOffset) / GetSize())
             return false;
          const ULong64_t offset = eventCount * GetSize();

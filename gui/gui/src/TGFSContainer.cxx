@@ -504,7 +504,7 @@ void TGFileItem::SetDNDObject(TObject *obj)
       free(fDNDData.fData);
    fBuf->WriteObject(obj);
    fDNDData.fData = fBuf->Buffer();
-   fDNDData.fDataLength = fBuf->Length();
+   fDNDData.fDataLength = fBuf->Length64();
    fDNDData.fDataType = gVirtualX->InternAtom("application/root", kFALSE);
 }
 

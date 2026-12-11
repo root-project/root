@@ -105,7 +105,7 @@ void TConvertClonesArrayToProxy::operator()(TBuffer &b, void *pmember, Int_t siz
          b.InitMap();
 
          // before reading object save start position
-         ULong64_t startpos = b.Length();
+         ULong64_t startpos = b.Length64();
 
          // See also TBufferFile::ReserveByteCount for the reasoning behind this.
          const auto overflowPosition = std::numeric_limits<UInt_t>::max();
@@ -137,7 +137,7 @@ void TConvertClonesArrayToProxy::operator()(TBuffer &b, void *pmember, Int_t siz
                // No object found at this location in map. It might have been skipped
                // as part of a skipped object. Try to explicitly read the object.
                b.MapObject(*(void**)addr, fCollectionClass, 0);
-               auto currentpos = b.Length();
+               auto currentpos = b.Length64();
                b.SetBufferOffset( tag - kMapOffset );
 
                (*this)(b,&objptr,1);

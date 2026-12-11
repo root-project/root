@@ -1646,9 +1646,9 @@ void ROOT::Internal::RNTupleFileWriter::WriteTFileStreamerInfo(int compression)
    TBufferFile buffer(TBuffer::kWrite, keyLen + 1);
    buffer.SetBufferOffset(keyLen);
    streamerInfoList.Streamer(buffer);
-   assert(buffer.Length() > keyLen);
+   assert(buffer.Length64() > keyLen);
    const auto bufPayload = buffer.Buffer() + keyLen;
-   const auto lenPayload = buffer.Length() - keyLen;
+   const auto lenPayload = buffer.Length64() - keyLen;
 
    auto zipStreamerInfos = MakeUninitArray<unsigned char>(lenPayload);
    auto szZipStreamerInfos = RNTupleCompressor::Zip(bufPayload, lenPayload, compression, zipStreamerInfos.get());

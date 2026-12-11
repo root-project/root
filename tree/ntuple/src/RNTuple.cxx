@@ -25,12 +25,12 @@ void ROOT::RNTuple::Streamer(TBuffer &buf)
 {
    if (buf.IsReading()) {
       // Skip byte count and class version
-      auto offCkData = buf.Length() + sizeof(UInt_t) + sizeof(Version_t);
+      auto offCkData = buf.Length64() + sizeof(UInt_t) + sizeof(Version_t);
       buf.ReadClassBuffer(RNTuple::Class(), this);
-      std::uint64_t expectedChecksum = XXH3_64bits(buf.Buffer() + offCkData, buf.Length() - offCkData);
+      std::uint64_t expectedChecksum = XXH3_64bits(buf.Buffer() + offCkData, buf.Length64() - offCkData);
 
       std::uint64_t onDiskChecksum;
-      if (static_cast<std::size_t>(buf.BufferSize()) < buf.Length() + sizeof(onDiskChecksum))
+      if (static_cast<std::size_t>(buf.BufferSize()) < buf.Length64() + sizeof(onDiskChecksum))
          throw RException(R__FAIL("the buffer containing RNTuple is too small to contain the checksum!"));
       buf >> onDiskChecksum;
 
@@ -40,9 +40,9 @@ void ROOT::RNTuple::Streamer(TBuffer &buf)
       R__ASSERT(buf.GetParent() && buf.GetParent()->InheritsFrom("TFile"));
       fFile = static_cast<TFile *>(buf.GetParent());
    } else {
-      auto offCkData = buf.Length() + sizeof(UInt_t) + sizeof(Version_t);
+      auto offCkData = buf.Length64() + sizeof(UInt_t) + sizeof(Version_t);
       buf.WriteClassBuffer(RNTuple::Class(), this);
-      std::uint64_t checksum = XXH3_64bits(buf.Buffer() + offCkData, buf.Length() - offCkData);
+      std::uint64_t checksum = XXH3_64bits(buf.Buffer() + offCkData, buf.Length64() - offCkData);
       buf << checksum;
    }
 }

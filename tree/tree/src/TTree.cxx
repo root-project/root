@@ -4811,7 +4811,7 @@ Int_t TTree::Fill()
                } else {
                   TBufferFile b(TBuffer::kWrite, 10000);
                   TTree::Class()->WriteBuffer(b, (TTree *)this);
-                  Long64_t total = b.Length();
+                  Long64_t total = b.Length64();
                   fAutoSave = TMath::Max(fAutoFlush, fEntries * ((-fAutoSave / total) / fEntries));
                }
             } else if (fAutoSave > 0) {
@@ -7587,7 +7587,7 @@ void TTree::Print(Option_t* option) const
    }
    TBufferFile b(TBuffer::kWrite, 10000);
    TTree::Class()->WriteBuffer(b, (TTree*) this);
-   total += b.Length();
+   total += b.Length64();
    Long64_t file = zipBytes + s;
    Float_t cx = 1;
    if (zipBytes) {

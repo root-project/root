@@ -503,7 +503,7 @@
 
 /* Defined when the I/O interfaces use 64-bit sizes and offsets, in particular:
  *  - the `bufsize` argument of TObject::Write, TDirectory::WriteTObject, etc. is a Long64_t,
- *  - TBuffer::Length() and TBuffer::BufferSize() return a size_t,
+ *  - TBuffer::Length64() is available and, like TBuffer::BufferSize(), returns a size_t,
  *  - TBuffer::ByteCountWriter is available.
  * Use as
  *   #ifdef R__HAS_64BIT_BUFSIZE

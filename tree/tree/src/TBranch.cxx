@@ -892,7 +892,7 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
          return -1;
       nbytes = entryBufferBytes;
    } else {
-      ULong64_t lold = buf->Length();
+      ULong64_t lold = buf->Length64();
       if (lold >= std::numeric_limits<Int_t>::max()) {
          Error("TBranch::FillImpl", "Basket buffer length %llu exceeds maximum %d", lold, std::numeric_limits<Int_t>::max());
          return -1;
@@ -905,7 +905,7 @@ Int_t TBranch::FillImpl(ROOT::Internal::TBranchIMTHelper *imtHelper)
          // The map is used.
          ResetBit(TBranch::kDoNotUseBufferMap);
       }
-      lnew = buf->Length();
+      lnew = buf->Length64();
       if (lnew >= std::numeric_limits<Int_t>::max()) {
          Error("TBranch::FillImpl", "New buffer length %llu exceeds maximum %d", lnew, std::numeric_limits<Int_t>::max());
          return -1;
@@ -955,7 +955,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
    ULong64_t nbytes = 0;
    ULong64_t objectStart = 0;
    ULong64_t last = 0;
-   ULong64_t lold = buf->Length();
+   ULong64_t lold = buf->Length64();
    const bool isCompressed = fEntryBuffer->TestBit(TBufferFile::kNotDecompressed);
 
    if (lold >= std::numeric_limits<Int_t>::max()) {
@@ -977,7 +977,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
          // And restart from scratch
          return Fill();
       }
-      ULong64_t startpos = fEntryBuffer->Length();
+      ULong64_t startpos = fEntryBuffer->Length64();
       fEntryBuffer->SetBufferOffset(0);
       static TBasket toread_fLast;
       fEntryBuffer->SetReadMode();
@@ -996,7 +996,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       const UInt_t kNewClassTag = 0xFFFFFFFF;
       const UInt_t kByteCountMask = 0x40000000;  // OR the byte count with this
       UInt_t tag = 0;
-      ULong64_t startpos = fEntryBuffer->Length();
+      ULong64_t startpos = fEntryBuffer->Length64();
       fEntryBuffer->SetBufferOffset(objectStart);
       *fEntryBuffer >> tag;
       if (tag & kByteCountMask) {
@@ -1006,7 +1006,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       if (tag == kNewClassTag) {
          UInt_t maxsize = 256;
          char* s = new char[maxsize];
-         ULong64_t name_start = fEntryBuffer->Length();
+         ULong64_t name_start = fEntryBuffer->Length64();
          fEntryBuffer->ReadString(s, maxsize); // Reads at most maxsize - 1 characters, plus null at end.
          while (strlen(s) == (maxsize - 1)) {
             // The classname is too large, try again with a large buffer.
@@ -1020,7 +1020,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       } else {
          fEntryBuffer->SetBufferOffset(objectStart);
       }
-      objectStart = fEntryBuffer->Length();
+      objectStart = fEntryBuffer->Length64();
       fEntryBuffer->SetBufferOffset(startpos);
       basket->Update(static_cast<Int_t>(lold), static_cast<Int_t>(objectStart - fEntryBuffer->GetBufferDisplacement()));
    }
@@ -1028,11 +1028,11 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
    fEntryNumber++;
 
    ULong64_t len = 0;
-   ULong64_t startpos = fEntryBuffer->Length();
+   ULong64_t startpos = fEntryBuffer->Length64();
    if (startpos > objectStart) {
       // We assume this buffer have just been directly filled
       // the current position in the buffer indicates the end of the object!
-      len = fEntryBuffer->Length() - objectStart;
+      len = fEntryBuffer->Length64() - objectStart;
    } else {
       // The buffer have been acquired either via TSocket or via
       // TBuffer::SetBuffer(newloc,newsize)
@@ -1062,7 +1062,7 @@ Int_t TBranch::FillEntryBuffer(TBasket* basket, TBuffer* buf, ULong64_t& lnew)
       nbytes = last;
       lnew = last;
    } else {
-      lnew = buf->Length();
+      lnew = buf->Length64();
       nbytes = lnew - lold;
    }
 
@@ -1799,7 +1799,7 @@ Int_t TBranch::GetEntry(Long64_t entry, Int_t getall)
 
    // Int_t bufbegin = buf->Length();
    (this->*fReadLeaves)(*buf);
-   return static_cast<Int_t>(buf->Length() - bufbegin);
+   return static_cast<Int_t>(buf->Length64() - bufbegin);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1869,7 +1869,7 @@ Int_t TBranch::GetEntryExport(Long64_t entry, Int_t /*getall*/, TClonesArray* li
    }
    TLeaf* leaf = (TLeaf*) fLeaves.UncheckedAt(0);
    leaf->ReadBasketExport(*buf, li, nentries);
-   nbytes = static_cast<Int_t>(buf->Length() - bufbegin);
+   nbytes = static_cast<Int_t>(buf->Length64() - bufbegin);
    return nbytes;
 }
 
@@ -2258,7 +2258,7 @@ Long64_t TBranch::GetTotalSize(Option_t * /*option*/) const
 
    Long64_t totbytes = 0;
    if (fZipBytes > 0) totbytes = fTotBytes;
-   return totbytes + b.Length();
+   return totbytes + b.Length64();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

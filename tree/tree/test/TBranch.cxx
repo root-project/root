@@ -265,7 +265,7 @@ TEST(TBranch, LeafCReadBasketExport)
    wbuf.WriteFastArrayString("abcdefghij", 10);
    wbuf.WriteInt(43);
 
-   TBufferFile  rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile  rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    TClonesArray list("TNamed");
    {
       TLeafC            leaf(nullptr, "s", "C");
