@@ -87,7 +87,7 @@ TBasket::TBasket(const char *name, const char *title, TBranch *branch)
    }
    fBranch = branch;
    Streamer(*fBufferRef);
-   fKeylen      = fBufferRef->Length();
+   fKeylen      = fBufferRef->Length64();
    fObjlen      = fBufferSize - fKeylen;
    fLast        = fKeylen;
    fBuffer      = nullptr;
@@ -350,8 +350,8 @@ void TBasket::MoveEntries(Int_t dentries)
    }
    TBuffer *buf = GetBufferRef();
    char *buffer = buf->Buffer();
-   memmove(buffer+GetKeylen(),buffer+bufbegin,buf->Length()-bufbegin);
-   buf->SetBufferOffset(buf->Length()-moved);
+   memmove(buffer+GetKeylen(),buffer+bufbegin,buf->Length64()-bufbegin);
+   buf->SetBufferOffset(buf->Length64()-moved);
    fNevBuf -= dentries;
 }
 
@@ -729,7 +729,7 @@ AfterBuffer:
    // Read the array of displacement if any.
    delete [] fDisplacement;
    fDisplacement = nullptr;
-   if (fBufferRef->Length() != len) {
+   if (fBufferRef->Length64() != len) {
       // There is more data in the buffer!  It is the displacement
       // array.  If len is less than TBuffer::kMinimalSize the actual
       // size of the buffer is too large, so we can not use the
@@ -963,7 +963,7 @@ void TBasket::WriteReset()
 
    Streamer(*fBufferRef);
 
-   fKeylen      = fBufferRef->Length();
+   fKeylen      = fBufferRef->Length64();
    fObjlen      = fBufferSize - fKeylen;
    fLast        = fKeylen;
    fBuffer      = nullptr;
@@ -980,12 +980,12 @@ void TBasket::WriteReset()
 
 void TBasket::SetReadMode()
 {
-   if (fBufferRef->Length() > gMaxInt_t) {
-      Error("TBasket::SetReadMode", "Basket length %zu exceeds maximum size %d", fBufferRef->Length(), gMaxInt_t);
+   if (fBufferRef->Length64() > gMaxInt_t) {
+      Error("TBasket::SetReadMode", "Basket length %zu exceeds maximum size %d", fBufferRef->Length64(), gMaxInt_t);
       MakeZombie();
       return;
    }
-   fLast = static_cast<Int_t>(fBufferRef->Length());
+   fLast = static_cast<Int_t>(fBufferRef->Length64());
    fBufferRef->SetReadMode();
 }
 
@@ -1136,7 +1136,7 @@ void TBasket::Streamer(TBuffer &b)
       TKey::Streamer(b);   //this must be first
       b.WriteVersion(TBasket::IsA());
       if (fBufferRef) {
-         Long64_t curLast = fBufferRef->Length();
+         Long64_t curLast = fBufferRef->Length64();
          if (curLast > gMaxInt_t) {
             Error("TBasket::Streamer", "Basket length %lld exceeds maximum size %d", curLast, gMaxInt_t);
             MakeZombie();
@@ -1283,12 +1283,12 @@ Int_t TBasket::WriteBuffer()
    }
 
    // Transfer fEntryOffset table at the end of fBuffer.
-   if (R__unlikely(fBufferRef->Length() > gMaxInt_t)) {
-      Error("TBasket::WriteBuffer", "Basket length %zu exceeds maximum size %d", fBufferRef->Length(), gMaxInt_t);
+   if (R__unlikely(fBufferRef->Length64() > gMaxInt_t)) {
+      Error("TBasket::WriteBuffer", "Basket length %zu exceeds maximum size %d", fBufferRef->Length64(), gMaxInt_t);
       MakeZombie();
       return -1;
    }
-   fLast = static_cast<Int_t>(fBufferRef->Length());
+   fLast = static_cast<Int_t>(fBufferRef->Length64());
    Int_t *entryOffset = GetEntryOffset();
    if (entryOffset) {
       bool hasOffsetBit = fIOBits & static_cast<UChar_t>(TBasket::EIOBits::kGenerateOffsetMap);
@@ -1323,7 +1323,7 @@ Int_t TBasket::WriteBuffer()
 
    Int_t nout, noutot, bufmax, nzip;
 
-   fObjlen = static_cast<Int_t>(fBufferRef->Length() - fKeylen);
+   fObjlen = static_cast<Int_t>(fBufferRef->Length64() - fKeylen);
 
    fHeaderOnly = true;
    fCycle = fBranch->GetWriteBasket();

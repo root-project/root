@@ -48,7 +48,7 @@ void checkTBufferSize()
    Container cont;
    buf.WriteObject(&cont);
    std::cout << "The lenght of the buffer containing the Container instance is "
-             << buf.Length() << ". If the iotypes were doubles, it would be 96."
+             << buf.Length64() << ". If the iotypes were doubles, it would be 96."
              << std::endl;             
 }
 

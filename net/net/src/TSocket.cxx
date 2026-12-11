@@ -525,8 +525,8 @@ Int_t TSocket::Send(const TMessage &mess)
    // send the process id's so TRefs work
    SendProcessIDs(mess);
 
-   const auto messageLength = mess.Length();
-   if (messageLength > static_cast<decltype(mess.Length())>(std::numeric_limits<Int_t>::max())) {
+   const auto messageLength = mess.Length64();
+   if (messageLength > static_cast<decltype(mess.Length64())>(std::numeric_limits<Int_t>::max())) {
       Error("Send", "Message length %zu exceeds the maximum supported size %d.",
             static_cast<size_t>(messageLength), std::numeric_limits<Int_t>::max());
       return -1;

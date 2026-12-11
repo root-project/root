@@ -2271,7 +2271,7 @@ void TBufferFile::WriteFastArray(const Bool_t *b, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(UChar_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2299,7 +2299,7 @@ void TBufferFile::WriteFastArray(const Char_t *c, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Char_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2322,7 +2322,7 @@ void TBufferFile::WriteFastArrayString(const Char_t *c, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Char_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2354,7 +2354,7 @@ void TBufferFile::WriteFastArray(const Short_t *h, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Short_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2387,7 +2387,7 @@ void TBufferFile::WriteFastArray(const Int_t *ii, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = 4;
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2420,7 +2420,7 @@ void TBufferFile::WriteFastArray(const Long_t *ll, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = 8;
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2444,7 +2444,7 @@ void TBufferFile::WriteFastArray(const ULong_t *ll, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = 8;
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2466,7 +2466,7 @@ void TBufferFile::WriteFastArray(const Long64_t *ll, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Long64_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2494,7 +2494,7 @@ void TBufferFile::WriteFastArray(const Float_t *f, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2527,7 +2527,7 @@ void TBufferFile::WriteFastArray(const Double_t *d, Long64_t n)
    if (n == 0) return;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Double_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer. %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2562,7 +2562,7 @@ void TBufferFile::WriteFastArrayFloat16(const Float_t *f, Long64_t n, TStreamerE
    const TStreamerElement *ele = elem;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
@@ -2628,7 +2628,7 @@ void TBufferFile::WriteFastArrayDouble32(const Double_t *d, Long64_t n, TStreame
    const TStreamerElement *ele = elem;
 
    constexpr Long64_t dataWidth = static_cast<Long64_t>(sizeof(Float_t));
-   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length())/dataWidth;
+   const Long64_t maxElements = (std::numeric_limits<Long64_t>::max() - Length64())/dataWidth;
    if (n < 0 || n > maxElements)
    {
       Fatal("WriteFastArray", "Not enough space left in the buffer (1GB limit). %lld elements is greater than the max left of %lld", n, maxElements);
@@ -3946,7 +3946,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, Int_t versio
       if( !sinfo ) {
          Error("ReadClassBuffer",
                "Could not find the right streamer info to convert %s version %d into a %s, object skipped at offset %zu",
-               onFileClass->GetName(), version, cl->GetName(), Length() );
+               onFileClass->GetName(), version, cl->GetName(), Length64() );
          CheckByteCount(start, count, onFileClass);
          return 0;
       }
@@ -3962,7 +3962,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, Int_t versio
       auto ninfos = infos->GetSize();
       if (version < -1 || version >= ninfos) {
          Error("ReadClassBuffer", "class: %s, attempting to access a wrong version: %d, object skipped at offset %zu",
-               cl->GetName(), version, Length() );
+               cl->GetName(), version, Length64() );
          CheckByteCount(start, count, cl);
          return 0;
       }
@@ -3993,7 +3993,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, Int_t versio
                return 0;
             } else {
                Error("ReadClassBuffer", "Could not find the StreamerInfo for version %d of the class %s, object skipped at offset %zu",
-                     version, cl->GetName(), Length() );
+                     version, cl->GetName(), Length64() );
                CheckByteCount(start, count, cl);
                return 0;
             }
@@ -4056,7 +4056,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, const TClass
       if( !sinfo ) {
          Error("ReadClassBuffer",
                "Could not find the right streamer info to convert %s version %d into a %s, object skipped at offset %zu",
-               onFileClass->GetName(), version, cl->GetName(), Length() );
+               onFileClass->GetName(), version, cl->GetName(), Length64() );
          --current;
          CheckByteCount(R__s, R__c, onFileClass);
          return 0;
@@ -4081,7 +4081,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, const TClass
             if (infocapacity) {
                if (version < -1 || version >= infocapacity) {
                   Error("ReadClassBuffer","class: %s, attempting to access a wrong version: %d, object skipped at offset %zu",
-                        cl->GetName(), version, Length());
+                        cl->GetName(), version, Length64());
                   --current;
                   CheckByteCount(R__s, R__c, cl);
                   return 0;
@@ -4146,7 +4146,7 @@ Int_t TBufferFile::ReadClassBuffer(const TClass *cl, void *pointer, const TClass
                return 0;
             } else {
                Error( "ReadClassBuffer", "Could not find the StreamerInfo for version %d of the class %s, object skipped at offset %zu",
-                     version, cl->GetName(), Length() );
+                     version, cl->GetName(), Length64() );
                --current;
                CheckByteCount(R__s, R__c, cl);
                return 0;

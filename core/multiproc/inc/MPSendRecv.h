@@ -36,8 +36,8 @@ namespace ROOT {
 namespace Internal {
 inline int MPSendBuffer(TSocket *s, TBufferFile &wBuf)
 {
-   const auto length = wBuf.Length();
-   if (length > static_cast<decltype(wBuf.Length())>(std::numeric_limits<Int_t>::max())) {
+   const auto length = wBuf.Length64();
+   if (length > static_cast<decltype(wBuf.Length64())>(std::numeric_limits<Int_t>::max())) {
       Error("MPSend", "Buffer length %zu exceeds the maximum supported length (%d)\n", length,
             std::numeric_limits<Int_t>::max());
       return -1;
@@ -116,8 +116,8 @@ int MPSend(TSocket *s, unsigned code, T obj)
    objBuf.WriteObjectAny(&obj, c);
    TBufferFile wBuf(TBuffer::kWrite);
    wBuf.WriteUInt(code);
-   wBuf.WriteULong(objBuf.Length());
-   wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length());
+   wBuf.WriteULong(objBuf.Length64());
+   wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length64());
    return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
@@ -157,9 +157,9 @@ int MPSend(TSocket *s, unsigned code, T obj)
    //write everything together in a buffer
    TBufferFile wBuf(TBuffer::kWrite);
    wBuf.WriteUInt(code);
-   wBuf.WriteULong(objBuf.Length());
-   if(objBuf.Length())
-      wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length());
+   wBuf.WriteULong(objBuf.Length64());
+   if(objBuf.Length64())
+      wBuf.WriteBuf(objBuf.Buffer(), objBuf.Length64());
    return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 

@@ -4121,7 +4121,7 @@ void TBranchElement::ReadLeavesMakeClass(TBuffer& b)
       if ((n[0] < 0) || (n[0] > fMaximum)) {
          if (IsMissingCollection()) {
             n[0] = 0;
-            b.SetBufferOffset(b.Length() - sizeof(n));
+            b.SetBufferOffset(b.Length64() - sizeof(n));
          } else {
             Error("ReadLeaves", "Incorrect size read for the container in %s\nThe size read is %d when the maximum is %d\nThe size is reset to 0 for this entry (%lld)", GetName(), n[0], fMaximum, GetReadEntry());
             n[0] = 0;
@@ -4361,7 +4361,7 @@ void TBranchElement::ReadLeavesCollection(TBuffer& b)
    if ((n < 0) || (n > fMaximum)) {
       if (IsMissingCollection()) {
          n = 0;
-         b.SetBufferOffset(b.Length()-sizeof(n));
+         b.SetBufferOffset(b.Length64()-sizeof(n));
       } else {
          Error("ReadLeaves", "Incorrect size read for the container in %s\n\tThe size read is %d while the maximum is %d\n\tThe size is reset to 0 for this entry (%lld)", GetName(), n, fMaximum, GetReadEntry());
          n = 0;
@@ -4549,7 +4549,7 @@ void TBranchElement::ReadLeavesClones(TBuffer& b)
    if ((n < 0) || (n > fMaximum)) {
       if (IsMissingCollection()) {
          n = 0;
-         b.SetBufferOffset(b.Length()-sizeof(n));
+         b.SetBufferOffset(b.Length64()-sizeof(n));
       } else {
          Error("ReadLeaves", "Incorrect size read for the container in %s\n\tThe size read is %d while the maximum is %d\n\tThe size is reset to 0 for this entry (%lld)", GetName(), n, fMaximum, GetReadEntry());
          n = 0;

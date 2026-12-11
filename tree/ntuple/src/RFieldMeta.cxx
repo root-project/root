@@ -1684,7 +1684,7 @@ std::size_t ROOT::RStreamerField::AppendImpl(const void *from)
                              [this](TVirtualStreamerInfo *info) { fStreamerInfos[info->GetNumber()] = info; });
    fClass->Streamer(const_cast<void *>(from), buffer);
 
-   const auto nbytes = buffer.Length();
+   const auto nbytes = buffer.Length64();
    std::size_t szBufCounts = 0;
    // Only check for negative values if Length() is signed; the generic lambda makes the discarded branch
    // uninstantiated, avoiding -Wtype-limits for unsigned types.
@@ -1710,7 +1710,7 @@ std::size_t ROOT::RStreamerField::AppendImpl(const void *from)
       assert(buffer.GetByteCounts().empty());
    }
 
-   fAuxiliaryColumn->ForWriting()->AppendV(buffer.Buffer(), buffer.Length());
+   fAuxiliaryColumn->ForWriting()->AppendV(buffer.Buffer(), buffer.Length64());
    fIndex += nbytes;
    fPrincipalColumn->ForWriting()->Append(&fIndex);
    return szBufCounts + nbytes + fPrincipalColumn->GetElement()->GetPackedSize();

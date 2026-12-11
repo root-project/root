@@ -789,7 +789,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
       if (aElement->TestBit(TStreamerElement::kWrite)) continue;
 
       if (R__TestUseCache<T>(aElement)) {
-         auto bufpos = b.Length();
+         auto bufpos = b.Length64();
          if (b.PeekDataCache() == 0) {
             Warning("ReadBuffer","Skipping %s::%s because the cache is missing.",thisVar->GetName(),aElement->GetName());
             thisVar->ReadBufferSkip(b,arr,compinfo[i],compinfo[i]->fType+TStreamerInfo::kSkip,aElement,narr,eoffset);
@@ -797,7 +797,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
             if (gDebug > 1) {
                printf("ReadBuffer, class:%s, name=%s, fType[%d]=%d,"
                       " %s, bufpos=%zu, arr=%p, eoffset=%lld, Redirect=%p\n",
-                      fClass->GetName(), aElement->GetName(), i, compinfo[i]->fType, aElement->ClassName(), b.Length(),
+                      fClass->GetName(), aElement->GetName(), i, compinfo[i]->fType, aElement->ClassName(), b.Length64(),
                       arr[0], eoffset, b.PeekDataCache()->GetObjectAt(0));
             }
             thisVar->ReadBuffer(b, *b.PeekDataCache(), compinfo, i, i + 1, narr, eoffset, arrayMode);
@@ -811,7 +811,7 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
          printf("ReadBuffer, class:%s, name=%s, fType[%d]=%d,"
                 " %s, bufpos=%zu, arr=%p, offset=%lld\n",
                 fClass->GetName(),aElement->GetName(),i,compinfo[i]->fType,
-                aElement->ClassName(),b.Length(),arr[0], ioffset);
+                aElement->ClassName(),b.Length64(),arr[0], ioffset);
       }
 
       Int_t kase = compinfo[i]->fType;

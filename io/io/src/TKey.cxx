@@ -94,8 +94,8 @@ bool CheckKeyObjLenOverflow(const char *methodName, Int_t keyLen, Int_t objLen)
 
 Int_t GetKeyBufferLength(const TBuffer &buffer)
 {
-   const auto length = buffer.Length();
-   if (length > static_cast<decltype(buffer.Length())>(std::numeric_limits<Int_t>::max())) {
+   const auto length = buffer.Length64();
+   if (length > static_cast<decltype(buffer.Length64())>(std::numeric_limits<Int_t>::max())) {
       Fatal("TKey", "Uncompressed key buffer length %zu exceeds the maximum supported length (%d).", length,
             std::numeric_limits<Int_t>::max());
    }
@@ -278,7 +278,7 @@ TKey::TKey(const TObject *obj, const char *name, Long64_t bufsize, TDirectory* m
    fCycle     = fMotherDir->AppendKey(this);
 
    Streamer(*fBufferRef);         //write key itself
-   fKeylen    = fBufferRef->Length();
+   fKeylen    = fBufferRef->Length64();
    fBufferRef->MapObject(obj);    //register obj in map in case of self reference
    ((TObject*)obj)->Streamer(*fBufferRef);    //write object
    lbuf       = GetKeyBufferLength(*fBufferRef);
@@ -370,7 +370,7 @@ TKey::TKey(const void *obj, const TClass *cl, const char *name, Long64_t bufsize
    fBufferRef->SetParent(GetFile());
 
    Streamer(*fBufferRef);         //write key itself
-   fKeylen    = fBufferRef->Length();
+   fKeylen    = fBufferRef->Length64();
 
    Int_t lbuf, nout, noutot, bufmax, nzip;
 

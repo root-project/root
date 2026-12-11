@@ -63,9 +63,9 @@ TEST(TBufferFile, ArrayLengthSmall)
    const Int_t data[3] = {1, 2, 3};
    TBufferFile wbuf(TBuffer::kWrite);
    wbuf.WriteArray(data, 3);
-   EXPECT_EQ(wbuf.Length(), static_cast<Int_t>(sizeof(Int_t) + sizeof(data)));
+   EXPECT_EQ(wbuf.Length64(), static_cast<Int_t>(sizeof(Int_t) + sizeof(data)));
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    Int_t count = 0;
    rbuf >> count;
    EXPECT_EQ(count, 3);
@@ -86,9 +86,9 @@ TEST(TBufferFile, ArrayLengthNegative)
    const Int_t data[1] = {1};
    TBufferFile wbuf(TBuffer::kWrite);
    wbuf.WriteArray(data, -5);
-   EXPECT_EQ(wbuf.Length(), static_cast<Int_t>(sizeof(Int_t)));
+   EXPECT_EQ(wbuf.Length64(), static_cast<Int_t>(sizeof(Int_t)));
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    Int_t count = -1;
    rbuf >> count;
    EXPECT_EQ(count, 0);
@@ -104,14 +104,14 @@ TEST(TBufferFile, ArrayLength64BitEncoding)
    const Char_t data[3] = {'a', 'b', 'c'};
    wbuf.WriteFastArray(data, 3);
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    Char_t *out = nullptr;
    EXPECT_EQ(rbuf.ReadArray(out), 3);
    ASSERT_NE(out, nullptr);
    EXPECT_EQ(out[0], 'a');
    EXPECT_EQ(out[1], 'b');
    EXPECT_EQ(out[2], 'c');
-   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   EXPECT_EQ(rbuf.Length64(), wbuf.Length64());
    delete[] out;
 }
 
@@ -125,7 +125,7 @@ TEST(TBufferFile, ArrayLength64BitOverflow)
    wbuf.WriteUInt(1);
    wbuf.WriteDouble(1.);
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    Double_t *out = nullptr;
    EXPECT_EQ(rbuf.ReadArray(out), 0);
    EXPECT_EQ(out, nullptr);
@@ -142,7 +142,7 @@ TEST(TBufferFile, ArrayLengthTruncatedBuffer)
       wbuf.WriteDouble(1.);
       wbuf.WriteDouble(2.);
 
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       Double_t   *out = nullptr;
       EXPECT_EQ(rbuf.ReadArray(out), 0);
       EXPECT_EQ(out, nullptr);
@@ -155,7 +155,7 @@ TEST(TBufferFile, ArrayLengthTruncatedBuffer)
       wbuf.WriteUInt(0x55555556u);
       wbuf.WriteFloat(1.f);
 
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       Float_t    *out = nullptr;
       EXPECT_EQ(rbuf.ReadArrayFloat16(out), 0);
       EXPECT_EQ(out, nullptr);
@@ -177,7 +177,7 @@ TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
    // The underlying array holds the 4 elements, but the buffer is told about only 3 bytes per element.
    TBufferFile wbuf(TBuffer::kWrite);
    wbuf.WriteFastArrayDouble32(data, n);
-   ASSERT_EQ(wbuf.Length(), 4 * n);
+   ASSERT_EQ(wbuf.Length64(), 4 * n);
    const Int_t truncated = 3 * n;
 
 #define EXPECT_NOT_READ(Type, call)                                       \
@@ -185,7 +185,7 @@ TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
       TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE); \
       Type        out[n] = {-1, -1, -1, -1};                              \
       rbuf.call;                                                          \
-      EXPECT_EQ(rbuf.Length(), 0) << #call;                               \
+      EXPECT_EQ(rbuf.Length64(), 0) << #call;                             \
       for (Long64_t i = 0; i < n; ++i)                                    \
          EXPECT_EQ(out[i], -1) << #call;                                  \
    }
@@ -204,21 +204,21 @@ TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
       TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE);
       Float_t     out[n];
       rbuf.ReadFastArrayFloat16(out, n);
-      EXPECT_EQ(rbuf.Length(), truncated);
+      EXPECT_EQ(rbuf.Length64(), truncated);
    }
    {
       TBufferFile rbuf(TBuffer::kRead, truncated, wbuf.Buffer(), kFALSE);
       Double_t    out[n];
       rbuf.ReadFastArrayWithNbits(out, n, 12);
-      EXPECT_EQ(rbuf.Length(), truncated);
+      EXPECT_EQ(rbuf.Length64(), truncated);
    }
 
    // And so is a complete buffer.
    {
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       Double_t    out[n] = {-1., -1., -1., -1.};
       rbuf.ReadFastArrayDouble32(out, n);
-      EXPECT_EQ(rbuf.Length(), wbuf.Length());
+      EXPECT_EQ(rbuf.Length64(), wbuf.Length64());
       for (Long64_t i = 0; i < n; ++i)
          EXPECT_EQ(out[i], data[i]);
    }
@@ -227,7 +227,7 @@ TEST(TBufferFile, ArrayLengthTruncatedFloat16Double32)
    {
       TBufferFile wbufWithCount(TBuffer::kWrite);
       wbufWithCount.WriteArrayDouble32(data, n);
-      ASSERT_EQ(wbufWithCount.Length(), static_cast<Int_t>(sizeof(Int_t)) + 4 * n);
+      ASSERT_EQ(wbufWithCount.Length64(), static_cast<Int_t>(sizeof(Int_t)) + 4 * n);
 
       TBufferFile rbuf(TBuffer::kRead, sizeof(Int_t) + truncated, wbufWithCount.Buffer(), kFALSE);
       Double_t   *out = nullptr;
@@ -252,16 +252,16 @@ TEST(TBufferFile, StringLength32BitEncoding)
    wbuf.WriteCharStar(const_cast<char *>(str.c_str()));
    wbuf.WriteTString(TString(str.c_str()));
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    UChar_t     nwh;
    Int_t       nbig;
    rbuf >> nwh >> nbig;
    EXPECT_EQ(nwh, 255);
    EXPECT_EQ(nbig, 300);
-   rbuf.SetBufferOffset(rbuf.Length() + nbig);
+   rbuf.SetBufferOffset(rbuf.Length64() + nbig);
    rbuf >> nbig;
    EXPECT_EQ(nbig, 300);
-   rbuf.SetBufferOffset(rbuf.Length() + nbig);
+   rbuf.SetBufferOffset(rbuf.Length64() + nbig);
    rbuf >> nwh >> nbig;
    EXPECT_EQ(nwh, 255);
    EXPECT_EQ(nbig, 300);
@@ -277,7 +277,7 @@ TEST(TBufferFile, StringLength32BitEncoding)
    ASSERT_NE(outCharStar, nullptr);
    EXPECT_EQ(std::string(outCharStar), str);
    EXPECT_EQ(std::string(outTString.Data()), str);
-   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   EXPECT_EQ(rbuf.Length64(), wbuf.Length64());
    delete[] outCharStar;
 }
 
@@ -296,7 +296,7 @@ TEST(TBufferFile, StringLength64BitEncoding)
    wbuf.WriteUChar(255);
    writeLength();
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    std::string outStr;
    char       *outCharStar = nullptr;
    TString     outTString;
@@ -307,7 +307,7 @@ TEST(TBufferFile, StringLength64BitEncoding)
    ASSERT_NE(outCharStar, nullptr);
    EXPECT_STREQ(outCharStar, "abc");
    EXPECT_EQ(outTString, "abc");
-   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   EXPECT_EQ(rbuf.Length64(), wbuf.Length64());
    delete[] outCharStar;
 }
 
@@ -331,20 +331,20 @@ TEST(TBufferFile, StringLengthTooLarge)
    wbuf.WriteUInt(3);
    wbuf.WriteFastArray("abc", 3);
    {
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       std::string outStr = "old";
       rbuf.ReadStdString(&outStr);
       EXPECT_TRUE(outStr.empty());
    }
    {
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       rbuf.SetBufferOffset(1);
       char *outCharStar = nullptr;
       rbuf.ReadCharStar(outCharStar);
       EXPECT_EQ(outCharStar, nullptr);
    }
    {
-      TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+      TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
       TString     outTString = "old";
       rbuf.ReadTString(outTString);
       EXPECT_TRUE(outTString.IsNull());
@@ -352,7 +352,7 @@ TEST(TBufferFile, StringLengthTooLarge)
    {
       char   *buffer     = wbuf.Buffer();
       TString outTString = "old";
-      EXPECT_EQ(outTString.ReadBuffer(buffer, wbuf.Length()), 0u);
+      EXPECT_EQ(outTString.ReadBuffer(buffer, wbuf.Length64()), 0u);
       EXPECT_TRUE(outTString.IsNull());
    }
 }
@@ -376,7 +376,7 @@ TEST(TBufferFile, UnregisteredByteCountWrite)
    TBufferFile wbuf(TBuffer::kWrite);
    UInt_t      outer = wbuf.WriteVersion(TNamed::Class(), kTRUE);
    {
-      UInt_t inner = wbuf.Length();
+      UInt_t inner = wbuf.Length64();
       wbuf.SetBufferOffset(inner + sizeof(UInt_t));
       wbuf << Version_t(1);
       wbuf << Int_t(42);
@@ -385,7 +385,7 @@ TEST(TBufferFile, UnregisteredByteCountWrite)
    wbuf << Int_t(43);
    wbuf.SetByteCount(outer, kTRUE);
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    UInt_t      s1, c1, s2, c2;
    Int_t       i1 = 0, i2 = 0;
    rbuf.ReadVersion(&s1, &c1, TNamed::Class());
@@ -408,8 +408,8 @@ TEST(TBufferFile, UnregisteredByteCountRead)
    TBufferFile wbuf(TBuffer::kWrite);
    n.Streamer(wbuf);
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
-   UInt_t      start = rbuf.Length();
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
+   UInt_t      start = rbuf.Length64();
    UInt_t      cnt;
    Version_t   v;
    rbuf >> cnt;
@@ -417,7 +417,7 @@ TEST(TBufferFile, UnregisteredByteCountRead)
    TNamed r;
    static_cast<TBuffer &>(rbuf).ReadClassBuffer(TNamed::Class(), &r, v, start, cnt & ~0x40000000u);
    EXPECT_STREQ(r.GetName(), "name");
-   EXPECT_EQ(rbuf.Length(), wbuf.Length());
+   EXPECT_EQ(rbuf.Length64(), wbuf.Length64());
 }
 
 // Legacy streamer peeking at the version and rewinding before ReadClassBuffer.
@@ -429,7 +429,7 @@ TEST(TBufferFile, PeekVersionAndRewind)
    n.Streamer(wbuf);
    wbuf.SetByteCount(outer, kTRUE);
 
-   TBufferFile rbuf(TBuffer::kRead, wbuf.Length(), wbuf.Buffer(), kFALSE);
+   TBufferFile rbuf(TBuffer::kRead, wbuf.Length64(), wbuf.Buffer(), kFALSE);
    UInt_t      s1, c1, s2, c2;
    rbuf.ReadVersion(&s1, &c1, TNamed::Class());
    rbuf.ReadVersion(&s2, &c2);
@@ -457,7 +457,7 @@ TEST(TBufferFile, UnsetNestedByteCountIsFatal)
 #ifndef R__HAS_64BIT_BUFSIZE
 #error "R__HAS_64BIT_BUFSIZE should be defined"
 #endif
-static_assert(std::is_same_v<decltype(std::declval<TBuffer &>().Length()), std::size_t>);
+static_assert(std::is_same_v<decltype(std::declval<TBuffer &>().Length64()), std::size_t>);
 static_assert(std::is_constructible_v<TBuffer::ByteCountWriter, TBuffer &, const TClass *>);
 static_assert(std::is_same_v<decltype(static_cast<Int_t (TObject::*)(const char *, Int_t, Long64_t) const>(&TObject::Write)),
                              Int_t (TObject::*)(const char *, Int_t, Long64_t) const>);
