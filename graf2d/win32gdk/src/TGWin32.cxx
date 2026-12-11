@@ -1129,7 +1129,7 @@ void TGWin32::CopyPixmap(int wid, int xpos, int ypos)
    gCws->CopyPixmap(wid, xpos, ypos);
 
    // TODO: maybe remove in ROOT7
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1279,7 +1279,7 @@ Int_t TGWin32::GetDoubleBuffer(int wid)
    if (fWindows.count(wid) == 0)
       return 0;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 
    if (gTws->IsNull())
       return -1;
@@ -1309,7 +1309,7 @@ void TGWin32::GetGeometry(int wid, int &x, int &y, unsigned int &w,
 
       if (fWindows.count(wid) == 0) return;
 
-      gTws = fWindows[wid].get();
+      gTws = fWindows.at(wid).get();
       gdk_window_get_geometry((GdkDrawable *) gTws->window, &x, &y,
                               &width, &height, &depth);
 
@@ -1389,7 +1389,7 @@ void TGWin32::GetTextExtent(UInt_t &w, UInt_t &h, wchar_t *mess)
 Window_t TGWin32::GetWindowID(int wid)
 {
    if (fWindows.count(wid) == 0) return 0;
-   return (Window_t) fWindows[wid]->window;
+   return (Window_t) fWindows.at(wid)->window;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1402,7 +1402,7 @@ void TGWin32::MoveWindow(Int_t wid, Int_t x, Int_t y)
 {
    if (fWindows.count(wid) == 0) return;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    if (gTws->IsNull())
       return;
 
@@ -1438,7 +1438,7 @@ Int_t TGWin32::AddWindowHandle()
 
    fWindows.emplace(maxid, std::make_shared<Win32Drawable>(maxid, *this));
 
-   auto ctxt = fWindows[maxid].get();
+   auto ctxt = fWindows.at(maxid);
    ctxt->fOpen = 1;
    ctxt->shared = 0;
    ctxt->drawing = nullptr;
@@ -1470,7 +1470,7 @@ Int_t TGWin32::OpenPixmap(unsigned int w, unsigned int h)
 
    int wid = AddWindowHandle();
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->ispixmap = 1;
 
    depth = gdk_visual_get_best_depth();
@@ -1508,7 +1508,7 @@ Int_t TGWin32::InitWindow(ULongptr_t win)
 
    int wid = AddWindowHandle();
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->ispixmap = 0;
 
    GdkWindow *wind = (GdkWindow *) win;
@@ -2019,7 +2019,7 @@ void TGWin32::RescaleWindow(int wid, unsigned int w, unsigned int h)
    if (fWindows.count(wid) == 0)
       return;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    if (gTws->IsNull())
       return;
 
@@ -2063,7 +2063,7 @@ int TGWin32::ResizePixmap(int wid, unsigned int w, unsigned int h)
 
    if (fWindows.count(wid) == 0) return 0;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 
    // don't do anything when size did not change
    //  if (gTws->width == wval && gTws->height == hval) return 0;
@@ -2106,7 +2106,7 @@ void TGWin32::ResizeWindow(Int_t wid)
 
    int xval = 0, yval = 0, wval = 0, hval = 0, depth = 0;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 
    auto win = (GdkWindow *) gTws->window;
    gdk_window_get_geometry(win, &xval, &yval,
@@ -2151,10 +2151,10 @@ void TGWin32::SelectWindow(int wid)
    if (fWindows.count(wid) == 0)
       return;
 
-   if (fWindows[wid]->IsNull())
+   if (fWindows.at(wid)->IsNull())
       return;
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
 
    if (gCws->clip && !gCws->ispixmap && !gCws->double_buffer) {
       GdkRectangle rect;
@@ -2207,7 +2207,7 @@ void TGWin32::SetClipOFF(int wid)
 {
    if (fWindows.count(wid) == 0) return;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    gTws->clip = 0;
 
    for (int i = 0; i < kMAXGC; i++)
@@ -2225,7 +2225,7 @@ void TGWin32::SetClipRegion(int wid, int x, int y, unsigned int w,
 {
    if (fWindows.count(wid) == 0) return;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    gTws->xclip = x;
    gTws->yclip = y;
    gTws->wclip = w;
@@ -2305,7 +2305,7 @@ void TGWin32::SetCursor(Int_t wid, ECursor cursor)
 {
    if (fWindows.count(wid) == 0) return;
 
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
    gdk_window_set_cursor((GdkWindow *)gTws->window, (GdkCursor *)fCursors[cursor]);
 }
 
@@ -2353,7 +2353,7 @@ void TGWin32::SetDoubleBuffer(int wid, int mode)
       if (fWindows.count(wid) == 0)
          return;
 
-      gTws = fWindows[wid].get();
+      gTws = fWindows.at(wid).get();
       if (gTws->IsNull())
          return;
 
@@ -2749,7 +2749,7 @@ void TGWin32::WritePixmap(int wid, unsigned int w, unsigned int h,
    hval = h;
 
    if (fWindows.count(wid) == 0) return;
-   gTws = fWindows[wid].get();
+   gTws = fWindows.at(wid).get();
 //   XWriteBitmapFile(fDisplay,pxname,(Pixmap)gTws->drawing,wval,hval,-1,-1);
 }
 
@@ -5782,7 +5782,7 @@ Int_t TGWin32::AddPixmap(Window_t pix, UInt_t w, UInt_t h)
 
    Int_t wid = AddWindowHandle();
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
    gCws->ispixmap = 1;
    gCws->window = newPix;
    gCws->drawing = gCws->window;
@@ -5801,7 +5801,7 @@ Int_t TGWin32::AddWindow(ULongptr_t qwid, UInt_t w, UInt_t h)
 {
    Int_t wid = AddWindowHandle();
 
-   gCws = fWindows[wid].get();
+   gCws = fWindows.at(wid).get();
 
    gCws->shared = true;
    gCws->ispixmap      = 0;
@@ -5833,7 +5833,7 @@ std::shared_ptr<TVirtualX::XDrawable> TGWin32::GetDrawable(Int_t wid)
 {
    if (wid < 0 || (fWindows.count(wid) == 0))
       return nullptr;
-   return fWindows[wid];
+   return fWindows.at(wid);
 }
 
 
