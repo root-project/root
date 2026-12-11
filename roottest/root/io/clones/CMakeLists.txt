@@ -11,7 +11,7 @@ ROOTTEST_GENERATE_DICTIONARY(libRtObjDict
 
 ROOTTEST_GENERATE_EXECUTABLE(tester
                              tester.C
-                             LIBRARIES Core RIO libRtObjDictlibgen
+                             LIBRARIES Core RIO libRtObjDict
                              FIXTURES_REQUIRED root-io-clones-RtObjDict-fixture
                              FIXTURES_SETUP root-io-clones-tester-fixture)
 

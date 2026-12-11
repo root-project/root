@@ -2,15 +2,14 @@ ROOTTEST_GENERATE_DICTIONARY(libIoBigEventGeneration
   Event.h
   LINKDEF EventLinkDef.h
   SOURCES IoBigEventGeneration.cxx
+  LIBRARIES Physics
   NO_ROOTMAP
   NO_CXXMODULE
   FIXTURES_SETUP root-io-bigevent-dict-fixture)
 
-target_link_libraries(libIoBigEventGenerationlibgen Physics)
-
 ROOTTEST_GENERATE_EXECUTABLE(IoBigEventGenerator
   IoBigEventGenerator.cxx
-  LIBRARIES Core RIO Net Tree Hist MathCore libIoBigEventGenerationlibgen
+  LIBRARIES Core RIO Net Tree Hist MathCore libIoBigEventGeneration
   FIXTURES_REQUIRED root-io-bigevent-dict-fixture
   FIXTURES_SETUP root-io-bigevent-generator-fixture)
 

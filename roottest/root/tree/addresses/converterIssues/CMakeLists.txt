@@ -2,10 +2,9 @@ ROOTTEST_GENERATE_DICTIONARY(ExtHit
                              ExtHit/ExtHitProjectHeaders.h
                              LINKDEF ExtHit/ExtHitLinkDef.h
                              SOURCES ExtHit/ExtHitProjectSource.cxx
+                             LIBRARIES Physics
                              NO_ROOTMAP NO_CXXMODULE
                              FIXTURES_SETUP root-tree-addresses-convertIssues-ExtHit-fixture)
-
-target_link_libraries(ExtHitlibgen Physics)
 
 ROOTTEST_ADD_TEST(ROOT8794
                   MACRO execROOT8794.C
