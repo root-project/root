@@ -172,8 +172,10 @@ protected:
          y  = 0;
       }
 
-      if (x+w > width)  w = width - x;
-      if (y+h > height) h = height - y;
+      if (x+w > width)
+         w = width - x;
+      if (y+h > height)
+         h = height - y;
 
       return (RXImage *)XGetImage((Display*)fX11.fDisplay, cws, x, y, w, h, AllPlanes, ZPixmap);
    }
@@ -234,6 +236,10 @@ public:
 
       // use malloc since Xlib will use free() in XDestroyImage
       xim->data = (char *) malloc(xim->bytes_per_line * h);
+      if (!xim->data) {
+         XDestroyImage(xim);
+         return;
+      }
       memset(xim->data, 0, xim->bytes_per_line * h);
 
       XGCValues values;
