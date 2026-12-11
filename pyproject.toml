@@ -2,9 +2,11 @@
 requires = ["scikit-build-core>=1.0"] # the dynamic metadata syntax below is a scikit-build-core 1.0 feature
 build-backend = "scikit_build_core.build"
 
+# Everything in ROOT that does not depend on the Python version, one wheel per platform.
+# The rest is in bindings/pyroot/root-cppjit
 [project]
 name = "root"
-dynamic = ["version"]
+dynamic = ["version", "dependencies"]
 requires-python = ">=3.11"
 maintainers = [
   {name = "Vincenzo Eduardo Padulano", email = "vincenzo.eduardo.padulano@cern.ch"}
@@ -12,9 +14,6 @@ maintainers = [
 description = "Analyzing petabytes of data, scientifically."
 readme = "README.md"
 license = {file = "LICENSE"}
-dependencies = [
-  "numpy",
-]
 
 # The wheel version is derived automatically from ROOT's version macros
 # in RVersion.hxx bumped every release, with a PEP 440 pre-release suffix
@@ -35,6 +34,11 @@ regex = '''(?sx)
 '''
 result = "{major}.{minor}.{patch}a1"
 
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.template"
+field = "dependencies"
+result = ["numpy", "root-cppjit=={project[version]}"]
+
 # Point backend to python packages and to explicitly use Ninja
 [tool.scikit-build]
 install.strip = false
@@ -42,10 +46,15 @@ wheel.packages = [
 	"bindings/pyroot/pythonizations/python/ROOT",
 	"bindings/pyroot/cppyy/cppyy/python/cppyy",
 ]
+# wheel tag for any Python 3: py3-none-<platform>
+wheel.py-api = "py3"
+# records the Python version of the build, it goes in the root-cppjit wheel
+wheel.exclude = ["ROOT/_python_version.py"]
 cmake.args = [
 	"-GNinja", 
 ]
 
+# Keep identical to bindings/pyroot/root-cppjit/pyproject.toml: both wheels come from the same CMake configuration
 [tool.scikit-build.cmake.define]
 # CMake install directories
 CMAKE_INSTALL_BINDIR = "ROOT/bin"
@@ -70,6 +79,9 @@ CMAKE_CXX_STANDARD="20"
 
 # Prevent CMake from producing its own .dist-info metadata
 _wheel_build="ON"
+
+# Leave the "python" install component out: it goes in the root-cppjit wheel
+_wheel_split="ON"
 
 # Explicitly list components that gminimal implicitly turns off as documentation
 # tpython is disabled for manylinux compatibility
