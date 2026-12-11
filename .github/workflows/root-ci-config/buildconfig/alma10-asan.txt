@@ -12,4 +12,4 @@ xrootd=ON
 roottest=ON
 testing=ON
 LSAN_OPTIONS=verbosity=1:log_threads=1
-ROOT_CTEST_CUSTOM_FLAGS=-E \(roottest-root-collection-DeleteWarning$\|roottest-root-io-evolution-fixarr2$\)
+ROOT_CTEST_CUSTOM_FLAGS=-E \(roottest-root-io-evolution-fixarr2$\)
