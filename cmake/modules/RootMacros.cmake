@@ -292,7 +292,7 @@ endfunction(ROOT_REPLACE_BUILD_INTERFACE)
 #---ROOT_GENERATE_TARGET_DICTIONARY( target OPTIONS opt1 opt2 ...)
 #
 # Creates the dictionary of a predefined CMake target defined following FILE_SET naming conventions:
-# linkDef for Linkdef*.h, HEADERS for public headers
+# linkDef for the Linkdef*.h file, HEADERS for public headers, not4dict_header_files will be excluded
 # <target> is the CMake target on which header file sets and link libraries have been defined
 # The output dictionary will be another CMake target called G__<target>, ie with G__ prepended.;
 # the macro creates (among other files) the dictionary source as G__<target>.cxx
@@ -1451,9 +1451,9 @@ endfunction()
 #---ROOT_INSTALL_TARGET(target)
 # Declare the install command for CMake target defined according to the following naming conventions
 # for FILE_SETS:
-# - linkDef for LinkDef*.h files
+# - linkDef for the LinkDef*.h file
 # - HEADERS for public headers
-# - not4dict_headers for public headers purposely excluded from dictionaries
+# - not4dict_header_files for public headers purposely excluded from dictionaries
 #---------------------------------------------------------------------------------------------------
 function(ROOT_INSTALL_TARGET target)
   install(TARGETS ${target}
@@ -1466,7 +1466,7 @@ function(ROOT_INSTALL_TARGET target)
     FILE_SET HEADERS
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
-    FILE_SET not4dict_headers
+    FILE_SET not4dict_header_files
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
     FILE_SET linkDef
