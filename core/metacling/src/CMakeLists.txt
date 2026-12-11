@@ -307,18 +307,57 @@ if(MSVC)
   set_property(TARGET Cling APPEND_STRING PROPERTY LINK_FLAGS "${cling_link_str} ${CLAD_LIBS}")
 endif()
 
-if(NOT APPLE AND NOT MSVC)
+# Symbols exported from libCling on Linux and macOS; everything else, in
+# particular the LLVM and Clang code linked statically into libCling, stays
+# internal. This prevents clashes with other copies of LLVM loaded in the same
+# process (e.g. by Julia, numba or Mesa), see
+# https://github.com/JuliaHEP/ROOT.jl/issues/17#issuecomment-882719292 and
+# https://github.com/root-project/root/issues/19889.
+# The list is independent of how interpreter/ or an external LLVM was compiled.
+# Names are given as in ELF (Itanium mangling) and may contain `*` wildcards;
+# the leading underscore of Mach-O symbol names is added below.
+set(cling_exported_symbols
+  # Looked up with dlsym() by TROOT::InitInterpreter().
+  CreateInterpreter
+  DestroyInterpreter
+  # Callbacks into TCling and TROOT; also used by rootcling.
+  TCling__*
+  TROOT__*
+  ROOT_rootcling_Driver
+  _Z26TCling__TEST_isInvalidDeclP11ClassInfo_t
+  # The cling runtime, called from JITted code: what cling marks
+  # CLING_LIB_EXPORT. Listing it rather than all of cling:: keeps ld64 from
+  # warning about every hidden inline cling function in the linked objects.
+  _ZN5cling5Value*
+  _ZNK5cling5Value*
+  _ZN5cling10printValue*
+  _ZN5cling6toUTF8*
+  _ZN5cling20valuePrinterInternal*
+  _ZN5cling7runtime*
+  cling_runtime_internal_throwIfInvalidPointer
+  # Entry point of the CppInterOp dispatch table, looked up with dlsym().
+  CppGetProcAddress
+)
+
+if(APPLE)
+  # ld64 hides every global symbol that does not match the list.
+  set(cling_exports_file ${CMAKE_CURRENT_BINARY_DIR}/libCling.exports)
+  list(TRANSFORM cling_exported_symbols PREPEND "_" OUTPUT_VARIABLE cling_exports_content)
+  list(JOIN cling_exports_content "\n" cling_exports_content)
+  file(CONFIGURE OUTPUT ${cling_exports_file} CONTENT "${cling_exports_content}\n" @ONLY)
+  target_link_options(Cling PRIVATE "LINKER:-exported_symbols_list,${cling_exports_file}")
+  set_target_properties(Cling PROPERTIES LINK_DEPENDS ${cling_exports_file})
+elseif(NOT MSVC)
   # Require the linker to resolve the symbol internally and prevent
-  # conflicts when linked with another software using also LLVM like in
-  # the problem reported for Julia in
-  # https://github.com/JuliaHEP/ROOT.jl/issues/17#issuecomment-882719292
-  # and by ALICE in https://github.com/root-project/root/issues/19889
-  # Only needed for Linux: Mac uses linker namespaces and  Windows explicit export/import
+  # conflicts when linked with another software using also LLVM.
+  # Only needed for Linux: Mac uses two-level namespaces and Windows explicit export/import
   target_link_libraries(Cling PRIVATE -Wl,-Bsymbolic)
-  # We compile with -fvisibility=hidden in interpreter/, but some symbols of
-  # instantiated templates remain. Use a version script to hide them.
-  target_link_libraries(Cling PRIVATE -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/libCling.script)
-  set_target_properties(Cling PROPERTIES LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/libCling.script)
+  set(cling_exports_file ${CMAKE_CURRENT_BINARY_DIR}/libCling.script)
+  list(JOIN cling_exported_symbols ";\n    " cling_exports_content)
+  file(CONFIGURE OUTPUT ${cling_exports_file}
+       CONTENT "{\n  global:\n    ${cling_exports_content};\n  local:\n    *;\n};\n" @ONLY)
+  target_link_libraries(Cling PRIVATE -Wl,--version-script=${cling_exports_file})
+  set_target_properties(Cling PROPERTIES LINK_DEPENDS ${cling_exports_file})
   # After inlining and hiding symbols, some of them are not referenced anymore
   # and can be collected by the linker, reducing the library size.
   target_link_libraries(Cling PRIVATE -Wl,--gc-sections)
