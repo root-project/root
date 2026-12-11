@@ -52,8 +52,8 @@ friend Bool_t operator> (const TTimeStamp &lhs, const TTimeStamp &rhs);
 friend Bool_t operator>=(const TTimeStamp &lhs, const TTimeStamp &rhs);
 
 private:
-   Int_t  fSec;      // seconds
-   Int_t  fNanoSec;  // nanoseconds
+   Long64_t fSec;    // seconds since EPOCH (64-bit: no year 2038 overflow)
+   Int_t    fNanoSec;  // nanoseconds
 
    void   NormalizeNanoSec();
 
@@ -63,11 +63,11 @@ public:
 
    // construction from timespec struct
    TTimeStamp(const timespec_t &ts) :
-      fSec(Int_t(ts.tv_sec)), fNanoSec(ts.tv_nsec) { NormalizeNanoSec(); }
+      fSec(ts.tv_sec), fNanoSec(ts.tv_nsec) { NormalizeNanoSec(); }
 
    // construction from time_t and separate nsec
    TTimeStamp(time_t t, Int_t nsec) :
-      fSec(Int_t(t)), fNanoSec(nsec) { NormalizeNanoSec(); }
+      fSec(t), fNanoSec(nsec) { NormalizeNanoSec(); }
 
    // construction from bits and pieces
    TTimeStamp(UInt_t year, UInt_t month,
@@ -101,15 +101,20 @@ public:
    void Set(UInt_t tloc, Bool_t isUTC, Int_t secOffset, Bool_t dosDate);
 
    // direct setters
-   void SetSec(Int_t sec) { fSec = sec; }
+   void SetSec(Long64_t sec) { fSec = sec; }
    void SetNanoSec(Int_t nsec) { fNanoSec = nsec; }
 
    timespec_t   GetTimeSpec() const
-      { timespec_t value = {fSec,fNanoSec}; return value; }
-   time_t       GetSec() const { return fSec; }
+      { timespec_t value; value.tv_sec = time_t(fSec); value.tv_nsec = fNanoSec; return value; }
+   time_t       GetSec() const { return time_t(fSec); }
    Int_t        GetNanoSec() const { return fNanoSec; }
 
-   Double_t     AsDouble() const { return fSec + 1e-9 * fNanoSec; }
+   // A double cannot hold fSec + fNanoSec at nanosecond precision.  Its
+   // smallest step is ~119 ns from 1987-01-05 to 2004-01-10, ~238 ns from
+   // 2004-01-10 to 2038-01-19, and ~477 ns from 2038-01-19 to 2106.  fSec and
+   // fNanoSec themselves are exact; use GetSec() and GetNanoSec() when full
+   // resolution is needed.
+   Double_t     AsDouble() const { return Double_t(fSec) + 1e-9 * fNanoSec; }
    Double_t     AsJulianDate() const { return (AsDouble()/86400.0 + 2440587.5); }
 
    // return stored time values converted to sidereal time
@@ -148,7 +153,7 @@ public:
    static Int_t   GetWeek(Int_t day, Int_t month, Int_t year);
    static Bool_t  IsLeapYear(Int_t year);
 
-   ClassDef(TTimeStamp,1)  //Encapsulates seconds and ns since EPOCH
+   ClassDef(TTimeStamp,2)  //Encapsulates seconds and ns since EPOCH
 };
 
 

@@ -30,11 +30,12 @@ hold a timespec struct; attempting to do so means the Streamer
 must be hand written.  Instead we have chosen to simply contain
 similar fields within the private area of this class.
 
-NOTE: the use of time_t (and its default implementation as a 32 int)
-      implies overflow conditions occurs somewhere around
-      `Jan 18, 19:14:07, 2038`.
-      If this experiment is still going when it becomes significant
-      someone will have to deal with it.
+NOTE: the seconds field fSec is a Long64_t (class version 2). Earlier
+      versions stored it as a 32-bit Int_t, which overflows at
+      `2038-01-19 03:14:07 UTC`. Objects written with version 1 are
+      converted automatically when read. On platforms where time_t is
+      still 32 bits, GetSec() and GetTimeSpec() can only return values
+      that fit in a time_t.
 */
 
 #include "TTimeStamp.h"
@@ -288,7 +289,7 @@ const Char_t *TTimeStamp::AsString(Option_t *option) const
 
    if (opt.Contains("2")) {
       // return string formatted as integer {sec,nsec}
-      snprintf(formatted[ibuffer], bufferSize, "{%d,%d}", fSec, fNanoSec);
+      snprintf(formatted[ibuffer], bufferSize, "{%lld,%d}", (long long)fSec, fNanoSec);
       return formatted[ibuffer];
    }
 
@@ -355,7 +356,7 @@ void TTimeStamp::Copy(TTimeStamp &ts) const
 UInt_t TTimeStamp::GetDate(Bool_t inUTC, Int_t secOffset,
                            UInt_t *year, UInt_t *month, UInt_t *day) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -377,7 +378,7 @@ UInt_t TTimeStamp::GetDate(Bool_t inUTC, Int_t secOffset,
 UInt_t TTimeStamp::GetTime(Bool_t inUTC, Int_t secOffset,
                            UInt_t *hour, UInt_t *min, UInt_t *sec) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -398,7 +399,7 @@ UInt_t TTimeStamp::GetTime(Bool_t inUTC, Int_t secOffset,
 
 Int_t TTimeStamp::GetDayOfYear(Bool_t inUTC, Int_t secOffset) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -419,7 +420,7 @@ Int_t TTimeStamp::GetDayOfYear(Bool_t inUTC, Int_t secOffset) const
 
 Int_t TTimeStamp::GetDayOfWeek(Bool_t inUTC, Int_t secOffset) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -439,7 +440,7 @@ Int_t TTimeStamp::GetDayOfWeek(Bool_t inUTC, Int_t secOffset) const
 
 Int_t TTimeStamp::GetMonth(Bool_t inUTC, Int_t secOffset) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -457,7 +458,7 @@ Int_t TTimeStamp::GetMonth(Bool_t inUTC, Int_t secOffset) const
 
 Int_t TTimeStamp::GetWeek(Bool_t inUTC, Int_t secOffset) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -485,7 +486,7 @@ Int_t TTimeStamp::GetWeek(Bool_t inUTC, Int_t secOffset) const
 
 Bool_t TTimeStamp::IsLeapYear(Bool_t inUTC, Int_t secOffset) const
 {
-   time_t atime = fSec + secOffset;
+   time_t atime = time_t(fSec + secOffset);
 #ifndef R__WIN32
    struct tm buf;
    struct tm *ptm = (inUTC) ? gmtime_r(&atime, &buf) : localtime_r(&atime, &buf);
@@ -570,7 +571,7 @@ void TTimeStamp::Set()
           * (unsigned __int64) (60 * 60 * 24)       // days
           * (unsigned __int64) (134774);            // # of days
 
-   fSec     = Int_t(time.QuadPart/(unsigned __int64) (1000*1000*10));
+   fSec     = Long64_t(time.QuadPart/(unsigned __int64) (1000*1000*10));
 #else
    struct timeval tp;
    gettimeofday(&tp, nullptr);
@@ -578,7 +579,8 @@ void TTimeStamp::Set()
    fNanoSec = tp.tv_usec*1000;
 #endif
 
-   static Int_t sec = 0, nsec = 0, fake_ns = 0;
+   static Long64_t sec = 0;
+   static Int_t nsec = 0, fake_ns = 0;
 
    R__LOCKGUARD2(gTimeMutex);
 
@@ -763,8 +765,8 @@ void TTimeStamp::NormalizeNanoSec()
 /// the tm struct.
 ///
 /// This version *DOESN'T* correctly handle values that can't be
-/// fit into a time_t (i.e. beyond year 2038-01-18 19:14:07, or
-/// before the start of Epoch).
+/// fit into a time_t, or dates before the start of Epoch. With a 64-bit
+/// time_t the year 2038 is no longer a limit.
 
 time_t TTimeStamp::MktimeFromUTC(tm_t *tmstruct)
 {
@@ -797,14 +799,19 @@ time_t TTimeStamp::MktimeFromUTC(tm_t *tmstruct)
    // Calculate seconds since the Epoch based on formula in
    // POSIX  IEEEE Std 1003.1b-1993 pg 22
 
-   Int_t utc_sec = tmstruct->tm_sec +
-                   tmstruct->tm_min*60 +
-                   tmstruct->tm_hour*3600 +
-                   tmstruct->tm_yday*86400 +
-                   (tmstruct->tm_year-70)*31536000 +
-                   ((tmstruct->tm_year-69)/4)*86400;
+   // The LL constants make the arithmetic 64-bit, so that years after 2038
+   // do not overflow an int. The century terms keep the leap-year rule
+   // correct past 2100.
+   Long64_t utc_sec = tmstruct->tm_sec +
+                      tmstruct->tm_min*60 +
+                      tmstruct->tm_hour*3600 +
+                      tmstruct->tm_yday*86400 +
+                      (tmstruct->tm_year-70)*31536000LL +
+                      ((tmstruct->tm_year-69)/4)*86400LL -
+                      ((tmstruct->tm_year-1)/100)*86400LL +
+                      ((tmstruct->tm_year+299)/400)*86400LL;
 
-   return utc_sec;
+   return time_t(utc_sec);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
