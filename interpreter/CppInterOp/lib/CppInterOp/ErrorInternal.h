@@ -66,6 +66,12 @@ struct alignas(16) ErrorSlice {
 // into a slice. Impl code returns llvm::Expected<T> with these on
 // the failure path; makeResult wraps them into Result<T>.
 
+// llvm::ErrorInfoBase is not dll-interface (C4275). HandleLLVMOptions
+// disables the warning only for standalone builds.
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4275)
+#endif
 class CPPINTEROP_API StatusError : public llvm::ErrorInfo<StatusError> {
 public:
   static char ID;
@@ -77,6 +83,9 @@ public:
   void log(llvm::raw_ostream& OS) const override;
   [[nodiscard]] std::error_code convertToErrorCode() const override;
 };
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 /// Allocate a fresh slice on the heap, refcount 0. Caller bumps the
 /// refcount on first use (the boundary translator does this when
