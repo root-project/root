@@ -12,6 +12,7 @@
 #include "RooAbsArg.h"
 #include "RooDataSet.h"
 #include "RooRandom.h"
+#include "RooUniformBinning.h"
 #include "RooFit/Detail/NormalizationHelpers.h"
 #include "RooFit/Evaluator.h"
 
@@ -23,6 +24,8 @@
 #include "gtest_wrapper.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 #include <memory>
 
 /// ROOT-8163
@@ -810,4 +813,12 @@ TEST(RooDataHist, SplitDataHistWithSumW2)
    data2.get(1);
    EXPECT_DOUBLE_EQ(data2.weightSquared(), data1.weightSquared(1));
    EXPECT_DOUBLE_EQ(data2.weightError(), data1.weightError());
+}
+
+TEST(RooDataHist, BinLookupAtUpperEdge)
+{
+   RooUniformBinning uniform(-3.125, 0.9375, 8);
+   EXPECT_EQ(uniform.binNumber(std::nextafter(uniform.highBound(), uniform.lowBound())), 7);
+   EXPECT_EQ(uniform.binNumber(uniform.highBound()), 7);
+   EXPECT_EQ(uniform.binNumber(std::numeric_limits<double>::quiet_NaN()), 7);
 }
