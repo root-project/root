@@ -54,6 +54,7 @@ protected:
    void wheelEvent(QWheelEvent* event) override;
    void enterEvent(QEnterEvent *event) override;
    void leaveEvent(QEvent *event) override;
+   void keyPressEvent(QKeyEvent *event) override;
 
    double scaledPosition(int p) { return (double) p * fQtScalingfactor; }
 
