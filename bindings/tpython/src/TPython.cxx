@@ -12,11 +12,9 @@
 #include <Python.h>
 
 // Bindings
-// cpyrt/API.h includes Python.h, which must be included before any standard
-// header
-#include "cpyrt/API.h"
 #include "TPython.h"
 #include "TPyClassGenerator.h"
+#include "CppJitAPI.h"
 #include "PyGILRAII.h"
 
 // ROOT
@@ -25,6 +23,7 @@
 #include "TObject.h"
 
 // Standard
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <cstdio>
@@ -477,7 +476,7 @@ Bool_t TPython::Bind(TObject *object, const char *label)
    // bind object in the main namespace
    TClass *klass = object->IsA();
    if (klass != 0) {
-      PyObjectRef bound{cppjit::cpyrt::Instance_FromVoidPtr((void *)object, klass->GetName())};
+      PyObjectRef bound{ROOT::Internal::CppJitAPI::Instance_FromVoidPtr((void *)object, klass->GetName(), false)};
 
       if (bound) {
          Bool_t bOk = PyDict_SetItemString(gMainDict, label, bound.get()) == 0;
@@ -519,7 +518,7 @@ Bool_t TPython::CPPInstance_Check(PyObject *pyobject)
    PyGILRAII gilRaii;
 
    // detailed walk through inheritance hierarchy
-   return cppjit::cpyrt::Instance_Check(pyobject);
+   return ROOT::Internal::CppJitAPI::Instance_Check(pyobject);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -534,7 +533,7 @@ Bool_t TPython::CPPInstance_CheckExact(PyObject *pyobject)
    PyGILRAII gilRaii;
 
    // direct pointer comparison of type member
-   return cppjit::cpyrt::Instance_CheckExact(pyobject);
+   return ROOT::Internal::CppJitAPI::Instance_CheckExact(pyobject);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -550,7 +549,7 @@ Bool_t TPython::CPPOverload_Check(PyObject *pyobject)
    PyGILRAII gilRaii;
 
    // detailed walk through inheritance hierarchy
-   return cppjit::cpyrt::Overload_Check(pyobject);
+   return ROOT::Internal::CppJitAPI::Overload_Check(pyobject);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -565,7 +564,7 @@ Bool_t TPython::CPPOverload_CheckExact(PyObject *pyobject)
    PyGILRAII gilRaii;
 
    // direct pointer comparison of type member
-   return cppjit::cpyrt::Overload_CheckExact(pyobject);
+   return ROOT::Internal::CppJitAPI::Overload_CheckExact(pyobject);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -580,7 +579,7 @@ void *TPython::CPPInstance_AsVoidPtr(PyObject *pyobject)
    PyGILRAII gilRaii;
 
    // get held object (may be null)
-   return cppjit::cpyrt::Instance_AsVoidPtr(pyobject);
+   return ROOT::Internal::CppJitAPI::Instance_AsVoidPtr(pyobject);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -596,5 +595,5 @@ PyObject *TPython::CPPInstance_FromVoidPtr(void *addr, const char *classname, Bo
 
    // perform cast (the call will check TClass and addr, and set python errors)
    // give ownership, for ref-counting, to the python side, if so requested
-   return cppjit::cpyrt::Instance_FromVoidPtr(addr, classname, python_owns);
+   return ROOT::Internal::CppJitAPI::Instance_FromVoidPtr(addr, classname, python_owns);
 }

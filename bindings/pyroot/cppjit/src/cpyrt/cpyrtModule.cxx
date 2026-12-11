@@ -27,6 +27,7 @@ namespace cppjit::cpyrt {
 void* Instance_AsVoidPtr(PyObject* pyobject);
 PyObject* Instance_FromVoidPtr(void* addr, const std::string& classname,
                                bool python_owns = false);
+PyObject* CreateCAPI();
 } // namespace cppjit::cpyrt
 #undef CPYRT_INTERNAL
 
@@ -1107,6 +1108,12 @@ PyObject* Init() {
   gAbrtException =
       PyErr_NewException((char*)"cppjit.ll.AbortSignal", cppfatal, nullptr);
   PyModule_AddObject(gThisModule, (char*)"AbortSignal", gAbrtException);
+
+  // function pointers of the C++ API, for code that does not link to cpyrt
+  PyObject* capi = CreateCAPI();
+  if (!capi)
+    return nullptr;
+  PyModule_AddObject(gThisModule, (char*)"capi", capi); // steals reference
 
   // gbl namespace is injected in cppjit.py
 

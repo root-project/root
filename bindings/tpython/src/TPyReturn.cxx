@@ -12,8 +12,8 @@
 #include <Python.h>
 
 // Bindings
-#include "cpyrt/API.h"
 #include "TPyReturn.h"
+#include "CppJitAPI.h"
 #include "PyGILRAII.h"
 
 // ROOT
@@ -22,6 +22,7 @@
 
 // Standard
 #include <stdexcept>
+#include <string>
 
 //______________________________________________________________________________
 //                        Python expression eval result
@@ -202,9 +203,9 @@ TPyReturn::operator void *() const
    if (fPyObject == Py_None)
       return nullptr;
 
-   if (cppjit::cpyrt::Instance_Check(fPyObject)) {
-      cppjit::cpyrt::Instance_SetCppOwns(fPyObject);
-      return cppjit::cpyrt::Instance_AsVoidPtr(fPyObject);
+   if (ROOT::Internal::CppJitAPI::Instance_Check(fPyObject)) {
+      ROOT::Internal::CppJitAPI::Instance_SetCppOwns(fPyObject);
+      return ROOT::Internal::CppJitAPI::Instance_AsVoidPtr(fPyObject);
    } else
       return fPyObject; // borrows reference
 }
