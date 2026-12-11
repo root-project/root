@@ -54,12 +54,14 @@ protected:
     void on_mouse_leave();
     bool on_mouse_scroll(double dx, double dy);
     bool on_my_query_tooltip(int x, int y, bool keyboard_tooltip, const Glib::RefPtr<Gtk::Tooltip>& tooltip);
+    bool on_key_pressed(guint keyval, guint keycode, Gdk::ModifierType state);
 
     sigc::signal<void(const char *)> m_status_changed;
 
     Glib::RefPtr<Gtk::GestureClick> m_click_gesture;
     Glib::RefPtr<Gtk::EventControllerMotion> m_motion_controller;
     Glib::RefPtr<Gtk::EventControllerScroll> m_scroll_controller;
+    Glib::RefPtr<Gtk::EventControllerKey> m_key_controller;
 };
 
 #endif
