@@ -509,6 +509,42 @@ TEST(ONNX, AvgPool)
    expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
 }
 
+TEST(ONNX, GlobalAveragePool2d)
+{
+   SofieReference ref = readReference("GlobalAveragePool2d");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "GlobalAveragePool2d", ref.f32("input0"));
+
+   expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
+}
+
+TEST(ONNX, GlobalMaxPool1d)
+{
+   SofieReference ref = readReference("GlobalMaxPool1d");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "GlobalMaxPool1d", ref.f32("input0"));
+
+   expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
+}
+
+TEST(ONNX, GlobalMaxPool2d)
+{
+   SofieReference ref = readReference("GlobalMaxPool2d");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "GlobalMaxPool2d", ref.f32("input0"));
+
+   expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
+}
+
+TEST(ONNX, GlobalMaxPool3d)
+{
+   SofieReference ref = readReference("GlobalMaxPool3d");
+
+   ASSERT_INCLUDE_AND_RUN(std::vector<float>, "GlobalMaxPool3d", ref.f32("input0"));
+
+   expectNear(output, ref.f32("output0"), DEFAULT_TOLERANCE);
+}
+
 TEST(ONNX, Pow)
 {
    SofieReference ref = readReference("Pow");

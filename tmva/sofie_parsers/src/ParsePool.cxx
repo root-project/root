@@ -16,6 +16,8 @@ ParserFuncSignature ParsePool = [](RModelParser_ONNX &parser, const onnx::NodePr
       op_mode = AveragePool;
    else if (nodeproto.op_type() == "GlobalAveragePool")
       op_mode = GlobalAveragePool;
+   else if (nodeproto.op_type() == "GlobalMaxPool")
+      op_mode = GlobalMaxPool;
 
    assert(op_mode != InvalidPool);
 

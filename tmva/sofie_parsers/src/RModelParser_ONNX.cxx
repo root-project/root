@@ -317,6 +317,7 @@ RModelParser_ONNX::RModelParser_ONNX() noexcept : fOperatorsMapImpl(std::make_un
    RegisterOperator("LSTM", ParseLSTM);
    RegisterOperator("AveragePool", ParsePool);
    RegisterOperator("GlobalAveragePool", ParsePool);
+   RegisterOperator("GlobalMaxPool", ParsePool);
    RegisterOperator("MaxPool", ParsePool);
    RegisterOperator("Relu", ParseRelu);
    RegisterOperator("Reshape", ParseReshape);

@@ -2033,6 +2033,45 @@ def make_Gemm_ConstantFolding_Shared():
     return _model(graph, opset=13, ir_version=13)
 
 
+def _global_pool_model(op_type, name, x_shape):
+    """GlobalAveragePool or GlobalMaxPool: every spatial dimension of the output is 1."""
+    y_shape = x_shape[:2] + [1] * (len(x_shape) - 2)
+    nodes = [
+        helper.make_node(op_type, ["X"], ["Y"]),
+    ]
+    graph = helper.make_graph(
+        nodes,
+        name,
+        inputs=[
+            _vi("X", FLOAT, x_shape),
+        ],
+        outputs=[
+            _vi("Y", FLOAT, y_shape),
+        ],
+    )
+    return _model(graph, opset=13, ir_version=8)
+
+
+def make_GlobalAveragePool2d():
+    """Ops: GlobalAveragePool"""
+    return _global_pool_model("GlobalAveragePool", "globalaveragepool2d_test", [2, 3, 4, 5])
+
+
+def make_GlobalMaxPool1d():
+    """Ops: GlobalMaxPool"""
+    return _global_pool_model("GlobalMaxPool", "globalmaxpool1d_test", [1, 2, 6])
+
+
+def make_GlobalMaxPool2d():
+    """Ops: GlobalMaxPool"""
+    return _global_pool_model("GlobalMaxPool", "globalmaxpool2d_test", [2, 3, 4, 5])
+
+
+def make_GlobalMaxPool3d():
+    """Ops: GlobalMaxPool"""
+    return _global_pool_model("GlobalMaxPool", "globalmaxpool3d_test", [1, 2, 3, 2, 2])
+
+
 def make_Greater():
     """Ops: Greater"""
     nodes = [
@@ -6576,6 +6615,10 @@ MODELS = {
     "GemmDynBias": make_GemmDynBias,
     "Gemm_ConstantFolding": make_Gemm_ConstantFolding,
     "Gemm_ConstantFolding_Shared": make_Gemm_ConstantFolding_Shared,
+    "GlobalAveragePool2d": make_GlobalAveragePool2d,
+    "GlobalMaxPool1d": make_GlobalMaxPool1d,
+    "GlobalMaxPool2d": make_GlobalMaxPool2d,
+    "GlobalMaxPool3d": make_GlobalMaxPool3d,
     "Greater": make_Greater,
     "GreaterOrEqual": make_GreaterOrEqual,
     "HardSigmoid": make_HardSigmoid,
@@ -7435,6 +7478,11 @@ TEST_INPUTS = {
     "Gelu": [f32([1.0, -2.0, 3.0, 0.5, -1.0, 2.0], (6,))],
     # N = 2 rows
     "GemmDynBias": [rand_f32(36, (2, 3)), rand_f32(37, (2, 4))],
+    "GlobalAveragePool2d": [rand_f32(53, (2, 3, 4, 5))],
+    # all values negative, so that a maximum starting from 0 would give a wrong result
+    "GlobalMaxPool1d": [f32(-np.arange(1.0, 13.0), (1, 2, 6))],
+    "GlobalMaxPool2d": [rand_f32(54, (2, 3, 4, 5))],
+    "GlobalMaxPool3d": [rand_f32(55, (1, 2, 3, 2, 2))],
     # Note: the second operand must produce a mix of true and false results,
     # otherwise a constant implementation would pass the test.
     "Greater": [
@@ -8352,6 +8400,13 @@ def _maxpool2d_reference(model, feeds):
     return [out]
 
 
+def _global_maxpool_reference(model, feeds):
+    """GlobalMaxPool; the ReferenceEvaluator reduces the wrong axes unless
+    the input is 4-D."""
+    x = feeds[model.graph.node[0].input[0]]
+    return [x.max(axis=tuple(range(2, x.ndim)), keepdims=True)]
+
+
 def _mean_reference(model, feeds):
     """Mean with multidirectional broadcasting; the ReferenceEvaluator fails
     to broadcast the inputs to a common shape."""
@@ -8470,6 +8525,8 @@ EXPECTED_OVERRIDES = {
     "RNNSequenceBatchwise": _recurrent_reference,
     "RNNClip": _recurrent_reference,
     "MaxPool2d_AsymPad": _maxpool2d_reference,
+    "GlobalMaxPool1d": _global_maxpool_reference,
+    "GlobalMaxPool3d": _global_maxpool_reference,
     "MeanMultidirectionalBroadcast": _mean_reference,
     "ConvTranspose2dOutputShape": _convtranspose_outputshape_reference,
     "ConvTransposeGroup2d": _convtranspose_group_reference,

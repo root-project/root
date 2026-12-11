@@ -112,6 +112,7 @@ std::vector<std::string> supportedOperators = parser.GetRegisteredOperators();
 - [x] Gather
 - [x] Gemm
 - [x] GlobalAveragePool
+- [x] GlobalMaxPool
 - [x] Greater
 - [x] GreaterOrEqual
 - [x] GRU

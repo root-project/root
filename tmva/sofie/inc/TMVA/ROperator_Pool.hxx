@@ -28,7 +28,13 @@ struct RAttributes_Pool {
    std::vector<size_t> strides;
 };
 
-enum PoolOpMode { InvalidPool, MaxPool, AveragePool, GlobalAveragePool };
+enum PoolOpMode {
+   InvalidPool,
+   MaxPool,
+   AveragePool,
+   GlobalAveragePool,
+   GlobalMaxPool
+};
 
 template<typename T>
 class ROperator_Pool final : public ROperator
@@ -209,10 +215,10 @@ public:
          throw
             std::runtime_error("TMVA SOFIE Pool Op input data tensor" + fNX + " is not of 3,4 or 5 dimensions");
       }
-       fDim = fShapeX.size() - 2;
-      // case of GlobalAveragePool. It is a pool case with kernel shape == image shape
-      if (fPoolMode == GlobalAveragePool) {
-         fPoolMode = AveragePool;
+      fDim = fShapeX.size() - 2;
+      // case of GlobalAveragePool and GlobalMaxPool. They are pool cases with kernel shape == image shape
+      if (fPoolMode == GlobalAveragePool || fPoolMode == GlobalMaxPool) {
+         fPoolMode = (fPoolMode == GlobalMaxPool) ? MaxPool : AveragePool;
          fAttrKernelShape.resize(3);
          fAttrKernelShape[0] = fShapeX[2];
          if (fDim > 1)
