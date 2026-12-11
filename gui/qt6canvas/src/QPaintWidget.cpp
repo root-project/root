@@ -14,14 +14,17 @@
 
 #include "TCanvas.h"
 #include "TROOT.h"
+#include "KeySymbols.h"
 
 #include <QtCore/QTimer>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMouseEvent>
 #include <QWheelEvent>
+#include <QKeyEvent>
 #include <QHelpEvent>
 #include <QCloseEvent>
+#include <QHash>
 
 #include <QToolTip>
 #include <QFont>
@@ -50,7 +53,8 @@ QPaintWidget::QPaintWidget(QWidget *parent) : QWidget(parent)
    setUpdatesEnabled(true);
    setMouseTracking(true);
 
-   setFocusPolicy(Qt::TabFocus);
+   //setFocusPolicy(Qt::TabFocus);
+   setFocusPolicy(Qt::StrongFocus);
    setCursor(Qt::CrossCursor);
 
    setAcceptDrops(true);
@@ -301,4 +305,116 @@ void QPaintWidget::leaveEvent(QEvent *event)
    QWidget::leaveEvent(event);
 
    fCanvas->HandleInput(kMouseLeave, 0, 0);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Extract key code from qt event
+
+EKeySym qtKeyToRootKey(const QKeyEvent *event)
+{
+   // 1. Handle printable 7-bit ASCII characters directly (preserves case & shifted symbols)
+   const QString text = event->text();
+   if (text.length() == 1) {
+      const ushort unicode = text.at(0).unicode();
+      if (unicode >= 0x20 && unicode <= 0x7e) {
+         return static_cast<EKeySym>(unicode);
+      }
+   }
+
+   // 2. Map non-printable and special keys
+   static const QHash<int, EKeySym> keyMap = {// Misc keys
+      {Qt::Key_Escape, kKey_Escape},
+      {Qt::Key_Tab, kKey_Tab},
+      {Qt::Key_Backtab, kKey_Backtab},
+      {Qt::Key_Backspace, kKey_Backspace},
+      {Qt::Key_Return, kKey_Return},
+      {Qt::Key_Enter, kKey_Enter},
+      {Qt::Key_Insert, kKey_Insert},
+      {Qt::Key_Delete, kKey_Delete},
+      {Qt::Key_Pause, kKey_Pause},
+      {Qt::Key_Print, kKey_Print},
+      {Qt::Key_SysReq, kKey_SysReq},
+
+      // Cursor movement
+      {Qt::Key_Home, kKey_Home},
+      {Qt::Key_End, kKey_End},
+      {Qt::Key_Left, kKey_Left},
+      {Qt::Key_Up, kKey_Up},
+      {Qt::Key_Right, kKey_Right},
+      {Qt::Key_Down, kKey_Down},
+      {Qt::Key_PageUp, kKey_PageUp},
+      {Qt::Key_PageDown, kKey_PageDown},
+
+      // Modifiers
+      {Qt::Key_Shift, kKey_Shift},
+      {Qt::Key_Control, kKey_Control},
+      {Qt::Key_Meta, kKey_Meta},
+      {Qt::Key_Alt, kKey_Alt},
+      {Qt::Key_CapsLock, kKey_CapsLock},
+      {Qt::Key_NumLock, kKey_NumLock},
+      {Qt::Key_ScrollLock, kKey_ScrollLock},
+
+      // Function keys
+      {Qt::Key_F1, kKey_F1},
+      {Qt::Key_F2, kKey_F2},
+      {Qt::Key_F3, kKey_F3},
+      {Qt::Key_F4, kKey_F4},
+      {Qt::Key_F5, kKey_F5},
+      {Qt::Key_F6, kKey_F6},
+      {Qt::Key_F7, kKey_F7},
+      {Qt::Key_F8, kKey_F8},
+      {Qt::Key_F9, kKey_F9},
+      {Qt::Key_F10, kKey_F10},
+      {Qt::Key_F11, kKey_F11},
+      {Qt::Key_F12, kKey_F12},
+      {Qt::Key_F13, kKey_F13},
+      {Qt::Key_F14, kKey_F14},
+      {Qt::Key_F15, kKey_F15},
+      {Qt::Key_F16, kKey_F16},
+      {Qt::Key_F17, kKey_F17},
+      {Qt::Key_F18, kKey_F18},
+      {Qt::Key_F19, kKey_F19},
+      {Qt::Key_F20, kKey_F20},
+      {Qt::Key_F21, kKey_F21},
+      {Qt::Key_F22, kKey_F22},
+      {Qt::Key_F23, kKey_F23},
+      {Qt::Key_F24, kKey_F24},
+      {Qt::Key_F25, kKey_F25},
+      {Qt::Key_F26, kKey_F26},
+      {Qt::Key_F27, kKey_F27},
+      {Qt::Key_F28, kKey_F28},
+      {Qt::Key_F29, kKey_F29},
+      {Qt::Key_F30, kKey_F30},
+      {Qt::Key_F31, kKey_F31},
+      {Qt::Key_F32, kKey_F32},
+      {Qt::Key_F33, kKey_F33},
+      {Qt::Key_F34, kKey_F34},
+      {Qt::Key_F35, kKey_F35}
+   };
+
+   if (keyMap.contains(event->key())) {
+      return keyMap.value(event->key());
+   }
+
+   // 3. Fallback for Ctrl+Letter combinations (where event->text() becomes an ASCII control code 0x01..0x1A)
+   const int key = event->key();
+   if (key >= Qt::Key_A && key <= Qt::Key_Z) {
+      const bool shift = event->modifiers() & Qt::ShiftModifier;
+      return static_cast<EKeySym>(shift ? key : (key + 0x20));
+   }
+   if (key >= 0x20 && key <= 0x7e) {
+      return static_cast<EKeySym>(key);
+   }
+
+   return kKey_Unknown;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Key event handler
+
+void QPaintWidget::keyPressEvent(QKeyEvent *event)
+{
+   auto keycode = qtKeyToRootKey(event);
+
+   fCanvas->HandleInput(kKeyPress, 0, keycode);
 }
