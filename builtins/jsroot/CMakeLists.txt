@@ -4,8 +4,8 @@
 # For the licensing terms see $ROOTSYS/LICENSE.
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
-set(ROOT_JSROOT_VERSION 194aa4ab2)
-set(ROOT_JSROOT_HASH "fc48a14a7210929e1402cc3bcb7c9157546690f10b6c61502fe20d7280f88366")
+set(ROOT_JSROOT_VERSION c22cd92e8)
+set(ROOT_JSROOT_HASH "990740cc7c08e17a5e252c0c643ed1ddc10753c0a498551ab2e1ae237f03c53e")
 # The GitHub release asset is named without the dots, JsRoot7120.tar.gz
 # string(REPLACE "." "" ROOT_JSROOT_VERSION_COMPACT ${ROOT_JSROOT_VERSION})
 
