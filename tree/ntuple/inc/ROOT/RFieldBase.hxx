@@ -52,6 +52,7 @@ namespace Internal {
 
 class RPageSink;
 class RPageSource;
+class RSimpleRecordReader;
 struct RFieldRepresentationModifier;
 struct RNTupleAttrEntry;
 
@@ -114,6 +115,7 @@ class RFieldBase {
    friend class ROOT::Detail::RRawPtrWriteEntry;               // to call Append()
    friend class ROOT::RNTupleAttrSetReader;                    // for field->Read() in LoadEntry()
    friend struct ROOT::Internal::RFieldRepresentationModifier; // used for unit tests
+   friend class ROOT::Internal::RSimpleRecordReader;           // to access the principal column of subfields
    friend void Internal::CallFlushColumnsOnField(RFieldBase &);
    friend void Internal::CallCommitClusterOnField(RFieldBase &);
    friend void Internal::CallConnectPageSinkOnField(RFieldBase &, ROOT::Internal::RPageSink &, ROOT::NTupleSize_t);
