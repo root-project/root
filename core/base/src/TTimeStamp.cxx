@@ -634,7 +634,9 @@ void TTimeStamp::Set(Int_t year, Int_t month, Int_t day,
    // which also normalizes the tm struct as a byproduct
    time_t utc_sec = (isUTC) ? MktimeFromUTC(&tmstruct) : mktime(&tmstruct);
 
-   if (utc_sec == bad_time_t)
+   // only mktime reports failure with -1; for MktimeFromUTC it is the valid
+   // time 1969-12-31 23:59:59 UTC
+   if (!isUTC && utc_sec == bad_time_t)
       Error("TTimeStamp::Set","mktime returned -1");
 
    fSec     = utc_sec;
