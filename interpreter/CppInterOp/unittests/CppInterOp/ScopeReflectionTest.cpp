@@ -1001,9 +1001,9 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetNamedWithUsing) {
   EXPECT_EQ(Cpp::GetNamed("f", ns_P), N_f)
       << "using namespace N; GetNamed(\"f\", P) should return N::f";
 
-  // Transitive using-directive ([namespace.udir]p3): names visible via
-  // the closure of using-directives, not just the first hop. Exercises
-  // UnqualUsingDirectiveSet::addUsingDirectives' transitive walk.
+  // Transitive using-directive ([namespace.qual]): a namespace that does
+  // not declare the name is searched through its using-directives, and
+  // so are the namespaces they nominate, not just the first hop.
   Interp->declare(R"(
     namespace P2 { using namespace N; }
     namespace Q  { using namespace P2; }
@@ -1016,8 +1016,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetNamedWithUsing) {
 
   // Ambiguous using-directives: two namespaces define the same name,
   // both made visible by sibling using-directives. GetNamed must
-  // collapse the ambiguity to nullptr (LookupResult2Decl returns -1
-  // for non-single results, GetNamed turns that into nullptr).
+  // collapse the ambiguity to nullptr (the qualified lookup finds both
+  // and GetNamed only returns a single result).
   Interp->declare(R"(
     namespace N3 { class C {}; }
     namespace AmbU { using namespace N; using namespace N3; }
@@ -1028,10 +1028,60 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetNamedWithUsing) {
       << "ambiguous using-directives must return nullptr, not silently "
          "pick one";
 
+  // Qualified lookup does not search the enclosing scopes
+  // ([namespace.qual]), also not when the namespace or one enclosing it
+  // has a using-directive: neither Encl::enclosing_z nor Encl::Inner::C
+  // is valid C++.
+  Interp->declare(R"(
+    int enclosing_z;
+    namespace Encl {
+      using namespace N;
+      int encl_y;
+      namespace Inner {}
+    }
+  )");
+  Cpp::DeclRef ns_Encl = Cpp::GetNamed("Encl");
+  ASSERT_TRUE(ns_Encl);
+  Cpp::DeclRef ns_Inner = Cpp::GetNamed("Inner", ns_Encl);
+  ASSERT_TRUE(ns_Inner);
+  EXPECT_EQ(Cpp::GetNamed("C", ns_Encl), N_C);
+  EXPECT_FALSE(Cpp::GetNamed("enclosing_z", ns_Encl));
+  EXPECT_FALSE(Cpp::GetNamed("enclosing_z", ns_Inner));
+  EXPECT_FALSE(Cpp::GetNamed("encl_y", ns_Inner));
+  EXPECT_FALSE(Cpp::GetNamed("C", ns_Inner));
+  EXPECT_FALSE(Cpp::GetScope("N", ns_Inner));
+
+  // A hidden friend is not found by qualified lookup, so HF::g names the
+  // one function declared at namespace scope, with or without a
+  // using-directive in the namespace. Two functions declared at
+  // namespace scope are an overload set, which GetNamed does not return.
+  Interp->declare(R"(
+    namespace HF {
+      void g(int);
+      void h(int);
+      void h(double);
+      struct A { friend void g(A); };
+    }
+    namespace HFU {
+      using namespace N;
+      void g(int);
+      struct A { friend void g(A); };
+    }
+  )");
+  for (const char* ns : {"HF", "HFU"}) {
+    Cpp::DeclRef hidden_friend_ns = Cpp::GetNamed(ns);
+    ASSERT_TRUE(hidden_friend_ns) << ns;
+    Cpp::DeclRef g = Cpp::GetNamed("g", hidden_friend_ns);
+    ASSERT_TRUE(g) << ns << "::g should not be hidden by the friend";
+    EXPECT_EQ(Cpp::GetFunctionSignature(Cpp::FuncRef(g.data)),
+              std::string("void ") + ns + "::g(int)");
+  }
+  EXPECT_FALSE(Cpp::GetNamed("h", Cpp::GetNamed("HF")));
+
   // Anonymous-namespace member visible at TU scope: Within=nullptr
-  // takes the TUScope short-circuit, which already runs unqualified
-  // lookup. Pin that the short-circuit still finds the name (the
-  // synthetic-scope path never runs here).
+  // takes the TUScope short-circuit, which runs unqualified lookup.
+  // Pin that the short-circuit still finds the name (the qualified
+  // retry never runs here).
   Interp->declare("namespace { int hidden_y = 42; }");
   EXPECT_TRUE(Cpp::GetNamed("hidden_y"))
       << "anonymous-namespace member should be visible at TU scope";
