@@ -1526,11 +1526,10 @@ void TypePrinter::printTagType(const TagType *T, raw_ostream &OS) {
       OS << ' ';
     }
   } else {
-    auto Keyword = T->getKeyword();
-    if (!Policy.SuppressTagKeyword && Keyword != ElaboratedTypeKeyword::None) {
-      OS << TypeWithKeyword::getKeywordName(Keyword);
-      OS << ' ';
+    OS << TypeWithKeyword::getKeywordName(T->getKeyword());
+    if (T->getKeyword() != ElaboratedTypeKeyword::None) {
       PrintedKindDecoration = true;
+      OS << ' ';
     }
   }
 
