@@ -985,6 +985,8 @@ void WriteShuffledNTuple(std::string_view ntupleName, std::string_view path)
    context = RNTupleSerializer::SerializeHeader(headerBuffer.get(), schemaDescriptor).Unwrap();
    writer->WriteNTupleHeader(headerBuffer.get(), context.GetHeaderSize(), context.GetHeaderSize());
 
+   nTupleDescriptorBuilder.BeginHeaderExtension();
+
    // Serialize and write pages
    auto serializePage = [&](std::uint32_t firstValue, std::uint32_t numberOfElements, bool addChecksum) {
       const std::size_t payloadBytes = std::size_t(numberOfElements) * 4; // kIndex32 -> 4 bytes/element
@@ -1045,18 +1047,18 @@ void WriteShuffledNTuple(std::string_view ntupleName, std::string_view path)
    {
       RClusterDescriptorBuilder builder;
       builder.ClusterId(2).FirstEntryIndex(200).NEntries(100);
-      builder.CommitColumnRange(4, 0, 0, makePageRange(4, {page7})).ThrowOnError();
+      builder.CommitColumnRange(4, 0, 0, makePageRange(4, {page8})).ThrowOnError();
       nTupleDescriptorBuilder.AddCluster(builder.MoveDescriptor().Unwrap()).ThrowOnError();
    }
    {
       RClusterDescriptorBuilder builder;
       builder.ClusterId(3).FirstEntryIndex(300).NEntries(100);
-      builder.CommitColumnRange(5, 0, 0, makePageRange(5, {page8})).ThrowOnError();
+      builder.CommitColumnRange(5, 0, 0, makePageRange(5, {page7})).ThrowOnError();
       nTupleDescriptorBuilder.AddCluster(builder.MoveDescriptor().Unwrap()).ThrowOnError();
    }
 
-   std::vector<ROOT::DescriptorId_t> clusterGroup0Clusters{0, 1, 3};
-   std::vector<ROOT::DescriptorId_t> clusterGroup1Clusters{2};
+   std::vector<ROOT::DescriptorId_t> clusterGroup0Clusters{0, 1, 2};
+   std::vector<ROOT::DescriptorId_t> clusterGroup1Clusters{3};
    std::vector<ROOT::DescriptorId_t> clusterGroup0PhysicalID, clusterGroup1PhysicalID;
 
    for (auto id : clusterGroup0Clusters)
@@ -1090,7 +1092,7 @@ void WriteShuffledNTuple(std::string_view ntupleName, std::string_view path)
          .PageListLength(clusterGroup0Size)
          .PageListLocator(clusterGroup0Location)
          .MinEntry(0)
-         .EntrySpan(400)
+         .EntrySpan(300)
          .NClusters(3);
       builder.AddSortedClusters(clusterGroup0Clusters);
       nTupleDescriptorBuilder.AddClusterGroup(builder.MoveDescriptor().Unwrap()).ThrowOnError();
@@ -1101,7 +1103,7 @@ void WriteShuffledNTuple(std::string_view ntupleName, std::string_view path)
       builder.ClusterGroupId(1)
          .PageListLength(clusterGroup1Size)
          .PageListLocator(clusterGroup1Location)
-         .MinEntry(200)
+         .MinEntry(300)
          .EntrySpan(100)
          .NClusters(1);
       builder.AddSortedClusters(clusterGroup1Clusters);
