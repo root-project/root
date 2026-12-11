@@ -757,6 +757,17 @@ void TTimeStamp::NormalizeNanoSec()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Integer division of a by b (b > 0), rounded toward minus infinity.
+/// The C++ operator "/" rounds toward zero, which gives the wrong leap-day
+/// count for dates before the Epoch.
+
+static Long64_t FloorDiv(Long64_t a, Long64_t b)
+{
+   Long64_t q = a / b;
+   return (a % b < 0) ? q - 1 : q;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Equivalent of standard routine "mktime" but
 /// using the assumption that tm struct is filled with UTC, not local, time.
 ///
@@ -765,8 +776,8 @@ void TTimeStamp::NormalizeNanoSec()
 /// the tm struct.
 ///
 /// This version *DOESN'T* correctly handle values that can't be
-/// fit into a time_t, or dates before the start of Epoch. With a 64-bit
-/// time_t the year 2038 is no longer a limit.
+/// fit into a time_t. Dates before the start of the Epoch give negative
+/// values. With a 64-bit time_t the year 2038 is no longer a limit.
 
 time_t TTimeStamp::MktimeFromUTC(tm_t *tmstruct)
 {
@@ -801,15 +812,16 @@ time_t TTimeStamp::MktimeFromUTC(tm_t *tmstruct)
 
    // The LL constants make the arithmetic 64-bit, so that years after 2038
    // do not overflow an int. The century terms keep the leap-year rule
-   // correct past 2100.
+   // correct past 2100. FloorDiv (not "/") is needed so that years before
+   // 1970 count their leap days correctly.
    Long64_t utc_sec = tmstruct->tm_sec +
                       tmstruct->tm_min*60 +
                       tmstruct->tm_hour*3600 +
                       tmstruct->tm_yday*86400 +
                       (tmstruct->tm_year-70)*31536000LL +
-                      ((tmstruct->tm_year-69)/4)*86400LL -
-                      ((tmstruct->tm_year-1)/100)*86400LL +
-                      ((tmstruct->tm_year+299)/400)*86400LL;
+                      FloorDiv(tmstruct->tm_year-69, 4)*86400LL -
+                      FloorDiv(tmstruct->tm_year-1, 100)*86400LL +
+                      FloorDiv(tmstruct->tm_year+299, 400)*86400LL;
 
    return time_t(utc_sec);
 }
