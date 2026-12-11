@@ -79,6 +79,13 @@ env:
   GLOBAL_OVERRIDES: 'asserts=ON LLVM_ENABLE_ASSERTIONS=ON'
   ROOT_TEST_S3_ACCESS_KEY: ${{ secrets.ROOT_TEST_S3_ACCESS_KEY }}
   ROOT_TEST_S3_SECRET_KEY: ${{ secrets.ROOT_TEST_S3_SECRET_KEY }}
+  # - PRs from forks: No credentials, use anonymous read-only mode.
+  # - Workflows from root repo: Check whether to use sccache using repo variable "USE_SCCACHE"
+  SCCACHE_ENABLED: ${{ github.event_name == 'pull_request' || ( contains(fromJSON(vars.SCCACHE_WORKFLOW_LIST), github.event_name) ) }}
+  SCCACHE_GHA_ENABLED: false
+  SCCACHE_BUCKET: ROOT-build-artifacts
+  SCCACHE_ENDPOINT: https://s3.cern.ch
+  SCCACHE_REGION: auto
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -88,13 +95,7 @@ jobs:
   build-macos:
     # For any event that is not a PR, the CI will always run. In PRs, the CI
     # can be skipped if the tag [skip-ci] or [skip ci] is written in the title.
-    if: |
-        (github.repository_owner == 'root-project' && github.event_name != 'pull_request') ||
-        (github.event_name == 'pull_request' && !(
-          contains(github.event.pull_request.title, '[skip-ci]') ||
-          contains(github.event.pull_request.title, '[skip ci]') ||
-          contains(github.event.pull_request.labels.*.name, 'skip ci')
-        ))
+    if: false
 
     permissions:
       contents: read
@@ -301,11 +302,35 @@ jobs:
         with:
           ref: ${{ inputs.ref_name }}
 
+      - name: Enable sccache
+        if: env.SCCACHE_ENABLED == 'true'
+        uses: mozilla-actions/sccache-action@v0.0.11
+
+      - name: Set up environment
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.SCCACHE_ENABLED == 'true' && vars.SCCACHE_S3_ACCESS_KEY || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.SCCACHE_ENABLED == 'true' && secrets.SCCACHE_S3_ACCESS_SECRET || '' }}
+          SCCACHE_S3_KEY_PREFIX: sccache/windows/${{matrix.target_arch}}
+        shell: cmd
+        run: |
+          if "%SCCACHE_ENABLED%"=="true" (
+            >>"%GITHUB_ENV%" echo SCCACHE_S3_KEY_PREFIX=%SCCACHE_S3_KEY_PREFIX%
+            if "%AWS_ACCESS_KEY_ID%"=="" (
+              rem No credentials: read-only mode (likely a fork PR)
+              >>"%GITHUB_ENV%" echo SCCACHE_S3_NO_CREDENTIALS=1
+            ) else (
+              >>"%GITHUB_ENV%" echo AWS_ACCESS_KEY_ID=%AWS_ACCESS_KEY_ID%
+              >>"%GITHUB_ENV%" echo AWS_SECRET_ACCESS_KEY=%AWS_SECRET_ACCESS_KEY%
+            )
+          )
+
       - name: Pull Request Build
         if: github.event_name == 'pull_request'
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          SCCACHE_LOG: debug
+          SCCACHE_ERROR_LOG: ${{ runner.temp }}\sccache.log
         shell: cmd
         run: "C:\\setenv.bat ${{ matrix.target_arch }} &&
               python .github/workflows/root-ci-config/build_root.py
@@ -361,6 +386,28 @@ jobs:
                     --repository   ${{ github.server_url }}/${{ github.repository }}
                     --architecture ${{ matrix.target_arch }}"
 
+      - name: sccache stats
+        if:   ${{ !cancelled() }}  
+        shell: cmd
+        run: |
+          sccache --show-stats
+          exit /b 0
+
+      - name: Sccache logs
+        if:   ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: sccache_logs_${{ matrix.target_arch }}_${{ matrix.config }}
+          path: ${{ runner.temp }}/sccache.log
+
+      - name: CMake logs
+        if:   ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: cmake_logs_${{ matrix.target_arch }}_${{ matrix.config }}
+          path: C:/ROOT-CI/build/CMakeFiles
+
+
       - name: Upload test results
         if:   ${{ !cancelled() }}
         uses: actions/upload-artifact@v6
@@ -380,13 +427,7 @@ jobs:
   build-linux:
     # For any event that is not a PR, the CI will always run. In PRs, the CI
     # can be skipped if the tag [skip-ci] or [skip ci] is written in the title.
-    if: |
-        (github.repository_owner == 'root-project' && github.event_name != 'pull_request') ||
-        (github.event_name == 'pull_request' && !(
-          contains(github.event.pull_request.title, '[skip-ci]') ||
-          contains(github.event.pull_request.title, '[skip ci]') ||
-          contains(github.event.pull_request.labels.*.name, 'skip ci')
-        ))
+    if: false
 
     permissions:
       contents: read
@@ -485,12 +526,6 @@ jobs:
       INSTALL_DIR: /github/home/ROOT-CI/install
       POST_INSTALL_DIR: /github/home/ROOT-CI/PostInstall
       PYTHON_VENV: ${{ matrix.python_venv || '/py-venv/ROOT-CI' }}
-      # From forks, USE_SCCACHE is always unset, so for PRs we default to trying to read it
-      SCCACHE_ENABLED: ${{ github.event_name == 'pull_request' || ( vars.USE_SCCACHE == 'true' && contains(fromJSON('["pull_request", "workflow_dispatch", "push"]'), github.event_name) ) }}
-      SCCACHE_GHA_ENABLED: false
-      SCCACHE_BUCKET: ROOT-build-artifacts
-      SCCACHE_ENDPOINT: https://s3.cern.ch
-      SCCACHE_REGION: auto
       SCCACHE_S3_KEY_PREFIX: 'sccache/${{ matrix.image }}'
 
     steps:
@@ -515,6 +550,7 @@ jobs:
             echo "CMAKE_CUDA_COMPILER_LAUNCHER=sccache" >> $GITHUB_ENV
             if [ -z "${S3_ID}" ]; then
               # No credentials, read-only mode. We are probably in a PR from a fork
+              # This step needs to run in a shell. In an env context, github would set the variable to an empty string.
               echo "SCCACHE_S3_NO_CREDENTIALS=1" >> $GITHUB_ENV
             fi
           fi

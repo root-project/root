@@ -16,6 +16,7 @@ Standalone usage:
 
 import argparse
 import collections
+import datetime
 import fnmatch
 import os
 import subprocess
@@ -57,7 +58,7 @@ ALLOWED_PATTERNS = (
 # ExternalProject keeps git clones of externals in the build tree.
 PRUNED_DIRS = (".git",)
 
-MAX_REPORTED = 100
+MAX_REPORTED = 50
 
 
 def snapshot(builddir: str) -> dict:
@@ -73,7 +74,7 @@ def snapshot(builddir: str) -> dict:
             except OSError:
                 continue  # vanished under us, or a dangling symlink
             key = os.path.relpath(path, builddir).replace(os.sep, "/")
-            fingerprints[key] = (stat.st_mtime_ns, stat.st_size)
+            fingerprints[key] = (stat.st_mtime, stat.st_size)
 
     return fingerprints
 
@@ -87,15 +88,15 @@ def compare(before: dict, after: dict) -> list:
 
     for path, fingerprint in after.items():
         if path not in before:
-            touched.append((path, "created"))
+            touched.append((path, "created", fingerprint[0]))
         elif before[path] != fingerprint:
-            touched.append((path, "modified"))
+            touched.append((path, "modified", fingerprint[0]))
 
     for path in before:
         if path not in after:
-            touched.append((path, "deleted"))
+            touched.append((path, "deleted", before[path][0]))
 
-    return sorted(entry for entry in touched if not is_allowed(entry[0]))
+    return sorted((entry for entry in touched if not is_allowed(entry[0])), key=lambda entry: entry[2])
 
 
 def ninja_explain(builddir: str) -> str:
@@ -135,7 +136,7 @@ def summarize(touched: list) -> list:
 
     counts = collections.Counter()
 
-    for path, _ in touched:
+    for path, _, _ in touched:
         name = path.rsplit("/", 1)[-1]
         stem, dot, extension = name.rpartition(".")
         counts["*." + extension if stem and dot else name] += 1
@@ -150,8 +151,9 @@ def report(builddir: str, touched: list) -> None:
 
     print(f"{len(touched)} file(s) were written by a build that had nothing to do:")
 
-    for path, what in touched[:MAX_REPORTED]:
-        print(f"  {what:<8}  {path}")
+    for path, what, mtime in touched[:MAX_REPORTED]:
+        isostring = datetime.datetime.fromtimestamp(mtime).isoformat(timespec='milliseconds')
+        print(f"  {what:<8}  {path}   {isostring}")
 
     if len(touched) > MAX_REPORTED:
         print(f"  ... and {len(touched) - MAX_REPORTED} more")

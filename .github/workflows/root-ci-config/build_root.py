@@ -43,6 +43,7 @@ WORKDIR = (os.environ['HOME'] + '/ROOT-CI') if not WINDOWS else 'C:/ROOT-CI'
 COMPRESSIONLEVEL = 1 if WINDOWS else 2
 
 def main():
+    print(os.environ)
     # openstack.enable_logging(debug=True)
 
     # used when uploading artifacts, calculate early since build times are inconsistent
@@ -519,6 +520,8 @@ def check_for_spurious_rebuilds(buildtype) -> bool:
 
     def rebuild() -> int:
         # Use `subprocess_with_capture` to exclude the redo/second build from the list of reproducing steps.
+        build_command = cmake_build_command(buildtype)
+        build_command = build_command.split('--')[0] + "-- '-v:detailed' > 'build.log'"
         return subprocess_with_capture(cmake_build_command(buildtype)).returncode
 
     try:
