@@ -25,7 +25,6 @@
 #include "TColor.h"
 #include "TPoint.h"
 #include "TTFhandle.h"
-#include "TMath.h"
 #include "TStorage.h"
 #include "TStyle.h"
 #include "TSystem.h"
@@ -178,13 +177,13 @@ void Win32Drawable::SetAttLine(const TAttLine &att)
    fWin32.SetColor(this, fGClist[kGCdash], att.GetLineColor());
 
    if (fAttLine.GetLineStyle() != att.GetLineStyle()) { //set style index only if different
-      if (att.GetLineStyle() <= 1)
+      if (att.GetLineStyle() <= 1) {
          dashList.clear();
-      else if (att.GetLineStyle() == 2)
+      } else if (att.GetLineStyle() == 2) {
          dashList = { 3, 3 };
-      else if (att.GetLineStyle() == 3)
+      } else if (att.GetLineStyle() == 3) {
          dashList = { 1, 2 };
-      else if (att.GetLineStyle() == 4) {
+      } else if (att.GetLineStyle() == 4) {
          dashList = { 3, 4, 1, 4} ;
       } else {
          TString st = (TString)gStyle->GetLineStyleString(att.GetLineStyle());
@@ -354,9 +353,10 @@ void Win32Drawable::CloseWindow()
 
 void Win32Drawable::UpdateWindow(Int_t mode)
 {
-   if (double_buffer)
+   if (double_buffer) {
       gdk_window_copy_area(window, fGClist[kGCpxmp], 0, 0,
                            drawing, 0, 0, width, height);
+   }
    fWin32.Update(mode);
 }
 
@@ -406,8 +406,10 @@ void Win32Drawable::SetOpacity(Int_t percent)
 {
    Int_t depth = gdk_visual_get_best_depth();
 
-   if ((depth <= 8) || (percent <= 0)) return;
-   if (percent > 100) percent = 100;
+   if ((depth <= 8) || (percent <= 0))
+      return;
+   if (percent > 100)
+      percent = 100;
 
    // get pixmap from server as image
    GdkImage *image = gdk_image_get((GdkDrawable*)drawing, 0, 0,
@@ -450,9 +452,9 @@ void Win32Drawable::SetOpacity(Int_t percent)
    XColor_t &bkgr = fWin32.GetColor(fAttFill.GetFillColor());
 
    for (std::size_t i = 0; i < orgcolors.size(); i++) {
-      xcol[i].red   = (UShort_t) TMath::Min((Int_t) xcol[i].red * (100 - percent) / 100  + bkgr.color.red * percent / 100, kBIGGEST_RGB_VALUE);
-      xcol[i].green = (UShort_t) TMath::Min((Int_t) xcol[i].green * (100 - percent) / 100  + bkgr.color.green * percent / 100, kBIGGEST_RGB_VALUE);
-      xcol[i].blue  = (UShort_t) TMath::Min((Int_t) xcol[i].blue * (100 - percent) / 100  + bkgr.color.blue * percent / 100, kBIGGEST_RGB_VALUE);
+      xcol[i].red   = (UShort_t) std::min((Int_t) xcol[i].red * (100 - percent) / 100  + bkgr.color.red * percent / 100, kBIGGEST_RGB_VALUE);
+      xcol[i].green = (UShort_t) std::min((Int_t) xcol[i].green * (100 - percent) / 100  + bkgr.color.green * percent / 100, kBIGGEST_RGB_VALUE);
+      xcol[i].blue  = (UShort_t) std::min((Int_t) xcol[i].blue * (100 - percent) / 100  + bkgr.color.blue * percent / 100, kBIGGEST_RGB_VALUE);
 
       auto ret = gdk_color_alloc((GdkColormap *)fWin32.fColormap, &xcol[i]);
 
@@ -495,7 +497,7 @@ void Win32Drawable::SetOpacity(Int_t percent)
 
 void Win32Drawable::CopyPixmap(Int_t wid, Int_t xpos, Int_t ypos)
 {
-   auto tws = fWin32.fWindows[wid];
+   auto tws = fWin32.fWindows.at(wid);
 
    gdk_window_copy_area(drawing, tws->fGClist[kGCpxmp], xpos, ypos, tws->drawing,
                         0, 0, tws->width, tws->height);
@@ -510,10 +512,10 @@ void Win32Drawable::CopyPixmap(Int_t wid, Int_t xpos, Int_t ypos)
 
 void Win32Drawable::DrawBox(int x1, int y1, int x2, int y2, TVirtualX::EBoxMode mode)
 {
-   Int_t x = TMath::Min(x1, x2);
-   Int_t y = TMath::Min(y1, y2);
-   Int_t w = TMath::Abs(x2 - x1);
-   Int_t h = TMath::Abs(y2 - y1);
+   Int_t x = std::min(x1, x2);
+   Int_t y = std::min(y1, y2);
+   Int_t w = std::abs(x2 - x1);
+   Int_t h = std::abs(y2 - y1);
 
    switch (mode) {
       case TVirtualX::kHollow:
@@ -833,7 +835,7 @@ void Win32Drawable::DrawTTFglyphs(Int_t x1, Int_t y1, TTFhandle &ttf, TVirtualX:
          // background kClear, i.e. transparent, we take as background color
          // the average of the rgb values of all pixels covered by this character
          if (mode == TVirtualX::kClear) {
-            const UInt_t ndots = TMath::Min((UInt_t) 50000, width * rows);
+            const UInt_t ndots = std::min((UInt_t) 50000, width * rows);
             std::vector<GdkColor> bcol(ndots);
             if (!bcol.size())
                return;
@@ -993,11 +995,8 @@ Int_t Win32Drawable::WriteGIF(const char *name)
    gdk_color_context_free(cc);
 
    UShort_t maxcol = 0;
-   for (std::size_t i = 0; i < ncolors; i++) {
-      maxcol = TMath::Max(maxcol, xcol[i].red);
-      maxcol = TMath::Max(maxcol, xcol[i].green);
-      maxcol = TMath::Max(maxcol, xcol[i].blue);
-   }
+   for (std::size_t i = 0; i < ncolors; i++)
+      maxcol = std::max({maxcol, xcol[i].red, xcol[i].green, xcol[i].blue});
    if (maxcol == 0)
       maxcol = 255;
 
