@@ -138,6 +138,12 @@ protected:
     * \note Only used by TTreeReaderOpaqueValue.
     */
    bool fOpaqueRead : 1;
+   /// Whether this TTreeReaderValueBase can safely read objects of the proxied type into external memory buffers.
+   ///
+   /// Currently, true by default and false only if the proxied branch is a TBranchObject stored in unsplit mode. In
+   /// such case, the branch could contain values of completely different types at every entry, rendering the bulk
+   /// reading cumbersome.
+   bool fSupportsBulkReading : 1;
    EReadStatus fReadStatus : 2;                ///< Read status of this data access
    ESetupStatus fSetupStatus = kSetupNotSetup; ///< Setup status of this data access
    TString fBranchName;                        ///< Name of the branch to read data from.
@@ -222,6 +228,12 @@ public:
 
    std::function<void(void *)> GetDeleter();
    void SetAddress(void *addr, void *addrOfAddr);
+
+   /// Signal whether this TTreeReaderUntypedValue can read values of the proxied branch into external memory buffers
+   ///
+   /// When wanting to read a bulk of values into an external memory buffer using the combination of GetContentSize,
+   /// GetDeleter, SetAddress, SetEntry, Get, one can first call this function to check whether that would be possible.
+   bool SupportsBulkReading() const { return fSupportsBulkReading; }
 
 protected:
    const char *GetDerivedTypeName() const final { return fElementTypeName.c_str(); }
