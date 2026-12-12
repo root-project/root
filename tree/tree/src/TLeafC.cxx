@@ -102,6 +102,8 @@ bool TLeafC::IncludeRange(TLeaf *input)
             this->SetMaximum( input->GetMaximum() );
         if (input->GetMinimum() < this->GetMinimum())
             this->SetMinimum( input->GetMinimum() );
+        if (this->GetMaximum() > fLen)
+            fLen = this->GetMaximum();
         return true;
     } else {
         return false;
