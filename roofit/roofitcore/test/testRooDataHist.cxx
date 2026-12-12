@@ -19,6 +19,7 @@
 
 #include "TH1D.h"
 #include "TH2D.h"
+#include "TH3D.h"
 #include "TMath.h"
 #include "TFile.h"
 
@@ -981,4 +982,71 @@ TEST(RooDataHist, InvalidBatchInterpolationRejectedBeforeEvaluation)
       x.setVal(points[i]);
       EXPECT_DOUBLE_EQ(batch[i], data.weight(obs, 3, true, false));
    }
+}
+
+TEST(RooDataHist, TwoDimensionalInterpolationChecksBothStencils)
+{
+   auto evalOrder5 = [](int nx, int ny) {
+      TH2D hist("hist", "", nx, 0., nx, ny, 0., ny);
+      for (int i = 1; i <= nx; ++i)
+         for (int j = 1; j <= ny; ++j)
+            hist.SetBinContent(i, j, 3.);
+      RooRealVar vx("x", "", 0.5 * nx, 0., nx);
+      RooRealVar vy("y", "", 0.5 * ny, 0., ny);
+      RooArgSet xy(vx, vy);
+      RooDataHist data("data", "", RooArgList(vx, vy), &hist);
+      return data.weight(xy, 5);
+   };
+
+   EXPECT_DOUBLE_EQ(evalOrder5(3, 3), 3.);
+   EXPECT_THROW(evalOrder5(2, 3), std::invalid_argument);
+   EXPECT_THROW(evalOrder5(3, 2), std::invalid_argument);
+}
+
+TEST(RooDataHist, UnsupportedDimensionsRetainNoInterpolationFallback)
+{
+   RooCategory category("category", "", {{"first", 0}, {"second", 1}});
+   RooArgSet categoryObs(category);
+   RooDataHist categoryData("categoryData", "", categoryObs);
+   categoryData.add(categoryObs, 5.);
+
+   TH3D hist("hist", "", 2, 0., 2., 2, 0., 2., 2, 0., 2.);
+   hist.Fill(1., 1., 1., 2.);
+   RooRealVar x("x", "", 1., 0., 2.);
+   RooRealVar y("y", "", 1., 0., 2.);
+   RooRealVar z("z", "", 1., 0., 2.);
+   RooArgSet xyz(x, y, z);
+   RooDataHist data("data", "", RooArgList(x, y, z), &hist);
+
+   RooHelpers::HijackMessageStream messages(RooFit::ERROR, RooFit::InputArguments);
+   const int order = 19;
+   EXPECT_EQ(categoryData.weight(categoryObs, order), 5.);
+   EXPECT_EQ(data.weight(xyz, order), 2.);
+   EXPECT_EQ(data.weightFast(xyz, order, false, false), 2.);
+   EXPECT_FALSE(messages.str().empty());
+}
+
+TEST(RooDataHist, InvalidScalarInterpolationRejectedBeforeEvaluation)
+{
+   TH1D hist("hist", "", 2, 0., 2.);
+   hist.SetBinContent(1, 0.25);
+   hist.SetBinContent(2, 1.);
+   RooRealVar x("x", "", 1., 0., 2.);
+   RooArgSet obs(x);
+   RooDataHist data("data", "", RooArgList(x), &hist);
+   constexpr int huge = std::numeric_limits<int>::max();
+
+   for (bool cdf : {false, true}) {
+      for (int order : {19, 20, huge}) {
+         EXPECT_THROW(data.weight(obs, order, true, cdf), std::invalid_argument);
+         EXPECT_THROW(data.weightFast(obs, order, true, cdf), std::invalid_argument);
+      }
+   }
+
+   for (int order : {4, 5}) {
+      EXPECT_THROW(data.weight(obs, order, true, false), std::invalid_argument);
+      EXPECT_THROW(data.weightFast(obs, order, true, false), std::invalid_argument);
+   }
+   EXPECT_NO_THROW(data.weight(obs, 3, true, false));
+   EXPECT_NO_THROW(data.weight(obs, 5, true, true));
 }
