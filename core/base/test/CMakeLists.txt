@@ -26,6 +26,8 @@ add_dependencies(CoreBaseTests root.exe)
 
 ROOT_ADD_GTEST(CoreEnvTests TEnvTests.cxx LIBRARIES Core)
 
+ROOT_ADD_GTEST(CoreEnvNoInterpreterTests TEnvNoInterpreterTests.cxx LIBRARIES Core)
+
 ROOT_ADD_GTEST(CoreErrorTests TErrorTests.cxx LIBRARIES Core)
 
 ROOT_ADD_GTEST(CoreSystemTests TSystemTests.cxx LIBRARIES Core)

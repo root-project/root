@@ -471,8 +471,13 @@ const char *TEnv::Getvalue(const char *name) const
       aname += "."; aname += name;
       er = Lookup(aname);
    }
-   if (er == nullptr && gSystem && gROOT) {
-      aname = gSystem->GetName(); aname += "."; aname += gROOT->GetName();
+   // Use gROOTLocal to avoid initializing the interpreter through gROOT.
+   // The TROOT name is not constant, as TApplication and TGApplication may change it.
+   TROOT *root = ROOT::Internal::gROOTLocal;
+   if (er == nullptr && gSystem && root) {
+      aname = gSystem->GetName();
+      aname += ".";
+      aname += root->GetName();
       aname += "."; aname += name;
       er = Lookup(aname);
    }
@@ -484,8 +489,10 @@ const char *TEnv::Getvalue(const char *name) const
       aname = gProgName; aname += "."; aname += name;
       er = Lookup(aname);
    }
-   if (er == nullptr && gROOT) {
-      aname = gROOT->GetName(); aname += "."; aname += name;
+   if (er == nullptr && root) {
+      aname = root->GetName();
+      aname += ".";
+      aname += name;
       er = Lookup(aname);
    }
    if (er == nullptr) {
