@@ -58,12 +58,13 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
                                                            TDictionary *dict /*= 0*/, bool opaqueRead)
    : fHaveLeaf(false),
      fHaveStaticClassOffsets(false),
+     fOpaqueRead(opaqueRead),
+     fSupportsBulkReading(true),
      fReadStatus(kReadNothingYet),
      fBranchName(branchname),
      fTreeReader(reader),
      fUserRequestedDict(dict),
-     fOnFileDict(nullptr),
-     fOpaqueRead(opaqueRead)
+     fOnFileDict(nullptr)
 {
    auto * cl = dynamic_cast<TClass *>(dict);
    using namespace ROOT::Internal::TEmulatedProxyHelpers;
@@ -79,6 +80,8 @@ ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(TTreeReader *reader /
 ROOT::Internal::TTreeReaderValueBase::TTreeReaderValueBase(const TTreeReaderValueBase &rhs)
    : fHaveLeaf(rhs.fHaveLeaf),
      fHaveStaticClassOffsets(rhs.fHaveStaticClassOffsets),
+     fOpaqueRead(rhs.fOpaqueRead),
+     fSupportsBulkReading(rhs.fSupportsBulkReading),
      fReadStatus(rhs.fReadStatus),
      fSetupStatus(rhs.fSetupStatus),
      fBranchName(rhs.fBranchName),
@@ -651,6 +654,12 @@ void ROOT::Internal::TTreeReaderValueBase::CreateProxy()
    // other fundamental types fUserRequestedDict must correspond to the on-file type information, otherwise the setup
    // of the TTreeReaderValueBase would fail before arriving here.
    fOnFileDict = branchActualType;
+
+   // We also take the chance to record information on whether the branch is a TBranchObject with split level 0, which
+   // cannot be read in bulk
+   if (dynamic_cast<TBranchObject *>(branch) && branch->GetSplitLevel() == 0) {
+      fSupportsBulkReading = false;
+   }
 
    if (!namedProxy) {
       // Search for the branchname, determine what it contains, and wire the
