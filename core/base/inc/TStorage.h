@@ -24,6 +24,8 @@
 // #include "RConfigure.h" // included via Rtypes.h
 #include "Rtypes.h"
 
+#include <atomic>
+
 typedef void (*FreeHookFun_t)(void*, void *addr, size_t);
 typedef void *(*ReAllocFun_t)(void*, size_t);
 typedef void *(*ReAllocCFun_t)(void*, size_t, size_t);
@@ -33,7 +35,7 @@ typedef char *(*ReAllocCharFun_t)(char*, size_t, size_t);
 class TStorage {
 
 private:
-   static size_t         fgMaxBlockSize;       // largest block allocated
+   static std::atomic<size_t> fgMaxBlockSize;  // largest block allocated
    static FreeHookFun_t  fgFreeHook;           // function called on free
    static void          *fgFreeHookData;       // data used by this function
    static ReAllocCFun_t  fgReAllocCHook;       // custom ReAlloc with length check
@@ -70,6 +72,7 @@ public:
    static void RemoveStat(void *p);
    static void PrintStatistics();
    static void SetMaxBlockSize(size_t size);
+   static void UpdateMaxBlockSize(size_t size);
    static void SetFreeHook(FreeHookFun_t func, void *data);
    static void SetReAllocHooks(ReAllocFun_t func1, ReAllocCFun_t func2);
    static void SetCustomNewDelete();
@@ -124,11 +127,6 @@ R__NEVER_INLINE void TStorage::UpdateIsOnHeap(volatile const UInt_t &uniqueID, v
    else
       bits = bits & ~kIsOnHeap;
 }
-
-
-inline size_t TStorage::GetMaxBlockSize() { return fgMaxBlockSize; }
-
-inline void TStorage::SetMaxBlockSize(size_t size) { fgMaxBlockSize = size; }
 
 inline FreeHookFun_t TStorage::GetFreeHook() { return fgFreeHook; }
 
