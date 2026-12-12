@@ -3446,6 +3446,28 @@ static bool R__UpdateLibFileForLinking(TString &lib)
    }
    return false;
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Check if the loaded library with the Mach-O header `mh` restricts which
+/// binaries may link against it (LC_SUB_CLIENT). The linker refuses to link
+/// any other binary against it, such as the libraries that ACLiC builds. An
+/// example is the libffi-trampolines.dylib of Apple's libffi, which is meant to
+/// be linked only by libffi itself and that Python loads via ctypes, from
+/// /usr/lib or from other installations of Apple's libffi, e.g. by Nix.
+
+static bool R__IsLinkingRestricted(const mach_header *mh)
+{
+   if (mh->magic != MH_MAGIC_64)
+      return false;
+   const char *ptr = reinterpret_cast<const char *>(mh) + sizeof(mach_header_64);
+   for (uint32_t iCmd = 0; iCmd < mh->ncmds; ++iCmd) {
+      auto cmd = reinterpret_cast<const load_command *>(ptr);
+      if (cmd->cmd == LC_SUB_CLIENT)
+         return true;
+      ptr += cmd->cmdsize;
+   }
+   return false;
+}
 #endif // R__MACOSX
 
 #if defined (R__LINUX) || defined (R__FBSD)
@@ -3524,7 +3546,7 @@ void TCling::UpdateListOfLoadedSharedLibraries()
       // Skip non-dylibs
       if (mh->filetype == MH_DYLIB) {
          if (const char* imageName = _dyld_get_image_name(imageIndex)) {
-            RegisterLoadedSharedLibrary(imageName);
+            RegisterLoadedSharedLibrary(imageName, !R__IsLinkingRestricted(mh));
          }
       }
 
@@ -3562,9 +3584,10 @@ void TCling::RegisterAutoLoadedLibrary(const char *libname)
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Register a new shared library name with the interpreter; add it to
-/// fSharedLibs.
+/// fSharedLibs, unless the linker refuses to link against it (`linkable` is
+/// false), because ACLiC links against all libraries in fSharedLibs.
 
-void TCling::RegisterLoadedSharedLibrary(const char* filename)
+void TCling::RegisterLoadedSharedLibrary(const char *filename, bool linkable)
 {
    // Ignore NULL filenames, aka "the process".
    if (!filename) return;
@@ -3575,6 +3598,9 @@ void TCling::RegisterLoadedSharedLibrary(const char* filename)
    if (!DLM->isLibraryLoaded(filename)) {
       DLM->loadLibrary(filename, true /*permanent*/, true /*resolved*/);
    }
+
+   if (!linkable)
+      return;
 
 #if defined(R__MACOSX)
    // Check that this is not a system library that does not exist on disk.

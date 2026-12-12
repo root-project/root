@@ -640,7 +640,7 @@ private: // Private Utility Functions and Classes
    void Execute(TMethod*, TObjArray*, int* /*error*/ = nullptr) final {}
 
    void UpdateListOfLoadedSharedLibraries();
-   void RegisterLoadedSharedLibrary(const char* name);
+   void RegisterLoadedSharedLibrary(const char *name, bool linkable = true);
    void AddFriendToClass(clang::FunctionDecl*, clang::CXXRecordDecl*) const;
 
    std::map<std::string, llvm::StringRef> fPendingRdicts;
