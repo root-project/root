@@ -84,8 +84,6 @@ void TStorage::UpdateMaxBlockSize(size_t size)
    }
 }
 
-
-
 //------------------------------------------------------------------------------
 
 static const char *gSpaceErr = "storage exhausted";
@@ -103,8 +101,6 @@ static Int_t    gTraceCapacity = 10, gTraceIndex = 0,
 ROOT::Internal::FreeIfTMapFile_t *ROOT::Internal::gFreeIfTMapFile = nullptr;
 ROOT::Internal::GetMapFileMapllocDesc_t *ROOT::Internal::gGetMapFileMallocDesc = nullptr;
 void *ROOT::Internal::gMmallocDesc = nullptr; //is used and set in TMapFile
-
-
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Register a memory allocation operation. If desired one can trap an
