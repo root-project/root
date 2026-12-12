@@ -786,11 +786,10 @@ if (daos)
 endif()
 
 #---Check for TBB---------------------------------------------------------------------
-if(imt AND NOT builtin_tbb)
+if(imt AND NOT builtin_tbb AND TARGET TBB::tbb)
+  target_compile_definitions(TBB::tbb INTERFACE TBB_SUPPRESS_DEPRECATED_MESSAGES=1)
   if(MSVC)
-    set(TBB_CXXFLAGS "-D__TBB_NO_IMPLICIT_LINKAGE=1 -DTBB_SUPPRESS_DEPRECATED_MESSAGES=1")
-  else()
-    set(TBB_CXXFLAGS "-DTBB_SUPPRESS_DEPRECATED_MESSAGES=1")
+    target_compile_definitions(TBB::tbb INTERFACE __TBB_NO_IMPLICIT_LINKAGE=1)
   endif()
 endif()
 

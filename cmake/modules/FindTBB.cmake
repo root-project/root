@@ -43,6 +43,17 @@
 
 INCLUDE (FindPackageHandleStandardArgs)
 
+# Prefer the CMake package configuration shipped with TBB. It defines TBB::tbb
+# as a SHARED imported target, which is needed for CMake to record TBB in the
+# IMPORTED_LINK_DEPENDENT_LIBRARIES of the exported ROOT libraries.
+find_package(TBB ${TBB_FIND_VERSION} CONFIG QUIET)
+if(TBB_FOUND)
+  get_target_property(TBB_INCLUDE_DIRS TBB::tbb INTERFACE_INCLUDE_DIRECTORIES)
+  set(TBB_LIBRARIES TBB::tbb)
+  find_package_handle_standard_args(TBB CONFIG_MODE)
+  return()
+endif()
+
 IF (CMAKE_VERSION VERSION_GREATER 2.8.7)
   SET (_TBB_CHECK_COMPONENTS FALSE)
 ELSE (CMAKE_VERSION VERSION_GREATER 2.8.7)
@@ -304,8 +315,4 @@ if(TBB_FOUND)
   set_target_properties(TBB::tbb PROPERTIES
     IMPORTED_LOCATION ${TBB_LIBRARY}
     INTERFACE_INCLUDE_DIRECTORIES ${TBB_INCLUDE_DIR})
-  target_compile_definitions(TBB::tbb INTERFACE TBB_SUPPRESS_DEPRECATED_MESSAGES=1)
-  if(MSVC)
-    target_compile_definitions(TBB::tbb INTERFACE __TBB_NO_IMPLICIT_LINKAGE=1)
-  endif()
 endif()

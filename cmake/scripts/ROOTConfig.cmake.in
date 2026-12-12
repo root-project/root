@@ -106,6 +106,11 @@ include(CMakeFindDependencyMacro)
 if(ROOT_minuit2_mpi_FOUND)
   find_dependency(MPI)
 endif()
+# TBB is a private dependency of some ROOT libraries; the target is needed so
+# that consumers' linkers can find libtbb when linking against them.
+if(ROOT_imt_FOUND AND NOT ROOT_builtin_tbb_FOUND AND NOT TARGET TBB::tbb)
+  find_package(TBB QUIET)
+endif()
 if(ROOT_minuit2_omp_FOUND)
   find_dependency(OpenMP)
   find_dependency(Threads)
