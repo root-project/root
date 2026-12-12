@@ -790,6 +790,11 @@ void TFile::Init(Bool_t create)
       // buffer_keyloc is the start of the key record.
       char *buffer_keyloc = nullptr;
 
+      if (fNbytesName < 10 || fNbytesName > 10000) {
+         Error("Init", "cannot read directory info of file %s", GetName());
+         delete[] header;
+         goto zombie;
+      }
       Int_t nbytes = fNbytesName + TDirectoryFile::Sizeof();
       if ( (nbytes + fBEGIN) > fEND) {
          // humm fBEGIN is wrong ....
@@ -845,10 +850,15 @@ void TFile::Init(Bool_t create)
       } else {
          buffer_keyloc += 2*sizeof(Int_t)+2*sizeof(Short_t)+2*sizeof(Int_t);
       }
+      // The key strings precede the directory record, which ends at buffer.
       TString cname;
-      cname.ReadBuffer(buffer_keyloc);
-      cname.ReadBuffer(buffer_keyloc); // fName.ReadBuffer(buffer); file may have been renamed
-      fTitle.ReadBuffer(buffer_keyloc);
+      if (!cname.ReadBuffer(buffer_keyloc, buffer - buffer_keyloc) ||
+          !cname.ReadBuffer(buffer_keyloc, buffer - buffer_keyloc) || // file may have been renamed
+          !fTitle.ReadBuffer(buffer_keyloc, buffer - buffer_keyloc)) {
+         Error("Init", "cannot read directory info of file %s", GetName());
+         delete[] header;
+         goto zombie;
+      }
       delete [] header;
       if (fNbytesName < 10 || fNbytesName > 10000) {
          Error("Init","cannot read directory info of file %s", GetName());
