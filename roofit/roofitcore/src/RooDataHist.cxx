@@ -72,8 +72,13 @@ See RooAbsDataHelper, rf408_RDataFrameToRooFit.C
 #include "TBuffer.h"
 #include "Math/Util.h"
 
-#include <string>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
 #include <ostream>
+#include <stdexcept>
+#include <string>
 
 using std::string, std::ostream;
 
@@ -1327,14 +1332,121 @@ void RooDataHist::interpolateLinear(double* output, std::span<const double> xVal
   }
 }
 
+namespace {
+// RooMath uses one-based indexing into 20-element work arrays.
+constexpr int maxInterpolationOrder = 18;
+
+void validateInterpolationOrder(int order)
+{
+   if (order > maxInterpolationOrder)
+      throw std::invalid_argument("RooDataHist: interpolation order exceeds the maximum of 18");
+}
+
+void validateMirroredStencil(int nBins, int order)
+{
+   // Each real bin can be reflected once on either side.
+   if (nBins < order / 2 + 1)
+      throw std::invalid_argument("RooDataHist: interpolation stencil exceeds mirrored histogram");
+}
+} // namespace
+
+/// Match interpolateDim() for the stencil and its boundary conditions, and
+/// RooMath::interpolate(xa, ya, n, x) for the nearest-node Neville recurrence.
+/// Consecutive events occupy adjacent lanes in each row.
+void RooDataHist::interpolateHigherOrder(double *output, std::span<const double> xVals, int order,
+                                         bool correctForBinSize, bool cdfBoundaries) const
+{
+   auto const &binning = *_lvbins[0];
+   const std::ptrdiff_t nBins = binning.numBins();
+   const std::ptrdiff_t before = order / 2 + 1;
+   const std::ptrdiff_t after = order - order / 2;
+   assert(cdfBoundaries || nBins >= before);
+
+   // Extend the table once per batch using the scalar path's boundary convention.
+   struct Node {
+      double x, y;
+   };
+   std::vector<Node> table(before + nBins + after);
+   auto *bins = table.data() + before;
+   for (std::ptrdiff_t i = 0; i < nBins; ++i)
+      bins[i] = {binning.binCenter(i), correctForBinSize ? _wgt[i] / _binv[i] : _wgt[i]};
+   for (std::ptrdiff_t i = 0; i < before; ++i)
+      bins[-1 - i] =
+         cdfBoundaries ? Node{binning.lowBound() - i * 1e-10, 0.} : Node{2 * binning.lowBound() - bins[i].x, bins[i].y};
+   for (std::ptrdiff_t i = 0; i < after; ++i)
+      bins[nBins + i] = cdfBoundaries ? Node{binning.highBound() + (i + 1) * 1e-10, 1.}
+                                      : Node{2 * binning.highBound() - bins[nBins - 1 - i].x, bins[nBins - 1 - i].y};
+
+   constexpr std::size_t blockSize = 32;
+   struct Row {
+      std::array<double, blockSize> dx, c, d;
+   };
+   std::array<Row, maxInterpolationOrder + 1> workspace;
+   const std::span<Row> rows{workspace.data(), static_cast<std::size_t>(order) + 1};
+   for (std::size_t base = 0; base < xVals.size(); base += blockSize) {
+      const std::span<const double> block{xVals.data() + base, std::min(blockSize, xVals.size() - base)};
+      const auto count = block.size();
+      std::array<int, blockSize> bin{};
+      binning.binNumbers(block.data(), bin.data(), count);
+      std::array<std::ptrdiff_t, blockSize> first;
+      std::array<std::size_t, blockSize> nearest{};
+      std::array<double, blockSize> result;
+      std::array<bool, blockSize> degenerate{};
+      for (std::size_t e = 0; e < count; ++e) {
+         const auto center = bin[e];
+         first[e] = static_cast<std::ptrdiff_t>(center) - order / 2 - (block[e] < bins[center].x);
+      }
+      for (std::size_t j = 0; j < rows.size(); ++j) {
+         auto &row = rows[j];
+         for (std::size_t e = 0; e < count; ++e) {
+            const auto node = (bins + first[e])[j];
+            row.dx[e] = node.x - block[e];
+            row.c[e] = row.d[e] = node.y;
+            if (std::abs(row.dx[e]) < std::abs(rows[nearest[e]].dx[e]))
+               nearest[e] = j;
+         }
+      }
+      for (std::size_t e = 0; e < count; ++e)
+         result[e] = rows[nearest[e]].c[e];
+
+      for (std::size_t level = 1; level < rows.size(); ++level) {
+         const auto remaining = rows.size() - level;
+         for (std::size_t j = 0; j < remaining; ++j) {
+            auto &row = rows[j];
+            for (std::size_t e = 0; e < count; ++e) {
+               const double lo = row.dx[e];
+               const double hi = rows[j + level].dx[e];
+               const double den = lo - hi;
+               degenerate[e] |= den == 0.;
+               const double slope = (rows[j + 1].c[e] - row.d[e]) / (den == 0. ? 1. : den);
+               row.d[e] = hi * slope;
+               row.c[e] = lo * slope;
+            }
+         }
+         for (std::size_t e = 0; e < count; ++e) {
+            auto &pos = nearest[e];
+            if (2 * pos < remaining)
+               result[e] += rows[pos].c[e];
+            else
+               result[e] += rows[--pos].d[e];
+         }
+      }
+      for (std::size_t e = 0; e < count; ++e) {
+         if (degenerate[e])
+            coutE(Eval) << "RooDataHist::weights: zero distance between interpolation points" << std::endl;
+         output[base + e] = degenerate[e] ? 0. : result[e];
+      }
+   }
+}
 
 ////////////////////////////////////////////////////////////////////////////////
-/// A vectorized version of RooDataHist::weight() for one dimensional histograms
-/// with up to one dimensional interpolation.
+/// Evaluate a batch of weights for a one-dimensional histogram.
 /// \param[out] output An array of weights corresponding the values in xVals.
 /// \param[in] xVals An array of coordinates for which the weights should be
 ///                  calculated.
-/// \param[in] intOrder Interpolation order; 0th and 1st order are supported.
+/// \param[in] intOrder Interpolation order, up to 18.
+/// \throws std::invalid_argument if the order exceeds 18 or, for orders
+/// above two, the mirrored stencil extends beyond the histogram.
 /// \param[in] correctForBinSize Enable the inverse bin volume correction factor.
 /// \param[in] cdfBoundaries Enable the special boundary condition for a cdf:
 ///                          Underflow bins are assumed to have weight zero and
@@ -1344,6 +1456,17 @@ void RooDataHist::interpolateLinear(double* output, std::span<const double> xVal
 
 void RooDataHist::weights(double* output, std::span<double const> xVals, int intOrder, bool correctForBinSize, bool cdfBoundaries)
 {
+   validateInterpolationOrder(intOrder);
+   if (intOrder > 2 && !cdfBoundaries)
+      validateMirroredStencil(_lvbins[0]->numBins(), intOrder);
+   if (xVals.empty())
+      return;
+   if (intOrder < 0) {
+      coutE(InputArguments) << "RooDataHist::weights(" << GetName() << "): interpolation order must be non-negative"
+                            << std::endl;
+      intOrder = 1;
+   }
+
   auto const nEvents = xVals.size();
 
   if (intOrder == 0) {
@@ -1366,11 +1489,7 @@ void RooDataHist::weights(double* output, std::span<double const> xVals, int int
     interpolateQuadratic(output, xVals, correctForBinSize, cdfBoundaries);
   }
   else {
-    // Higher dimensional scenarios not yet implemented
-    coutE(InputArguments) << "RooDataHist::weights(" << GetName() << ") interpolation in "
-                          << intOrder << " dimensions not yet implemented" << std::endl ;
-    // Fall back to 1st order interpolation
-    weights(output, xVals, 1, correctForBinSize, cdfBoundaries);
+     interpolateHigherOrder(output, xVals, intOrder, correctForBinSize, cdfBoundaries);
   }
 }
 
