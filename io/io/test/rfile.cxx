@@ -3,6 +3,7 @@
 
 #include <TFile.h>
 #include <TH1D.h>
+#include <TKey.h>
 #include <TRandom3.h>
 #include <TROOT.h>
 #include <TSystem.h>
@@ -981,4 +982,43 @@ TEST(RFile, GetHeader)
    EXPECT_EQ(header.GetBEGIN(), 100);
    EXPECT_EQ(header.GetCompression(), RFile::RRecreateOptions().fCompressionSettings);
    EXPECT_EQ(header.GetVersion(), gROOT->GetVersionInt());
+}
+
+// Covers GitHub issue #24570
+TEST(RFile, PutWithTitleKeyConsistency)
+{
+   FileRaii fileGuard("test_rfile_put_title_keylen.root");
+
+   {
+      auto file = RFile::Recreate(fileGuard.GetPath());
+      TNamed obj("obj", "my object title");
+      file->Put(obj);
+   }
+
+   TFile f(fileGuard.GetPath().c_str());
+   auto *key = static_cast<TKey *>(f.GetListOfKeys()->FindObject("obj"));
+   ASSERT_NE(key, nullptr);
+   EXPECT_STREQ(key->GetTitle(), "my object title");
+   EXPECT_EQ(key->GetKeylen(), key->Sizeof());
+
+   std::vector<char> buf(key->GetKeylen());
+   f.Seek(key->GetSeekKey());
+   f.ReadBuffer(buf.data(), buf.size());
+
+   TKey record(&f);
+   char *p = buf.data();
+   record.ReadKeyBuffer(p);
+   EXPECT_STREQ(record.GetTitle(), "my object title");
+   EXPECT_EQ(record.GetKeylen(), key->GetKeylen());
+   EXPECT_EQ(record.Sizeof(), key->Sizeof());
+
+   {
+      auto file = RFile::Open(fileGuard.GetPath());
+      auto obj = file->Get<TNamed>("obj");
+      ASSERT_NE(obj, nullptr);
+      EXPECT_STREQ(obj->GetTitle(), "my object title");
+      auto keyInfo = file->GetKeyInfo("obj");
+      ASSERT_TRUE(keyInfo.has_value());
+      EXPECT_EQ(keyInfo->GetTitle(), "my object title");
+   }
 }

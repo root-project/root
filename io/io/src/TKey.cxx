@@ -311,7 +311,14 @@ TKey::TKey(const TObject *obj, const char *name, Int_t bufsize, TDirectory* moth
 ///  WARNING: in name avoid special characters like '^','$','.' that are used
 ///  by the regular expression parser (see TRegexp).
 
-TKey::TKey(const void *obj, const TClass *cl, const char *name, Int_t bufsize, TDirectory *motherDir) : TNamed(name, "")
+TKey::TKey(const void *obj, const TClass *cl, const char *name, Int_t bufsize, TDirectory *motherDir)
+   : TKey(obj, cl, name, "", bufsize, motherDir)
+{
+}
+
+TKey::TKey(const void *obj, const TClass *cl, const char *name, const char *title, Int_t bufsize,
+           TDirectory *motherDir)
+   : TNamed(name, title)
 {
    R__ASSERT(obj && cl);
 
