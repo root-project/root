@@ -833,3 +833,43 @@ TEST(TTreeRegressions, TRefArrayReadsCurrentEntry)
    ASSERT_NE(refs->At(1), nullptr);
    EXPECT_STREQ(refs->At(1)->GetName(), "ev1_hit1");
 }
+
+// Covers GitHub issue #24587
+TEST(TTreeRegressions, VectorStringEmbeddedNulGH24587)
+{
+   constexpr auto fileName{"test_ttree_vector_string_nul_gh24587.root"};
+   struct FileGuard {
+      ~FileGuard() { std::remove("test_ttree_vector_string_nul_gh24587.root"); }
+   } _;
+
+   const std::vector<std::string> original{
+      std::string("a\0b", 3),
+      std::string("\0leading", 8),
+      std::string("trailing\0", 9),
+      std::string("normal"),
+   };
+
+   {
+      auto file = std::unique_ptr<TFile>(TFile::Open(fileName, "RECREATE"));
+      TTree tree("metadata", "ROOT embedded NUL reproducer");
+      auto values = original;
+      tree.Branch("GPStringValues", &values);
+      tree.Fill();
+      tree.Write();
+      file->Close();
+   }
+
+   auto file = std::unique_ptr<TFile>(TFile::Open(fileName));
+   auto tree = file->Get<TTree>("metadata");
+   ASSERT_NE(tree, nullptr);
+
+   std::vector<std::string> restored;
+   auto *valuesPtr = &restored;
+   tree->SetBranchAddress("GPStringValues", &valuesPtr);
+   ASSERT_GT(tree->GetEntry(0), 0);
+
+   ASSERT_EQ(restored.size(), original.size());
+   for (std::size_t i = 0; i < original.size(); ++i) {
+      EXPECT_EQ(restored[i], original[i]) << "Mismatch at index " << i;
+   }
+}
