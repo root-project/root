@@ -176,7 +176,7 @@ add it to ALLOWED_PATTERNS above.""")
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("builddir", help="a ROOT build directory that is fully built")
-    parser.add_argument("build_args", nargs="*", help="extra arguments for `cmake --build`, e.g. --config Release")
+    parser.add_argument("build_args", nargs=argparse.REMAINDER, help="extra arguments for `cmake --build`, e.g. --config Release")
     args = parser.parse_args()
 
     builddir = os.path.abspath(args.builddir)
