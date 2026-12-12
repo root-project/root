@@ -2,6 +2,7 @@
 // Authors: Stephan Hageboeck, CERN  01/2019
 //          Jonas Rembser, CERN 02/2021
 
+#include "RooAbsBinning.h"
 #include "RooDataHist.h"
 #include "RooGlobalFunc.h"
 #include "RooRealVar.h"
@@ -24,9 +25,11 @@
 #include "gtest_wrapper.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 
 /// ROOT-8163
 /// The RooDataHist warns that it has to adjust the binning of x to the next bin boundary
@@ -722,7 +725,8 @@ TEST_P(WeightsTest, VectorizedWeights)
    } else {
       std::vector<double> boundaries(nBins + 1);
       for (std::size_t i = 0; i < boundaries.size(); ++i) {
-         boundaries[i] = ((xMax - xMin) / nBins) * i + xMin;
+         const double u = static_cast<double>(i) / nBins;
+         boundaries[i] = xMin + (xMax - xMin) * u * (_interpolationOrder > 2 ? (0.65 + 0.35 * u) : 1.);
       }
       h1 = TH1D("h1", "h1", nBins, boundaries.data());
    }
@@ -748,14 +752,20 @@ TEST_P(WeightsTest, VectorizedWeights)
    std::vector<double> xVals(nVals);
    RooDataSet data{"data", "data", x};
 
-   for (std::size_t i = 0; i < nVals; ++i) {
-      xVals[i] = xMin + RooRandom::uniform() * (xMax - xMin);
-      x.setVal(xVals[i]);
+   if (_interpolationOrder > 2) {
+      const std::array<double, 4> boundaryPoints{xMin, std::nextafter(xMin, xMax), std::nextafter(xMax, xMin), xMax};
+      std::copy(boundaryPoints.begin(), boundaryPoints.end(), xVals.begin());
+   }
+   auto start = _interpolationOrder > 2 ? xVals.begin() + 4 : xVals.begin();
+   std::generate(start, xVals.end(), [&] { return xMin + RooRandom::uniform() * (xMax - xMin); });
+   for (double point : xVals) {
+      x.setVal(point);
       data.add(x);
    }
 
    std::vector<double> weightsGetVal(nVals);
    RooArgSet normSet{x};
+   RooHelpers::HijackMessageStream messages(RooFit::ERROR, RooFit::InputArguments, dh.GetName());
    for (std::size_t i = 0; i < nVals; ++i) {
       x.setVal(xVals[i]);
       weightsGetVal[i] = absReal->getVal(normSet);
@@ -767,20 +777,21 @@ TEST_P(WeightsTest, VectorizedWeights)
    evaluator.setInput(x.GetName(), xVals, false);
    std::span<const double> weightsGetValues = evaluator.run();
 
+   EXPECT_TRUE(messages.str().empty()) << messages.str();
    for (std::size_t i = 0; i < nVals; ++i) {
       EXPECT_NEAR(weightsGetVal[i], weightsGetValues[i], 1e-6);
    }
 }
 
 INSTANTIATE_TEST_SUITE_P(RooDataHist, WeightsTest,
-                         testing::Combine(testing::Values(0, 1, 2),     // interpolation order
-                                          testing::Values(false, true), // RooHistPdf or RooHistFunc?
-                                          testing::Values(false, true), // CDF boundary mode
-                                          testing::Values(false, true)  // uniform bins or not
+                         testing::Combine(testing::Values(0, 1, 2, 3, 6, 12, 18), // interpolation order
+                                          testing::Values(false, true),           // RooHistPdf or RooHistFunc?
+                                          testing::Values(false, true),           // CDF boundary mode
+                                          testing::Values(false, true)            // uniform bins or not
                                           ),
                          [](testing::TestParamInfo<WeightsTest::ParamType> const &paramInfo) {
                             std::stringstream ss;
-                            ss << (std::get<1>(paramInfo.param) ? "RooHistFunc" : "RooHistPdf");
+                            ss << (std::get<1>(paramInfo.param) ? "RooHistPdf" : "RooHistFunc");
                             ss << "IntOrder" << std::get<0>(paramInfo.param);
                             ss << (std::get<2>(paramInfo.param) ? "CDF" : "");
                             ss << (std::get<3>(paramInfo.param) ? "UniformBins" : "");
@@ -815,10 +826,159 @@ TEST(RooDataHist, SplitDataHistWithSumW2)
    EXPECT_DOUBLE_EQ(data2.weightError(), data1.weightError());
 }
 
+TEST(RooDataHist, HigherOrderBatchInterpolation)
+{
+   const double edges[] = {0., 1., 2., 3., 4., 5., 6., 8., 10., 12.};
+   TH1D hist("hist", "", 9, edges);
+   for (int i = 1; i <= hist.GetNbinsX(); ++i) {
+      const double center = hist.GetBinCenter(i);
+      hist.SetBinContent(i, 1. + center * center * center);
+   }
+   RooRealVar x("x", "", 0., 12.);
+   RooArgSet obs(x);
+   RooDataHist data("data", "", RooArgList(x), &hist);
+   std::vector<double> points{0.25, 3.75, 7.25, 11.75, 0., 12., 0.5, 1., 5.5};
+   for (int i = 0; i < 91; ++i)
+      points.push_back(((i * 37) % 97) * 0.125);
+   std::vector<double> batch(points.size());
+   for (int order : {3, 4, 5, 8}) {
+      for (bool density : {false, true}) {
+         for (bool cdf : {false, true}) {
+            data.weights(batch.data(), points, order, density, cdf);
+            if (!density && order <= 4) {
+               EXPECT_DOUBLE_EQ(batch[1], 1. + 3.75 * 3.75 * 3.75);
+            }
+            for (std::size_t i = 0; i < points.size(); ++i) {
+               x.setVal(points[i]);
+               EXPECT_DOUBLE_EQ(batch[i], data.weight(obs, order, density, cdf))
+                  << "x=" << points[i] << ", order=" << order << ", density=" << density << ", cdf=" << cdf;
+            }
+         }
+      }
+   }
+}
+
+TEST(RooDataHist, HigherOrderBatchMatchesScalar)
+{
+   constexpr int nBins = 29;
+   std::array<double, nBins + 1> edges{};
+   edges[0] = -3.125;
+   for (int i = 0; i < nBins; ++i)
+      edges[i + 1] = edges[i] + (1 + (i * 7) % 11) * 0.125;
+
+   for (bool uniform : {true, false}) {
+      TH1D hist("h", "", nBins, edges.front(), edges.back());
+      if (!uniform)
+         hist.SetBins(nBins, edges.data());
+      for (int i = 1; i <= nBins; ++i)
+         hist.SetBinContent(i, ((i * i * 17) % 43 - 21) * (i % 3 == 0 ? 0.03125 : 2.75));
+
+      // Also exercise a histogram imported over a strict subrange of its axis.
+      RooRealVar x("x", "", hist.GetXaxis()->GetBinLowEdge(3), hist.GetXaxis()->GetBinUpEdge(nBins - 1));
+      RooDataHist data("data", "", RooArgList(x), &hist);
+      RooArgSet obs(x);
+      const auto &binning = *data.getBinnings().front();
+      const double lo = binning.lowBound(), hi = binning.highBound();
+      std::vector<double> points{lo, hi};
+      for (int i = 0; i < binning.numBins(); ++i) {
+         const double center = binning.binCenter(i);
+         for (double pivot : {binning.binLow(i), center}) {
+            points.push_back(std::nextafter(pivot, lo));
+            points.push_back(pivot);
+            points.push_back(std::nextafter(pivot, hi));
+         }
+         if (i > 0)
+            points.push_back(0.5 * (binning.binCenter(i - 1) + center));
+      }
+      for (int i = 0; i < 257; ++i)
+         points.push_back(lo + (hi - lo) * ((113 * i) % 257) / 257.0);
+
+      std::vector<double> batch(points.size());
+      for (int order = 3; order <= 18; ++order) {
+         for (bool density : {false, true}) {
+            for (bool cdf : {false, true}) {
+               data.weights(batch.data(), points, order, density, cdf);
+               for (std::size_t i = 0; i < points.size(); ++i) {
+                  x.setVal(points[i]);
+                  const double expected = data.weight(obs, order, density, cdf);
+                  ASSERT_TRUE(std::isfinite(expected));
+                  ASSERT_EQ(batch[i], expected) << "x=" << points[i] << " order=" << order << " uniform=" << uniform
+                                                << " density=" << density << " cdf=" << cdf;
+               }
+            }
+         }
+      }
+   }
+}
+
+TEST(RooDataHist, HigherOrderBatchUniformUpperEdge)
+{
+   TH1D hist("hist", "", 8, -3.125, 0.9375);
+   for (int i = 1; i <= hist.GetNbinsX(); ++i)
+      hist.SetBinContent(i, 2. * i + i % 3);
+   RooRealVar x("x", "", -3.125, 0.9375);
+   RooArgSet obs(x);
+   RooDataHist data("data", "", RooArgList(x), &hist);
+   const auto &binning = *data.getBinnings().front();
+   const std::array<double, 2> points{std::nextafter(binning.highBound(), binning.lowBound()), binning.highBound()};
+   std::array<double, 2> batch{};
+   EXPECT_EQ(binning.binNumber(points.front()), binning.numBins() - 1);
+   for (int order : {3, 5}) {
+      data.weights(batch.data(), {points.data(), points.size()}, order, true, false);
+      for (std::size_t i = 0; i < points.size(); ++i) {
+         x.setVal(points[i]);
+         EXPECT_DOUBLE_EQ(batch[i], data.weight(obs, order, true, false));
+      }
+   }
+}
+
 TEST(RooDataHist, BinLookupAtUpperEdge)
 {
    RooUniformBinning uniform(-3.125, 0.9375, 8);
    EXPECT_EQ(uniform.binNumber(std::nextafter(uniform.highBound(), uniform.lowBound())), 7);
    EXPECT_EQ(uniform.binNumber(uniform.highBound()), 7);
    EXPECT_EQ(uniform.binNumber(std::numeric_limits<double>::quiet_NaN()), 7);
+}
+
+TEST(RooDataHist, InvalidBatchInterpolationRejectedBeforeEvaluation)
+{
+   TH1D hist("hist", "", 2, 0., 2.);
+   hist.SetBinContent(1, 0.25);
+   hist.SetBinContent(2, 1.);
+   RooRealVar x("x", "", 1., 0., 2.);
+   RooArgSet obs(x);
+   RooDataHist data("data", "", RooArgList(x), &hist);
+   constexpr int huge = std::numeric_limits<int>::max();
+   std::array<double, 65> points, batch;
+   points.fill(1.);
+   batch.fill(-1.);
+
+   const auto expectUnchanged = [&]() {
+      EXPECT_TRUE(std::all_of(batch.begin(), batch.end(), [](double v) { return v == -1.; }));
+   };
+   for (bool cdf : {false, true}) {
+      for (int order : {19, 20, huge}) {
+         EXPECT_THROW(data.weights(batch.data(), {points.data(), points.size()}, order, true, cdf),
+                      std::invalid_argument);
+         expectUnchanged();
+      }
+   }
+   EXPECT_NO_THROW(data.weights(nullptr, {}, 18, true, true));
+   EXPECT_THROW(data.weights(nullptr, {}, 19, true, true), std::invalid_argument);
+   EXPECT_THROW(data.weights(nullptr, {}, 5, true, false), std::invalid_argument);
+
+   // Two bins can mirror at most two ghost bins on each side (up to order 3),
+   // so orders 4 and 5 are rejected regardless of the event coordinates.
+   for (int order : {4, 5}) {
+      EXPECT_THROW(data.weights(batch.data(), {points.data(), points.size()}, order, true, false),
+                   std::invalid_argument);
+      expectUnchanged();
+   }
+
+   points.front() = 0.;
+   data.weights(batch.data(), {points.data(), points.size()}, 3, true, false);
+   for (std::size_t i : {std::size_t{0}, batch.size() - 1}) {
+      x.setVal(points[i]);
+      EXPECT_DOUBLE_EQ(batch[i], data.weight(obs, 3, true, false));
+   }
 }

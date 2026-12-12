@@ -280,6 +280,9 @@ private:
   void interpolateLinear(double* output, std::span<const double> xVals, bool correctForBinSize, bool cdfBoundaries);
   double weightInterpolated(const RooArgSet& bin, int intOrder, bool correctForBinSize, bool cdfBoundaries);
 
+  void interpolateHigherOrder(double *output, std::span<const double> xVals, int order, bool correctForBinSize,
+                              bool cdfBoundaries) const;
+
   void _adjustBinning(RooRealVar &theirVar, const TAxis &axis, RooRealVar *ourVar, Int_t *offset);
   void registerWeightArraysToDataStore() const;
   void initializeAsymErrArrays() const;
