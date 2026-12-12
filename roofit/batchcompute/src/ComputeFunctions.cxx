@@ -102,66 +102,53 @@ __rooglobal__ void computeBernstein(Batches &batches)
    const double xmax = batches.extra[nCoef + 1];
    Batch xData = batches.args[0];
 
+   // No coefficients: return NaN like RooFit::Detail::MathFuncs::bernstein().
+   if (degree < 0) {
+      for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
+         batches.output[i] = std::numeric_limits<double>::quiet_NaN();
+      return;
+   }
+
    // The binomial coefficients are applied on the fly in the evaluation loops
    // below. Note for the CUDA case: the coefficients must not be applied to
    // batches.extra in-place, because the extra arguments live in global device
    // memory that is shared by all threads.
 
+   // Same division-free scheme that RooFit::Detail::MathFuncs::bernstein() uses
+   // for degree > 2, so that there is no 1/(1-x) that is infinite at x == xmax.
    if (STEP == 1) {
       double X[bufferSize];
-      double _1_X[bufferSize];
       double powX[bufferSize];
-      double pow_1_X[bufferSize];
       for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-         powX[i] = pow_1_X[i] = 1.0;
          X[i] = (xData[i] - xmin) / (xmax - xmin);
-         _1_X[i] = 1 - X[i];
-         batches.output[i] = 0.0;
+         powX[i] = X[i];
+         batches.output[i] = batches.extra[0] * (1 - X[i]);
       }
-
-      // raising 1-x to the power of degree
-      for (int k = 2; k <= degree; k += 2) {
-         for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
-            pow_1_X[i] *= _1_X[i] * _1_X[i];
-      }
-
-      if (degree % 2 == 1) {
-         for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
-            pow_1_X[i] *= _1_X[i];
-      }
-
-      // inverting 1-x ---> 1/(1-x)
-      for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
-         _1_X[i] = 1 / _1_X[i];
 
       double binomial = 1.0;
-      for (int k = 0; k < nCoef; k++) {
+      for (int k = 1; k < degree; k++) {
+         binomial = (binomial * (degree - k + 1)) / k;
          const double coef = batches.extra[k] * binomial;
-         binomial = (binomial * (degree - k)) / (k + 1);
          for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-            batches.output[i] += coef * powX[i] * pow_1_X[i];
-
-            // calculating next power for x and 1-x
+            batches.output[i] = (batches.output[i] + coef * powX[i]) * (1 - X[i]);
             powX[i] *= X[i];
-            pow_1_X[i] *= _1_X[i];
          }
       }
+
+      for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
+         batches.output[i] += batches.extra[degree] * powX[i];
    } else {
       for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-         batches.output[i] = 0.0;
          const double X = (xData[i] - xmin) / (xmax - xmin);
-         double powX = 1.0;
-         double pow_1_X = 1.0;
-         for (int k = 1; k <= degree; k++)
-            pow_1_X *= 1 - X;
-         const double _1_X = 1 / (1 - X);
+         double powX = X;
+         double result = batches.extra[0] * (1 - X);
          double binomial = 1.0;
-         for (int k = 0; k < nCoef; k++) {
-            batches.output[i] += batches.extra[k] * binomial * powX * pow_1_X;
-            binomial = (binomial * (degree - k)) / (k + 1);
+         for (int k = 1; k < degree; k++) {
+            binomial = (binomial * (degree - k + 1)) / k;
+            result = (result + batches.extra[k] * binomial * powX) * (1 - X);
             powX *= X;
-            pow_1_X *= _1_X;
          }
+         batches.output[i] = result + batches.extra[degree] * powX;
       }
    }
 }
