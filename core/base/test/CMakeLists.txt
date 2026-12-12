@@ -38,3 +38,6 @@ configure_file(Foo.C Foo.C COPYONLY)
 ROOT_ADD_GTEST(IncludePathTest IncludePathTest.cxx LIBRARIES Core)
 
 ROOT_ADD_GTEST(UUIDTest UUIDTest.cxx LIBRARIES Core)
+
+# Concurrent lookups of the same types must all return the same TDataType
+ROOT_ADD_GTEST(TListOfTypesTests TListOfTypesTests.cxx LIBRARIES Core Thread REPEATS 10)
