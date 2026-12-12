@@ -418,6 +418,17 @@ TKey *TXMLFile::CreateKey(TDirectory *mother, const void *obj, const TClass *cl,
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// create XML key with a title, which will store object in xml structures
+
+TKey *TXMLFile::CreateKey(TDirectory *mother, const void *obj, const TClass *cl, const char *name, const char *title,
+                          Int_t)
+{
+   auto *key = new TKeyXML(mother, ++fKeyCounter, obj, cl, name);
+   key->SetTitle(title);
+   return key;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// function produces pair of xml and dtd file names
 
 void TXMLFile::ProduceFileNames(const char *filename, TString &fname, TString &dtdname)
