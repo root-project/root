@@ -13,8 +13,10 @@ Usage:
 import contextlib
 import io
 import os
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import null_build_check
 
@@ -43,6 +45,13 @@ class NullBuildCheckTest(unittest.TestCase):
     def check(self, rebuild):
         with contextlib.redirect_stdout(io.StringIO()):
             return null_build_check.check_null_build(self.builddir, rebuild)
+
+    def test_cli_forwards_build_options(self):
+        args = ["null_build_check.py", self.builddir, "--config", "Release", "--target", "example"]
+        with patch.object(sys, "argv", args), patch.object(null_build_check.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertEqual(null_build_check.main(), 0)
+            self.assertEqual(run.call_args.args[0][-4:], args[-4:])
 
     def test_untouched_tree_reports_nothing(self):
         self.write("lib/libCore.so")
