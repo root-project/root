@@ -1494,7 +1494,6 @@ void RooDataHist::weights(double* output, std::span<double const> xVals, int int
   }
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
 /// A faster version of RooDataHist::weight that assumes the passed arguments
 /// are aligned with the histogram variables.
@@ -1509,6 +1508,8 @@ void RooDataHist::weights(double* output, std::span<double const> xVals, int int
 ///                          overflow bins have weight one. Otherwise, the
 ///                          histogram is mirrored at the boundaries for the
 ///                          interpolation.
+/// \throws std::invalid_argument if a one- or two-dimensional interpolation
+/// exceeds order 18 or, for orders above two, its mirrored stencil is too wide.
 
 double RooDataHist::weightFast(const RooArgSet& bin, Int_t intOrder, bool correctForBinSize, bool cdfBoundaries)
 {
@@ -1530,7 +1531,6 @@ double RooDataHist::weightFast(const RooArgSet& bin, Int_t intOrder, bool correc
   return weightInterpolated(bin, intOrder, correctForBinSize, cdfBoundaries);
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
 /// Return the weight at given coordinates with optional interpolation.
 /// \param[in] bin Coordinates for which the weight should be calculated.
@@ -1544,6 +1544,8 @@ double RooDataHist::weightFast(const RooArgSet& bin, Int_t intOrder, bool correc
 ///                          histogram is mirrored at the boundaries for the
 ///                          interpolation.
 /// \param[in] oneSafe Ignored.
+/// \throws std::invalid_argument if a one- or two-dimensional interpolation
+/// exceeds order 18 or, for orders above two, its mirrored stencil is too wide.
 
 double RooDataHist::weight(const RooArgSet& bin, Int_t intOrder, bool correctForBinSize, bool cdfBoundaries, bool /*oneSafe*/)
 {
@@ -1588,6 +1590,10 @@ double RooDataHist::weightInterpolated(const RooArgSet& bin, int intOrder, bool 
 
   double wInt{0} ;
   if (varInfo.nRealVars == 1) {
+     validateInterpolationOrder(intOrder);
+     if (intOrder > 2 && !cdfBoundaries) {
+        validateMirroredStencil(_lvbins[varInfo.realVarIdx1]->numBins(), intOrder);
+     }
 
     // buffer needs to be 2 x (interpolation order + 1), with the factor 2 for x and y.
     _interpolationBuffer.resize(2 * intOrder + 2);
@@ -1597,6 +1603,11 @@ double RooDataHist::weightInterpolated(const RooArgSet& bin, int intOrder, bool 
     wInt = interpolateDim(varInfo.realVarIdx1, realX.getVal(), centralIdx, intOrder, correctForBinSize, cdfBoundaries) ;
 
   } else if (varInfo.nRealVars == 2) {
+     validateInterpolationOrder(intOrder);
+     if (intOrder > 2) {
+        validateMirroredStencil(_lvbins[varInfo.realVarIdx1]->numBins(), intOrder);
+        validateMirroredStencil(_lvbins[varInfo.realVarIdx2]->numBins(), intOrder);
+     }
 
     // buffer needs to be 2 x 2 x (interpolation order + 1), with one factor 2
     // for x and y, and the other for the number of dimensions.
