@@ -1101,6 +1101,15 @@ TKey* TFile::CreateKey(TDirectory* mother, const void* obj, const TClass* cl, co
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Creates key for object with a title and converts data to buffer.
+
+TKey *TFile::CreateKey(TDirectory *mother, const void *obj, const TClass *cl, const char *name, const char *title,
+                       Int_t bufsize)
+{
+   return new TKey(obj, cl, name, title, bufsize, mother);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Return the current ROOT file if any.
 ///
 /// Note that if 'cd' has been called on a TDirectory that does not belong to a file,
