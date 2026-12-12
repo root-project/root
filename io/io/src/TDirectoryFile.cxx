@@ -2084,8 +2084,7 @@ Int_t TDirectoryFile::WriteObjectAny(const void *obj, const TClass *cl,
    if (opt.Contains("writedelete")) {
       oldkey = GetKey(oname);
    }
-   key = fFile->CreateKey(this, obj, cl, oname, bsize);
-   key->SetTitle(title);
+   key = fFile->CreateKey(this, obj, cl, oname, title, bsize);
    if (newName) delete [] newName;
 
    if (!key->GetSeekKey()) {
