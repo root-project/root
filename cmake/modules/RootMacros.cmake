@@ -291,7 +291,7 @@ endfunction(ROOT_REPLACE_BUILD_INTERFACE)
 #---------------------------------------------------------------------------------------------------
 #---ROOT_GENERATE_DICTIONARY( dictionary headerfiles NODEPHEADERS ghdr1 ghdr2 ...
 #                                                    MODULE module DEPENDENCIES dep1 dep2
-#                                                    BUILTINS dep1 dep2
+#                                                    BUILTINS dep1 dep2 FILE_SET set1 set2 ...
 #                                                    STAGE1 LINKDEF linkdef OPTIONS opt1 opt2 ...)
 #
 # <dictionary> is the dictionary stem; the macro creates (among other files) the dictionary source as
@@ -300,10 +300,15 @@ endfunction(ROOT_REPLACE_BUILD_INTERFACE)
 #   The dictionary target depends on these headers. These files must exist.
 # <NODEPHEADERS> same as <headerfiles>. If these files are not found (given the target include path)
 #   no error is emitted. The dictionary does not depend on these headers.
+# <FILE_SET> names of header file sets of the MODULE target, defined before this call with
+#   target_sources(<module> ... FILE_SET <name> TYPE HEADERS ...) (CMake >= 3.23). Their files are
+#   added to <headerfiles>, as included relative to the BASE_DIRS of their set, and the dictionary
+#   depends on them. A file whose name contains "LinkDef" (in any case) is used as LINKDEF if none is
+#   given, and is skipped otherwise. FILES and BASE_DIRS of these sets cannot be generator expressions.
 #---------------------------------------------------------------------------------------------------
 function(ROOT_GENERATE_DICTIONARY dictionary)
   CMAKE_PARSE_ARGUMENTS(ARG "STAGE1;MULTIDICT;NOINSTALL;NO_CXXMODULE"
-    "MODULE;LINKDEF" "NODEPHEADERS;OPTIONS;DEPENDENCIES;EXTRA_DEPENDENCIES;BUILTINS" ${ARGN})
+    "MODULE;LINKDEF" "NODEPHEADERS;OPTIONS;DEPENDENCIES;EXTRA_DEPENDENCIES;BUILTINS;FILE_SET" ${ARGN})
 
   # Check if OPTIONS start with a dash.
   if (ARG_OPTIONS)
@@ -318,6 +323,74 @@ function(ROOT_GENERATE_DICTIONARY dictionary)
   if(CMAKE_ROOTTEST_DICT)
     set(CMAKE_INSTALL_LIBDIR ${CMAKE_CURRENT_BINARY_DIR})
     set(libprefix "")
+  endif()
+
+  #---Get the headers of the file sets of the MODULE target-
+  set(fileset_basedirs)
+  if(ARG_FILE_SET)
+    if(CMAKE_VERSION VERSION_LESS 3.23)
+      message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): FILE_SET requires CMake 3.23 or later.")
+    endif()
+    if(NOT TARGET "${ARG_MODULE}")
+      message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): FILE_SET requires MODULE to name the "
+                          "target that owns the file sets.")
+    endif()
+    get_target_property(module_header_sets ${ARG_MODULE} HEADER_SETS)
+    get_target_property(module_interface_header_sets ${ARG_MODULE} INTERFACE_HEADER_SETS)
+    set(fileset_linkdefs)
+    foreach(fs ${ARG_FILE_SET})
+      if(NOT fs IN_LIST module_header_sets AND NOT fs IN_LIST module_interface_header_sets)
+        message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): target ${ARG_MODULE} has no header file set "
+                            "'${fs}'. Define it before this call with "
+                            "target_sources(${ARG_MODULE} ... FILE_SET ${fs} TYPE HEADERS ...).")
+      endif()
+      # The properties of the default header set, called HEADERS, have no suffix.
+      if(fs STREQUAL "HEADERS")
+        set(fs_suffix "")
+      else()
+        set(fs_suffix "_${fs}")
+      endif()
+      get_target_property(fs_files ${ARG_MODULE} HEADER_SET${fs_suffix})
+      get_target_property(fs_dirs ${ARG_MODULE} HEADER_DIRS${fs_suffix})
+      if("${fs_files};${fs_dirs}" MATCHES "\\$<")
+        message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): file set '${fs}' of ${ARG_MODULE} uses "
+                            "generator expressions, which are not supported.")
+      endif()
+      list(APPEND fileset_basedirs ${fs_dirs})
+      foreach(f ${fs_files})
+        get_filename_component(fname ${f} NAME)
+        string(TOLOWER ${fname} fname)
+        if(fname MATCHES "linkdef")
+          list(APPEND fileset_linkdefs ${f})
+          continue()
+        endif()
+        # rootcling wants the header as included, i.e. relative to the base directory of its file set.
+        set(f_as_included)
+        foreach(d ${fs_dirs})
+          file(RELATIVE_PATH f_rel ${d} ${f})
+          if(NOT IS_ABSOLUTE ${f_rel} AND NOT f_rel MATCHES "^\\.\\.(/|$)")
+            set(f_as_included ${f_rel})
+            break()
+          endif()
+        endforeach()
+        if(NOT f_as_included)
+          message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): ${f} of file set '${fs}' is not in "
+                              "any of its BASE_DIRS: ${fs_dirs}")
+        endif()
+        # The header is already found: NODEPHEADERS passes it on as is, so add the dependency here.
+        list(APPEND ARG_NODEPHEADERS ${f_as_included})
+        list(APPEND ARG_EXTRA_DEPENDENCIES ${f})
+      endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES fileset_basedirs)
+    if(NOT ARG_LINKDEF AND fileset_linkdefs)
+      list(LENGTH fileset_linkdefs n_linkdefs)
+      if(n_linkdefs GREATER 1)
+        message(FATAL_ERROR "ROOT_GENERATE_DICTIONARY(${dictionary}): several LinkDef files in the file sets "
+                            "(${fileset_linkdefs}); choose one with LINKDEF.")
+      endif()
+      set(ARG_LINKDEF ${fileset_linkdefs})
+    endif()
   endif()
 
   # list of include directories for dictionary generation
@@ -397,7 +470,7 @@ function(ROOT_GENERATE_DICTIONARY dictionary)
     get_directory_property(incdirs INCLUDE_DIRECTORIES)
     # rootcling invoked on foo.h should find foo.h in the current source dir,
     # no matter what.
-    list(APPEND incdirs ${CMAKE_CURRENT_SOURCE_DIR})
+    list(APPEND incdirs ${CMAKE_CURRENT_SOURCE_DIR} ${fileset_basedirs})
 
     if(TARGET ${ARG_MODULE})
       get_target_property(target_incdirs ${ARG_MODULE} INCLUDE_DIRECTORIES)

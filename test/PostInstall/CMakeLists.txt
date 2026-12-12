@@ -107,4 +107,21 @@ if(BUILD_TESTING)
     target_link_libraries(RVec PUBLIC ROOT::ROOTVecOps)
     add_test(NAME RVec COMMAND $<TARGET_FILE:RVec>)
   endif()
+
+  # Dictionary generated from header file sets: the classes come from the default HEADERS set,
+  # the LinkDef from a private set.
+  if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.23)
+    add_library(FileSetDict SHARED dictFromFileSet/FileSetDictData.cxx)
+    target_sources(FileSetDict
+      PUBLIC FILE_SET HEADERS BASE_DIRS dictFromFileSet/include
+        FILES dictFromFileSet/include/fsd/FileSetDictData.hxx
+      PRIVATE FILE_SET linkdef TYPE HEADERS BASE_DIRS dictFromFileSet
+        FILES dictFromFileSet/FileSetDictLinkDef.h)
+    target_link_libraries(FileSetDict PUBLIC ROOT::RIO)
+    ROOT_GENERATE_DICTIONARY(G__FileSetDict FILE_SET HEADERS linkdef MODULE FileSetDict)
+
+    add_executable(testFileSetDict dictFromFileSet/testFileSetDict.cxx)
+    target_link_libraries(testFileSetDict PRIVATE FileSetDict)
+    add_test(NAME dictionary-from-file-set COMMAND $<TARGET_FILE:testFileSetDict>)
+  endif()
 endif()
