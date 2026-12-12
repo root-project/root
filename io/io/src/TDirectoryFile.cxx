@@ -1446,26 +1446,34 @@ Int_t TDirectoryFile::ReadKeys(Bool_t forceRead)
 
    Int_t nkeys = 0;
    Long64_t fsize = fFile->GetSize();
-   if ( fSeekKeys >  0) {
-      TKey *headerkey    = new TKey(fSeekKeys, fNbytesKeys, this);
-      headerkey->ReadFile();
+   if (fSeekKeys > 0 && fNbytesKeys > 0) {
+      if (fNbytesKeys > fsize - fSeekKeys) {
+         Error("ReadKeys", "the list of keys of directory %s extends beyond the end of the file", GetName());
+         return 0;
+      }
+      TKey *headerkey = new TKey(fSeekKeys, fNbytesKeys, this);
       buffer = headerkey->GetBuffer();
-      headerkey->ReadKeyBuffer(buffer);
+      const char *bufferEnd = buffer + fNbytesKeys;
+      if (!headerkey->ReadFile() || !headerkey->ReadKeyBuffer(buffer, bufferEnd - buffer) ||
+          bufferEnd - buffer < (Long64_t)sizeof(nkeys)) {
+         Error("ReadKeys", "cannot read the list of keys of directory %s", GetName());
+         delete headerkey;
+         return 0;
+      }
 
       TKey *key;
       frombuf(buffer, &nkeys);
       for (Int_t i = 0; i < nkeys; i++) {
          key = new TKey(this);
-         key->ReadKeyBuffer(buffer);
-         if (key->GetSeekKey() < 64 || key->GetSeekKey() > fsize) {
-            Error("ReadKeys","reading illegal key, exiting after %d keys",i);
-            fKeys->Remove(key);
+         if (!key->ReadKeyBuffer(buffer, bufferEnd - buffer) || key->GetSeekKey() < 64 || key->GetSeekKey() > fsize) {
+            Error("ReadKeys", "reading illegal key, exiting after %d keys", i);
+            delete key;
             nkeys = i;
             break;
          }
          if (key->GetSeekPdir() < 64 || key->GetSeekPdir() > fsize) {
-            Error("ReadKeys","reading illegal key, exiting after %d keys",i);
-            fKeys->Remove(key);
+            Error("ReadKeys", "reading illegal key, exiting after %d keys", i);
+            delete key;
             nkeys = i;
             break;
          }

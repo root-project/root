@@ -2,6 +2,8 @@
 #include <vector>
 #include <string>
 #include <array>
+#include <fstream>
+#include <iterator>
 
 #include "gtest/gtest.h"
 
@@ -391,4 +393,109 @@ TEST(TFile, UUID)
 {
    TMemFile f("uuidtest.root", "RECREATE");
    EXPECT_EQ('4', f.GetUUID().AsString()[14]);
+}
+
+namespace {
+// Replace the length of the string `str`, stored at or after `begin` in file `fname`, with a long-form
+// length (0xFF, then 4 bytes) that points far beyond the end of the file.
+void CorruptStringLength(const char *fname, const std::string &str, Long64_t begin)
+{
+   std::fstream f(fname, std::ios::in | std::ios::out | std::ios::binary);
+   std::string content{std::istreambuf_iterator<char>(f), {}};
+   auto pos = content.find(char(str.size()) + str, begin);
+   ASSERT_NE(pos, std::string::npos);
+   const char longLength[] = {char(0xff), 0x7f, char(0xff), char(0xff), 0x00};
+   f.seekp(pos);
+   f.write(longLength, sizeof(longLength));
+}
+} // namespace
+
+TEST(TFile, InitCorruptKeyString)
+{
+   auto filename = "tfile_init_corrupt.root";
+   {
+      TFile f(filename, "RECREATE", "title of the file");
+      TNamed a("a", "title of a");
+      f.WriteObject(&a, "a");
+   }
+   CorruptStringLength(filename, "title of the file", 0);
+   {
+      ROOT::TestSupport::CheckDiagsRAII diags;
+      diags.requiredDiag(kError, "TString::ReadBuffer", "given buffer is too small", false);
+      diags.requiredDiag(kError, "TFile::Init", "cannot read directory info", false);
+      TFile f(filename);
+      EXPECT_TRUE(f.IsZombie());
+   }
+   gSystem->Unlink(filename);
+}
+
+TEST(TDirectoryFile, ReadKeysCorruptKeyString)
+{
+   auto filename = "tdirectoryfile_readkeys_corrupt.root";
+   Long64_t seekKeys = 0;
+   {
+      TFile f(filename, "RECREATE");
+      TNamed a("a", "title of a");
+      TNamed b("b", "title of b");
+      f.WriteObject(&a, "a");
+      f.WriteObject(&b, "b");
+   }
+   {
+      TFile f(filename);
+      seekKeys = f.GetSeekKeys();
+   }
+   CorruptStringLength(filename, "title of b", seekKeys);
+   {
+      ROOT::TestSupport::CheckDiagsRAII diags;
+      diags.requiredDiag(kError, "TString::ReadBuffer", "given buffer is too small", false);
+      diags.requiredDiag(kError, "TFile::ReadKeys", "reading illegal key, exiting after 1 keys");
+      TFile f(filename);
+      EXPECT_EQ(f.GetNkeys(), 1);
+      auto a = f.Get<TNamed>("a");
+      ASSERT_NE(a, nullptr);
+      EXPECT_STREQ(a->GetTitle(), "title of a");
+   }
+   gSystem->Unlink(filename);
+}
+
+TEST(TDirectoryFile, ReadKeysNbytesKeysBeyondEOF)
+{
+   auto filename = "tdirectoryfile_readkeys_nbyteskeys.root";
+   Long64_t seekDir = 0;
+   Long64_t seekKeys = 0;
+   {
+      TFile f(filename, "RECREATE");
+      TNamed a("a", "title of a");
+      f.WriteObject(&a, "a");
+   }
+   {
+      TFile f(filename);
+      seekDir = f.GetSeekDir();
+      seekKeys = f.GetSeekKeys();
+   }
+   {
+      // The top directory record stores fNbytesKeys, fNbytesName, fSeekDir, fSeekParent and fSeekKeys.
+      auto be32 = [](Int_t v) {
+         std::string s(4, '\0');
+         for (int i = 0; i < 4; ++i)
+            s[i] = char((v >> (24 - 8 * i)) & 0xff);
+         return s;
+      };
+      std::fstream f(filename, std::ios::in | std::ios::out | std::ios::binary);
+      std::string content{std::istreambuf_iterator<char>(f), {}};
+      auto pos = content.find(be32(seekDir) + be32(0) + be32(seekKeys));
+      ASSERT_NE(pos, std::string::npos);
+      f.seekp(pos - 8);
+      f.write(be32(0x7fffff00).data(), 4);
+   }
+   {
+      ROOT::TestSupport::CheckDiagsRAII diags;
+      diags.requiredDiag(kError, "TFile::ReadKeys", "extends beyond the end of the file", false);
+      TFile f(filename);
+      EXPECT_FALSE(f.IsZombie());
+      auto a = f.Get<TNamed>("a");
+      ASSERT_NE(a, nullptr);
+      EXPECT_STREQ(a->GetTitle(), "title of a");
+   }
+   gSystem->Unlink(filename);
 }
