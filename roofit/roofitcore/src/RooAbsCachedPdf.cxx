@@ -57,7 +57,10 @@ RooAbsCachedPdf::RooAbsCachedPdf(const RooAbsCachedPdf& other, const char* name)
    RooAbsPdf(other,name),
    _cacheMgr(other._cacheMgr,this),
    _ipOrder(other._ipOrder),
-   _disableCache(other._disableCache)
+   _anaReg(other._anaReg),
+   _disableCache(other._disableCache),
+   _compiledNormSet(other._compiledNormSet),
+   _hasCompiledNormSet(other._hasCompiledNormSet)
  {
  }
 
