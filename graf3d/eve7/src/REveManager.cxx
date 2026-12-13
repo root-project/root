@@ -100,6 +100,51 @@ size_t CurrentThreadStackSize()
 #endif
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Rewrite a client's "FILEDIALOG:" message so that the dialog shows the
+/// directory `dir` and cannot change it. Returns an empty string when the
+/// message does not parse as RFileDialog::Embed() expects.
+
+std::string FixFileDialogMessage(const std::string &msg, const std::string &dir)
+{
+   // The message is the prefix "FILEDIALOG:" and a JSON array: kind, file name,
+   // channel id, then the options and the filters. The JSON parser throws on
+   // malformed text.
+   std::unique_ptr<std::vector<std::string>> arr;
+   try {
+      arr = TBufferJSON::FromJSON<std::vector<std::string>>(msg.substr(11));
+   } catch (const std::exception &) {
+      return "";
+   }
+   if (!arr || arr->size() < 3)
+      return "";
+
+   // The client's path options are removed wherever they are, so none of them
+   // can follow the ones inserted below.
+   for (std::size_t i = 3; i < arr->size();) {
+      const std::string &a = (*arr)[i];
+      if (a == "__canChangePath__" || a == "__cannotChangePath__")
+         arr->erase(arr->begin() + i);
+      else if (a == "__workingPath__")
+         arr->erase(arr->begin() + i, arr->begin() + std::min(i + 2, arr->size()));
+      else
+         ++i;
+   }
+
+   // The dialog starts in the directory of the file name and stays there when
+   // the working path does not exist, so the file name moves into `dir`.
+   std::string &fname = (*arr)[1];
+   auto separ = fname.find_last_of("/\\");
+   if (separ != std::string::npos)
+      fname.erase(0, separ + 1);
+   fname = (dir == "/" ? dir : dir + "/") + fname;
+
+   std::vector<std::string> opts{"__cannotChangePath__", "__workingPath__", dir};
+   arr->insert(arr->begin() + 3, opts.begin(), opts.end());
+
+   return "FILEDIALOG:" + std::string(TBufferJSON::ToJSON(arr.get()).Data());
+}
+
 } // namespace
 
 /** \class REveManager
@@ -1028,10 +1073,14 @@ void REveManager::WindowData(unsigned connid, const std::string &arg)
       if (fHttpPublic)
       {
            R__LOG_INFO(REveLog()) << "REveManager::WindowData, file dialog is not allowed in restriced public mode";
-      }
-      else
-      {
-          ROOT::RWebWindow::EmbedFileDialog(fWebWindow, connid, arg);
+      } else if (!fFileDialogFixedDir.empty()) {
+         auto fixed = FixFileDialogMessage(arg, fFileDialogFixedDir);
+         if (fixed.empty())
+            R__LOG_ERROR(REveLog()) << "REveManager::WindowData, file dialog message does not parse, dialog refused";
+         else
+            ROOT::RWebWindow::EmbedFileDialog(fWebWindow, connid, fixed);
+      } else {
+         ROOT::RWebWindow::EmbedFileDialog(fWebWindow, connid, arg);
       }
       return;
    }
@@ -1540,4 +1589,23 @@ void REveManager::SetHttpPublic(bool x)
 {
    R__LOG_INFO(REveLog()) << "Set public mode to " << x <<".";
    fHttpPublic = x;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Fix the directory of the file dialog that a client opens. The dialog shows
+/// `dir` and cannot change to another directory; the client's own path options
+/// are dropped. RFileDialog then refuses a selection outside of `dir`.
+/// A relative `dir` is taken from the current working directory. An empty `dir`
+/// lets the client choose, as without this call.
+
+void REveManager::SetFileDialogFixedDir(const std::string &dir)
+{
+   std::string d = dir;
+   if (!d.empty() && !gSystem->IsAbsoluteFileName(d.c_str()))
+      d = std::string(gSystem->WorkingDirectory()) + "/" + d;
+   while (d.size() > 1 && d.back() == '/')
+      d.pop_back();
+
+   R__LOG_INFO(REveLog()) << "Set the file dialog's fixed directory to '" << d << "'.";
+   fFileDialogFixedDir = d;
 }
