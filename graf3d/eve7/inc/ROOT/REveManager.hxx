@@ -167,6 +167,7 @@ protected:
 
    // restricted functionality for public use
    bool              fHttpPublic{false};
+   std::string fFileDialogFixedDir; ///< Directory a client's file dialog is held to; empty for none.
 
    void WindowConnect(unsigned connid);
    void StreamToNewConnection(unsigned connid);
@@ -306,6 +307,9 @@ public:
 
    bool GetHttpPublic() { return fHttpPublic;}
    void SetHttpPublic(bool);
+
+   const std::string &GetFileDialogFixedDir() const { return fFileDialogFixedDir; }
+   void SetFileDialogFixedDir(const std::string &dir);
 };
 
 R__EXTERN REveManager* gEve;
