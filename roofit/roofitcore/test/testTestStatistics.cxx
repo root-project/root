@@ -4,6 +4,7 @@
 
 #include <RooBinWidthFunction.h>
 #include <RooBinning.h>
+#include <RooCachedPdf.h>
 #include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooDataHist.h>
@@ -665,6 +666,34 @@ TEST(CreateNLL, DeepCloneUsesOwnParameters)
    }
 
    RooAbsReal::setHideOffset(hideOffsetOrig);
+}
+
+/// The deep clone of a likelihood with a RooAbsCachedPdf can be evaluated. The
+/// cloned pdf used to lack the analytical integration code that its cloned
+/// normalization integral refers to.
+TEST(CreateNLL, DeepCloneWithCachedPdf)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooWorkspace ws;
+   ws.factory("Gaussian::gauss(x[0, 10], mean[5, 0, 10], sigma[1.0, 0.1, 5.0])");
+   RooRealVar &mean = *ws.var("mean");
+   RooAbsPdf &gauss = *ws.pdf("gauss");
+   RooCachedPdf model{"model", "model", gauss};
+
+   std::unique_ptr<RooDataSet> data{gauss.generate(*ws.var("x"), 100)};
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(*data)};
+
+   RooArgSet cloneSet;
+   RooArgSet(*nll).snapshot(cloneSet, true);
+   auto &nllClone = static_cast<RooAbsReal &>(*cloneSet.find(nll->GetName()));
+   auto &meanClone = static_cast<RooRealVar &>(*cloneSet.find("mean"));
+
+   mean.setVal(5.5);
+   meanClone.setVal(5.5);
+   const double nllVal = nll->getVal();
+   EXPECT_TRUE(std::isfinite(nllVal));
+   EXPECT_DOUBLE_EQ(nllClone.getVal(), nllVal);
 }
 
 class OffsetBinTest : public testing::TestWithParam<std::tuple<RooFit::EvalBackend, bool, bool, bool, bool, bool>> {
