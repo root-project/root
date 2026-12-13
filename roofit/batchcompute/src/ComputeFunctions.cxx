@@ -833,8 +833,9 @@ __rooglobal__ void computePoisson(Batches &batches)
          batches.output[i] = 1 / fast_exp(mean[i]);
       }
 
-      if (protectNegative && mean[i] < 0)
-         batches.output[i] = 1.E-3;
+      // A negative mean gives NaN like MathFuncs::poisson(), unless it is protected.
+      if (mean[i] < 0)
+         batches.output[i] = protectNegative ? 1.E-3 : std::numeric_limits<double>::quiet_NaN();
    }
 }
 
