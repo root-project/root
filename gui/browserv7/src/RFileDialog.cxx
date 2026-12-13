@@ -264,6 +264,33 @@ void RFileDialog::SendChPathMsg(unsigned connid)
                                  ", \"brepl\" : "s + fBrowsable.ProcessRequest(req) + " }"s);
 }
 
+namespace {
+
+//////////////////////////////////////////////////////////////////////////////////////////////
+/// Returns true when path lies strictly below top and its further components name entries in
+/// place. A component that is empty, "." or "..", that contains a path separator, or that
+/// carries an item index is refused: RBrowserData::GetSubElement() strips the index suffix
+/// "###<n>$$$", and the file system lookup follows the rest of the name as given.
+
+bool IsPathBelow(const Browsable::RElementPath_t &path, const Browsable::RElementPath_t &top)
+{
+   if ((path.size() <= top.size()) || !std::equal(top.begin(), top.end(), path.begin()))
+      return false;
+
+   for (auto iter = path.begin() + top.size(); iter != path.end(); ++iter) {
+      const std::string &name = *iter;
+      if (name.empty() || (name == ".") || (name == "..") || (name.find_first_of("/\\") != std::string::npos))
+         return false;
+      if ((name.find("###") != std::string::npos) && (name.length() >= 3) &&
+          (name.compare(name.length() - 3, 3, "$$$") == 0))
+         return false;
+   }
+
+   return true;
+}
+
+} // namespace
+
 //////////////////////////////////////////////////////////////////////////////////////////////
 /// Process received data from client
 
@@ -290,6 +317,17 @@ void RFileDialog::ProcessMsg(unsigned connid, const std::string &arg)
 
       if (!path) {
          R__LOG_ERROR(BrowserLog()) << "Fail to decode JSON " << arg.substr(10);
+         return;
+      }
+
+      // The path is looked up from the top element, so a dialog that cannot change its path
+      // checks that the selection lies below its working path.
+      if (!GetCanChangePath() && !IsPathBelow(*path, fBrowsable.GetWorkingPath())) {
+         R__LOG_ERROR(BrowserLog()) << "Selection outside of the working path refused " << arg.substr(10);
+         // The client closes the dialog on this answer, as after its own cancel.
+         fSelect.clear();
+         fDidSelect = true;
+         fWebWindow->Send(connid, "NOSELECT_CONFIRMED"s);
          return;
       }
 
