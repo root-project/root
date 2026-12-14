@@ -331,4 +331,4 @@ endif()
 if (CMAKE_SYSTEM_NAME MATCHES FreeBSD)
   target_link_libraries(Cling PRIVATE util procstat)
 endif()
-
+target_link_libraries(Cling PRIVATE ROOTclib) # since object link above $<TARGET_OBJECTS:Dictgen> causes losing transitive dependencies
