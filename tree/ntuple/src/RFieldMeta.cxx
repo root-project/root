@@ -1683,7 +1683,7 @@ std::size_t ROOT::RStreamerField::AppendImpl(const void *from)
    fClass->Streamer(const_cast<void *>(from), buffer);
 
    auto nbytes = buffer.Length();
-   fAuxiliaryColumn->ForWriting()->AppendV(buffer.Buffer(), buffer.Length());
+   GetAuxiliaryColumn()->ForWriting()->AppendV(buffer.Buffer(), buffer.Length());
    fIndex += nbytes;
    fPrincipalColumn->ForWriting()->Append(&fIndex);
    return nbytes + fPrincipalColumn->GetElement()->GetPackedSize();
@@ -1696,7 +1696,7 @@ void ROOT::RStreamerField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *
    fPrincipalColumn->ForReading()->GetCollectionInfo(globalIndex, &collectionStart, &nbytes);
 
    TBufferFile buffer(TBuffer::kRead, nbytes);
-   fAuxiliaryColumn->ForReading()->ReadV(collectionStart, nbytes, buffer.Buffer());
+   GetAuxiliaryColumn()->ForReading()->ReadV(collectionStart, nbytes, buffer.Buffer());
    fClass->Streamer(to, buffer);
 }
 
