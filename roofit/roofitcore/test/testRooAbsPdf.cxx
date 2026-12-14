@@ -22,6 +22,7 @@
 #include <RooRandom.h>
 #include <RooRealVar.h>
 #include <RooSimultaneous.h>
+#include <RooUniform.h>
 #include <RooWorkspace.h>
 
 #include <TArrayD.h>
@@ -177,6 +178,43 @@ TEST(RooAbsPdf, ConditionalFitBatchMode)
          << "Stream contents: " << hijack.str();
       ++iMean;
    }
+}
+
+// GitHub issue #24610: a conditional observable kept the data token of a
+// deleted likelihood. A second likelihood with the same conditional observable
+// then threw, and one that used it as a parameter gave a wrong value.
+TEST(RooAbsPdf, ConditionalObservableLaterUsedAsParameter)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+   RooRandom::randomGenerator()->SetSeed(4321);
+
+   RooRealVar x("x", "x", 0, 10);
+   RooRealVar sx("sx", "sx", 0.8, 0.2, 2.0);
+   RooRealVar m("m", "m", 5, 3, 7);
+   RooRealVar c("c", "c", -0.2, -1, 0.5);
+   RooRealVar f("f", "f", 0.5, 0, 1);
+   RooGaussian sig("sig", "sig", x, m, sx);
+   RooExponential bkg("bkg", "bkg", x, c);
+   RooAddPdf model("model", "model", {bkg, sig}, {f});
+   RooUniform psx("psx", "psx", sx);
+   RooProdPdf joint("joint", "joint", psx, Conditional(model, x));
+
+   std::unique_ptr<RooDataSet> data{joint.generate({x, sx}, 200)};
+   std::unique_ptr<RooAbsData> dataX{data->reduce(SelectVars(x))};
+
+   // Reference: sx is a constant parameter, before it is a conditional observable.
+   sx.setConstant(true);
+   const double ref = std::unique_ptr<RooAbsReal>{model.createNLL(*dataX)}->getVal();
+
+   // Two pdfs with the same conditional observable, alive at the same time.
+   EXPECT_NO_THROW({
+      std::unique_ptr<RooAbsReal> nll1{sig.createNLL(*data, ConditionalObservables(sx))};
+      std::unique_ptr<RooAbsReal> nll2{model.createNLL(*data, ConditionalObservables(sx))};
+   });
+   EXPECT_FALSE(sx.hasDataToken());
+
+   EXPECT_DOUBLE_EQ(std::unique_ptr<RooAbsReal>{model.createNLL(*dataX)}->getVal(), ref);
 }
 
 // ROOT-9530: RooFit side-band fit inconsistent with fit to full range
