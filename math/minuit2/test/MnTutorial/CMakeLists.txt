@@ -41,6 +41,9 @@ add_test(
             --build-generator "${CMAKE_GENERATOR}"
             ${_exampleGeneratorPlatform}
             ${_exampleBuildConfig}
-            --build-options "-DMinuit2_DIR=${Minuit2_BINARY_DIR}" ${_exampleBuildType}
+            --build-options
+                "-DMinuit2_DIR=${Minuit2_BINARY_DIR}"
+                "-DCMAKE_CXX_STANDARD=${CMAKE_CXX_STANDARD}"
+                ${_exampleBuildType}
             --test-command "${CMAKE_CTEST_COMMAND}" ${_exampleTestConfig}
     )
