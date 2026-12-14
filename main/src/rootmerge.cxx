@@ -250,6 +250,7 @@ static HAddArgs ParseArgs(const char **args, int nArgs)
                 " This number includes both the input reading files as well as the output file."
                 " Thus, if set to 1, it will be automatically replaced to a minimum of 2. If set to too large of a "
                 " value, it will be capped to the system maximum.");
+   opts.AddFlag({"-q", "--quiet"}, FT::kSwitch, "Suppress all output except errors.");
    opts.AddFlag({"-v"}, FT::kSwitch, "Set verbosity level. Pass multiple times to increase verbosity.",
                 ROOT::RCmdLineOpts::kFlagAllowMultiple);
    opts.AddFlag({"--experimental-io-features"}, FT::kWithArg,
@@ -272,6 +273,7 @@ static HAddArgs ParseArgs(const char **args, int nArgs)
 
    HAddArgs parsedArgs;
    auto doHelp = EHelpType::kNone;
+   bool explicitlyAskedHelp = false;
    if (opts.GetErrors().empty()) {
       try {
          parsedArgs.fAppend = opts.GetSwitch("append");
@@ -309,8 +311,12 @@ static HAddArgs ParseArgs(const char **args, int nArgs)
          parsedArgs.fVerbosity = opts.GetSwitch("v");
          if (parsedArgs.fVerbosity == 0)
             parsedArgs.fVerbosity = kDefaultVerbosity;
+         if (opts.GetSwitch("q"))
+            parsedArgs.fVerbosity = 0;
+         if (opts.GetSwitch("help"))
+            explicitlyAskedHelp = true;
 
-         if (doHelp == EHelpType::kNone) {
+         if (doHelp == EHelpType::kNone && !explicitlyAskedHelp) {
             parsedArgs.fSources = opts.GetArgs();
             if (parsedArgs.fSources.size() < 2) {
                if (parsedArgs.fSources.empty())
@@ -334,8 +340,7 @@ static HAddArgs ParseArgs(const char **args, int nArgs)
       doHelp = EHelpType::kShort;
    }
 
-   // Done at the end so it doesn't get overridden.
-   if (opts.GetSwitch("help"))
+   if (explicitlyAskedHelp)
       doHelp = EHelpType::kLong;
 
    ROOT::RCmdLineOpts::RMakeHelpOptions helpOpts;

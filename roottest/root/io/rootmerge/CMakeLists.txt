@@ -248,15 +248,22 @@ ROOTTEST_ADD_TEST(test_rootmerge_args_iofeature_missing
 ROOTTEST_ADD_TEST(test_rootmerge_args_quiet
                   FIXTURES_REQUIRED root-io-rootmerge-test_rootmerge_args_gen_input-fixture
                   PRECMD ${CMAKE_COMMAND} -E rm -f rootmerge_args_quiet.root
-                  COMMAND ${ROOT_rootmerge_CMD} rootmerge_args_quiet.root rootmerge_args_in.root -vv
+                  COMMAND ${ROOT_rootmerge_CMD} -f -c 0 rootmerge_args_quiet.root rootmerge_args_in.root -vv
                   OUTREF rootmerge_args_quiet.ref
 )
 
 ROOTTEST_ADD_TEST(test_rootmerge_args_quieter
                   FIXTURES_REQUIRED root-io-rootmerge-test_rootmerge_args_gen_input-fixture
                   PRECMD ${CMAKE_COMMAND} -E rm -f rootmerge_args_quieter.root
-                  COMMAND ${ROOT_rootmerge_CMD} rootmerge_args_quieter.root rootmerge_args_in.root -v
+                  COMMAND ${ROOT_rootmerge_CMD} -f -c 0 rootmerge_args_quieter.root rootmerge_args_in.root -v
                   OUTREF rootmerge_args_quieter.ref
+)
+
+ROOTTEST_ADD_TEST(test_rootmerge_args_quietest
+                  FIXTURES_REQUIRED root-io-rootmerge-test_rootmerge_args_gen_input-fixture
+                  PRECMD ${CMAKE_COMMAND} -E rm -f rootmerge_args_quietest.root
+                  COMMAND ${ROOT_rootmerge_CMD} -f -c 0 rootmerge_args_quietest.root rootmerge_args_in.root -q
+                  OUTREF rootmerge_args_quietest.ref
 )
 
 ################################################################
