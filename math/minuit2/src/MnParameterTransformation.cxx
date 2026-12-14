@@ -17,6 +17,24 @@ namespace ROOT {
 
 namespace Minuit2 {
 
+namespace {
+
+long double ExternalDistanceFromLimit(long double internal)
+{
+   // Rationalize sqrt(internal^2 + 1) - 1 to keep small distances to the limit.
+   return internal * (internal / (std::sqrt(internal * internal + 1.) + 1.));
+}
+
+long double InternalDistanceSquared(long double distance)
+{
+   // Expand (distance + 1)^2 - 1 before rounding away small distances.
+   const long double squared = distance * (distance + 2.);
+   // Normalize -0 before sqrt so DExt2Int divides by positive zero.
+   return (squared == 0. && std::signbit(squared)) ? 0. : squared;
+}
+
+} // namespace
+
 long double SinParameterTransformation::Int2ext(long double Value, long double Upper, long double Lower) const
 {
    // transformation from  to internal (unlimited) to external values (limited by Lower/Upper )
@@ -72,20 +90,15 @@ long double SinParameterTransformation::DExt2Int(long double Value, long double 
 long double SqrtLowParameterTransformation::Int2ext(long double value, long double lower) const
 {
    /// internal to external transformation
-   long double val = lower - 1. + std::sqrt(value * value + 1.);
-   return val;
+   return lower + ExternalDistanceFromLimit(value);
 }
 
 long double
 SqrtLowParameterTransformation::Ext2int(long double value, long double lower, const MnMachinePrecision &) const
 {
    // external to internal transformation
-   long double yy = value - lower + 1.;
-   long double yy2 = yy * yy;
-   if (yy2 < 1.)
-      return 0;
-   else
-      return std::sqrt(yy2 - 1);
+   const long double squared = InternalDistanceSquared(value - lower);
+   return squared <= 0. ? 0. : std::sqrt(squared);
 }
 
 long double SqrtLowParameterTransformation::DInt2Ext(long double value, long double) const
@@ -105,27 +118,22 @@ long double SqrtLowParameterTransformation::D2Int2Ext(long double value, long do
 long double SqrtLowParameterTransformation::DExt2Int(long double value, long double lower) const
 {
    // derivative of internal to external transformation   :  d (Ext2Int) / d Ext
-   long double val = (value - lower + 1) / (std::sqrt((value - lower + 1) * (value - lower + 1) - 1.));
-   return val;
+   const long double distance = value - lower;
+   return (distance + 1.) / std::sqrt(InternalDistanceSquared(distance));
 }
 
 long double SqrtUpParameterTransformation::Int2ext(long double value, long double upper) const
 {
    // internal to external transformation
-   long double val = upper + 1. - std::sqrt(value * value + 1.);
-   return val;
+   return upper - ExternalDistanceFromLimit(value);
 }
 
 long double
 SqrtUpParameterTransformation::Ext2int(long double value, long double upper, const MnMachinePrecision &) const
 {
    // external to internal transformation
-   long double yy = upper - value + 1.;
-   long double yy2 = yy * yy;
-   if (yy2 < 1.)
-      return 0;
-   else
-      return std::sqrt(yy2 - 1);
+   const long double squared = InternalDistanceSquared(upper - value);
+   return squared <= 0. ? 0. : std::sqrt(squared);
 }
 
 long double SqrtUpParameterTransformation::DInt2Ext(long double value, long double) const
@@ -145,8 +153,8 @@ long double SqrtUpParameterTransformation::D2Int2Ext(long double value, long dou
 long double SqrtUpParameterTransformation::DExt2Int(long double value, long double upper) const
 {
    // derivative of internal to external transformation :  d (Ext2Int ) / d Ext
-   long double val = -(upper - value + 1) / (std::sqrt((upper - value + 1) * (upper - value + 1) - 1.));
-   return val;
+   const long double distance = upper - value;
+   return -(distance + 1.) / std::sqrt(InternalDistanceSquared(distance));
 }
 
 } // namespace Minuit2
