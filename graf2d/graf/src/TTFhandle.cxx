@@ -453,23 +453,21 @@ void TTFhandle::CleanupGlyphs()
 ////////////////////////////////////////////////////////////////////////////////
 /// Put the characters in "string" in the "glyphs" array.
 
-void TTFhandle::PrepareString(const char *string)
+void TTFhandle::PrepareString(std::string_view string)
 {
    CleanupGlyphs();
 
-   const unsigned char *p = (const unsigned char*) string;
-
    Int_t NbTBlank = 0; // number of trailing blanks
 
-   while (*p) {
-      UInt_t index = CharToUnicode((FT_ULong)*p);
+   for (auto ch : string) {
+      unsigned char symbol = ch;
+      UInt_t index = CharToUnicode((FT_ULong) symbol);
       if (index != 0)
          fGlyphs.emplace_back(index);
-      if (*p == ' ')
+      if (ch == ' ')
          NbTBlank++;
       else
          NbTBlank = 0;
-      p++;
    }
 
    ComputeTrailingBlanksWidth(NbTBlank);
@@ -478,7 +476,7 @@ void TTFhandle::PrepareString(const char *string)
 ////////////////////////////////////////////////////////////////////////////////
 /// Put the characters in "string" in the "glyphs" array.
 
-void TTFhandle::PrepareString(const wchar_t *string)
+void TTFhandle::PrepareString(std::wstring_view string)
 {
    CleanupGlyphs();
 
@@ -486,19 +484,17 @@ void TTFhandle::PrepareString(const wchar_t *string)
    if (!face)
       return;
 
-   const wchar_t *p = string;
-
    Int_t NbTBlank = 0; // number of trailing blanks
 
-   while (*p) {
-      UInt_t index = FT_Get_Char_Index(face, (FT_ULong) *p);
+   for (auto ch : string) {
+      wchar_t symbol = ch;
+      UInt_t index = FT_Get_Char_Index(face, (FT_ULong) symbol);
       if (index != 0)
          fGlyphs.emplace_back(index);
-      if (*p == ' ')
+      if (ch == ' ')
          NbTBlank++;
       else
          NbTBlank = 0;
-      p++;
    }
 
    ComputeTrailingBlanksWidth(NbTBlank);

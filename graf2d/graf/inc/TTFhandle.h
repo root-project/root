@@ -16,6 +16,7 @@
 #include "Rtypes.h"
 #include <memory>
 #include <atomic>
+#include <string_view>
 
 class TTF;
 
@@ -77,8 +78,8 @@ class TTFhandle {
       Bool_t         GetKerning() const;
       void*          GetFontFace() const;
 
-      void           PrepareString(const char *string);
-      void           PrepareString(const wchar_t *string);
+      void           PrepareString(std::string_view string);
+      void           PrepareString(std::wstring_view string);
       void           LayoutGlyphs();
 
       Int_t          GetGlyphsWidth() const;
