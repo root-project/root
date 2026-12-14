@@ -48,6 +48,7 @@
 #include "REveAssetDir.hxx"
 
 #include <algorithm>
+#include <charconv>
 #include <exception>
 #include <fstream>
 #include <memory>
@@ -1091,10 +1092,21 @@ void REveManager::WindowData(unsigned connid, const std::string &arg)
       return;
    }
    else if (arg.compare(0, 11, "SETCHANNEL:") == 0) {
-      std::string s = arg.substr(11);
-      auto p = s.find(",");
-      int eveid = std::stoi(s.substr(0, p));
-      int chid = std::stoi(s.substr(p+1));
+      // "SETCHANNEL:<element id>,<channel id>", sent by the geometry table. The ids are read
+      // with std::from_chars, which does not throw: an exception from std::stoi would leave
+      // the window's data handler. A message that is not two whole integers is dropped.
+      std::string_view s(arg);
+      s.remove_prefix(11);
+      auto read_int = [](std::string_view t, int &v) {
+         auto r = std::from_chars(t.data(), t.data() + t.size(), v);
+         return !t.empty() && r.ec == std::errc() && r.ptr == t.data() + t.size();
+      };
+      auto p = s.find(',');
+      int eveid = 0, chid = 0;
+      if (p == std::string_view::npos || !read_int(s.substr(0, p), eveid) || !read_int(s.substr(p + 1), chid)) {
+         R__LOG_ERROR(REveLog()) << "REveManager::WindowData, malformed SETCHANNEL message dropped";
+         return;
+      }
 
       REveElement* n = FindElementById(eveid);
       auto nn = dynamic_cast<REveGeoTopNodeData*>(n);
