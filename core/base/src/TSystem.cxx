@@ -2767,7 +2767,7 @@ static void R__WriteDependencyFile(const TString & build_loc, const TString &dep
 
    std::ofstream depFile(depfilename, std::ios::out | std::ios::app);
    if (!depFile) {
-      ::Warning("ACLiC", "Failed to open dependency file %s for %s after running rmkdepend", depfilename.Data(),
+      ::Warning("ACLiC", "Failed to open dependency file %s for %s after running R__GenerateCompilerDependencies", depfilename.Data(),
                 library.Data());
       return;
    }
