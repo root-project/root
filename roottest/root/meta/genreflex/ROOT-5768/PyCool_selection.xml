@@ -31,7 +31,6 @@
     <!--class name="boost::detail::shared_count" rootmap="false"/-->
     <!--class pattern="std::iterator&lt;boost::shared_ptr&lt;cool::IObject&gt;&gt;*" /-->
     <!-- STD -->
-    <class name="std::type_info" rootmap="false"/>
     <class name="std::vector&lt;unsigned int&gt;" rootmap="false"/>
     <class name="std::vector&lt;std::basic_string&lt;char&gt;&gt;" rootmap="false"/>
     <class name="std::map&lt;unsigned int,std::string&gt;" rootmap="false"/>
