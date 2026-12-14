@@ -105,7 +105,12 @@ public:
    void SetNanoSec(Int_t nsec) { fNanoSec = nsec; }
 
    timespec_t   GetTimeSpec() const
-      { timespec_t value; value.tv_sec = time_t(fSec); value.tv_nsec = fNanoSec; return value; }
+   {
+      timespec_t value;
+      value.tv_sec = time_t(fSec);
+      value.tv_nsec = fNanoSec;
+      return value;
+   }
    time_t       GetSec() const { return time_t(fSec); }
    Int_t        GetNanoSec() const { return fNanoSec; }
 
