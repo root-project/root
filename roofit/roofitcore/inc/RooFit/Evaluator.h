@@ -34,6 +34,8 @@ class CudaStream;
 namespace RooFit {
 
 struct NodeInfo;
+struct VariableInfo;
+struct CategoryInfo;
 
 class Evaluator {
 public:
@@ -55,8 +57,8 @@ public:
    void unregisterNode(RooAbsArg const &arg);
 
 private:
-   void processVariable(NodeInfo &nodeInfo);
-   void processCategory(NodeInfo &nodeInfo);
+   void processVariables();
+   void processCategories();
    void setClientsDirty(NodeInfo &nodeInfo);
    std::span<const double> getValHeterogeneous();
    void markGPUNodes();
@@ -76,6 +78,9 @@ private:
    RooFit::EvalContext _evalContextCUDA;
    std::vector<NodeInfo> _nodes;                             // the ordered computation graph
    std::unordered_map<TNamed const *, NodeInfo *> _nodesMap; // for quick lookup of nodes
+   std::vector<unsigned char> _isDirty;                      // whether a node needs recomputing, ordered like _nodes
+   std::vector<VariableInfo> _variables;                     // the variables that are checked for changed values
+   std::vector<CategoryInfo> _categories;                    // the categories that are checked for changed values
    std::unique_ptr<ChangeOperModeRAII> _operModeChanges;
    // the single CUDA stream on which all GPU work of this Evaluator is enqueued
    RooBatchCompute::CudaInterface::CudaStream *_cudaStream = nullptr;
