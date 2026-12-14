@@ -65,4 +65,4 @@ target_compile_definitions(ROOTclib PRIVATE $<$<PLATFORM_ID:LynxOS>:R__LYNXOS>)
 target_compile_definitions(ROOTclib PRIVATE $<$<PLATFORM_ID:GNU>:R__HURD>)
 
 set_property(TARGET ROOTclib PROPERTY POSITION_INDEPENDENT_CODE ON)
-target_link_options(ROOTclib PRIVATE -fvisibility=hidden)
+set_property(TARGET ROOTclib PROPERTY C_VISIBILITY_PRESET hidden)
