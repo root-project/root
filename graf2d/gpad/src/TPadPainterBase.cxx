@@ -172,6 +172,8 @@ void TPadPainterBase::DrawTTFglyphs([[maybe_unused]] Int_t x, [[maybe_unused]] I
 
 void TPadPainterBase::DrawText(Double_t x, Double_t y, const char *text, ETextMode mode)
 {
+   if (!text)
+      return;
    Int_t px = fPad->XtoPixel(x);
    Int_t py = fPad->YtoPixel(y);
    const TAttText &att = GetAttText();
@@ -196,6 +198,9 @@ void TPadPainterBase::DrawText(Double_t x, Double_t y, const char *text, ETextMo
 
 void TPadPainterBase::DrawText(Double_t x, Double_t y, const wchar_t *text, ETextMode mode)
 {
+   if (!text)
+      return;
+
    Int_t px = fPad->XtoPixel(x);
    Int_t py = fPad->YtoPixel(y);
    const TAttText &att = GetAttText();
@@ -220,6 +225,9 @@ void TPadPainterBase::DrawText(Double_t x, Double_t y, const wchar_t *text, ETex
 
 void TPadPainterBase::DrawTextNDC(Double_t u, Double_t v, const char *text, ETextMode mode)
 {
+   if (!text)
+      return;
+
    Int_t px = fPad->UtoPixel(u);
    Int_t py = fPad->VtoPixel(v);
    const TAttText &att = GetAttText();
@@ -244,6 +252,9 @@ void TPadPainterBase::DrawTextNDC(Double_t u, Double_t v, const char *text, ETex
 
 void TPadPainterBase::DrawTextNDC(Double_t u, Double_t v, const wchar_t *text, ETextMode mode)
 {
+   if (!text)
+      return;
+
    Int_t px = fPad->UtoPixel(u);
    Int_t py = fPad->VtoPixel(v);
    const TAttText &att = GetAttText();

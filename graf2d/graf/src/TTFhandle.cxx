@@ -160,6 +160,11 @@ void TTFhandle::ComputeTrailingBlanksWidth(Int_t n)
 
 void TTFhandle::GetTextExtent(UInt_t &w, UInt_t &h, const char *text)
 {
+   if (!text) {
+      w = h = 0;
+      return;
+   }
+
    SetRotationMatrix(0);
    PrepareString(text);
    LayoutGlyphs();
@@ -173,6 +178,11 @@ void TTFhandle::GetTextExtent(UInt_t &w, UInt_t &h, const char *text)
 
 void TTFhandle::GetTextAdvance(UInt_t &a, const char *text)
 {
+   if (!text) {
+      a = 0;
+      return;
+   }
+
    SetRotationMatrix(0);
    PrepareString(text);
    LayoutGlyphs();
@@ -185,6 +195,11 @@ void TTFhandle::GetTextAdvance(UInt_t &a, const char *text)
 
 void TTFhandle::GetTextExtent(UInt_t &w, UInt_t &h, const wchar_t *text)
 {
+   if (!text) {
+      w = h = 0;
+      return;
+   }
+
    SetRotationMatrix(0);
    PrepareString(text);
    LayoutGlyphs();
