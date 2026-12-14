@@ -40,7 +40,9 @@ RooAbsPdf::fitTo() is called and gets destroyed when the fitting ends.
 #include "BatchModeDataHelpers.h"
 #include "RooFitImplHelpers.h"
 
+#include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <iomanip>
 #include <mutex>
 #include <set>
@@ -111,6 +113,26 @@ void logMissingCudaSupport(RooAbsArg const &arg)
    }
 }
 
+/// Returns the position of the first dirty node at or after the position
+/// `iNode` in the ordered computation graph, or the number of nodes if there
+/// is none. In a minimization, most evaluations change only one or two
+/// parameters, so most of the nodes are clean. The flags are therefore kept in
+/// an array of their own instead of the NodeInfo structs, such that the
+/// stretches of clean nodes can be skipped quickly.
+std::size_t nextDirtyNode(std::vector<unsigned char> const &isDirty, std::size_t iNode)
+{
+   const std::size_t nNodes = isDirty.size();
+   // No need to search if the node is dirty itself, like all nodes are in
+   // the first evaluation.
+   if (iNode >= nNodes || isDirty[iNode]) {
+      return iNode;
+   }
+   const unsigned char *flags = isDirty.data();
+   // The flags are only set to true or false, so a set flag is the byte 1.
+   auto found = static_cast<const unsigned char *>(std::memchr(flags + iNode, static_cast<int>(true), nNodes - iNode));
+   return found ? static_cast<std::size_t>(found - flags) : nNodes;
+}
+
 } // namespace
 
 /// A struct used by the Evaluator to store information on the RooAbsArgs in
@@ -127,17 +149,34 @@ struct NodeInfo {
    bool copyAfterEvaluation = false;
    bool fromArrayInput = false;
    bool isVariable = false;
-   bool isDirty = true;
    bool isCategory = false;
    bool hasLogged = false;
    bool computeInGPU = false;
    bool isValueServer = false; // if this node is a value server to the top node
    std::size_t outputSize = 1;
-   std::size_t lastSetValCount = std::numeric_limits<std::size_t>::max();
-   int lastCatVal = std::numeric_limits<int>::max();
    double scalarBuffer = 0.0;
    std::vector<NodeInfo *> serverInfos;
    std::vector<NodeInfo *> clientInfos;
+};
+
+/// What the Evaluator needs to know to check if a variable changed its value
+/// since the last evaluation. The variables are the only nodes that have to
+/// be checked in every evaluation, so this information is kept in a compact
+/// list and not in the NodeInfo structs. The pointer is only read for
+/// variables that are computed: setInput() removes array inputs from the
+/// list. The Evaluator is not registered for variables, so the pointer in
+/// the NodeInfo is not reset for them either.
+struct VariableInfo {
+   RooRealVar const *var = nullptr;
+   std::size_t iNode = 0;
+   std::size_t lastSetValCount = std::numeric_limits<std::size_t>::max();
+};
+
+/// Same as the VariableInfo, but for categories. The category is read from
+/// the NodeInfo, where unregisterNode() resets it.
+struct CategoryInfo {
+   std::size_t iNode = 0;
+   int lastCatVal = std::numeric_limits<int>::max();
 };
 
 /// Construct a new Evaluator. The constructor analyzes and saves metadata about the graph,
@@ -184,13 +223,15 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
       nodeInfo.iNode = iNode;
       nodeInfos[arg] = &nodeInfo;
 
-      if (dynamic_cast<RooRealVar const *>(arg)) {
+      if (auto *var = dynamic_cast<RooRealVar const *>(arg)) {
          nodeInfo.isVariable = true;
+         _variables.push_back({var, iNode});
       } else {
          arg->setDataToken(iNode, this);
       }
       if (dynamic_cast<RooAbsCategory const *>(arg)) {
          nodeInfo.isCategory = true;
+         _categories.push_back({iNode});
       }
 
       ++iNode;
@@ -218,6 +259,9 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
    }
 
    syncDataTokens();
+
+   // All nodes need to be computed in the first evaluation.
+   _isDirty.assign(_nodes.size(), true);
 
    if (_useGPU) {
       // Create the single CUDA stream on which all GPU computations and data
@@ -310,6 +354,10 @@ void Evaluator::setInput(std::string const &name, std::span<const double> inputA
 
    info.fromArrayInput = true;
    info.absArg->setDataToken(info.iNode);
+   // An array input is never computed, so it is not checked for changed values anymore.
+   auto isThisNode = [&](auto const &entry) { return entry.iNode == info.iNode; };
+   _variables.erase(std::remove_if(_variables.begin(), _variables.end(), isThisNode), _variables.end());
+   _categories.erase(std::remove_if(_categories.begin(), _categories.end(), isThisNode), _categories.end());
    info.outputSize = inputArray.size();
 
    if (!_useGPU) {
@@ -363,7 +411,10 @@ void Evaluator::updateOutputSizes()
 
    for (auto &info : _nodes) {
       info.outputSize = outputSizeMap.at(info.absArg);
-      info.isDirty = true;
+      // Variables and categories are only recomputed if they changed.
+      if (!info.isVariable && !info.isCategory) {
+         _isDirty[info.iNode] = true;
+      }
    }
 
    if (_useGPU) {
@@ -452,35 +503,32 @@ void Evaluator::computeCPUNode(const RooAbsArg *node, NodeInfo &info)
    }
 }
 
-/// Process a variable in the computation graph. This is a separate non-inlined
-/// function such that we can see in performance profiles how long this takes.
-void Evaluator::processVariable(NodeInfo &nodeInfo)
+/// Flag the variables that changed their value since the last evaluation as
+/// dirty. This is a separate non-inlined function such that we can see in
+/// performance profiles how long this takes.
+void Evaluator::processVariables()
 {
-   RooAbsArg *node = nodeInfo.absArg;
-   auto *var = static_cast<RooRealVar const *>(node);
-   if (nodeInfo.lastSetValCount != var->valueResetCounter()) {
-      nodeInfo.lastSetValCount = var->valueResetCounter();
-      for (NodeInfo *clientInfo : nodeInfo.clientInfos) {
-         clientInfo->isDirty = true;
+   for (VariableInfo &info : _variables) {
+      const std::size_t setValCount = info.var->valueResetCounter();
+      if (info.lastSetValCount != setValCount) {
+         info.lastSetValCount = setValCount;
+         _isDirty[info.iNode] = true;
       }
-      computeCPUNode(node, nodeInfo);
-      nodeInfo.isDirty = false;
    }
 }
 
-/// Process a category in the computation graph. This is a separate non-inlined
-/// function such that we can see in performance profiles how long this takes.
-void Evaluator::processCategory(NodeInfo &nodeInfo)
+/// Flag the categories that changed their value since the last evaluation as
+/// dirty. This is a separate non-inlined function such that we can see in
+/// performance profiles how long this takes.
+void Evaluator::processCategories()
 {
-   RooAbsArg *node = nodeInfo.absArg;
-   auto *cat = static_cast<RooAbsCategory const *>(node);
-   if (nodeInfo.lastCatVal != cat->getCurrentIndex()) {
-      nodeInfo.lastCatVal = cat->getCurrentIndex();
-      for (NodeInfo *clientInfo : nodeInfo.clientInfos) {
-         clientInfo->isDirty = true;
+   for (CategoryInfo &info : _categories) {
+      auto *cat = static_cast<RooAbsCategory const *>(_nodes[info.iNode].absArg);
+      const int catVal = cat->getCurrentIndex();
+      if (info.lastCatVal != catVal) {
+         info.lastCatVal = catVal;
+         _isDirty[info.iNode] = true;
       }
-      computeCPUNode(node, nodeInfo);
-      nodeInfo.isDirty = false;
    }
 }
 
@@ -489,7 +537,11 @@ void Evaluator::processCategory(NodeInfo &nodeInfo)
 void Evaluator::setClientsDirty(NodeInfo &nodeInfo)
 {
    for (NodeInfo *clientInfo : nodeInfo.clientInfos) {
-      clientInfo->isDirty = true;
+      // A category is only recomputed if its index changed, which is
+      // checked in processCategories().
+      if (!clientInfo->isCategory) {
+         _isDirty[clientInfo->iNode] = true;
+      }
    }
 }
 
@@ -510,20 +562,23 @@ std::span<const double> Evaluator::run()
       return getValHeterogeneous();
    }
 
-   for (auto &nodeInfo : _nodes) {
+   // The variables and categories are the nodes that can change their value
+   // between two evaluations. A change during run() is seen in the next run.
+   processVariables();
+   processCategories();
+
+   // Recompute the dirty nodes in topological order. A node is dirty if it is
+   // a variable or category that changed its value, or if one of its value
+   // servers was recomputed in this evaluation. Nodes that get their values
+   // from an array input are never computed.
+   const std::size_t nNodes = _nodes.size();
+   for (std::size_t iNode = nextDirtyNode(_isDirty, 0); iNode < nNodes; iNode = nextDirtyNode(_isDirty, iNode + 1)) {
+      NodeInfo &nodeInfo = _nodes[iNode];
       if (!nodeInfo.fromArrayInput) {
-         if (nodeInfo.isVariable) {
-            processVariable(nodeInfo);
-         } else if (nodeInfo.isCategory) {
-            processCategory(nodeInfo);
-         } else {
-            if (nodeInfo.isDirty) {
-               setClientsDirty(nodeInfo);
-               computeCPUNode(nodeInfo.absArg, nodeInfo);
-               nodeInfo.isDirty = false;
-            }
-         }
+         setClientsDirty(nodeInfo);
+         computeCPUNode(nodeInfo.absArg, nodeInfo);
       }
+      _isDirty[iNode] = false;
    }
 
    for (auto &action : _evalContextCPU._deferredActions) {
@@ -561,22 +616,21 @@ std::span<const double> Evaluator::getValHeterogeneous()
    // an evaluation, the results of clean nodes can't be overwritten by
    // enqueued work either.
    try {
+      processVariables();
+      processCategories();
+
       for (auto &info : _nodes) {
          if (info.fromArrayInput) {
             continue;
          }
-         if (info.isVariable) {
-            processVariable(info);
-         } else if (info.isCategory) {
-            processCategory(info);
-         } else if (info.isDirty) {
+         if (_isDirty[info.iNode]) {
             setClientsDirty(info);
             if (info.computeInGPU) {
                assignToGPU(info);
             } else {
                computeCPUNode(info.absArg, info);
             }
-            info.isDirty = false;
+            _isDirty[info.iNode] = false;
          }
       }
    } catch (...) {
@@ -848,7 +902,7 @@ void Evaluator::setOffsetMode(RooFit::EvalContext::OffsetMode mode)
 
    for (auto &nodeInfo : _nodes) {
       if (nodeInfo.absArg->isReducerNode()) {
-         nodeInfo.isDirty = true;
+         _isDirty[nodeInfo.iNode] = true;
       }
    }
 }
