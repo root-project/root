@@ -2,16 +2,36 @@
 // Author: Jonas Rembser, CERN 10/2026
 
 #include <RooAddition.h>
+#include <RooCategory.h>
 #include <RooConstraintSum.h>
 #include <RooFit/Evaluator.h>
 #include <RooGaussian.h>
+#include <RooProduct.h>
 #include <RooRealVar.h>
+#include <RooThresholdCategory.h>
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <span>
 #include <vector>
+
+namespace {
+
+/// A product that counts how often it is evaluated.
+struct CountingProduct : RooProduct {
+   using RooProduct::RooProduct;
+   void doEval(RooFit::EvalContext &ctx) const override
+   {
+      ++nEval;
+      RooProduct::doEval(ctx);
+   }
+   mutable int nEval = 0;
+};
+
+} // namespace
 
 /// Deleting nodes of the computation graph before the Evaluator must not
 /// crash: the Evaluator used to reset the data tokens of its nodes in the
@@ -69,4 +89,119 @@ TEST(RooEvaluator, LogEvaluation)
    std::vector<double> input{0.25};
    evaluator.setInput("gauss", input, false);
    EXPECT_DOUBLE_EQ(evaluator.run()[0], -std::log(0.25));
+}
+
+/// Only the nodes that depend on a changed variable are recomputed.
+TEST(RooEvaluator, CleanNodesAreNotRecomputed)
+{
+   RooRealVar a{"a", "a", 1.0, -10.0, 10.0};
+   RooRealVar b{"b", "b", 2.0, -10.0, 10.0};
+   CountingProduct pa{"pa", "pa", {a}};
+   CountingProduct pb{"pb", "pb", {b}};
+   RooAddition sum{"sum", "sum", {pa, pb}};
+   RooFit::Evaluator evaluator{sum};
+   EXPECT_EQ(evaluator.run()[0], 3.0);
+   EXPECT_EQ(evaluator.run()[0], 3.0);
+   EXPECT_EQ(pa.nEval, 1);
+   EXPECT_EQ(pb.nEval, 1);
+   a.setVal(1.5);
+   EXPECT_EQ(evaluator.run()[0], 3.5);
+   EXPECT_EQ(pa.nEval, 2);
+   EXPECT_EQ(pb.nEval, 1);
+}
+
+/// The clients of a category that is a function of a variable are only
+/// recomputed if the index of the category changes.
+TEST(RooEvaluator, FunctionCategoryWithUnchangedIndex)
+{
+   RooRealVar a{"a", "a", 1.5, -10.0, 10.0};
+   RooRealVar regionVar{"region_var", "region_var", -1.0, -10.0, 10.0};
+   RooThresholdCategory region{"region", "region", regionVar, "high", 2};
+   region.addThreshold(0.0, "low", 1);
+   CountingProduct prod{"prod", "prod", {a, region}};
+   RooFit::Evaluator evaluator{prod};
+   EXPECT_EQ(evaluator.run()[0], 1.5);
+   regionVar.setVal(-2.0);
+   EXPECT_EQ(evaluator.run()[0], 1.5);
+   EXPECT_EQ(prod.nEval, 1);
+   regionVar.setVal(2.0);
+   EXPECT_EQ(evaluator.run()[0], 3.0);
+   EXPECT_EQ(prod.nEval, 2);
+}
+
+/// An Evaluator that is used many times must agree with the scalar evaluation
+/// after each change. Sum of Gaussians that share the width, plus a category.
+TEST(RooEvaluator, RepeatedEvaluationsOfLargerGraph)
+{
+   RooCategory cat{"cat", "cat", {{"one", 1}, {"two", 2}}};
+   RooArgList variables; // sigma, x_0, mu_0, x_1, mu_1, ...
+   RooArgList terms;
+   auto var = [&](int i) -> RooRealVar & { return static_cast<RooRealVar &>(variables[i]); };
+   variables.addOwned(std::make_unique<RooRealVar>("sigma", "sigma", 1.5, 0.1, 10.0));
+   for (int i = 0; i < 10; ++i) {
+      variables.addOwned(std::make_unique<RooRealVar>(TString::Format("x_%d", i), "x", -3.0 + 0.05 * i, -10.0, 10.0));
+      variables.addOwned(std::make_unique<RooRealVar>(TString::Format("mu_%d", i), "mu", 0.01 * i, -10.0, 10.0));
+      terms.addOwned(
+         std::make_unique<RooGaussian>(TString::Format("g_%d", i), "g", var(2 * i + 1), var(2 * i + 2), var(0)));
+   }
+   terms.addOwned(std::make_unique<RooProduct>("cat_term", "cat_term", RooArgList{var(0), cat}));
+   RooAddition sum{"sum", "sum", terms};
+   RooFit::Evaluator evaluator{sum};
+   auto check = [&]() {
+      const double val = evaluator.run()[0];
+      EXPECT_NEAR(val, sum.getVal(), 1e-12 * std::abs(val));
+      return val;
+   };
+   double lastVal = check();
+   EXPECT_EQ(check(), lastVal);
+
+   // One variable at a time: sigma affects all nodes, the others one Gaussian.
+   for (std::size_t i = 0; i < variables.size(); ++i) {
+      var(i).setVal(var(i).getVal() + 0.1);
+      const double val = check();
+      EXPECT_NE(val, lastVal) << "changing " << var(i).GetName() << " had no effect";
+      lastVal = val;
+   }
+   cat.setIndex(2);
+   EXPECT_NE(check(), lastVal);
+   cat.setIndex(1);
+   EXPECT_EQ(check(), lastVal);
+}
+
+/// An input can be set at any time and more than once, also for a variable
+/// that the Evaluator has evaluated before. Its own value is not used anymore.
+TEST(RooEvaluator, SetInputTwice)
+{
+   RooRealVar x{"x", "x", 0.0, -5.0, 5.0};
+   RooRealVar mu{"mu", "mu", 0.0, -1.0, 1.0};
+   RooRealVar sigma{"sigma", "sigma", 1.0, 0.1, 10.0};
+   RooGaussian gauss{"gauss", "gauss", x, mu, sigma};
+   RooFit::Evaluator evaluator{gauss};
+   // Compare with the scalar evaluation for each entry of the input for x.
+   auto check = [&](std::vector<double> const &xVals) {
+      std::span<const double> out = evaluator.run();
+      EXPECT_EQ(out.size(), xVals.size());
+      for (std::size_t i = 0; i < std::min(out.size(), xVals.size()); ++i) {
+         x.setVal(xVals[i]);
+         EXPECT_NEAR(out[i], gauss.getVal(), 1e-12 * out[i]);
+      }
+      return std::vector<double>{out.begin(), out.end()};
+   };
+   const std::vector<double> xVals1{-2.0, -1.5, -0.5, 0.0, 0.5, 1.5, 2.0};
+   const std::vector<double> xVals2{-1.0, 0.25, 1.0};
+
+   EXPECT_EQ(evaluator.run().size(), 1);
+   evaluator.setInput("x", xVals1, false);
+   const std::vector<double> vals = check(xVals1);
+   // The value of x was changed in check(), the other variables were not.
+   EXPECT_EQ(check(xVals1), vals);
+   mu.setVal(0.5);
+   EXPECT_NE(check(xVals1), vals);
+
+   // Another size, and two inputs without an evaluation in between.
+   evaluator.setInput("x", xVals2, false);
+   check(xVals2);
+   evaluator.setInput("x", xVals2, false);
+   evaluator.setInput("x", xVals1, false);
+   check(xVals1);
 }
