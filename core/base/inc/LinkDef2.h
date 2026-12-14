@@ -11,8 +11,6 @@
 #ifdef __CLING__
 
 #include <string>
-#pragma link C++ class string::iterator;
-#pragma link C++ class string::const_iterator;
 
 #pragma extra_include "vector";
 #pragma extra_include "string";
@@ -20,15 +18,9 @@
 #pragma create TClass string;
 #pragma link C++ class std::vector<string>;
 #pragma link C++ operator std::vector<string>;
-#pragma link C++ class std::vector<string>::iterator;
-#pragma link C++ class std::vector<string>::const_iterator;
-#pragma link C++ class std::vector<string>::reverse_iterator;
 
 #pragma link C++ class std::vector<TString>;
 #pragma link C++ operators std::vector<TString>;
-#pragma link C++ class std::vector<TString>::iterator;
-#pragma link C++ class std::vector<TString>::const_iterator;
-#pragma link C++ class std::vector<TString>::reverse_iterator;
 
 #include <vector>
 

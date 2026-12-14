@@ -36,6 +36,10 @@ The following people have contributed to this new version:
 * The `ROOTIGNOREPREFIX` environment variable has no effect anymore. It was needed to run a ROOT that was configured with fixed installation directories (e.g. with `gnuinstall=ON`) from its build tree. ROOT now finds out by itself if it runs from the build tree or from the installation.
 * `RConfigure.h` doesn't define `R__HAVE_CONFIG` and the macros with the installation directories anymore: `ROOTPREFIX`, `ROOTBINDIR`, `ROOTLIBDIR`, `ROOTETCDIR`, `ROOTDATADIR`, `ROOTDOCDIR`, `ROOTMACRODIR`, `ROOTTUTDIR`, `ROOTSRCDIR`, `ROOTICONPATH` and `TTFFONTDIR`. Use the static functions of `TROOT` instead, like `TROOT::GetEtcDir()`.
 
+## Dictionary generation
+
+* If classes are selected in the `std` namespace for which ROOT does not support I/O an error is prompted. Examples are the content of the `std::chrono` namespace, the `std::type_info` or the `std::ostream` classes. Selection of some of those classes could be still present in selection files, however they are not even necessary for interactivity since years.
+
 ## Build system
 
 ### CMake version

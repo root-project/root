@@ -10,6 +10,7 @@
 
 #include "rootcling_impl.h"
 #include "rootclingCommandLineOptionsHelp.h"
+#include "StdClassNames.h"
 
 #include "RConfigure.h"
 #include "RConversionRuleParser.h"
@@ -3280,18 +3281,26 @@ bool NeedsSelection(const char* name)
 
 bool IsSupportedClassName(const char* name)
 {
-   static const std::vector<std::string> uclNamePrfxes {
-      "chrono:",
-      "ratio<",
-      "shared_ptr<"};
-   static const std::set<std::string> unsupportedClassesNormNames{
-      "regex",
-      "thread"};
-   if ( unsupportedClassesNormNames.count(name) == 1) return false;
-   auto pos = find_if(uclNamePrfxes.begin(),
-                      uclNamePrfxes.end(),
-                      [&](const std::string& str){return ROOT::TMetaUtils::BeginsWith(name,str);});
-   return uclNamePrfxes.end() == pos;
+   static const std::vector<std::string> uclNamePrfxes{"chrono:", "ratio<", "shared_ptr<", "string:"};
+   auto pos = find_if(uclNamePrfxes.begin(), uclNamePrfxes.end(),
+                      [&](const std::string &str) { return ROOT::TMetaUtils::BeginsWith(name, str); });
+   if (uclNamePrfxes.end() != pos) {
+      return false;
+   }
+
+   if (ROOT::Internal::gUnsupportedClassesNormNames.count(name) == 1)
+      return false;
+   // If it did not start with std::, we add it. Name normalisation
+   // does not work for the entire set of classes and template
+   // instantiations in the std namespace
+   if (!ROOT::TMetaUtils::BeginsWith(name, "std::")) {
+      std::string nameStr = "std::";
+      nameStr += name;
+      if (ROOT::Internal::gUnsupportedClassesNormNames.count(nameStr) == 1)
+         return false;
+   }
+
+   return true;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -3301,19 +3310,42 @@ bool IsSupportedClassName(const char* name)
 int CheckForUnsupportedClasses(const RScanner::ClassColl_t &annotatedRcds)
 {
    int nerrors = 0;
-   for (auto&& aRcd : annotatedRcds){
-      auto clName = aRcd.GetNormalizedName();
-      if (!IsSupportedClassName(clName)){
-         std::cerr << "Error: Class " << clName << " has been selected but "
-               << "currently the support for its I/O is not yet available. Note that "
-               << clName << ", even if not selected, will be available for "
-               << "interpreted code.\n";
-         nerrors++;
+   for (auto &&aRcd : annotatedRcds) {
+
+      // Here an optimisation: if the class is not ultimately in the STL namespace,
+      // there is no need to check.
+      auto RD = aRcd.GetRecordDecl();
+      auto isUltimatelyInStdNamespace = RD->isStdNamespace();
+      if (!isUltimatelyInStdNamespace) {
+         auto DC = RD->getDeclContext();
+         while (DC && !isUltimatelyInStdNamespace) {
+            isUltimatelyInStdNamespace = DC->isStdNamespace();
+            DC = DC->getParent();
+         }
       }
-      if (!NeedsSelection(clName)){
-         std::cerr << "Error: It is not necessary to explicitly select class "
-                   << clName << ". I/O is supported for it transparently.\n";
-         nerrors++;
+      if (!isUltimatelyInStdNamespace) {
+         continue;
+      }
+
+      // We need two flags here not to error out twice, in case the 
+      // error is triggered already with the normalised name.
+      auto normalisedSupported = true;
+      auto normalisedNeedsSelection = true;
+      for (auto clName : {aRcd.GetNormalizedName(), aRcd.GetRequestedName()}) {
+         if (normalisedSupported && !IsSupportedClassName(clName)) {
+            std::cerr << "Error: Class " << clName << " has been selected but "
+                      << "currently the support for its I/O is not yet available. Note that " << clName
+                      << ", even if not selected, will be available for "
+                      << "interpreted code.\n";
+            normalisedSupported = false;
+            nerrors++;
+         }
+         if (normalisedNeedsSelection && !NeedsSelection(clName)) {
+            std::cerr << "Error: It is not necessary to explicitly select class " << clName
+                      << ". I/O is supported for it transparently.\n";
+            normalisedNeedsSelection = false;
+            nerrors++;
+         }
       }
    }
    return nerrors;
