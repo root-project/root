@@ -226,7 +226,10 @@ void TTF::SetTextSize(Float_t textsize)
 void TTF::PrepareString(const char *string)
 {
    Init();
-   fgHandle->PrepareString(string);
+   if (string)
+      fgHandle->PrepareString(string);
+   else
+      fgHandle->CleanupGlyphs();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -235,7 +238,10 @@ void TTF::PrepareString(const char *string)
 void TTF::PrepareString(const wchar_t *string)
 {
    Init();
-   fgHandle->PrepareString(string);
+   if (string)
+      fgHandle->PrepareString(string);
+   else
+      fgHandle->CleanupGlyphs();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
