@@ -63,6 +63,7 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 ## Histograms
 
 * `TH2::ProjectionX()`, `ProjectionY()`, `ProfileX()` and `ProfileY()` no longer read the letters of a graphical cut name given as `[name]` in the option string as options. For example, `ProfileX("p", 1, 2, "[cutg]")` used to select the `g` error option because the cut name contains a `g`, which also affected cuts created with the mouse, named `CUTG`, and a cut given as `[mycode]` drew the projection (`d`) over the original axis range (`o`), also in the slices made by `FitSlicesX()` and `FitSlicesY()`. Such profiles now get the default error option; pass the error option explicitly if you relied on this, as in `"[cutg] g"`.
+* `TProfile::Chi2Test()`, `TProfile2D::Chi2Test()` and `TProfile3D::Chi2Test()` now test whether two profiles have the same mean in every bin. Previously, they used the weighted-weighted histogram test, which only compares shapes: for example, two profiles that differ only by a scaling factor were reated compatible ([forum discussion](https://root-forum.cern.ch/t/tprofile-chi2test-is-scale-invariant/64987)). The new test uses the Welch t-test for unequal variances in each bin. p-values of profile-to-profile comparisons therefore change. To get the old, shape-only comparison, convert the profiles to histograms, e.g. with `ProjectionX()`.
 
 ## Math
 
