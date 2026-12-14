@@ -66,6 +66,18 @@ TEST(RNTupleProjection, Basics)
    EXPECT_EQ("aliasVec._0", (++itrProjectedFields)->GetQualifiedFieldName());
    EXPECT_EQ("vecSize", (++itrProjectedFields)->GetQualifiedFieldName());
    EXPECT_EQ(projectedFields.GetFieldZero().cend(), ++itrProjectedFields);
+
+   options.SetReconstructProjections(RNTupleDescriptor::RCreateModelOptions::kSkipProjections);
+   reconstructedModel = reader->GetDescriptor().CreateModel(options);
+   itrFields = reconstructedModel->GetConstFieldZero().cbegin();
+   EXPECT_EQ("met", itrFields->GetQualifiedFieldName());
+   EXPECT_EQ("atomicNumber", (++itrFields)->GetQualifiedFieldName());
+   EXPECT_EQ("atomicNumber._0", (++itrFields)->GetQualifiedFieldName());
+   EXPECT_EQ("vec", (++itrFields)->GetQualifiedFieldName());
+   EXPECT_EQ("vec._0", (++itrFields)->GetQualifiedFieldName());
+   EXPECT_EQ(reconstructedModel->GetConstFieldZero().cend(), ++itrFields);
+   const auto &projectedFieldZero = ROOT::Internal::GetProjectedFieldsOfModel(*reconstructedModel).GetFieldZero();
+   EXPECT_EQ(projectedFieldZero.cbegin(), projectedFieldZero.cend());
 }
 
 TEST(RNTupleProjection, CatchInvalidMappings)

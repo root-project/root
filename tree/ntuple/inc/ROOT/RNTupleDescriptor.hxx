@@ -805,10 +805,24 @@ public:
 
    /// Modifiers passed to CreateModel()
    struct RCreateModelOptions {
+   public:
+      // This is not an enum class because [Set|Get]ReconstructProjections were originally using bool values.
+      // The enum values zero and one map to the original bool values.
+      enum EProjectionsMode {
+         // Reconstruct projected fields as regular, unprojected fields. This is required for using the model for
+         // reading. For writing, this results in the alias columns corresponding to projected fields to be duplicated.
+         // Writing still won't work if one of the projected fields is a cardinality field.
+         kResolveProjections = 0,
+         // Reconstruct projections as is. Most accurate representation of the on-disk data. Used, e.g., for merging
+         // but not useful for reading if the model contains projections.
+         kKeepProjections,
+         // Don't reconstruct projected fields, only reconstruct the "physical" data model.
+         kSkipProjections,
+      };
+
    private:
-      /// If set to true, projected fields will be reconstructed as such. This will prevent the model to be used
-      /// with an RNTupleReader, but it is useful, e.g., to accurately merge data.
-      bool fReconstructProjections = false;
+      /// See EProjectionsMode
+      EProjectionsMode fReconstructProjections = kResolveProjections;
       /// By default, creating a model will fail if any of the reconstructed fields contains an unknown column type
       /// or an unknown field structural role.
       /// If this option is enabled, the model will be created and all fields containing unknown data (directly
@@ -823,8 +837,9 @@ public:
    public:
       RCreateModelOptions() {} // Work around compiler bug, see https://gcc.gnu.org/bugzilla/show_bug.cgi?id=88165
 
-      void SetReconstructProjections(bool v) { fReconstructProjections = v; }
-      bool GetReconstructProjections() const { return fReconstructProjections; }
+      void SetReconstructProjections(bool v) { fReconstructProjections = v ? kKeepProjections : kResolveProjections; }
+      void SetReconstructProjections(EProjectionsMode v) { fReconstructProjections = v; }
+      EProjectionsMode GetReconstructProjections() const { return fReconstructProjections; }
 
       void SetForwardCompatible(bool v) { fForwardCompatible = v; }
       bool GetForwardCompatible() const { return fForwardCompatible; }

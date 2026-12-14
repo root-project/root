@@ -750,10 +750,17 @@ std::unique_ptr<ROOT::RNTupleModel> ROOT::RNTupleDescriptor::CreateModel(const R
          continue;
       }
 
-      if (options.GetReconstructProjections() && topDesc.IsProjectedField()) {
-         model->AddProjectedField(std::move(field), [this](const std::string &targetName) -> std::string {
-            return GetQualifiedFieldName(GetFieldDescriptor(FindFieldId(targetName)).GetProjectionSourceId());
-         });
+      if (topDesc.IsProjectedField()) {
+         switch (options.GetReconstructProjections()) {
+         case RCreateModelOptions::kKeepProjections:
+            model->AddProjectedField(std::move(field), [this](const std::string &targetName) -> std::string {
+               return GetQualifiedFieldName(GetFieldDescriptor(FindFieldId(targetName)).GetProjectionSourceId());
+            });
+            break;
+         case RCreateModelOptions::kResolveProjections: model->AddField(std::move(field)); break;
+         case RCreateModelOptions::kSkipProjections: break;
+         default: R__ASSERT(false);
+         }
       } else {
          model->AddField(std::move(field));
       }
