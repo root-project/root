@@ -5,6 +5,7 @@
 #include <Minuit2/FCNBase.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
+#include <Minuit2/MnParameterTransformation.h>
 #include <Minuit2/MnScan.h>
 #include <Minuit2/MnUserParameters.h>
 #include <Minuit2/MnUserParameterState.h>
@@ -23,6 +24,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -417,6 +419,114 @@ TEST(Minuit2, AnalyticalHessianLimitTransformation)
             EXPECT_NEAR(g2Analytic(i), fd, tol) << "G2 mismatch at " << i;
          }
       }
+   }
+}
+
+TEST(Minuit2, OneSidedTransformationNearLimit)
+{
+   using namespace ROOT::Minuit2;
+
+   const SqrtLowParameterTransformation low;
+   const SqrtUpParameterTransformation up;
+   const MnMachinePrecision prec;
+
+   // At these small internal coordinates the external distance is x^2/2
+   // to better than the tolerance below, independently of the inverse map.
+   constexpr double tolerance = 1e-11;
+   for (long double internal : {1e-6L, 3e-7L, -1e-6L}) {
+      SCOPED_TRACE(internal);
+      const long double distance = internal * internal / 2.;
+      EXPECT_NEAR(low.Int2ext(internal, 0.) / distance, 1., tolerance);
+      EXPECT_NEAR(up.Int2ext(internal, 0.) / distance, -1., tolerance);
+      const long double lowInternal = low.Ext2int(distance, 0., prec);
+      const long double upInternal = up.Ext2int(-distance, 0., prec);
+      EXPECT_NEAR(lowInternal / std::abs(internal), 1., tolerance);
+      EXPECT_NEAR(upInternal / std::abs(internal), 1., tolerance);
+      EXPECT_NEAR(low.DExt2Int(distance, 0.) * low.DInt2Ext(lowInternal, 0.), 1., tolerance);
+      EXPECT_NEAR(up.DExt2Int(-distance, 0.) * up.DInt2Ext(upInternal, 0.), 1., tolerance);
+   }
+
+   for (long double bound : {0.1, 3e-13}) {
+      EXPECT_GE(low.Int2ext(0., bound), bound);
+      EXPECT_LE(up.Int2ext(0., -bound), -bound);
+   }
+
+   EXPECT_EQ(low.Int2ext(0., 2.), 2.);
+   EXPECT_EQ(up.Int2ext(0., -2.), -2.);
+   EXPECT_EQ(low.Ext2int(2., 2., prec), 0.);
+   EXPECT_EQ(up.Ext2int(-2., -2., prec), 0.);
+   EXPECT_EQ(low.Ext2int(1.75, 2., prec), 0.);
+   EXPECT_EQ(up.Ext2int(-1.75, -2., prec), 0.);
+
+   const long double infinity = std::numeric_limits<long double>::infinity();
+   EXPECT_EQ(low.DExt2Int(-0.L, 0.L), infinity);
+   EXPECT_EQ(up.DExt2Int(0.L, -0.L), -infinity);
+   EXPECT_EQ(low.DExt2Int(0., 2.), -infinity);
+   EXPECT_EQ(up.DExt2Int(0., -2.), infinity);
+
+   // An external distance of one has the internal coordinate sqrt(3).
+   const long double internal = std::sqrt(3.L);
+   EXPECT_NEAR(low.Ext2int(3., 2., prec), internal, tolerance);
+   EXPECT_NEAR(up.Ext2int(-3., -2., prec), internal, tolerance);
+   EXPECT_NEAR(low.Int2ext(internal, 2.), 3., tolerance);
+   EXPECT_NEAR(up.Int2ext(internal, -2.), -3., tolerance);
+}
+
+namespace {
+
+class TwoBinPoissonFCN final : public ROOT::Minuit2::FCNBase {
+public:
+   explicit TwoBinPoissonFCN(double scale) : fScale(scale) {}
+
+   double operator()(const std::vector<double> &p) const override
+   {
+      const double amplitude = p[0] / fScale;
+      return Deviance(3. + amplitude * std::pow(2., p[1] - 2.)) + Deviance(3. + amplitude * std::pow(0.5, p[1] - 2.));
+   }
+
+   double Up() const override { return 1.; }
+
+private:
+   static double Deviance(double mean) { return 2. * (mean - 7. - 7. * std::log(mean / 7.)); }
+
+   double fScale;
+};
+
+} // namespace
+
+TEST(Minuit2, MigradNearOneSidedLimit)
+{
+   using namespace ROOT::Minuit2;
+
+   for (double scale : {1., 1e-12, 1e-13, -1., -1e-12, -1e-13}) {
+      SCOPED_TRACE(scale);
+      TwoBinPoissonFCN fcn(scale);
+      MnUserParameters params;
+      params.Add("x", 0.75 * scale, 0.5 * std::abs(scale));
+      if (scale > 0.)
+         params.SetLowerLimit(0, 0.);
+      else
+         params.SetUpperLimit(0, 0.);
+      params.Add("y", 3.25, 0.15, 1.2, 4.);
+
+      const FunctionMinimum min = MnMigrad(fcn, params, MnStrategy(1))(6000, 1e-4);
+      ASSERT_TRUE(min.IsValid());
+      const double x = min.UserState().Value(0);
+      const double y = min.UserState().Value(1);
+      const double observed = fcn({x, y});
+
+      // Both Poisson terms vanish at x/scale = 4 and y = 2.
+      EXPECT_EQ(fcn({4. * scale, 2.}), 0.);
+      EXPECT_NEAR(min.Fval(), observed, 1e-12);
+      EXPECT_NEAR(observed, 0., 1e-4);
+      EXPECT_NEAR(x / scale, 4., 0.02);
+      EXPECT_NEAR(y, 2., 0.02);
+
+      // Compare two nearby feasible points that lower the cost of the old
+      // spurious solution at the smaller parameter scales.
+      EXPECT_GE(fcn({x + 0.01 * scale, y}), observed);
+      ASSERT_GT(y, 1.21);
+      EXPECT_GE(fcn({x, y - 0.01}), observed);
    }
 }
 
