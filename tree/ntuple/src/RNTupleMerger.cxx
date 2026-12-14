@@ -1793,7 +1793,7 @@ public:
       if (!fDstModel) {
          ROOT::RNTupleDescriptor::RCreateModelOptions cmOpts;
          cmOpts.SetCreateBare(true);
-         cmOpts.SetReconstructProjections(true);
+         cmOpts.SetReconstructProjections(ROOT::RNTupleDescriptor::RCreateModelOptions::kKeepProjections);
          fDstModel = source.GetSharedDescriptorGuard()->CreateModel(cmOpts);
          fDestination.Init(*fDstModel);
          fDstEntry = fDstModel->CreateEntry();
