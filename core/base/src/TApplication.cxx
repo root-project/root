@@ -398,6 +398,7 @@ void TApplication::GetOptions(Int_t *argc, char **argv)
    // before using the optparse lib).
    // Downside: this makes `--web==on` legal, but that's not really a big deal.
    opts.AddFlag({"--web="}, ROOT::RCmdLineOpts::EFlagType::kWithArg, "", ROOT::RCmdLineOpts::kFlagPrefixArg);
+   opts.AddFlag({"--display="}, ROOT::RCmdLineOpts::EFlagType::kWithArg, "", ROOT::RCmdLineOpts::kFlagPrefixArg);
    opts.AddFlag({"--version"});
 
    opts.Parse(argv + 1, *argc - 1);
@@ -457,6 +458,16 @@ void TApplication::GetOptions(Int_t *argc, char **argv)
 
    if (auto web = opts.GetFlagValue("web="); !web.empty()) {
       gROOT->SetWebDisplay(std::string(web).c_str());
+   }
+
+   if (auto disp = opts.GetFlagValue("display="); !disp.empty()) {
+      std::string web = "off";
+      if ((disp == "gtk4") || (disp == "qt6")) {
+         gEnv->SetValue("Gui.Factory", std::string(disp).c_str());
+         gEnv->SetValue("Root.PadEditor", std::string(disp).c_str());
+      } else if ((disp != "native") && (disp != "root"))
+         web = disp;
+      gROOT->SetWebDisplay(web.c_str());
    }
 
    std::vector<std::pair<std::size_t, TObject *>> filesToAdd;
