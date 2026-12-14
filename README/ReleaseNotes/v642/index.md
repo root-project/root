@@ -829,3 +829,22 @@ More than 210 items in ROOT's trackers have been addressed in this release:
 * [[ROOT-10589](https://its.cern.ch/jira/browse/10589)] - Exception silently caught by Jupyter ROOT kernel
 * [[ROOT-10707](https://its.cern.ch/jira/browse/10707)] - cling ptr check suppression vs decl extraction broken
 * [[ROOT-10825](https://its.cern.ch/jira/browse/10825)] - RooHistPdf gets crazy in presence of negative weights while it is supposed to manage them and ignore them
+
+## Release 6.42.02
+
+Published on December 16, 2026
+
+### Items addressed in this release
+
+This release features a few fixes, accumulated since the first release of this STS series.
+
+The list of issues addressed for this release is the following:
+
+* [[9215](https://github.com/root-project/root/issues/9215)] - TFile::MakeProject "nocompile" option does not prevent compilation
+* [[18489](https://github.com/root-project/root/issues/18489)] - Reading every library in LD_LIBRARY_PATH when using EDM4hep on Python
+* [[21606](https://github.com/root-project/root/issues/21606)] - [Python] Macro compilation fails on macOS due to libffi-trampolines.dylib linking restriction
+* [[24083](https://github.com/root-project/root/issues/24083)] - TClass inadvertently looks up a std::pair with 3 template arguments
+* [[24373](https://github.com/root-project/root/issues/24373)] - [math][minuit2] Out-of-bounds read in MnPrint::Impl at Trace verbosity (standalone build)
+* [[24442](https://github.com/root-project/root/issues/24442)] - [pythia8] Do not expose Pythia8 headers in TPythia8.h
+* [[24461](https://github.com/root-project/root/issues/24461)] - Pip installed root version 6.42 seems to not find C++ standard include files?
+* [[24480](https://github.com/root-project/root/issues/24480)] - [RF] RooHistPdf CPU evaluation uses linear interpolation for orders 3 and above
