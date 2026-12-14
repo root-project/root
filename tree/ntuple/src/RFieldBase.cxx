@@ -272,9 +272,8 @@ ROOT::RFieldBase::CreateObject<void>() const
 thread_local std::shared_ptr<ROOT::Internal::RStringPool> ROOT::RFieldBase::fgSharedStringPool;
 
 ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure,
-                             bool isSimple, std::size_t nRepetitions)
+                             bool isSimple)
    : fStructure(structure),
-     fNRepetitions(nRepetitions),
      fIsSimple(isSimple),
      fParent(nullptr),
      fPrincipalColumn(nullptr),

@@ -269,8 +269,6 @@ private:
    const std::string *fDescription = nullptr;
    /// The role of this field in the data model structure
    ROOT::ENTupleStructure fStructure;
-   /// For fixed sized arrays, the array length
-   std::size_t fNRepetitions;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
    /// and it is not an artificial field
    bool fIsSimple;
@@ -616,8 +614,7 @@ public:
 
    /// The constructor creates the underlying column objects and connects them to either a sink or a source.
    /// If `isSimple` is `true`, the trait `kTraitMappable` is automatically set on construction.
-   RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure, bool isSimple,
-              std::size_t nRepetitions = 0);
+   RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure, bool isSimple);
    RFieldBase(const RFieldBase &) = delete;
    RFieldBase(RFieldBase &&) = default;
    RFieldBase &operator=(const RFieldBase &) = delete;
@@ -676,13 +673,15 @@ public:
       return false;
    }
 
+   /// Fixed-size arrays return a non-zero value (the array length)
+   virtual std::size_t GetNRepetitions() const { return 0; }
+
    const std::string &GetFieldName() const { return *fFieldName; }
    /// Returns the field name and parent field names separated by dots (`grandparent.parent.child`)
    std::string GetQualifiedFieldName() const;
    const std::string &GetTypeName() const { return *fTypeName; }
    const std::string &GetTypeAlias() const { return *fTypeAlias; }
    ROOT::ENTupleStructure GetStructure() const { return fStructure; }
-   std::size_t GetNRepetitions() const { return fNRepetitions; }
    const RFieldBase *GetParent() const { return fParent; }
    std::vector<RFieldBase *> GetMutableSubfields();
    std::vector<const RFieldBase *> GetConstSubfields() const;

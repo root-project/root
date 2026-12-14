@@ -780,7 +780,7 @@ void ROOT::RRecordField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 
 ROOT::RBitsetField::RBitsetField(std::string_view fieldName, std::size_t N)
    : ROOT::RFieldBase(fieldName, "std::bitset<" + std::to_string(N) + ">", ROOT::ENTupleStructure::kPlain,
-                      false /* isSimple */, N),
+                      false /* isSimple */),
      fN(N)
 {
    if (N == 0) {

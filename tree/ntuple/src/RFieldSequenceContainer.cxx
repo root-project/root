@@ -69,7 +69,7 @@ ROOT::RArrayField::RArrayField(std::string_view fieldName, std::unique_ptr<RFiel
    : ROOT::RFieldBase(fieldName,
                       "std::array<" + itemField->GetTypeName() + "," +
                          Internal::GetNormalizedInteger(static_cast<unsigned long long>(arrayLength)) + ">",
-                      ROOT::ENTupleStructure::kPlain, false /* isSimple */, arrayLength),
+                      ROOT::ENTupleStructure::kPlain, false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {

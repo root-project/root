@@ -131,6 +131,8 @@ public:
 #endif
    }
 
+   size_t GetNRepetitions() const final { return fN; }
+
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 
    /// Get the number of bits in the bitset, i.e. the `N` in `std::bitset<N>`
