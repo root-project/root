@@ -349,9 +349,6 @@ protected:
    /// the first column.
    /// When writing, points to the first column index of the currently active (not suppressed) column representation.
    ROOT::Internal::RColumn *fPrincipalColumn = nullptr;
-   /// Some fields have a second column in its column representation. In this case, `fAuxiliaryColumn` points into
-   /// `fAvailableColumns` to the column that immediately follows the column `fPrincipalColumn` points to.
-   ROOT::Internal::RColumn *fAuxiliaryColumn = nullptr;
    /// The columns are connected either to a sink or to a source (not to both); they are owned by the field.
    /// Contains all columns of all representations in order of representation and column index.
    std::vector<std::unique_ptr<ROOT::Internal::RColumn>> fAvailableColumns;
@@ -369,6 +366,18 @@ protected:
 
    /// Factory method for the field's type. The caller owns the returned pointer
    void *CreateObjectRawPtr() const;
+
+   // This must only be used in fields that actually have an auxiliary column (currently: string and streamer fields),
+   // and only after the field has been connected to a page sink / source.
+   // Note that GenerateColumns() for these fields ensures that both the primary and the auxiliary column are in the
+   // set of available columns.
+   ROOT::Internal::RColumn *GetAuxiliaryColumn()
+   {
+      // We use assert() instead of R__ASSERT because this is used on the read/write hot code path
+      assert(fPrincipalColumn);
+      assert(fAvailableColumns.size() > 2u * fPrincipalColumn->GetRepresentationIndex() + 1u);
+      return fAvailableColumns[2 * fPrincipalColumn->GetRepresentationIndex() + 1].get();
+   }
 
    /// Helpers for generating columns. We use the fact that most fields have the same C++/memory types
    /// for all their column representations.
@@ -393,13 +402,9 @@ protected:
       }
 
       // Initially, the first two columns become the active column representation
+      static_assert(ColumnIndexT < 2);
       if (representationIndex == 0 && !fPrincipalColumn) {
          fPrincipalColumn = column;
-      } else if (representationIndex == 0 && !fAuxiliaryColumn) {
-         fAuxiliaryColumn = column;
-      } else {
-         // We currently have no fields with more than 2 columns in its column representation
-         R__ASSERT(representationIndex > 0);
       }
 
       if constexpr (sizeof...(TailTs))
@@ -1015,10 +1020,6 @@ struct RFieldRepresentationModifier {
       R__ASSERT(N >= 1 && N <= 2);
       R__ASSERT(field.fPrincipalColumn);
       field.fPrincipalColumn = field.fAvailableColumns[newRepresentationIdx * N].get();
-      if (field.fAuxiliaryColumn) {
-         R__ASSERT(N == 2);
-         field.fAuxiliaryColumn = field.fAvailableColumns[newRepresentationIdx * N + 1].get();
-      }
    }
 };
 } // namespace Internal

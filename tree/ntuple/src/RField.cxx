@@ -542,7 +542,7 @@ std::size_t ROOT::RField<std::string>::AppendImpl(const void *from)
 {
    auto typedValue = static_cast<const std::string *>(from);
    auto length = typedValue->length();
-   fAuxiliaryColumn->ForWriting()->AppendV(typedValue->data(), length);
+   GetAuxiliaryColumn()->ForWriting()->AppendV(typedValue->data(), length);
    fIndex += length;
    fPrincipalColumn->ForWriting()->Append(&fIndex);
    return length + fPrincipalColumn->GetElement()->GetPackedSize();
@@ -558,7 +558,7 @@ void ROOT::RField<std::string>::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, v
       typedValue->clear();
    } else {
       typedValue->resize(nChars);
-      fAuxiliaryColumn->ForReading()->ReadV(collectionStart, nChars, const_cast<char *>(typedValue->data()));
+      GetAuxiliaryColumn()->ForReading()->ReadV(collectionStart, nChars, const_cast<char *>(typedValue->data()));
    }
 }
 
