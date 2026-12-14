@@ -530,12 +530,20 @@ private:
 /// CompileContext is flagged accordingly (enabling binned-likelihood
 /// optimisations in the compiled pdf). The returned compiled pdf has
 /// `fixAddCoefRange` already applied when `addCoefRangeName` is non-empty.
-std::unique_ptr<RooAbsPdf> compilePdfForFit(RooAbsPdf &pdf, RooArgSet const &normSet, const char *rangeName,
-                                            bool splitRange, const char *addCoefRangeName, bool likelihoodMode)
+/// The `observables` are all the variables that take their values from the
+/// dataset. They can be more than the `normSet`, which doesn't include the
+/// conditional observables.
+std::unique_ptr<RooAbsPdf> compilePdfForFit(RooAbsPdf &pdf, RooArgSet const &observables, RooArgSet const &normSet,
+                                            const char *rangeName, bool splitRange, const char *addCoefRangeName,
+                                            bool likelihoodMode)
 {
    NormRangeScope scope{pdf, rangeName, splitRange};
 
-   RooFit::Detail::CompileContext ctx{normSet};
+   // The CompileContext clones the variables in the set that it is created
+   // with, and leaves the other ones, i.e. the parameters, as they are. So it
+   // needs all the observables, and not only the normalization set: otherwise,
+   // the compiled pdf would use the conditional observables of the user.
+   RooFit::Detail::CompileContext ctx{observables};
    ctx.setLikelihoodMode(likelihoodMode);
    std::unique_ptr<RooAbsArg> head = pdf.compileForNormSet(normSet, ctx);
    std::unique_ptr<RooAbsPdf> pdfClone{&dynamic_cast<RooAbsPdf &>(*head.release())};
@@ -927,6 +935,9 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
 
       RooArgSet normSet;
       pdf.getObservables(data.get(), normSet);
+      // The conditional observables are removed from the normalization set
+      // below, but they are observables nevertheless.
+      const RooArgSet observables{normSet};
 
       auto *simPdfForProjDeps = dynamic_cast<RooSimultaneous const *>(&pdf);
       if (simPdfForProjDeps && simPdfForProjDeps->indexCatIsObservable(normSet)) {
@@ -941,7 +952,7 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
       }
 
       std::unique_ptr<RooAbsPdf> pdfClone =
-         compilePdfForFit(pdf, normSet, rangeName, splitRange, addCoefRangeName, /*likelihoodMode=*/true);
+         compilePdfForFit(pdf, observables, normSet, rangeName, splitRange, addCoefRangeName, /*likelihoodMode=*/true);
 
       if (addCoefRangeName) {
          oocxcoutI(&pdf, Fitting) << "RooAbsPdf::fitTo(" << pdf.GetName()
@@ -1181,8 +1192,9 @@ std::unique_ptr<RooAbsReal> createChi2(RooAbsReal &real, RooDataHist &data, cons
                                  << ") fixing normalization set for coefficient determination to observables in data\n";
          pdf->fixAddCoefNormalization(normSet, false);
 
+         // No conditional observables here: all observables are normalized over.
          std::unique_ptr<RooAbsPdf> pdfClone =
-            compilePdfForFit(*pdf, normSet, rangeName, splitRange, pc.getString("addCoefRange", nullptr, true),
+            compilePdfForFit(*pdf, normSet, normSet, rangeName, splitRange, pc.getString("addCoefRange", nullptr, true),
                              /*likelihoodMode=*/false);
 
          RooArgList binSamplingPdfs;
