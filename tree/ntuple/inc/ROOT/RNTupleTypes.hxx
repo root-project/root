@@ -106,7 +106,7 @@ enum class ENTupleColumnType : std::uint8_t {
 /// leafs (e.g., `float`) or "wrapper fields" with exactly one child that has the same cardinality
 /// (number of elements in the data set modulo field repetitions) as the parent (e.g., std::atomic<T>).
 // IMPORTANT: if you add members, remember to change the related `operator<<` below.
-enum class ENTupleStructure : std::uint16_t {
+enum class ENTupleStructure : std::uint8_t {
    kInvalid,
    kPlain,
    kCollection,

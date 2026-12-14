@@ -209,7 +209,7 @@ public:
    ///               |      --> ConnectedToSource ---> [*]
    ///               |                             |
    ///               -------------------------------
-   enum class EState {
+   enum class EState : std::uint8_t {
       kUnconnected,
       kConnectedToSink,
       kConnectedToSource
@@ -267,6 +267,9 @@ private:
    const std::string *fTypeAlias = nullptr;
    /// Free text set by the user
    const std::string *fDescription = nullptr;
+   /// When the columns are connected to a page source or page sink, the field represents a field id in the
+   /// corresponding RNTuple descriptor. This on-disk ID is set when conneting to a page sink or source.
+   ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
    /// The role of this field in the data model structure
    ROOT::ENTupleStructure fStructure;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
@@ -276,10 +279,6 @@ private:
    /// a field whose data is created by I/O customization rules. Subfields of artificial fields are
    /// artificial, too.
    bool fIsArtificial = false;
-   /// When the columns are connected to a page source or page sink, the field represents a field id in the
-   /// corresponding RNTuple descriptor. This on-disk ID is set in RPageSink::Create() for writing and by
-   /// RFieldDescriptor::CreateField() when recreating a field / model from the stored descriptor.
-   ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
    /// Changed by ConnectTo[Sink,Source], reset by Clone()
    EState fState = EState::kUnconnected;
 
@@ -356,17 +355,17 @@ protected:
    /// The columns are connected either to a sink or to a source (not to both); they are owned by the field.
    /// Contains all columns of all representations in order of representation and column index.
    std::vector<std::unique_ptr<ROOT::Internal::RColumn>> fAvailableColumns;
-   /// Properties of the type that allow for optimizations of collections of that type
-   std::uint32_t fTraits = 0;
+   /// Pointers into the static vector returned by RColumnRepresentations::GetSerializationTypes() when
+   /// SetColumnRepresentatives() is called. Otherwise (if empty) GetColumnRepresentatives() returns a vector
+   /// with a single element, the default representation.  Always empty for artificial fields.
+   std::vector<std::reference_wrapper<const ColumnRepresentation_t>> fColumnRepresentatives;
    /// C++ type version cached from the descriptor after a call to ConnectPageSource()
    std::uint32_t fOnDiskTypeVersion = kInvalidTypeVersion;
    /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
    /// for classes with dictionaries.
    std::uint32_t fOnDiskTypeChecksum = 0;
-   /// Pointers into the static vector returned by RColumnRepresentations::GetSerializationTypes() when
-   /// SetColumnRepresentatives() is called. Otherwise (if empty) GetColumnRepresentatives() returns a vector
-   /// with a single element, the default representation.  Always empty for artificial fields.
-   std::vector<std::reference_wrapper<const ColumnRepresentation_t>> fColumnRepresentatives;
+   /// Properties of the type that allow for optimizations of collections of that type
+   std::uint32_t fTraits = 0;
 
    /// Factory method for the field's type. The caller owns the returned pointer
    void *CreateObjectRawPtr() const;
