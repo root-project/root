@@ -55,6 +55,11 @@
 // The decision for each method and the types of its parameters are kept in a
 // map keyed by its TMethod; commands and public mode are checked on every call.
 //
+// Server code queues a call with REveManager::ScheduleCallAsMIR(). The call
+// runs on the MIR thread in a change cycle, without a call string and without
+// the checks above, since only code in the server process can queue one. The
+// call runs without the interpreter lock.
+//
 // Marking a method:
 // - An automatic setter needs no marker.
 // - A method with a string parameter needs one. The string can reach a sink
@@ -857,18 +862,38 @@ std::string SetMIRArgs(TMethodCall &mc, const MirSpecs &specs, const std::vector
 /// passed by value, not as text to the interpreter. A method that compiles an
 /// expression, such as SetFilterExpr(), checks the expression itself. A MIR
 /// that is refused, cannot be read, or whose arguments do not match the
-/// parameters of the method is logged and not executed.
+/// parameters of the method is logged and not executed. A call queued by
+/// ScheduleCallAsMIR() is made without these checks and without the
+/// interpreter lock.
 
 void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
 {
    static const REveException eh(""); // Empty -- all errors go to R__LOG
 
-   // if (gDebug > 0)
-   ::Info("REveManager::ExecuteCommand", "MIR cmd %.200s", mir->fMir.c_str());
+   // The guard clears the MIR context also when the call throws, so the
+   // context never outlives the MIR.
+   struct MirContextGuard {
+      MirContextGuard(REveElement *e) { REveElement::SetMirContext(e); }
+      ~MirContextGuard() { REveElement::ClearMirContext(); }
+   };
 
-   std::string tag = mir->fClass.substr(0, 200) + "::<to-be-determined>";
+   // if (gDebug > 0)
+   if (mir->fCall)
+      ::Info("REveManager::ExecuteCommand", "MIR call scheduled by the server");
+   else
+      ::Info("REveManager::ExecuteCommand", "MIR cmd %.200s", mir->fMir.c_str());
+
+   std::string tag =
+      mir->fCall ? std::string("a call scheduled by the server") : mir->fClass.substr(0, 200) + "::<to-be-determined>";
 
    try {
+      // A call from server code skips the checks below.
+      if (mir->fCall) {
+         MirContextGuard context_guard(nullptr);
+         mir->fCall();
+         return;
+      }
+
       REveElement *el = FindElementById(mir->fElementId);
       if (!el)
          throw eh + "Element with id " + mir->fElementId + " not found";
@@ -920,12 +945,7 @@ void REveManager::ExecuteMIR(std::shared_ptr<MIR> mir)
       if (fHttpPublic && specs.fTags.count("file"))
          throw eh + "MIR rejected, " + tag + " takes a file and is not called in public mode.";
 
-      // The guard clears the MIR context also when the call throws, so the
-      // context never outlives the MIR.
-      struct MirContextGuard {
-         MirContextGuard(REveElement *e) { REveElement::SetMirContext(e); }
-         ~MirContextGuard() { REveElement::ClearMirContext(); }
-      } context_guard(el);
+      MirContextGuard context_guard(el);
 
       MIRArgStore store;
       std::string err = SetMIRArgs(*mc, specs, args, store);

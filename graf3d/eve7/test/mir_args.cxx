@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 
 #include <ROOT/REveManager.hxx>
+#include <ROOT/REveClient.hxx>
 #include <ROOT/REveScene.hxx>
 #include <ROOT/REvePointSet.hxx>
 #include <ROOT/REveViewer.hxx>
@@ -47,11 +48,14 @@
 #include "TMethodArg.h"
 #include "TString.h"
 
+#include <chrono>
+#include <future>
 #include <memory>
 #include <sstream>
 #include <set>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace REX = ROOT::Experimental;
@@ -511,6 +515,59 @@ TEST_F(MIRArgs, ThrowingCallClearsTheContext)
    EXPECT_TRUE(Rejected("Throw(7)", m.fEl, "MIRTest::Derived"));
    EXPECT_EQ(m.Calls(), 7);
    EXPECT_EQ(MirContext::Alpha(), nullptr);
+}
+
+// Server code hands work to the MIR thread with ScheduleCallAsMIR(). The call
+// runs there in a change cycle, after the entries queued before the call, and
+// without the checks of a client's MIR: in public mode the call reaches a
+// MIR{file} method that is refused to a client's MIR queued before the call. A
+// call that throws is logged as a MIR is, and the next entry still runs.
+TEST_F(MIRArgs, ScheduledCall)
+{
+   Marked m;
+   Add(m.fEl);
+   // A scene accepts changes only while it has a subscriber. This one has a
+   // connection id that the web window does not have, so the send reaches
+   // nobody.
+   auto scene = fEve->SpawnNewScene("scheduled call");
+   auto win = fEve->GetWebWindow();
+   scene->AddSubscriber(std::make_unique<REX::REveClient>(999999u, win));
+   auto ps = new REX::REvePointSet("points");
+   scene->AddElement(ps);
+   const auto test_thread = std::this_thread::get_id();
+
+   ROOT::RLogScopedDiagCount diags(REX::REveLog());
+   std::promise<void> ran;
+   long long errors_before = -1;
+   bool on_mir_thread = false;
+   bool accepting = false;
+
+   fEve->SetHttpPublic(true);
+   fEve->ScheduleMIR(R"(File("/tmp/mir"))", m.fEl->GetElementId(), "MIRTest::Derived", 0);
+   fEve->ScheduleCallAsMIR([] { throw std::runtime_error("ScheduledCall"); });
+   fEve->ScheduleCallAsMIR([&] {
+      errors_before = diags.GetAccumulatedErrors();
+      on_mir_thread = std::this_thread::get_id() != test_thread;
+      accepting = scene->IsAcceptingChanges();
+      ps->SetMainColor(5);
+      gInterpreter->ProcessLine((m.Ptr() + "->File(\"/tmp/call\");").c_str());
+      ran.set_value();
+   });
+   ASSERT_EQ(ran.get_future().wait_for(std::chrono::seconds(60)), std::future_status::ready);
+   // BeginChange() waits until the MIR thread has ended its change cycle.
+   fEve->BeginChange();
+   fEve->EndChange();
+   fEve->SetHttpPublic(false);
+
+   EXPECT_TRUE(on_mir_thread);
+   EXPECT_TRUE(accepting);
+   // The client's MIR was refused and the throwing call was logged.
+   EXPECT_EQ(errors_before, 2);
+   EXPECT_EQ(m.Text(), "/tmp/call");
+   EXPECT_EQ(ps->GetMainColor(), 5);
+
+   scene->RemoveSubscriber(999999u);
+   scene->DestroyElements();
 }
 
 // The check of filter and table expressions, which are compiled as code.

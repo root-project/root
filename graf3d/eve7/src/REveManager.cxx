@@ -1071,12 +1071,35 @@ void REveManager::WindowData(unsigned connid, const std::string &arg)
 //____________________________________________________________________
 void REveManager::ScheduleMIR(const std::string &cmd, ElementId_t id, const std::string& ctype, unsigned connid)
 {
+   QueueMIR(std::make_shared<MIR>(cmd, id, ctype, connid));
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Run `call` on the MIR thread in a change cycle: in the order of arrival
+/// with the MIRs of the clients, while the scenes accept changes, which are
+/// then streamed to the clients. Only code in the server process can queue
+/// such a call, so the call runs without the checks of a client's MIR, also in
+/// public mode, and without the interpreter lock that a MIR holds. An
+/// exception from the call is logged.
+
+void REveManager::ScheduleCallAsMIR(std::function<void()> call)
+{
+   auto mir = std::make_shared<MIR>();
+   mir->fCall = std::move(call);
+   QueueMIR(std::move(mir));
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Append a MIR or a call to the queue of the MIR thread and wake the thread.
+
+void REveManager::QueueMIR(std::shared_ptr<MIR> mir)
+{
    std::unique_lock<std::mutex> lock(fServerState.fMutex);
    fServerStatus.fTLastMir = std::time(nullptr);
-   fMIRqueue.push(std::make_shared<MIR>(cmd, id, ctype, connid));
+   fMIRqueue.push(std::move(mir));
 
    if (fMIRqueue.size() > 5)
-      std::cout  << "Warning, REveManager::ScheduleMIR(). queue size " << fMIRqueue.size() << std::endl;
+      std::cout << "Warning, REveManager::QueueMIR(). queue size " << fMIRqueue.size() << std::endl;
 
    if (fServerState.fVal == ServerState::Waiting)
       fServerState.fCV.notify_all();
