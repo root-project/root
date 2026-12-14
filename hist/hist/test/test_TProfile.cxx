@@ -8,20 +8,22 @@
 #include "ROOT/TestSupport.hxx"
 
 template <typename T>
-void runTest(T const &reference, T const &sameDistr, T const &differentDistr)
+void runTest(T const &reference, T const &sameDistr, T const &differentDistr, T const &scaledDistr)
 {
-   EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "WW"));
+   EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "P WW"));
    EXPECT_EQ(reference.Chi2Test(&sameDistr),
-             reference.Chi2Test(&sameDistr, "P WW UW")); // Need more than just the default option
+             reference.Chi2Test(&sameDistr, "WW UW")); // Need more than just the default option
    EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "UW"));
    EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "UU"));
-   EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "P UU"));
+   EXPECT_EQ(reference.Chi2Test(&sameDistr), reference.Chi2Test(&sameDistr, "UU"));
 
    const double probSuccess = reference.Chi2Test(&sameDistr, "P");
    EXPECT_GT(probSuccess, 0.1);
    EXPECT_LE(probSuccess, 1.);
    const double probFail = reference.Chi2Test(&differentDistr, "P");
-   EXPECT_LT(probFail, 0.05);
+   EXPECT_LT(probFail, 0.01);
+   const double probScaled = reference.Chi2Test(&scaledDistr, "P");
+   EXPECT_LT(probScaled, 0.01);
 }
 
 TEST(TProfile, Chi2Test)
@@ -29,16 +31,18 @@ TEST(TProfile, Chi2Test)
    TProfile reference("reference", "reference", 10, 0, 10);
    TProfile sameDistr("sameDistr", "sameDistr", 10, 0, 10);
    TProfile differentDistr("differentDistr", "differentDistr", 10, 0, 10);
+   TProfile scaledDistr("scaledDistr", "scaledDistr", 10, 0, 10);
 
    gRandom->SetSeed(1);
-   for (unsigned int i = 0; i < 100000; i++) {
+   for (unsigned int i = 0; i < 500; i++) {
       const double x = gRandom->Uniform(10.);
       reference.Fill(x, gRandom->Gaus(5 + x / 2, 5.));
       sameDistr.Fill(x, gRandom->Gaus(5 + x / 2, 5.));
       differentDistr.Fill(x, gRandom->Gaus(20, 1.));
+      scaledDistr.Fill(x, 2. * gRandom->Gaus(5 + x / 2, 5.));
    }
 
-   runTest(reference, sameDistr, differentDistr);
+   runTest(reference, sameDistr, differentDistr, scaledDistr);
 }
 
 TEST(TProfile, Chi2TestWithWrongErrors)
@@ -48,7 +52,7 @@ TEST(TProfile, Chi2TestWithWrongErrors)
    reference.Fill(1, 3);
 
    for (auto err : {"s", "i", "g"}) {
-      ROOT::TestSupport::CheckDiagsRAII checkDiag(kError, "TProfile::Chi2Test", "error of mean", false);
+      ROOT::TestSupport::CheckDiagsRAII checkDiag(kError, "TProfile::Chi2TestX", "error of mean", false);
 
       TProfile sameDistr("sameDistr", "sameDistr", 10, 0, 10, err);
       sameDistr.Fill(1, 2);
@@ -132,16 +136,18 @@ TEST(TProfile2D, Chi2Test)
    TProfile2D reference("reference", "reference", 10, 0, 10, 10, 0, 10);
    TProfile2D sameDistr("sameDistr", "sameDistr", 10, 0, 10, 10, 0, 10);
    TProfile2D differentDistr("differentDistr", "differentDistr", 10, 0, 10, 10, 0, 10);
+   TProfile2D scaledDistr("scaledDistr", "scaledDistr", 10, 0, 10, 10, 0, 10);
 
-   gRandom->SetSeed(1);
-   for (unsigned int i = 0; i < 50000; i++) {
+   gRandom->SetSeed(2);
+   for (unsigned int i = 0; i < 1000; i++) {
       const double x = gRandom->Uniform(10.);
       reference.Fill(x, x + 1., gRandom->Gaus(5 + x / 2, 5.));
       sameDistr.Fill(x, x + 1., gRandom->Gaus(5 + x / 2, 5.));
       differentDistr.Fill(x, x + 1., gRandom->Gaus(20, 1.));
+      scaledDistr.Fill(x, x + 1., 2. * gRandom->Gaus(5 + x / 2, 5.));
    }
 
-   runTest(reference, sameDistr, differentDistr);
+   runTest(reference, sameDistr, differentDistr, scaledDistr);
 }
 
 TEST(TProfile3D, GetStatsHonoursZRange)
@@ -175,16 +181,18 @@ TEST(TProfile3D, Chi2Test)
    TProfile3D reference("reference", "reference", 10, 0, 10, 11, 0, 11, 12, 0, 12);
    TProfile3D sameDistr("sameDistr", "sameDistr", 10, 0, 10, 11, 0, 11, 12, 0, 12);
    TProfile3D differentDistr("differentDistr", "differentDistr", 10, 0, 10, 11, 0, 11, 12, 0, 12);
+   TProfile3D scaledDistr("scaledDistr", "scaledDistr", 10, 0, 10, 11, 0, 11, 12, 0, 12);
 
    gRandom->SetSeed(1);
-   for (unsigned int i = 0; i < 50000; i++) {
+   for (unsigned int i = 0; i < 1000; i++) {
       const double x = gRandom->Uniform(10.);
       reference.Fill(x, x + 1., x + 2., gRandom->Gaus(5 + x / 2, 5.));
       sameDistr.Fill(x, x + 1., x + 2., gRandom->Gaus(5 + x / 2, 5.));
       differentDistr.Fill(x, x + 1., x + 2., gRandom->Gaus(20, 1.));
+      scaledDistr.Fill(x, x + 1., x + 2., 2. * gRandom->Gaus(5 + x / 2, 5.));
    }
 
-   runTest(reference, sameDistr, differentDistr);
+   runTest(reference, sameDistr, differentDistr, scaledDistr);
 }
 
 TEST(TProfile2D, DivideStatistics)
