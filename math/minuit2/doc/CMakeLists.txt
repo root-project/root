@@ -16,6 +16,7 @@ find_package(Doxygen OPTIONAL_COMPONENTS dot)
 # Only add docs target if Doxygen present
 if(TARGET Doxygen::doxygen AND TARGET Doxygen::dot)
     # Setting DOXYGEN settings
+    set(DOXYGEN_IMAGE_PATH "${CMAKE_CURRENT_SOURCE_DIR}")
     set(DOXYGEN_GENERATE_LATEX YES)
     set(DOXYGEN_SOURCE_BROWSER YES)
     set(DOXYGEN_EXTRACT_ALL YES)

@@ -669,7 +669,7 @@ The user must always implement a derived class of FCNBase (the
 "`FCN`") which calculates the function value to be minimized
 or analyzed.
 
-![](figures/fcnbase.png)
+![](fcnbase.png)
 
 Note that when M is being used through an intermediate package such as
 HippoDraw, then the user's `FCN` may be
@@ -709,7 +709,7 @@ the user wants to supply their own gradient calculator (e.g. analytical
 derivatives), they need to implement the FCNGradientBase interface.
 
 
-![](figures/fcngradientbase.png)
+![](fcngradientbase.png)
 
 
 The size of the output vector is the same as of the input one. The same
