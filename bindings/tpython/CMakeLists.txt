@@ -19,6 +19,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTTPython
   HEADERS
     ${TPYTHON_HEADERS}
   SOURCES
+    src/CppJitAPI.cxx
     src/TPyArg.cxx
     src/TPyClassGenerator.cxx
     src/TPyReturn.cxx
@@ -28,7 +29,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(ROOTTPython
   DEPENDENCIES
     Core
   LIBRARIES
-    cpyrt
     # We link libTPython against Python libraries to compensate for the fact that libcppyy
     # is built with unresolved symbols. If we didn't do this, invoking TPython from C++
     # would not work.
