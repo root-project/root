@@ -5,6 +5,7 @@
 #include <Minuit2/FCNBase.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
+#include <Minuit2/MnScan.h>
 #include <Minuit2/MnUserParameters.h>
 #include <Minuit2/MnUserParameterState.h>
 #include <Minuit2/MnUserTransformation.h>
@@ -457,6 +458,28 @@ public:
       return (i == 0 && j == 1) || (i == 1 && j == 0);
    }
 };
+
+TEST(Minuit2, ScanCountsFunctionCalls)
+{
+   using namespace ROOT::Minuit2;
+
+   SparseQuadraticFCN fcn;
+   MnUserParameters upar;
+   upar.Add("a", 0.5, 0.1);
+   upar.Add("b", 0.5, 0.1, 0., 2.);
+   upar.Add("c", 0.5, 0.1);
+   upar.Fix("a");
+
+   MnScan scan(fcn, upar);
+   const FunctionMinimum min = scan();
+
+   ASSERT_TRUE(min.IsValid());
+   ASSERT_GT(fcn.fNCalls, 1);
+   EXPECT_EQ(min.NFcn(), fcn.fNCalls);
+   EXPECT_EQ(scan.NumOfCalls(), static_cast<unsigned int>(fcn.fNCalls));
+   EXPECT_DOUBLE_EQ(min.UserState().Value("a"), 0.5);
+   EXPECT_DOUBLE_EQ(min.Fval(), fcn(min.UserState().Params()));
+}
 
 namespace {
 
