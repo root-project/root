@@ -170,6 +170,8 @@ public:
    RProxiedCollectionField &operator=(RProxiedCollectionField &&other) = default;
    ~RProxiedCollectionField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;

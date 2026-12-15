@@ -271,11 +271,8 @@ ROOT::RFieldBase::CreateObject<void>() const
 
 thread_local std::shared_ptr<ROOT::Internal::RStringPool> ROOT::RFieldBase::fgSharedStringPool;
 
-ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure,
-                             bool isSimple)
-   : fStructure(structure),
-     fIsSimple(isSimple),
-     fTraits(isSimple ? kTraitMappable : 0)
+ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, bool isSimple)
+   : fIsSimple(isSimple), fTraits(isSimple ? kTraitMappable : 0)
 {
    ROOT::Internal::EnsureValidNameForRNTuple(name, "Field");
    fStringPool = fgSharedStringPool ? fgSharedStringPool : std::make_shared<Internal::RStringPool>();

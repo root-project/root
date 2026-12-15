@@ -270,8 +270,6 @@ private:
    /// When the columns are connected to a page source or page sink, the field represents a field id in the
    /// corresponding RNTuple descriptor. This on-disk ID is set when conneting to a page sink or source.
    ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
-   /// The role of this field in the data model structure
-   ROOT::ENTupleStructure fStructure = ROOT::ENTupleStructure::kUnknown;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
    /// and it is not an artificial field
    bool fIsSimple = false;
@@ -618,7 +616,7 @@ public:
 
    /// The constructor creates the underlying column objects and connects them to either a sink or a source.
    /// If `isSimple` is `true`, the trait `kTraitMappable` is automatically set on construction.
-   RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure, bool isSimple);
+   RFieldBase(std::string_view name, std::string_view type, bool isSimple);
    RFieldBase(const RFieldBase &) = delete;
    RFieldBase(RFieldBase &&) = default;
    RFieldBase &operator=(const RFieldBase &) = delete;
@@ -679,13 +677,13 @@ public:
 
    /// Fixed-size arrays return a non-zero value (the array length)
    virtual std::size_t GetNRepetitions() const { return 0; }
+   virtual ROOT::ENTupleStructure GetStructure() const { return ROOT::ENTupleStructure::kPlain; }
 
    const std::string &GetFieldName() const { return *fFieldName; }
    /// Returns the field name and parent field names separated by dots (`grandparent.parent.child`)
    std::string GetQualifiedFieldName() const;
    const std::string &GetTypeName() const { return *fTypeName; }
    const std::string &GetTypeAlias() const { return *fTypeAlias; }
-   ROOT::ENTupleStructure GetStructure() const { return fStructure; }
    const RFieldBase *GetParent() const { return fParent; }
    std::vector<RFieldBase *> GetMutableSubfields();
    std::vector<const RFieldBase *> GetConstSubfields() const;

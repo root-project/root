@@ -77,6 +77,8 @@ protected:
 public:
    RFieldZero();
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kRecord; }
+
    /// A public version of the Attach method that allows piece-wise construction of the zero field.
    /// Will throw on duplicate subfield names.
    void Attach(std::unique_ptr<RFieldBase> child);
@@ -119,7 +121,7 @@ protected:
 
 public:
    RInvalidField(std::string_view name, std::string_view type, std::string_view error, ECategory category)
-      : RFieldBase(name, type, ROOT::ENTupleStructure::kPlain, false /* isSimple */), fError(error), fCategory(category)
+      : RFieldBase(name, type, false /* isSimple */), fError(error), fCategory(category)
    {
       fTraits |= kTraitInvalidField;
    }
@@ -163,7 +165,7 @@ protected:
    /// List of functions to be called after reading a value
    std::vector<RuleFunc_t> fRuleFuncs;
 
-   RRuleField(std::string_view name, std::string_view type, TClass *classp, ROOT::ENTupleStructure structure);
+   RRuleField(std::string_view name, std::string_view type, TClass *classp);
 
    /// Returns the id of member 'name' in the class field given by 'fieldId', or kInvalidDescriptorId if no such
    /// member exist. Looks recursively in base classes.
@@ -238,6 +240,8 @@ public:
    RClassField &operator=(RClassField &&other) = default;
    ~RClassField() override;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kRecord; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;
@@ -297,6 +301,8 @@ public:
    RStreamerField(RStreamerField &&other) = default;
    RStreamerField &operator=(RStreamerField &&other) = default;
    ~RStreamerField() final = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kStreamer; }
 
    size_t GetValueSize() const final;
    size_t GetAlignment() const final;
@@ -391,7 +397,7 @@ private:
 
 protected:
    RCardinalityField(std::string_view fieldName, std::string_view typeName)
-      : RFieldBase(fieldName, typeName, ROOT::ENTupleStructure::kPlain, false /* isSimple */)
+      : RFieldBase(fieldName, typeName, false /* isSimple */)
    {
    }
 
@@ -435,8 +441,7 @@ protected:
       }
    }
 
-   RSimpleField(std::string_view name, std::string_view type)
-      : RFieldBase(name, type, ROOT::ENTupleStructure::kPlain, true /* isSimple */)
+   RSimpleField(std::string_view name, std::string_view type) : RFieldBase(name, type, true /* isSimple */)
    {
       fTraits |= kTraitTrivialType;
    }
@@ -571,6 +576,8 @@ public:
    RField(RField &&other) = default;
    RField &operator=(RField &&other) = default;
    ~RField() final = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kRecord; }
 
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetValueSize() const final;

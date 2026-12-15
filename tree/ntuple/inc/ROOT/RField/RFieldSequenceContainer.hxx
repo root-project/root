@@ -181,6 +181,8 @@ public:
    RRVecField &operator=(RRVecField &) = delete;
    ~RRVecField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetValueSize() const final;
    size_t GetAlignment() const final;
@@ -274,6 +276,8 @@ public:
    static std::unique_ptr<RVectorField>
    CreateUntyped(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField);
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;
@@ -326,6 +330,8 @@ public:
    RField(RField &&other) = default;
    RField &operator=(RField &&other) = default;
    ~RField() final = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
 
    std::vector<RValue> SplitValue(const RValue &value) const final;
 
@@ -380,6 +386,8 @@ public:
    RArrayAsRVecField &operator=(RArrayAsRVecField &&other) = default;
    ~RArrayAsRVecField() final = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::size_t GetValueSize() const final { return fValueSize; }
    std::size_t GetAlignment() const final;
 
@@ -423,6 +431,8 @@ public:
    RArrayAsVectorField(RArrayAsVectorField &&other) = default;
    RArrayAsVectorField &operator=(RArrayAsVectorField &&other) = default;
    ~RArrayAsVectorField() final = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
 
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;

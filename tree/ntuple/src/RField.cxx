@@ -46,7 +46,7 @@ void ROOT::RFieldZero::Attach(std::unique_ptr<RFieldBase> child)
    fSubfieldNames.insert(childName);
 }
 
-ROOT::RFieldZero::RFieldZero() : RFieldBase("", "", ROOT::ENTupleStructure::kRecord, false /* isSimple */)
+ROOT::RFieldZero::RFieldZero() : RFieldBase("", "", false /* isSimple */)
 {
    fTraits |= kTraitExtensible;
 }
@@ -570,7 +570,7 @@ void ROOT::RField<std::string>::AcceptVisitor(ROOT::Detail::RFieldVisitor &visit
 //------------------------------------------------------------------------------
 
 ROOT::RRecordField::RRecordField(std::string_view name, const RRecordField &source)
-   : ROOT::RFieldBase(name, source.GetTypeName(), ROOT::ENTupleStructure::kRecord, false /* isSimple */),
+   : ROOT::RFieldBase(name, source.GetTypeName(), false /* isSimple */),
      fMaxAlignment(source.fMaxAlignment),
      fSize(source.fSize),
      fOffsets(source.fOffsets)
@@ -582,7 +582,7 @@ ROOT::RRecordField::RRecordField(std::string_view name, const RRecordField &sour
 }
 
 ROOT::RRecordField::RRecordField(std::string_view fieldName, std::string_view typeName)
-   : ROOT::RFieldBase(fieldName, typeName, ROOT::ENTupleStructure::kRecord, false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, typeName, false /* isSimple */)
 {
 }
 
@@ -605,8 +605,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::Internal::CreateEmulatedVectorField(std:
 
 ROOT::RRecordField::RRecordField(std::string_view fieldName, std::vector<std::unique_ptr<RFieldBase>> itemFields,
                                  const ROOT::RFieldDescriptor *emulatedFrom)
-   : ROOT::RFieldBase(fieldName, emulatedFrom ? emulatedFrom->GetTypeName() : "", ROOT::ENTupleStructure::kRecord,
-                      false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, emulatedFrom ? emulatedFrom->GetTypeName() : "", false /* isSimple */)
 {
    AttachItemFields(std::move(itemFields));
    fTraits |= !!emulatedFrom * kTraitEmulatedField;
@@ -779,9 +778,7 @@ void ROOT::RRecordField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 //------------------------------------------------------------------------------
 
 ROOT::RBitsetField::RBitsetField(std::string_view fieldName, std::size_t N)
-   : ROOT::RFieldBase(fieldName, "std::bitset<" + std::to_string(N) + ">", ROOT::ENTupleStructure::kPlain,
-                      false /* isSimple */),
-     fN(N)
+   : ROOT::RFieldBase(fieldName, "std::bitset<" + std::to_string(N) + ">", false /* isSimple */), fN(N)
 {
    if (N == 0) {
       throw RException(R__FAIL("invalid zero-length bitset field " + GetQualifiedFieldName()));
@@ -914,8 +911,7 @@ void ROOT::RBitsetField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 
 ROOT::RNullableField::RNullableField(std::string_view fieldName, const std::string &typePrefix,
                                      std::unique_ptr<RFieldBase> itemField)
-   : ROOT::RFieldBase(fieldName, typePrefix + "<" + itemField->GetTypeName() + ">", ROOT::ENTupleStructure::kCollection,
-                      false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, typePrefix + "<" + itemField->GetTypeName() + ">", false /* isSimple */)
 {
    if (!itemField->GetTypeAlias().empty())
       SetTypeAlias(typePrefix + "<" + itemField->GetTypeAlias() + ">");
@@ -1257,8 +1253,7 @@ size_t ROOT::ROptionalField::GetAlignment() const
 //------------------------------------------------------------------------------
 
 ROOT::RAtomicField::RAtomicField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : RFieldBase(fieldName, "std::atomic<" + itemField->GetTypeName() + ">", ROOT::ENTupleStructure::kPlain,
-                false /* isSimple */)
+   : RFieldBase(fieldName, "std::atomic<" + itemField->GetTypeName() + ">", false /* isSimple */)
 {
    Internal::EnsureTypedChildField(*itemField, *this);
    if (itemField->GetTraits() & kTraitTriviallyConstructible)

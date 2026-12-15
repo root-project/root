@@ -215,6 +215,8 @@ public:
    RNullableField &operator=(RNullableField &&other) = default;
    ~RNullableField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 };
 
@@ -352,10 +354,7 @@ private:
 
 public:
    static std::string TypeName() { return "std::string"; }
-   explicit RField(std::string_view name)
-      : RFieldBase(name, TypeName(), ROOT::ENTupleStructure::kPlain, false /* isSimple */), fIndex(0)
-   {
-   }
+   explicit RField(std::string_view name) : RFieldBase(name, TypeName(), false /* isSimple */), fIndex(0) {}
    RField(RField &&other) = default;
    RField &operator=(RField &&other) = default;
    ~RField() final = default;
@@ -435,6 +434,8 @@ public:
    RVariantField(RVariantField &&other) = default;
    RVariantField &operator=(RVariantField &&other) = default;
    ~RVariantField() override = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kVariant; }
 
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;

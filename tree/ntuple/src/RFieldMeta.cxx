@@ -197,9 +197,8 @@ std::string BuildMapTypeName(ROOT::RMapField::EMapType mapType, const ROOT::RFie
 
 } // anonymous namespace
 
-ROOT::RRuleField::RRuleField(std::string_view fieldName, std::string_view typeName, TClass *classp,
-                             ROOT::ENTupleStructure structure)
-   : RFieldBase(fieldName, typeName, structure, false /* isSimple */), fClass(classp)
+ROOT::RRuleField::RRuleField(std::string_view fieldName, std::string_view typeName, TClass *classp)
+   : RFieldBase(fieldName, typeName, false /* isSimple */), fClass(classp)
 {
 }
 
@@ -385,8 +384,7 @@ void ROOT::RRuleField::InvokeRuleFuncs(void *target)
 //------------------------------------------------------------------------------
 
 ROOT::RClassField::RClassField(std::string_view fieldName, const RClassField &source)
-   : ROOT::RRuleField(fieldName, source.GetTypeName(), source.fClass, ROOT::ENTupleStructure::kRecord),
-     fSubfieldsInfo(source.fSubfieldsInfo)
+   : ROOT::RRuleField(fieldName, source.GetTypeName(), source.fClass), fSubfieldsInfo(source.fSubfieldsInfo)
 {
    for (const auto &f : source.GetConstSubfields()) {
       RFieldBase::Attach(f->Clone(f->GetFieldName()));
@@ -400,7 +398,7 @@ ROOT::RClassField::RClassField(std::string_view fieldName, std::string_view clas
 }
 
 ROOT::RClassField::RClassField(std::string_view fieldName, TClass *classp)
-   : ROOT::RRuleField(fieldName, GetRenormalizedTypeName(classp->GetName()), classp, ROOT::ENTupleStructure::kRecord)
+   : ROOT::RRuleField(fieldName, GetRenormalizedTypeName(classp->GetName()), classp)
 {
    EnsureValidUserClass(fClass, *this, "RClassField");
 
@@ -704,8 +702,7 @@ void ROOT::RClassField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) cons
 //------------------------------------------------------------------------------
 
 ROOT::RSoAField::RSoAField(std::string_view fieldName, const RSoAField &source)
-   : ROOT::RRuleField(fieldName, source.GetTypeName(), source.fClass, ROOT::ENTupleStructure::kCollection),
-     fSoAMemberOffsets(source.fSoAMemberOffsets)
+   : ROOT::RRuleField(fieldName, source.GetTypeName(), source.fClass), fSoAMemberOffsets(source.fSoAMemberOffsets)
 {
    fTraits = source.GetTraits();
    Attach(source.fSubfields[0]->Clone(source.fSubfields[0]->GetFieldName()));
@@ -907,7 +904,7 @@ void ROOT::RSoAField::CollectRecordMemberFields()
 }
 
 ROOT::RSoAField::RSoAField(std::string_view fieldName, TClass *clSoA)
-   : ROOT::RRuleField(fieldName, GetRenormalizedTypeName(clSoA->GetName()), clSoA, ROOT::ENTupleStructure::kCollection)
+   : ROOT::RRuleField(fieldName, GetRenormalizedTypeName(clSoA->GetName()), clSoA)
 {
    EnsureValidUserClass(fClass, *this, "RSoAField");
    const auto recordTypeName = ROOT::Internal::GetRNTupleSoARecord(fClass);
@@ -1193,8 +1190,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumNa
 }
 
 ROOT::REnumField::REnumField(std::string_view fieldName, TEnum *enump)
-   : ROOT::RFieldBase(fieldName, GetRenormalizedTypeName(enump->GetQualifiedName()), ROOT::ENTupleStructure::kPlain,
-                      false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, GetRenormalizedTypeName(enump->GetQualifiedName()), false /* isSimple */)
 {
    // Avoid accidentally supporting std types through TEnum.
    if (enump->Property() & kIsDefinedInStd) {
@@ -1221,7 +1217,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, TEnum *enump)
 
 ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumName,
                              std::unique_ptr<RFieldBase> intField)
-   : ROOT::RFieldBase(fieldName, enumName, ROOT::ENTupleStructure::kPlain, false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, enumName, false /* isSimple */)
 {
    Attach(std::move(intField));
    fTraits |= kTraitTriviallyConstructible | kTraitTriviallyDestructible;
@@ -1229,7 +1225,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumNa
 
 ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view emulatedFromType,
                              std::string_view underlyingIntType)
-   : ROOT::RFieldBase(fieldName, emulatedFromType, ROOT::ENTupleStructure::kPlain, false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, emulatedFromType, false /* isSimple */)
 {
    auto intField = Create("_0", std::string(underlyingIntType)).Unwrap();
    Attach(std::move(intField));
@@ -1335,9 +1331,7 @@ ROOT::RProxiedCollectionField::RCollectionIterableOnce::GetIteratorFuncs(TVirtua
 }
 
 ROOT::RProxiedCollectionField::RProxiedCollectionField(std::string_view fieldName, TClass *classp)
-   : RFieldBase(fieldName, GetRenormalizedTypeName(classp->GetName()), ROOT::ENTupleStructure::kCollection,
-                false /* isSimple */),
-     fNWritten(0)
+   : RFieldBase(fieldName, GetRenormalizedTypeName(classp->GetName()), false /* isSimple */), fNWritten(0)
 {
    if (!classp->GetCollectionProxy())
       throw RException(R__FAIL(std::string(classp->GetName()) + " has no associated collection proxy"));
@@ -1646,8 +1640,7 @@ ROOT::RStreamerField::RStreamerField(std::string_view fieldName, std::string_vie
 }
 
 ROOT::RStreamerField::RStreamerField(std::string_view fieldName, TClass *classp)
-   : ROOT::RFieldBase(fieldName, GetRenormalizedTypeName(classp->GetName()), ROOT::ENTupleStructure::kStreamer,
-                      false /* isSimple */),
+   : ROOT::RFieldBase(fieldName, GetRenormalizedTypeName(classp->GetName()), false /* isSimple */),
      fClass(classp),
      fIndex(0)
 {
@@ -1795,15 +1788,14 @@ std::size_t ROOT::RField<TObject>::GetOffsetOfMember(const char *name)
 }
 
 ROOT::RField<TObject>::RField(std::string_view fieldName, const RField<TObject> &source)
-   : ROOT::RFieldBase(fieldName, "TObject", ROOT::ENTupleStructure::kRecord, false /* isSimple */)
+   : ROOT::RFieldBase(fieldName, "TObject", false /* isSimple */)
 {
    fTraits |= kTraitTypeChecksum;
    Attach(source.GetConstSubfields()[0]->Clone("fUniqueID"));
    Attach(source.GetConstSubfields()[1]->Clone("fBits"));
 }
 
-ROOT::RField<TObject>::RField(std::string_view fieldName)
-   : ROOT::RFieldBase(fieldName, "TObject", ROOT::ENTupleStructure::kRecord, false /* isSimple */)
+ROOT::RField<TObject>::RField(std::string_view fieldName) : ROOT::RFieldBase(fieldName, "TObject", false /* isSimple */)
 {
    assert(TObject::Class()->GetClassVersion() == 1);
 
@@ -1993,7 +1985,7 @@ struct RVariantTag {
 } // anonymous namespace
 
 ROOT::RVariantField::RVariantField(std::string_view name, const RVariantField &source)
-   : ROOT::RFieldBase(name, source.GetTypeName(), ROOT::ENTupleStructure::kVariant, false /* isSimple */),
+   : ROOT::RFieldBase(name, source.GetTypeName(), false /* isSimple */),
      fMaxItemSize(source.fMaxItemSize),
      fMaxAlignment(source.fMaxAlignment),
      fTagOffset(source.fTagOffset),
@@ -2007,7 +1999,7 @@ ROOT::RVariantField::RVariantField(std::string_view name, const RVariantField &s
 
 ROOT::RVariantField::RVariantField(std::string_view fieldName, std::vector<std::unique_ptr<RFieldBase>> itemFields)
    : ROOT::RFieldBase(fieldName, "std::variant<" + GetTypeList(itemFields, false /* useTypeAliases */) + ">",
-                      ROOT::ENTupleStructure::kVariant, false /* isSimple */)
+                      false /* isSimple */)
 {
    for (const auto &f : itemFields) {
       Internal::EnsureTypedChildField(*f, *this);
