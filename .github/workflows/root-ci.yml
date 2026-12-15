@@ -2,14 +2,6 @@
 name: 'ROOT CI'
 
 on:
-  # https://github.com/root-project/root/pull/12112#issuecomment-1411004278
-  pull_request:
-    branches:
-      - '**'
-    paths-ignore:
-      - 'doc/**'
-      - 'documentation/**'
-
   push:
     branches:
       - 'v*-*-*-patches'
@@ -82,8 +74,7 @@ jobs:
     # For any event that is not a PR, the CI will always run. In PRs, the CI
     # can be skipped if the tag [skip-ci] is written in the title.
     if: |
-        (github.repository_owner == 'root-project' && github.event_name != 'pull_request') ||
-        (github.event_name == 'pull_request' && !contains(github.event.pull_request.title, '[skip-ci]'))
+        (github.repository_owner == 'root-project' && github.event_name != 'pull_request')
 
     permissions:
       contents: read
@@ -178,26 +169,6 @@ jobs:
       - uses: root-project/gcc-problem-matcher-improved@main
         with:
           build-directory: /github/home/ROOT-CI/src/
-
-      - name: Pull Request Build
-        if: github.event_name == 'pull_request'
-        env:
-          INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-        run: ".github/workflows/root-ci-config/build_root.py
-                    --buildtype       RelWithDebInfo
-                    --platform        ${{ matrix.image }}
-                    --image           registry.cern.ch/root-ci/${{ matrix.image }}:buildready
-                    --dockeropts      '--security-opt label=disable --rm'
-                    --incremental     $INCREMENTAL
-                    --base_ref        ${{ github.base_ref }}
-                    --sha             ${{ github.sha }}
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}
-                    --head_sha        ${{ github.event.pull_request.head.sha }}
-                    --repository      ${{ github.server_url }}/${{ github.repository }}
-              "
-
       - name: Workflow dispatch
         if:   github.event_name == 'workflow_dispatch'
         run: ".github/workflows/root-ci-config/build_root.py
@@ -251,8 +222,7 @@ jobs:
     # For any event that is not a PR, the CI will always run. In PRs, the CI
     # can be skipped if the tag [skip-ci] is written in the title.
     if: |
-        (github.repository_owner == 'root-project' && github.event_name != 'pull_request') ||
-        (github.event_name == 'pull_request' && !contains(github.event.pull_request.title, '[skip-ci]'))
+        (github.repository_owner == 'root-project' && github.event_name != 'pull_request')
 
     name: "Upload Event Payload"
     runs-on: ubuntu-latest
