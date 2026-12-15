@@ -64,7 +64,6 @@ foreach(suffix FOUND INCLUDE_DIR LIBRARY LIBRARY_DEBUG LIBRARY_RELEASE LIBRARIES
 endforeach()
 
 # Request explicit user opt-in for required "easy to self-install" dependencies
-# This purposely ignores the fail-on-missing=OFF behavior
 ROOT_FIND_REQUIRED_DEP(LZ4 builtin_lz4)
 ROOT_FIND_REQUIRED_DEP(LibLZMA builtin_lzma)
 ROOT_FIND_REQUIRED_DEP(ZLIB builtin_zlib)
