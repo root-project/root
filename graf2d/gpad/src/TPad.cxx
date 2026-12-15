@@ -814,7 +814,14 @@ void TPad::Clear(Option_t *option)
    if (pp && pp->GetPS())
       pp->NewPage();
 
-   PaintBorder(GetFillColor(), kTRUE);
+   if (!fCanvas || fCanvas->IsOldGraphics()) {
+      PaintBorder(GetFillColor(), kTRUE);
+   } else {
+      // mark pad and canvas modified, visible for RInt
+      Modified();
+      fCanvas->Modified();
+   }
+
    fCrosshairPos = 0;
    fNumPaletteColor = 0;
    fCollideGrid.clear();
