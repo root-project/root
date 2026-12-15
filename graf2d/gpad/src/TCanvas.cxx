@@ -2697,14 +2697,25 @@ Bool_t TCanvas::IsGrayscale()
 
 void TCanvas::SetGrayscale(Bool_t set /*= kTRUE*/)
 {
-   if (IsGrayscale() == set) return;
+   if (IsGrayscale() == set)
+      return;
+
    SetBit(kIsGrayscale, set);
-   if (IsWeb()) {
-      Modified();
-      UpdateAsync();
-   } else {
-      Paint(); // update canvas and all sub-pads, unconditionally!
-   }
+
+   auto walk = [](auto &self, TPad *pad) -> void {
+      pad->Modified();
+      TIter next(pad->GetListOfPrimitives());
+      while (auto obj = next()) {
+         if (auto *subpad = dynamic_cast<TPad *>(obj))
+            self(self, subpad);
+      }
+   };
+
+   // mark all subpads modified
+   walk(walk, this);
+
+   // calls update to redraw all subpads
+   UpdateAsync();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
