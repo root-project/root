@@ -1532,6 +1532,21 @@ Bool_t TCanvas::IsWeb() const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Is old graphics approach is used
+/// With old gVirtualX it was allowed to directly paint on canvas device
+/// All other kinds of backends and new paint mode for gVirtualX do not
+/// allow this and instead Modified()/Update() logic is used
+/// Old graphics mode kept here for backward compatibility, but will be removed in ROOT7
+
+Bool_t TCanvas::IsOldGraphics() const
+{
+   if (!fCanvasImp || !fCanvasImp->IsUsesVirtualX())
+      return kFALSE;
+
+   return gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// List all pads.
 
 void TCanvas::ls(Option_t *option) const

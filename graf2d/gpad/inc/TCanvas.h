@@ -83,6 +83,8 @@ private:
    void     CreatePainter();
    Bool_t   EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp);
 
+   Bool_t   IsOldGraphics() const;
+
 protected:
    void     ExecuteEvent(Int_t event, Int_t px, Int_t py) override;
    //-- used by friend TThread class
