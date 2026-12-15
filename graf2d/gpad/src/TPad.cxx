@@ -1949,47 +1949,49 @@ TH1F *TPad::DrawFrame(Double_t xmin, Double_t ymin, Double_t xmax, Double_t ymax
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Static function to Display Color Table in a pad.
+/// Static function to Display Color Table in a specified pad.
 
-void TPad::DrawColorTable()
+void TPad::DrawColorTable(TVirtualPad *pad)
 {
-   Int_t i, j;
-   Int_t color;
-   Double_t xlow, ylow, xup, yup, hs, ws;
-   Double_t x1, y1, x2, y2;
-   x1 = y1 = 0;
-   x2 = y2 = 20;
+   if (!pad)
+      pad = gPad;
+   if (!pad) {
+      ::Error("TPad::DrawColorTable", "Pad was not provided and gPad does not exist");
+      return;
+   }
 
-   gPad->SetFillColor(0);
-   gPad->Clear();
-   gPad->Range(x1,y1,x2,y2);
+   Double_t x1 = 0, y1 = 0, x2 = 20, y2 = 20;
 
-   TText text(0,0,"");
-   text.SetTextFont(61);
-   text.SetTextSize(0.07);
-   text.SetTextAlign(22);
-
-   TBox box;
+   pad->SetFillColor(0);
+   pad->Clear();
+   pad->Range(x1,y1,x2,y2);
 
    // Draw color table boxes.
-   hs = (y2-y1)/Double_t(5);
-   ws = (x2-x1)/Double_t(10);
-   for (i=0;i<10;i++) {
-      xlow = x1 + ws*(Double_t(i)+0.1);
-      xup  = x1 + ws*(Double_t(i)+0.9);
-      for (j=0;j<5;j++) {
-         ylow = y1 + hs*(Double_t(j)+0.1);
-         yup  = y1 + hs*(Double_t(j)+0.9);
-         color = 10*j + i;
-         box.SetFillStyle(1001);
-         box.SetFillColor(color);
-         box.DrawBox(xlow, ylow, xup, yup);
-         box.SetFillStyle(0);
-         box.SetLineColor(1);
-         box.DrawBox(xlow, ylow, xup, yup);
-         if (color == 1) text.SetTextColor(0);
-         else            text.SetTextColor(1);
-         text.DrawText(0.5*(xlow+xup), 0.5*(ylow+yup), TString::Format("%d",color).Data());
+   Double_t hs = (y2 - y1) / 5.;
+   Double_t ws = (x2 - x1) / 10.;
+   for (Int_t i = 0; i < 10; i++) {
+      Double_t xlow = x1 + ws * (i + 0.1);
+      Double_t xup = x1 + ws * (i + 0.9);
+      for (Int_t j = 0; j < 5; j++) {
+         Double_t ylow = y1 + hs * (j + 0.1);
+         Double_t yup = y1 + hs * (j + 0.9);
+         Int_t color = 10 * j + i;
+         auto box1 = new TBox(xlow, ylow, xup, yup);
+         box1->SetFillStyle(1001);
+         box1->SetFillColor(color);
+         pad->Add(box1);
+
+         auto box2 = new TBox(xlow, ylow, xup, yup);
+         box2->SetFillStyle(0);
+         box2->SetLineColor(1);
+         pad->Add(box2);
+
+         auto text = new TText(0.5 * (xlow + xup), 0.5 * (ylow + yup), TString::Format("%d", color).Data());
+         text->SetTextColor(color == 1 ? 0 : 1);
+         text->SetTextFont(61);
+         text->SetTextSize(0.07);
+         text->SetTextAlign(22);
+         pad->Add(text);
       }
    }
 }
