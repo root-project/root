@@ -1,3 +1,6 @@
+# The part of RooFitHS3 that is independent of ROOT is tested without RooFit.
+ROOT_ADD_GTEST(testHS3cpp testHS3cpp.cxx LIBRARIES hs3cpp)
+target_include_directories(testHS3cpp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../inc ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 ROOT_ADD_GTEST(testRooFitHS3 testRooFitHS3.cxx LIBRARIES RooFitCore RooFit RooFitHS3 RooStats HistFactory)
 ROOT_ADD_GTEST(testHS3AuxiliaryMeasurements testHS3AuxiliaryMeasurements.cxx LIBRARIES RooFitCore RooFit RooFitHS3 RooStats HistFactory)
 
