@@ -1,5 +1,5 @@
 name: 'cibuildwheel-impl'
-description: 'Run cibuildwheel to produce a wheel depending on input tag'
+description: 'Run cibuildwheel to produce the root wheel and the per-Python root-cppjit wheels of one platform'
 inputs:
   build-tag:
     description: 'The tag for this build'
@@ -11,12 +11,24 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Build wheel
+    - name: Build root wheel
       uses: pypa/cibuildwheel@v4.3.0
       env:
         CIBW_BUILD: ${{ inputs.build-tag }}
+        # Both steps share one CMake build directory (the runner is mounted at /host on Linux)
+        CIBW_CONFIG_SETTINGS_LINUX: build-dir=/host${{ runner.temp }}/rootbuild
+        CIBW_CONFIG_SETTINGS_MACOS: build-dir=${{ runner.temp }}/rootbuild
 
-    - name: Upload wheel
+    - name: Build root-cppjit wheels
+      uses: pypa/cibuildwheel@v4.3.0
+      with:
+        package-dir: bindings/pyroot/root-cppjit
+      env:
+        CIBW_BUILD: ${{ inputs.build-tag }}
+        CIBW_CONFIG_SETTINGS_LINUX: build-dir=/host${{ runner.temp }}/rootbuild
+        CIBW_CONFIG_SETTINGS_MACOS: build-dir=${{ runner.temp }}/rootbuild
+
+    - name: Upload wheels
       uses: actions/upload-artifact@v6
       with:
         name: ${{ inputs.artifact-name }}

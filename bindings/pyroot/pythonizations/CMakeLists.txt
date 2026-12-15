@@ -75,9 +75,9 @@ endif()
 
 # Install library
 install(TARGETS ${libname} EXPORT ${CMAKE_PROJECT_NAME}Exports
-                            RUNTIME DESTINATION ${pymoduledir_install} COMPONENT libraries
-                            LIBRARY DESTINATION ${pymoduledir_install}  COMPONENT libraries
-                            ARCHIVE DESTINATION ${pymoduledir_install} COMPONENT libraries)
+                            RUNTIME DESTINATION ${pymoduledir_install} COMPONENT libraries ${python_component}
+                            LIBRARY DESTINATION ${pymoduledir_install}  COMPONENT libraries ${python_component}
+                            ARCHIVE DESTINATION ${pymoduledir_install} COMPONENT libraries ${python_component})
 
 # For the ROOT Python package
 add_subdirectory(python)

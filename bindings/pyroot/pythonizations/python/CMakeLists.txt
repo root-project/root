@@ -155,3 +155,7 @@ ROOT_PYTHON_PACKAGE(cppyy SOURCES cppyy/__init__.py)
 # ROOT_PYTHON_PACKAGE function.
 set(python_version_file "${localruntimedir}/ROOT/_python_version.py")
 file(WRITE "${python_version_file}" "_root_python_version = \"${Python3_VERSION}\"\n")
+if(_wheel_split)
+  # The root wheel excludes this file: it goes in the per-Python wheel
+  install(FILES ${python_version_file} DESTINATION ${CMAKE_INSTALL_PYTHONDIR}/ROOT ${python_component})
+endif()

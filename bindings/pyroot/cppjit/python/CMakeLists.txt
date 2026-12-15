@@ -5,6 +5,7 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
 ROOT_PYTHON_PACKAGE(cppjit
+  PYTHON_COMPONENT
   SOURCES
   cppjit/_stdcpp_fix.py
   cppjit/__init__.py

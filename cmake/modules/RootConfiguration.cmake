@@ -690,9 +690,9 @@ configure_file(${CMAKE_SOURCE_DIR}/cmake/scripts/ROOTConfig.cmake.in
 configure_file(${CMAKE_SOURCE_DIR}/cmake/scripts/RootUseFile.cmake.in
                ${CMAKE_BINARY_DIR}/installtree/ROOTUseFile.cmake @ONLY NEWLINE_STYLE UNIX)
 install(FILES ${CMAKE_BINARY_DIR}/ROOTConfig-version.cmake
-              ${CMAKE_BINARY_DIR}/installtree/ROOTUseFile.cmake
-              ${CMAKE_BINARY_DIR}/installtree/ROOTConfig.cmake DESTINATION ${CMAKE_INSTALL_CMAKEDIR})
-install(EXPORT ${CMAKE_PROJECT_NAME}Exports NAMESPACE ROOT:: FILE ROOTConfig-targets.cmake DESTINATION ${CMAKE_INSTALL_CMAKEDIR})
+              ${CMAKE_BINARY_DIR}/installtree/ROOTUseFile.cmake DESTINATION ${CMAKE_INSTALL_CMAKEDIR})
+install(FILES ${CMAKE_BINARY_DIR}/installtree/ROOTConfig.cmake DESTINATION ${CMAKE_INSTALL_CMAKEDIR} ${python_component})
+install(EXPORT ${CMAKE_PROJECT_NAME}Exports NAMESPACE ROOT:: FILE ROOTConfig-targets.cmake DESTINATION ${CMAKE_INSTALL_CMAKEDIR} ${python_component})
 
 
 #---Especial definitions for root-config et al.--------------------------------------------------------------
@@ -792,13 +792,13 @@ if(DEFINED list_of_thisroot_scripts)
                 DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
-install(FILES ${CMAKE_BINARY_DIR}/installtree/root-config
-              ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/roots
+install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/roots
               ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rootssh
               PERMISSIONS OWNER_EXECUTE OWNER_WRITE OWNER_READ
                           GROUP_EXECUTE GROUP_READ
                           WORLD_EXECUTE WORLD_READ
               DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(PROGRAMS ${CMAKE_BINARY_DIR}/installtree/root-config DESTINATION ${CMAKE_INSTALL_BINDIR} ${python_component})
 
 install(FILES ${CMAKE_BINARY_DIR}/ginclude/RConfigOptions.h
               ${CMAKE_BINARY_DIR}/ginclude/compiledata.h

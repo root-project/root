@@ -180,14 +180,14 @@ set(CPPJIT_INSTALL_DIR ${CMAKE_INSTALL_PYTHONDIR}/cppjit)
 
 # Install library
 install(TARGETS cpyrt EXPORT ${CMAKE_PROJECT_NAME}Exports
-                            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT libraries
-                            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries
-                            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries)
+                            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT libraries ${python_component}
+                            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries ${python_component}
+                            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT libraries ${python_component})
 
 install(TARGETS cppjit EXPORT ${CMAKE_PROJECT_NAME}Exports
-                            RUNTIME DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries # Windows
-                            LIBRARY DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries
-                            ARCHIVE DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries)
+                            RUNTIME DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries ${python_component} # Windows
+                            LIBRARY DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries ${python_component}
+                            ARCHIVE DESTINATION ${CPPJIT_INSTALL_DIR} COMPONENT libraries ${python_component})
 
 file(COPY ${headers} DESTINATION ${CMAKE_BINARY_DIR}/include/cpyrt)
 
