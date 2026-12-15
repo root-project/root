@@ -58,6 +58,7 @@
 #include <cstdio>
 #include <functional>
 #include <map>
+#include <optional>
 #include <regex>
 #include <memory>
 #include <set>
@@ -1537,6 +1538,60 @@ TEST(RooFitHS3, HistFactoryInterpolationCodeMapping)
          EXPECT_EQ(interpolation->interpolationCodes(), std::vector<int>{testCase.canonicalCode});
       }
    }
+}
+
+// Documents before HS3 0.3 have normsys modifiers with a multiplicative interpolation whose "hi" and "lo" are
+// relative deviations from 1, which RooFit took as factors and so evaluated to NaN if one of them was negative. If
+// the midpoint of "hi" and "lo" is closer to 0 than to 1, they are read as the factors 1 + hi and 1 + lo.
+TEST(RooFitHS3, HistFactoryLegacyRelativeMultiplicativeAnchors)
+{
+   // Without a code, the modifier gets the implicit default code 4.
+   auto normsys = [](std::string const &name, double lo, double hi, std::optional<int> code = 1) {
+      return R"({"name": ")" + name + R"(", "parameter": "alpha_)" + name + R"(", "type": "normsys", )" +
+             (code ? R"("interpolation": )" + std::to_string(*code) + ", " : std::string{}) + R"("data": {"lo": )" +
+             std::to_string(lo) + R"(, "hi": )" + std::to_string(hi) + "}}";
+   };
+   const std::string modifiers =
+      join({normsys("relative", 0.03, -0.03), normsys("positive", 0.0001, 0.1), normsys("factors", 0.9, 1.1),
+            normsys("doubtful_relative", 0.1, 0.5), normsys("doubtful_factors", 0.4, 0.6),
+            // The polynomial interpolation with exponential extrapolation is multiplicative as well.
+            normsys("poly6", -0.05, 0.05, 4), normsys("implicit_default", 0.0001, 0.1, std::nullopt),
+            // The additive interpolation is not affected.
+            normsys("additive", -0.05, 0.05, 0)});
+   Imported ws{HistFactoryDoc{"0.2", modifiers}};
+   EXPECT_EQ(countOccurrences(ws.warnings, "closer to 0 than to 1"), 1u) << ws.warnings;
+   EXPECT_EQ(countOccurrences(ws.warnings, "it is unclear whether they are factors"), 2u) << ws.warnings;
+   auto *norm = object<RooStats::HistFactory::FlexibleInterpVar>(ws, "sig_channel0_epsilon");
+   // The factors (lo, hi) by parameter.
+   const std::map<std::string, std::pair<double, double>> expected{
+      {"alpha_relative", {1.03, 0.97}},          {"alpha_positive", {1.0001, 1.1}},      {"alpha_factors", {0.9, 1.1}},
+      {"alpha_doubtful_relative", {1.1, 1.5}},   {"alpha_doubtful_factors", {0.4, 0.6}}, {"alpha_poly6", {0.95, 1.05}},
+      {"alpha_implicit_default", {1.0001, 1.1}}, {"alpha_additive", {-0.05, 0.05}}};
+   ASSERT_EQ(norm->variables().size(), expected.size());
+   for (std::size_t i = 0; i < expected.size(); ++i) {
+      const std::string parameter = norm->variables()[i].GetName();
+      SCOPED_TRACE(parameter);
+      ASSERT_EQ(expected.count(parameter), 1u);
+      EXPECT_DOUBLE_EQ(norm->low()[i], expected.at(parameter).first);
+      EXPECT_DOUBLE_EQ(norm->high()[i], expected.at(parameter).second);
+   }
+   for (double alpha : {-1.5, -0.5, 0.5, 1.5}) {
+      ws.var("alpha_relative")->setVal(alpha);
+      const double value = alpha >= 0 ? std::pow(0.97, alpha) : std::pow(1.03, -alpha);
+      EXPECT_DOUBLE_EQ(norm->getVal(), value) << "alpha = " << alpha;
+   }
+
+   // The document that is written follows HS3 0.3, with the factors.
+   Doc exported{ws};
+   EXPECT_DOUBLE_EQ(exported["distributions/model_channel0/samples/sig/modifiers/relative/data/lo"].val_double(), 1.03);
+   EXPECT_DOUBLE_EQ(exported["distributions/model_channel0/samples/sig/modifiers/relative/data/hi"].val_double(), 0.97);
+
+   // In documents that follow HS3 0.3, the factors must be positive.
+   const std::string v03 = R"(
+      {"name": "relative", "parameters": ["alpha_relative"], "type": "normsys", "constraints": [null],
+       "interpolation": {"type": "mult", "in": "exp", "out": null}, "data": {"lo": 0.03, "hi": -0.03}})";
+   expectImportThrowsWithError(HistFactoryDoc{"0.3", v03},
+                               "normsys modifier 'relative' has an exponential interpolation, which is not defined");
 }
 
 // HS3 identifiers can start with an underscore, also in generic expressions.

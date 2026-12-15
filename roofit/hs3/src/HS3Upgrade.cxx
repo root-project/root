@@ -16,6 +16,7 @@
 
 #include "HS3Schema.h"
 
+#include <cmath>
 #include <functional>
 #include <set>
 #include <string>
@@ -153,9 +154,60 @@ void upgradeInterpolationCode(JSONNode &mod, InterpolationClass interpolationCla
 struct ChannelState {
    std::string channelName;
    bool warnedInterpolation = false;
+   bool warnedRelativeAnchors = false;
    bool warnedUnconstrained = false;
    bool warnedShapeSys = false;
 };
+
+// Whether an interpolation is multiplicative, i.e. has "type": "mult".
+bool isMultiplicative(JSONNode const *interpolation)
+{
+   return interpolation && interpolation->is_map() && interpolation->has_child("type") &&
+          isScalar((*interpolation)["type"]) && (*interpolation)["type"].val() == "mult";
+}
+
+// Documents before HS3 0.3 contain normsys modifiers with a multiplicative interpolation whose "hi" and "lo" are the
+// relative deviations from the nominal factor 1, e.g. "hi": -0.03 and "lo": 0.03 for a factor of 0.97 at +1 sigma
+// and 1.03 at -1 sigma. Taken as factors, they are far from 1, and an exponential can't pass through a negative one,
+// so RooFit evaluated such modifiers to NaN. Whether "hi" and "lo" are factors or deviations is decided
+// by their midpoint: if it is closer to 0 than to 1, they are read as the factors 1 + hi and 1 + lo. A midpoint that
+// is not clearly closer to one of the two is reported for each modifier.
+void upgradeRelativeMultiplicativeAnchors(JSONNode &mod, JSONNode const *defaultInterpolation, std::string const &name,
+                                          std::string const &sampleName, ChannelState &state, Cursor const &c)
+{
+   JSONNode const *interpolation = mod.has_child("interpolation") ? &mod["interpolation"] : defaultInterpolation;
+   if (!isMultiplicative(interpolation) || !mod.has_child("data") || !mod["data"].is_map()) {
+      return;
+   }
+   JSONNode &data = mod["data"];
+   if (!data.has_child("hi") || !data.has_child("lo") || !data["hi"].is_number() || !data["lo"].is_number()) {
+      return; // reported by the parser
+   }
+   const double hi = data["hi"].val_double();
+   const double lo = data["lo"].val_double();
+   const double midpoint = 0.5 * (hi + lo);
+   const bool relative = midpoint < 0.5;
+   // Within this distance of the decision boundary, the values are as far from the one reading as from the other.
+   constexpr double doubtMargin = 0.25;
+   const std::string what = "normsys modifier '" + name + "' in sample '" + sampleName + "' of channel '" +
+                            state.channelName + "' with a multiplicative interpolation has hi=" + std::to_string(hi) +
+                            " and lo=" + std::to_string(lo);
+   if (std::abs(midpoint - 0.5) <= doubtMargin) {
+      c.warning(what +
+                ", for which it is unclear whether they are factors or relative deviations from 1. Reading them " +
+                (relative ? "as relative deviations, i.e. as the factors 1 + hi and 1 + lo." : "as factors."));
+   } else if (relative && !state.warnedRelativeAnchors) {
+      c.warning(what +
+                ", whose midpoint is closer to 0 than to 1. Reading them as relative deviations, i.e. as the factors "
+                "1 + hi and 1 + lo, which is assumed to be what the document means. Other such modifiers of this "
+                "channel are not reported.");
+      state.warnedRelativeAnchors = true;
+   }
+   if (relative) {
+      data["hi"] << 1. + hi;
+      data["lo"] << 1. + lo;
+   }
+}
 
 // Whether "constraints" leaves the single parameter of a modifier unconstrained.
 bool isExplicitlyUnconstrained(JSONNode const &constraints)
@@ -164,9 +216,10 @@ bool isExplicitlyUnconstrained(JSONNode const &constraints)
 }
 
 void upgradeModifier(JSONNode &mod, std::size_t index, std::string const &sampleName, Version const &version,
-                     bool hasDefaultInterpolation, IsDistribution const &isDistribution, ChannelState &state,
+                     JSONNode const *defaultInterpolation, IsDistribution const &isDistribution, ChannelState &state,
                      Cursor const &c)
 {
+   const bool hasDefaultInterpolation = defaultInterpolation != nullptr;
    if (!mod.has_child("type") || !isScalar(mod["type"])) {
       return; // reported by the parser
    }
@@ -235,6 +288,9 @@ void upgradeModifier(JSONNode &mod, std::size_t index, std::string const &sample
       }
       const auto interpolationClass = type == "normsys" ? InterpolationClass::Flexible : InterpolationClass::Piecewise;
       upgradeInterpolationCode(mod, interpolationClass, c);
+      if (type == "normsys" && version < explicitInterpolationVersion) {
+         upgradeRelativeMultiplicativeAnchors(mod, defaultInterpolation, name, sampleName, state, c);
+      }
    } else if (type == "shapesys" || type == "shapefactor") {
       if (type == "shapesys" && !(version < namedConstraintVersion) && !state.warnedShapeSys) {
          c.warning("the modifier type \"shapesys\" is deprecated, please use \"shapefactor\" instead.");
@@ -295,11 +351,12 @@ void upgradeHistFactory(JSONNode &dist, Version const &version, IsDistribution c
       }
    }
 
-   const bool hasDefaultInterpolation = dist.has_child("default_interpolation");
+   JSONNode const *defaultInterpolation =
+      dist.has_child("default_interpolation") ? &dist["default_interpolation"] : nullptr;
    forEachStruct(dist, "samples", c, [&](JSONNode &sample, Cursor const &sampleCursor, std::size_t) {
       const std::string sampleName = sample.has_child("name") && isScalar(sample["name"]) ? sample["name"].val() : "";
       forEachStruct(sample, "modifiers", sampleCursor, [&](JSONNode &mod, Cursor const &modCursor, std::size_t index) {
-         upgradeModifier(mod, index, sampleName, version, hasDefaultInterpolation, isDistribution, state, modCursor);
+         upgradeModifier(mod, index, sampleName, version, defaultInterpolation, isDistribution, state, modCursor);
       });
    });
 }
