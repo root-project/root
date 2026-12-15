@@ -275,8 +275,6 @@ ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, ROOT:
                              bool isSimple)
    : fStructure(structure),
      fIsSimple(isSimple),
-     fParent(nullptr),
-     fPrincipalColumn(nullptr),
      fTraits(isSimple ? kTraitMappable : 0)
 {
    ROOT::Internal::EnsureValidNameForRNTuple(name, "Field");
