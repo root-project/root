@@ -126,7 +126,7 @@ The following image displays the 50 basic colors.
 Begin_Macro(source)
 {
    auto c = new TCanvas("c","Fill Area colors",0,0,500,200);
-   c->DrawColorTable();
+   TPad::DrawColorTable(c);
    return c;
 }
 End_Macro
