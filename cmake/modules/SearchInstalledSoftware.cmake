@@ -23,17 +23,19 @@ string(REPLACE "-Werror " "" ROOT_EXTERNAL_CXX_FLAGS "${CMAKE_CXX_FLAGS} ")
 #--- Search for packages that are absolutely necessary--------------------------
 
 #----------------------------------------------------------------------------
-# ROOT_FIND_REQUIRED_DEP(PACKAGE_NAME BUILTIN_CONFIG_OPTION [MIN_REQUIRED_VERSION])
+# ROOT_FIND_REQUIRED_DEP(PACKAGE_NAME BUILTIN_CONFIG_OPTION [MIN_REQUIRED_VERSION [FIND_PACKAGE_ARGS...]])
 # Search for a required dependency, unless it's meant to be a built-in.
+# Arguments after MIN_REQUIRED_VERSION (e.g. CONFIG) are passed to find_package.
 # A list of all missing required packages will be printed in case they could
 # not be found as well as a hotfix to turn builtins ON.
 macro(ROOT_FIND_REQUIRED_DEP PACKAGE_NAME BUILTIN_CONFIG_OPTION)
   if(NOT ${BUILTIN_CONFIG_OPTION})
     set(MIN_REQUIRED_VERSION "")
-    if (${ARGC} GREATER 2) # ARGC: extra arguments + named ones
-      set(MIN_REQUIRED_VERSION ${ARGV2}) # ARGV0 and ARGV1 are named required args
+    set(_root_find_dep_args ${ARGN})
+    if(_root_find_dep_args)
+      list(POP_FRONT _root_find_dep_args MIN_REQUIRED_VERSION)
     endif()
-    find_package(${PACKAGE_NAME} ${MIN_REQUIRED_VERSION})
+    find_package(${PACKAGE_NAME} ${MIN_REQUIRED_VERSION} ${_root_find_dep_args})
     if(NOT ${PACKAGE_NAME}_FOUND)
       message(SEND_ERROR "The required package ${PACKAGE_NAME} was not found. "
       "Please install it in the system (preferred), set the corresponding CMake search variable, "
