@@ -802,6 +802,18 @@ void Validator::checkHistFactory(HistFactoryDist const &dist, std::string const 
                        [&](NormSys const &m) {
                           checkSingleParameter(m);
                           checkInterpolation(m.interpolation, "normsys", m.name);
+                          // An exponential can't pass through a factor <= 0, so the response is not defined.
+                          auto const &interpolation = m.interpolation ? m.interpolation : dist.defaultInterpolation;
+                          const bool exponential = interpolation && (interpolation->in == InterpolationFunction::Exp ||
+                                                                     interpolation->out == InterpolationFunction::Exp);
+                          if (exponential && interpolation->type == InterpolationType::Mult &&
+                              (m.hi <= 0 || m.lo <= 0)) {
+                             strictError(modifierPath, "normsys modifier '" + m.name +
+                                                          "' has an exponential interpolation, which is not defined "
+                                                          "for the factors hi=" +
+                                                          std::to_string(m.hi) + " and lo=" + std::to_string(m.lo) +
+                                                          ", because they must be positive");
+                          }
                        },
                        [&](HistoSys const &m) {
                           checkUniqueName(modifierPath, "histosys", m.name, true);
