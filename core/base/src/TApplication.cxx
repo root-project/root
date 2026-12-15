@@ -355,7 +355,9 @@ void TApplication::GetOptions(Int_t *argc, char **argv)
    fQuit  = kFALSE;
    fFiles = nullptr;
 
-   if (!argc)
+   // Nothing to parse. This also protects against argc == 0 with argv == nullptr,
+   // which would make the parser below read past (and write into) an empty argv.
+   if (!argc || *argc <= 0 || !argv)
       return;
 
    // Due to --web accepting 0 or 1 arguments we can't process it with RCmdLineOpts, so do a preprocessing for it.
