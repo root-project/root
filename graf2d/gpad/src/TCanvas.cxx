@@ -630,18 +630,17 @@ void TCanvas::Build()
       // mark canvas as batch - avoid gVirtualX in many places
       SetBatch(kTRUE);
    } else {
-      //normal mode with a screen window
-      if (auto pp = GetCanvasPainter()) {
-         // only with virtualx one allowed to paint outside of Update() method
-         // Set default physical canvas attributes
-         pp->SelectDrawable(fCanvasID);
-         pp->SetAttFill({1, 1001});    //Set color index for fill area
-         pp->SetAttLine({1, 1, 1});    //Set color index for lines
-         pp->SetAttMarker({1, 1, 1});  //Set color index for markers
-         // pp->SetAttText({22, 0., 1, 42, 12}); //Set color index for text
-         // Clear workstation
-         if (fCanvasImp->IsUsesVirtualX())
+      // only with old virtualx one allowed to paint outside of Update() method
+      if (IsOldGraphics()) {
+         if (auto pp = GetCanvasPainter()) {
+            // Set default physical canvas attributes
+            pp->SelectDrawable(fCanvasID);
+            pp->SetAttFill({1, 1001});    //Set color index for fill area
+            pp->SetAttLine({1, 1, 1});    //Set color index for lines
+            pp->SetAttMarker({1, 1, 1});  //Set color index for markers
+            // pp->SetAttText({22, 0., 1, 42, 12}); //Set color index for text
             pp->ClearWindow(fCanvasID);
+         }
       }
 
       // Set Double Buffer on by default
@@ -660,11 +659,11 @@ void TCanvas::Build()
    gROOT->GetListOfCanvases()->Add(this);
 
    if (!fPrimitives) {
-      fPrimitives     = new TList;
+      fPrimitives = new TList;
       SetFillColor(gStyle->GetCanvasColor());
       SetFillStyle(1001);
-      SetGrid(gStyle->GetPadGridX(),gStyle->GetPadGridY());
-      SetTicks(gStyle->GetPadTickX(),gStyle->GetPadTickY());
+      SetGrid(gStyle->GetPadGridX(), gStyle->GetPadGridY());
+      SetTicks(gStyle->GetPadTickX(), gStyle->GetPadTickY());
       SetLogx(gStyle->GetOptLogx());
       SetLogy(gStyle->GetOptLogy());
       SetLogz(gStyle->GetOptLogz());
@@ -674,11 +673,10 @@ void TCanvas::Build()
       SetRightMargin(gStyle->GetPadRightMargin());
       SetBorderSize(gStyle->GetCanvasBorderSize());
       SetBorderMode(gStyle->GetCanvasBorderMode());
-      fBorderMode = gStyle->GetCanvasBorderMode(); // do not call SetBorderMode (function redefined in TCanvas)
       SetPad(0, 0, 1, 1);
       Range(0, 0, 1, 1);   //pad range is set by default to [0,1] in x and y
 
-      if (fCanvasImp->IsUsesVirtualX()) {
+      if (IsOldGraphics()) {
          // only with virtualx one allowed to paint outside of Update() method
          if (auto pp = GetCanvasPainter())
             pp->SelectDrawable(fPixmapID);      //pixmap must be selected
@@ -879,41 +877,46 @@ void TCanvas::Draw(Option_t *)
    // Load and initialize graphics libraries if
    // TApplication::NeedGraphicsLibs() has been called by a
    // library static initializer.
-   if (gApplication)
-      gApplication->InitializeGraphics(gROOT->IsWebDisplay());
+   // Checks if virtualX really required
+   if (gApplication) {
+      Bool_t uses_virtualx = fCanvasImp ? fCanvasImp->IsUsesVirtualX() : !gROOT->IsWebDisplay();
+      gApplication->InitializeGraphics(!uses_virtualx);
+   }
 
    fDrawn = kTRUE;
 
-   TCanvas *old = (TCanvas*)gROOT->GetListOfCanvases()->FindObject(GetName());
+   auto old = gROOT->GetListOfCanvases()->FindObject(GetName());
+
    if (old == this) {
-      if (IsWeb()) {
+      if (IsOldGraphics()) {
+         Paint();
+      } else {
          Modified();
          UpdateAsync();
-      } else {
-         Paint();
       }
       return;
    }
-   if (old) { gROOT->GetListOfCanvases()->Remove(old); delete old;}
+   if (old) {
+      gROOT->GetListOfCanvases()->Remove(old);
+      delete old;
+   }
 
-   if (fWindowWidth  == 0) {
-      if (fCw !=0) fWindowWidth = fCw+4;
-      else         fWindowWidth = 800;
-   }
-   if (fWindowHeight == 0) {
-      if (fCh !=0) fWindowHeight = fCh+28;
-      else         fWindowHeight = 600;
-   }
-   if (gROOT->IsBatch()) {   //We are in Batch mode
-      fCanvasImp  = gBatchGuiFactory->CreateCanvasImp(this, GetName(), fWindowWidth, fWindowHeight);
-      if (!fCanvasImp) return;
+   if (fWindowWidth == 0)
+      fWindowWidth = fCw ? fCw + 4 : 800;
+
+   if (fWindowHeight == 0)
+      fWindowHeight = fCh ? fCh + 28 : 600;
+
+   if (gROOT->IsBatch()) { // We are in Batch mode
+      fCanvasImp = gBatchGuiFactory->CreateCanvasImp(this, GetName(), fWindowWidth, fWindowHeight);
+      if (!fCanvasImp)
+         return;
       fBatch = kTRUE;
-
-   } else {                   //normal mode with a screen window
+   } else { // normal mode with a screen window
       auto factory = gROOT->IsWebDisplay() ? gBatchGuiFactory : gGuiFactory;
-      fCanvasImp = factory->CreateCanvasImp(this, GetName(), fWindowTopX, fWindowTopY,
-                                                fWindowWidth, fWindowHeight);
-      if (!fCanvasImp) return;
+      fCanvasImp = factory->CreateCanvasImp(this, GetName(), fWindowTopX, fWindowTopY, fWindowWidth, fWindowHeight);
+      if (!fCanvasImp)
+         return;
       fCanvasImp->ShowMenuBar(TestBit(kMenuBar));
    }
    Build();
