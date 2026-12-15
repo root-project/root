@@ -144,6 +144,8 @@ public:
    RRecordField &operator=(RRecordField &&other) = default;
    ~RRecordField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kRecord; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetValueSize() const final
    {

@@ -450,7 +450,9 @@ class RFutureField : public RFieldBase {
    std::size_t AppendImpl(const void *) final { return 0; }
 
 public:
-   RFutureField(std::string_view name) : RFieldBase(name, "Future", ROOT::Internal::kTestFutureFieldStructure, false) {}
+   RFutureField(std::string_view name) : RFieldBase(name, "Future", false) {}
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::Internal::kTestFutureFieldStructure; }
 
    std::size_t GetValueSize() const final { return 1; }
    std::size_t GetAlignment() const final { return 1; }

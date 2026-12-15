@@ -69,7 +69,7 @@ ROOT::RArrayField::RArrayField(std::string_view fieldName, std::unique_ptr<RFiel
    : ROOT::RFieldBase(fieldName,
                       "std::array<" + itemField->GetTypeName() + "," +
                          Internal::GetNormalizedInteger(static_cast<unsigned long long>(arrayLength)) + ">",
-                      ROOT::ENTupleStructure::kPlain, false /* isSimple */),
+                      false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {
@@ -197,8 +197,7 @@ void ROOT::RArrayField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) cons
 //------------------------------------------------------------------------------
 
 ROOT::RRVecField::RRVecField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">",
-                      ROOT::ENTupleStructure::kCollection, false /* isSimple */),
+   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">", false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fNWritten(0)
 {
@@ -539,7 +538,7 @@ ROOT::RVectorField::RVectorField(std::string_view fieldName, std::unique_ptr<RFi
                                  const ROOT::RFieldDescriptor *emulatedFrom)
    : ROOT::RFieldBase(fieldName,
                       emulatedFrom ? emulatedFrom->GetTypeName() : "std::vector<" + itemField->GetTypeName() + ">",
-                      ROOT::ENTupleStructure::kCollection, false /* isSimple */),
+                      false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fNWritten(0)
 {
@@ -831,7 +830,7 @@ void ROOT::RVectorField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 //------------------------------------------------------------------------------
 
 ROOT::RField<std::vector<bool>>::RField(std::string_view name)
-   : ROOT::RFieldBase(name, "std::vector<bool>", ROOT::ENTupleStructure::kCollection, false /* isSimple */)
+   : ROOT::RFieldBase(name, "std::vector<bool>", false /* isSimple */)
 {
    Attach(std::make_unique<RField<bool>>("_0"));
 }
@@ -965,8 +964,7 @@ void ROOT::RField<std::vector<bool>>::AcceptVisitor(ROOT::Detail::RFieldVisitor 
 
 ROOT::RArrayAsRVecField::RArrayAsRVecField(std::string_view fieldName, std::unique_ptr<ROOT::RFieldBase> itemField,
                                            std::size_t arrayLength)
-   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">",
-                      ROOT::ENTupleStructure::kCollection, false /* isSimple */),
+   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">", false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {
@@ -1069,8 +1067,7 @@ void ROOT::RArrayAsRVecField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor
 
 ROOT::RArrayAsVectorField::RArrayAsVectorField(std::string_view fieldName, std::unique_ptr<ROOT::RFieldBase> itemField,
                                                std::size_t arrayLength)
-   : ROOT::RFieldBase(fieldName, "std::vector<" + itemField->GetTypeName() + ">", ROOT::ENTupleStructure::kCollection,
-                      false /* isSimple */),
+   : ROOT::RFieldBase(fieldName, "std::vector<" + itemField->GetTypeName() + ">", false /* isSimple */),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {

@@ -25,9 +25,7 @@ protected:
 
 public:
    RNewStringField(std::string_view name, std::string_view type, std::uint32_t fieldVersion, std::uint32_t typeVersion)
-      : ROOT::RFieldBase(name, type, ROOT::ENTupleStructure::kPlain, false /* isSimple */),
-        fFieldVersion(fieldVersion),
-        fTypeVersion(typeVersion)
+      : ROOT::RFieldBase(name, type, false /* isSimple */), fFieldVersion(fieldVersion), fTypeVersion(typeVersion)
    {
    }
    RNewStringField(RNewStringField &&other) = default;
