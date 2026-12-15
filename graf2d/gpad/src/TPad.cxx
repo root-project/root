@@ -1588,26 +1588,32 @@ void TPad::Draw(Option_t *option)
    }
 
    // pad cannot be in itself and it can only be in one other pad at a time
-   if (!fPrimitives) fPrimitives = new TList;
+   if (!fPrimitives)
+      fPrimitives = new TList;
    if (gPad != this) {
       if (fMother && !ROOT::Detail::HasBeenDeleted(fMother))
-            fMother->Remove(this, kFALSE);
+         fMother->Remove(this, kFALSE);
       TPad *oldMother = fMother;
       fCanvas = gPad->GetCanvas();
-      //
       fMother = (TPad*)gPad;
-      if (oldMother != fMother || fPixmapID == -1) ResizePad();
+      if (oldMother != fMother || fPixmapID == -1)
+         ResizePad();
    }
 
-   if (fCanvas && fCanvas->IsWeb()) {
-      Modified();
-      fCanvas->UpdateAsync();
-   } else {
+   Bool_t use_old = !fCanvas || fCanvas->IsOldGraphics();
+
+   // important - old paiting was done before pad add to primitives
+   // new approach with update requires that pad in the list of primitives to be painted
+   if (use_old)
       Paint();
-   }
 
    if (gPad->IsRetained() && gPad != this && fMother)
       fMother->Add(this, option);
+
+   if (!use_old) {
+      Modified();
+      UpdateAsync();
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
