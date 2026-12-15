@@ -5527,8 +5527,6 @@ TEST(RNTupleMerger, MergeWithAttributesMissingFields)
             }
          }
       }
-
-      fileGuardOut.PreserveFile();
       break;
    }
 }
