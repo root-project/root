@@ -384,6 +384,9 @@ __rooglobal__ void computeGamma(Batches &batches)
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
       if (X[i] == M[i]) {
          batches.output[i] = int(G[i] == 1.0) / B[i];
+      } else if (X[i] < M[i]) {
+         // Outside of the support, the pdf is zero like in RooGamma::evaluate().
+         batches.output[i] = 0.0;
       } else if (G._isVector) {
          batches.output[i] = -std::lgamma(G[i]);
       } else {
@@ -392,7 +395,7 @@ __rooglobal__ void computeGamma(Batches &batches)
    }
 
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-      if (X[i] != M[i]) {
+      if (!(X[i] <= M[i])) {
          const double invBeta = 1 / B[i];
          double arg = (X[i] - M[i]) * invBeta;
          batches.output[i] -= arg;
