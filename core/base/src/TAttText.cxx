@@ -119,7 +119,7 @@ The following table shows the first 50 default colors.
 Begin_Macro
 {
    TCanvas *c = new TCanvas("c","Fill Area colors",0,0,500,200);
-   c->DrawColorTable();
+   TPad::DrawColorTable(c);
    return c;
 }
 End_Macro
