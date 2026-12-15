@@ -125,6 +125,16 @@ endif()
 if(ROOT_minuit2_mpi_FOUND)
   find_dependency(MPI)
 endif()
+# TBB is a private dependency of some ROOT libraries; the target is needed so
+# that consumers' linkers can find libtbb when linking against them.
+# If ROOT's build found TBB without its CMake config (fallback module), TBB is not
+# recorded in the exported targets, and the linker must find libtbb by other means,
+# e.g. a default library directory or RPATH.
+set(_root_tbb_from_config @ROOT_TBB_FROM_CONFIG@)
+if(ROOT_imt_FOUND AND NOT ROOT_builtin_tbb_FOUND AND _root_tbb_from_config)
+  find_package(TBB CONFIG)
+endif()
+unset(_root_tbb_from_config)
 if(ROOT_minuit2_omp_FOUND)
   find_dependency(OpenMP)
   find_dependency(Threads)
