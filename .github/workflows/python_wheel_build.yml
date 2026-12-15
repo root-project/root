@@ -69,6 +69,8 @@ jobs:
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.config.deployment_target }}
           CIBW_MANYLINUX_X86_64_IMAGE: ${{ matrix.config.manylinux_image }}
           CIBW_MANYLINUX_AARCH64_IMAGE: ${{ matrix.config.manylinux_image }}
+          # Build freetype from ROOT's sources on macOS: the Homebrew one targets a newer macOS than the wheel
+          CIBW_CONFIG_SETTINGS_MACOS: "cmake.define.builtin_freetype=ON"
         with:
           build-tag: ${{ matrix.python }}-${{ matrix.config.platform }}
           artifact-name: ${{ matrix.python }}-${{ matrix.config.label }}-${{ matrix.config.runner }}
