@@ -36,11 +36,9 @@ public:
    RNTupleProcessorColumnReader(RNTupleProcessorValuePtr<void> &valuePtr) : fValuePtr(std::move(valuePtr)) {}
    ~RNTupleProcessorColumnReader() override = default;
 
-   void *GetImpl(Long64_t entry [[maybe_unused]]) final
-   {
-      assert(entry == fLastLoadedEntry);
-      return fValuePtr.GetPtr().get();
-   }
+   void *GetImpl(std::size_t) final { return fValuePtr.GetPtr().get(); }
+
+   void LoadImpl(const ROOT::Internal::RDF::RMaskedEntryRange &) final {}
 
    void SetEntryLoaded(Long64_t entry) { fLastLoadedEntry = entry; }
 };

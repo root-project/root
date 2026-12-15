@@ -727,3 +727,28 @@ std::vector<ROOT::RDF::Experimental::RSample> ROOT::Internal::RDF::MoveOutSample
 {
    return std::move(spec.fSamples);
 }
+
+ROOT::Internal::RDF::RCallback::RCallback(std::uint64_t everyNEntries, std::function<void(unsigned int)> &&fun,
+                                          unsigned int nSlots)
+   : fFun(std::move(fun)), fEveryNEntries(everyNEntries), fCounterAtSlot(nSlots, 0ull)
+{
+}
+
+void ROOT::Internal::RDF::RCallback::operator()(unsigned int slot)
+{
+   auto &c = fCounterAtSlot[slot];
+   ++c;
+   if (c == fEveryNEntries) {
+      c = 0ull;
+      fFun(slot);
+   }
+}
+
+void ROOT::Internal::RDF::ThrowMissingValueError(const std::string &operation, const std::string &colName,
+                                                 const std::string &entry)
+{
+   throw std::out_of_range{"RDataFrame: " + operation + " could not retrieve value for column '" + colName +
+                           "' for entry " + entry +
+                           ". You can use the DefaultValueFor operation to provide a default value, or "
+                           "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+}
