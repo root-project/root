@@ -2254,7 +2254,11 @@ Double_t TMath::ChisquareQuantile(Double_t p, Double_t ndf)
       s5 = (c[13] + c[21] * a + cp * (c[18] + c[26] * a)) / c[37];
       s6 = (c[15] + cp * (c[23] + c[16] * cp)) / c[38];
       ch = ch + t * (1 + 0.5 * t * s1 - b * cp * (s1 - b * (s2 - b * (s3 - b * (s4 - b * (s5 - b * s6))))));
-      if (TMath::Abs(q / ch - 1) > e) break;
+      if (TMath::Abs(q / ch - 1) <= e)
+         break;
+      // from a poor starting value a step can overshoot, even to ch < 0
+      if (TMath::Abs(q - ch) > 0.1 * q)
+         ch = (ch < q) ? 0.9 * q : 1.1 * q;
    }
    return ch;
 }
