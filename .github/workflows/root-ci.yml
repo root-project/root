@@ -149,13 +149,14 @@ jobs:
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
-                    --incremental     $INCREMENTAL
+                    --incremental     ${INCREMENTAL}
                     --base_ref        ${{ github.base_ref }}
                     --sha             ${{ github.sha }}
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}
+                    --pull_repository ${GITHUB_PR_ORIGIN}
+                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
                     --head_sha        ${{ github.event.pull_request.head.sha }}
                     --repository      ${{ github.server_url }}/${{ github.repository }}
                     --platform        ${{ matrix.platform }}"
@@ -316,16 +317,17 @@ jobs:
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
                     --platform        ${{ matrix.image }}
                     --image           registry.cern.ch/root-ci/${{ matrix.image }}:buildready
                     --dockeropts      '--security-opt label=disable --rm'
-                    --incremental     $INCREMENTAL
+                    --incremental     ${INCREMENTAL}
                     --base_ref        ${{ github.base_ref }}
                     --sha             ${{ github.sha }}
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}
+                    --pull_repository ${GITHUB_PR_ORIGIN}
+                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
                     --head_sha        ${{ github.event.pull_request.head.sha }}
                     --repository      ${{ github.server_url }}/${{ github.repository }}
               "
