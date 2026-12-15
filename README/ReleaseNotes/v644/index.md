@@ -59,6 +59,7 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 
 * ROOT finds its directories, like the ones with the headers, the configuration files or the tutorials, relative to the location of the `libCore` library, both in the build tree and in the installation. It doesn't use directories that were fixed when it was configured, or the `ROOTSYS` environment variable.
 * On Windows, ROOT doesn't prepend its `bin` directory to the `PATH` of the process anymore when it starts.
+* Fixed Y2038 overflow in TTimeStamp. Seconds since epoch are now stored as 64 bit integers. Schema evolution ensures backwards and forwards compatibility of serialized TTimeStamp instances. Dates past the old overflow point are (silently) read incorrectly in older releases.
 
 ## Histograms
 
