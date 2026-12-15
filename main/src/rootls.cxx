@@ -37,6 +37,7 @@
 #include <ROOT/RError.hxx>
 #include <ROOT/RNTuple.hxx>
 #include <ROOT/RNTupleReader.hxx>
+#include <ROOT/RNTupleAttrReading.hxx>
 
 #if defined(R__UNIX)
 #include <sys/ioctl.h>
@@ -325,6 +326,33 @@ static void PrintNodesDetailed(std::ostream &stream, const RootObjTree &tree,
                auto reader = ROOT::RNTupleReader::Open(*rntuple);
                const auto &desc = reader->GetDescriptor();
                PrintRNTuple(stream, desc, indent + 2, desc.GetFieldZero());
+
+               // print any linked attributes
+               for (const auto &attrSetDesc : desc.GetAttrSetIterable()) {
+                  try {
+                     auto attrReader = reader->OpenAttributeSet(attrSetDesc.GetName());
+                     const auto &attrDesc = attrReader->GetDescriptor();
+                     PrintIndent(stream, indent + 2);
+                     stream << std::left;
+                     stream << Color(kAnsiBold) << std::setw(maxClassLen - 1) << child.fClassName << "[Attr "
+                            << attrSetDesc.GetSchemaVersionMajor() << '.' << attrSetDesc.GetSchemaVersionMinor() << "] "
+                            << Color(kAnsiNone);
+                     stream << std::left << std::setw(maxNameLen - 2) << attrSetDesc.GetName() << '\n';
+                     // Do not print the internal fields of the attribute set, only the user-defined ones.
+                     const auto &linkIds = attrDesc.GetFieldZero().GetLinkIds();
+                     using namespace ROOT::Internal::RNTupleAttributes;
+                     if (linkIds.size() <= kMetaFieldIndex_UserData) {
+                        Err() << "RNTuple attribute set " << desc.GetName() << ":" << attrSetDesc.GetName()
+                              << " has an invalid schema: skipping.\n";
+                        continue;
+                     }
+                     const auto &userDataRoot = attrDesc.GetFieldDescriptor(linkIds[kMetaFieldIndex_UserData]);
+                     PrintRNTuple(stream, attrDesc, indent + 4, userDataRoot);
+                  } catch (const ROOT::RException &ex) {
+                     Err() << "failed to read RNTuple attribute set " << desc.GetName() << ":" << attrSetDesc.GetName()
+                           << "\n";
+                  }
+               }
             } else {
                Err() << "failed to read RNTuple object: " << child.fName << "\n";
             }
