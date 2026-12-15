@@ -217,6 +217,53 @@ TEST(RooAbsPdf, ConditionalObservableLaterUsedAsParameter)
    EXPECT_DOUBLE_EQ(std::unique_ptr<RooAbsReal>{model.createNLL(*dataX)}->getVal(), ref);
 }
 
+// Follow-up of GitHub issue #24610: a global observable that took its value
+// from the dataset kept the data token of a deleted likelihood. A later
+// likelihood that used the same variable as a parameter gave a wrong value.
+TEST(RooAbsPdf, GlobalObservableLaterUsedAsParameter)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+   RooRandom::randomGenerator()->SetSeed(4321);
+
+   RooRealVar x("x", "x", -10, 10);
+   RooRealVar mu("mu", "mu", 0.5, -5, 5);
+   RooRealVar gobs("gobs", "gobs", 1.0, -5, 5);
+   RooGaussian mainPdf("mainPdf", "mainPdf", x, mu, 1.0);
+   RooGaussian constr("constr", "constr", gobs, mu, 0.5);
+   RooProdPdf model("model", "model", {mainPdf, constr});
+   // In this pdf, gobs is a plain parameter
+   RooGaussian other("other", "other", x, gobs, 2.0);
+
+   std::unique_ptr<RooDataSet> data{mainPdf.generate(x, 200)};
+   const double ref = std::unique_ptr<RooAbsReal>{other.createNLL(*data)}->getVal();
+
+   // The same data, but with a value for the global observable
+   RooDataSet dataGlobs{*data};
+   RooDataHist histGlobs{"histGlobs", "histGlobs", x, *data};
+   RooRealVar gobsInData("gobs", "gobs", 0.3);
+   dataGlobs.setGlobalObservables(gobsInData);
+   histGlobs.setGlobalObservables(gobsInData);
+
+   // Two likelihoods that take gobs from the data, alive at the same time
+   EXPECT_NO_THROW({
+      std::unique_ptr<RooAbsReal> nll1{model.createNLL(dataGlobs, GlobalObservables(gobs))};
+      std::unique_ptr<RooAbsReal> nll2{other.createNLL(dataGlobs)};
+   });
+
+   EXPECT_NO_THROW(std::unique_ptr<RooAbsReal>{other.createChi2(histGlobs)}->getVal());
+   EXPECT_FALSE(gobs.hasDataToken());
+
+   EXPECT_DOUBLE_EQ(std::unique_ptr<RooAbsReal>{other.createNLL(*data)}->getVal(), ref);
+
+   // With the global observables from the model, the likelihood still follows the user's gobs
+   std::unique_ptr<RooAbsReal> nllModel{
+      model.createNLL(dataGlobs, GlobalObservables(gobs), GlobalObservablesSource("model"))};
+   const double before = nllModel->getVal();
+   gobs.setVal(gobs.getVal() + 1.0);
+   EXPECT_NE(nllModel->getVal(), before);
+}
+
 // ROOT-9530: RooFit side-band fit inconsistent with fit to full range
 TEST_P(FitTest, MultiRangeFit)
 {

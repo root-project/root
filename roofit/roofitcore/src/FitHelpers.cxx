@@ -55,6 +55,7 @@
 #endif
 
 #include <sstream>
+#include <unordered_map>
 
 using RooFit::Detail::RooNLLVarNew;
 
@@ -554,6 +555,34 @@ std::unique_ptr<RooAbsPdf> compilePdfForFit(RooAbsPdf &pdf, RooArgSet const &obs
    return pdfClone;
 }
 
+/// Replace the global observables in the computation graph of `nll` by clones
+/// that are owned by `nll`. This is for the global observables that take
+/// their values from the dataset: like the observables, they must not be the
+/// variables of the user, because the Evaluator sets a data token on them.
+/// The pdf, the constraint terms and the channels of a RooSimultaneous are
+/// each compiled with their own CompileContext, but the dataset can only fill
+/// one variable per name. That's why the same clone is put in everywhere,
+/// after the compilation.
+void cloneGlobalObservables(RooAbsReal &nll, RooArgSet const &dataGlobalObservables)
+{
+   RooArgSet globs;
+   nll.getObservables(&dataGlobalObservables, globs, /*valueOnly=*/false);
+
+   std::unordered_map<RooAbsArg *, RooAbsArg *> replacements;
+   for (RooAbsArg *glob : globs) {
+      std::unique_ptr<RooAbsArg> clone{static_cast<RooAbsArg *>(glob->Clone())};
+      replacements[glob] = clone.get();
+      nll.addOwnedComponents(std::move(clone));
+   }
+
+   // A set, such that each node is visited once also if it is reached on several paths.
+   RooArgSet nodes;
+   nll.treeNodeServerList(&nodes);
+   for (RooAbsArg *node : nodes) {
+      node->redirectServers(replacements);
+   }
+}
+
 std::unique_ptr<RooAbsReal> createNLLNew(RooAbsPdf &pdf, RooAbsData &data, std::unique_ptr<RooAbsReal> &&constraints,
                                          std::string const &rangeName, RooArgSet const &projDeps, bool isExtended,
                                          double integrateOverBinsPrecision, RooFit::OffsetMode offset)
@@ -969,6 +998,10 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
       auto nll = createNLLNew(*pdfClone, data, std::move(compiledConstr), rangeName ? rangeName : "", projDeps, ext,
                               pc.getDouble("IntegrateBins"), offset);
 
+      if (takeGlobalObservablesFromData && data.getGlobalObservables()) {
+         cloneGlobalObservables(*nll, *data.getGlobalObservables());
+      }
+
       const double correction = pdfClone->getCorrection();
 
       if (correction > 0) {
@@ -1216,6 +1249,10 @@ std::unique_ptr<RooAbsReal> createChi2(RooAbsReal &real, RooDataHist &data, cons
             cfg.extended = extended;
             cfg.chi2ErrorType = etype;
             chi2 = std::make_unique<RooNLLVarNew>(baseName.c_str(), baseName.c_str(), finalPdf, observables, cfg);
+         }
+
+         if (data.getGlobalObservables()) {
+            cloneGlobalObservables(*chi2, *data.getGlobalObservables());
          }
 
          wrapper = std::make_unique<RooFit::Experimental::RooEvaluatorWrapper>(
