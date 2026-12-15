@@ -16,7 +16,10 @@
 
 #include "VectorisedPDFTests.h"
 
+#include "RooFit/Evaluator.h"
 #include "RooGamma.h"
+
+#include <vector>
 
 class TestGamma : public PDFTest {
 protected:
@@ -48,3 +51,31 @@ COMPARE_FIXED_VALUES_UNNORM(TestGamma, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGamma, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGamma, CompareFixedNormLog)
 FIT_TEST_BATCH(TestGamma, RunBatch)
+
+TEST(RooGamma, BatchedEvaluationBelowMu)
+{
+   RooRealVar x{"x", "x", 0., 10.};
+   RooRealVar gamma{"gamma", "gamma", 2., 0.1, 10.};
+   RooRealVar beta{"beta", "beta", 1., 0.1, 10.};
+   RooRealVar mu{"mu", "mu", 2.};
+   RooGamma pdf{"pdf", "pdf", x, gamma, beta, mu};
+
+   const std::vector<double> xValues{0.5, 1.5, 2., 3., 5.};
+   RooFit::Evaluator evaluator{pdf};
+   evaluator.setInput("x", xValues, false);
+
+   for (double gammaVal : {0.5, 1., 2., 3.5}) {
+      gamma.setVal(gammaVal);
+      const auto results = evaluator.run();
+      ASSERT_EQ(results.size(), xValues.size());
+
+      for (std::size_t i = 0; i < xValues.size(); ++i) {
+         if (xValues[i] < mu.getVal()) {
+            EXPECT_DOUBLE_EQ(results[i], 0.0) << "x = " << xValues[i] << ", gamma = " << gammaVal;
+         } else {
+            x.setVal(xValues[i]);
+            EXPECT_NEAR(results[i], pdf.getVal(), 1e-12) << "x = " << xValues[i] << ", gamma = " << gammaVal;
+         }
+      }
+   }
+}
