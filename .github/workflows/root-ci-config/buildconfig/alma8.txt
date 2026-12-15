@@ -1,6 +1,0 @@
-builtin_gtest=ON
-builtin_nlohmannjson=ON
-builtin_tbb=ON
-builtin_vdt=ON
-pythia8=ON
-tmva-sofie=ON
