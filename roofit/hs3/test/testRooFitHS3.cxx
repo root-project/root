@@ -1539,6 +1539,15 @@ TEST(RooFitHS3, HistFactoryInterpolationCodeMapping)
    }
 }
 
+// HS3 identifiers can start with an underscore, also in generic expressions.
+TEST(RooFitHS3, GenericExpressionIdentifierWithLeadingUnderscore)
+{
+   Imported ws{document("0.3", {functions({R"({"name": "f", "type": "generic", "expression": "2*_a+_b_1"})"}),
+                                defaultValues({values({{"_a", 1.5}, {"_b_1", 0.25}})})})};
+   ASSERT_NE(ws.function("f"), nullptr);
+   EXPECT_DOUBLE_EQ(ws.function("f")->getVal(), 3.25);
+}
+
 TEST(RooFitHS3, HistFactoryInterpolationDefaultsAndOverrides)
 {
    const std::string modifiers = R"(
