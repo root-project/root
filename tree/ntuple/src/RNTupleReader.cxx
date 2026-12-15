@@ -24,6 +24,8 @@
 #include <TROOT.h>
 
 #include <cassert>
+#include <cmath>
+#include <iomanip>
 
 void ROOT::RNTupleReader::RActiveEntryToken::ActivateEntry(NTupleSize_t entryNumber)
 {
@@ -284,6 +286,21 @@ void ROOT::RNTupleReader::PrintInfo(const ENTupleInfo what, std::ostream &output
       printVisitor.SetNumFields(prepVisitor.GetNumFields());
 
       fullModel->GetConstFieldZero().AcceptVisitor(printVisitor);
+
+      // Print info about attribute sets
+      {
+         auto descriptorGuard = fSource->GetSharedDescriptorGuard();
+         const auto &desc = descriptorGuard.GetConstRef();
+         if (const auto nAttrSets = desc.GetNAttributeSets()) {
+            output << '\n';
+            const int width = std::log10(nAttrSets) + 1;
+            auto idx = 1;
+            for (const auto &attrSetDesc : desc.GetAttrSetIterable()) {
+               output << "Attribute Set " << std::setw(width) << idx << " : " << attrSetDesc.GetName() << "\n";
+               ++idx;
+            }
+         }
+      }
       output << std::flush;
       break;
    }
