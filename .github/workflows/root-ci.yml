@@ -153,6 +153,7 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           OVERRIDES: ${{ join( matrix.overrides, ' ') }}
         run: |
           src/.github/workflows/root-ci-config/build_root.py  \
@@ -160,8 +161,8 @@ jobs:
                     --incremental     false                   \
                     --base_ref        ${{ github.base_ref }}  \
                     --sha             ${{ github.sha }}       \
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}  \
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}  \
+                    --pull_repository ${GITHUB_PR_ORIGIN}  \
+                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}  \
                     --head_sha        ${{ github.event.pull_request.head.sha }}             \
                     --repository      ${{ github.server_url }}/${{ github.repository }}     \
                     --platform        ${{ matrix.platform }}                                \
@@ -294,6 +295,7 @@ jobs:
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         shell: cmd
         run: "C:\\setenv.bat ${{ matrix.target_arch }} &&
               python .github/workflows/root-ci-config/build_root.py
@@ -302,8 +304,8 @@ jobs:
                     --incremental     %INCREMENTAL%
                     --base_ref        ${{ github.base_ref }}
                     --sha             ${{ github.sha }}
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}
+                    --pull_repository %GITHUB_PR_ORIGIN%
+                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:%GITHUB_PR_HEAD_REF%
                     --head_sha        ${{ github.event.pull_request.head.sha }}
                     --repository      ${{ github.server_url }}/${{ github.repository }}
                     --architecture    ${{ matrix.target_arch }}"
@@ -525,17 +527,18 @@ jobs:
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
           GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
+          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           OVERRIDES: ${{ join( matrix.overrides, ' ') }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
                     --platform        ${{ matrix.image }}
                     --platform_config ${{ matrix.platform_config }}
                     --dockeropts      \"$CONTAINER_OPTIONS\"
-                    --incremental     $INCREMENTAL
+                    --incremental     ${INCREMENTAL}
                     --base_ref        ${{ github.base_ref }}
                     --sha             ${{ github.sha }}
-                    --pull_repository ${{ github.event.pull_request.head.repo.clone_url }}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${{ github.event.pull_request.head.ref }}
+                    --pull_repository ${GITHUB_PR_ORIGIN}
+                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
                     --head_sha        ${{ github.event.pull_request.head.sha }}
                     --repository      ${{ github.server_url }}/${{ github.repository }}
                     --overrides       ${GLOBAL_OVERRIDES} ${OVERRIDES}
