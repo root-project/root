@@ -80,6 +80,7 @@ ROOT_ADD_GTEST(testDelaunay2D testDelaunay2D.cxx LIBRARIES Core MathCore)
 ROOT_ADD_GTEST(testFitter testFitter.cxx LIBRARIES Core MathCore Hist)
 ROOT_ADD_GTEST(testKNNDensity testKNNDensity.cxx LIBRARIES Core MathCore Hist)
 ROOT_ADD_GTEST(testKahan testKahan.cxx LIBRARIES Core MathCore)
+ROOT_ADD_GTEST(testChisquareQuantile testChisquareQuantile.cxx LIBRARIES Core MathCore)
 ROOT_ADD_GTEST(testLFSR testLFSR.cxx LIBRARIES Core MathCore)
 ROOT_ADD_GTEST(testRootFinder testRootFinder.cxx  LIBRARIES ${Libraries})
 
