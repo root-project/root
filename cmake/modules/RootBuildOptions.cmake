@@ -515,7 +515,7 @@ endforeach()
 
 if(DEFINED fail-on-missing AND NOT "${fail-on-missing}" STREQUAL "" AND NOT "${fail-on-missing}")
   message(WARNING "The option '${opt}' can no longer be unset or modified, the new behavior is as if it was always ON.")
-endforeach()
+endif()
 
 foreach(opt minuit2_mpi)
   if(${opt})
