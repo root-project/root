@@ -805,6 +805,11 @@ void ROOT::Internal::TTreeReaderArrayBase::CreateProxy()
       }
    }
 
+   // At this point, via GetBranchDataType or GetBranchContentDataType, we may have found a type for the leaf or
+   // branch which is different than the type stored in fUserRequestedDict. This may happen e.g. when the user
+   // explicitly requests a reader with a different type than the on-file one hoping to read it as such.
+   fOnFileDict = branchActualType;
+
    SetImpl(branch, myLeaf);
 }
 
