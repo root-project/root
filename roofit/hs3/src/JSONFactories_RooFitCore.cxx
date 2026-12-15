@@ -106,7 +106,7 @@ bool isIdentifierChar(char c)
  * This function takes a string representing a mathematical
  * expression and extracts the arguments from it.  The arguments are
  * the identifiers: sequences of letters, digits and underscores that
- * start with a letter. Function calls such as "exp( ... )", identified
+ * start with a letter or an underscore. Function calls such as "exp( ... )", identified
  * as being followed by an opening parenthesis, are not treated as
  * arguments, and neither are the reserved identifiers.
  *
@@ -120,8 +120,9 @@ std::set<std::string> extractArguments(std::string expr)
 
    std::set<std::string> arguments;
    for (std::size_t i = 0; i < expr.size(); ++i) {
-      // A letter starts an identifier, unless it is part of a number in scientific notation, e.g. 2e-5.
-      if (!isalpha(expr[i]) || TFormula::IsScientificNotation(expr, i)) {
+      // A letter or an underscore starts an identifier, unless it is part of a number in scientific notation, e.g.
+      // 2e-5.
+      if (!(isalpha(expr[i]) || expr[i] == '_') || TFormula::IsScientificNotation(expr, i)) {
          continue;
       }
       const std::size_t start = i;
