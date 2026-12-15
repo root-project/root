@@ -126,6 +126,11 @@ ID, as in `eval_task:<job>:<task>`.
 * `REveLine` and `REveTrack` are now drawn the same way, so a track follows the curve it was propagated on instead of the chords between its points.
 * `REveLine` now takes a direction at each point, with `SetNextPoint(p, dir)`, and is then drawn as the curve through its points with those directions. A path given by points is an `REveLine`: `REveTrack::SetLockPoints()` and `GetLockPoints()` have been removed, and only `REveTrack::MakeTrack()` fills the points of a track.
 * `REveTrackPropagator` now keeps the momentum and the path length of every point, and ends a track at the bound it crosses first.
+* A method invocation request (MIR) from a client now calls only the methods that a class declares for clients: number setters of the REve classes, methods marked with `MIR{...}` in their trailing comment, and scene commands. Applications need to mark the methods that their clients call on their own classes; the rules are at the top of `REveMirProcessing.cxx`.
+* MIR arguments are read as literals and passed as typed values, so a call with a floating-point or string argument takes microseconds instead of milliseconds.
+* Filter, column and tooltip expressions no longer accept assignments, `++`, `--` or the address-of `&`, and casts are written as `(double)x`.
+* `REveManager::ScheduleCallAsMIR()` runs a call from server code on the MIR thread.
+* `REveSelection` gets its role in the constructor, and `SetIsMaster()` and `SetIsHighlight()` are removed. Setters that only the class itself uses are now protected in `REveElement`, `REveTrack`, `REveCamera`, `REveScene`, `REveDigitSet`, `REveBoxSet` and `REvePointSetArray`.
 
 ## Geometry
 
