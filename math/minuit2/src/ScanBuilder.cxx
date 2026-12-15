@@ -19,6 +19,26 @@ namespace ROOT {
 
 namespace Minuit2 {
 
+namespace {
+
+class ScanFCN final : public FCNBase {
+public:
+   explicit ScanFCN(const MnFcn &fcn) : fFcn(fcn) {}
+
+   double operator()(const std::vector<double> &params) const override
+   {
+      // MnParameterScan already supplies external coordinates.
+      return fFcn.CallWithTransformedParams(params);
+   }
+
+   double Up() const override { return fFcn.Up(); }
+
+private:
+   const MnFcn &fFcn;
+};
+
+} // namespace
+
 FunctionMinimum ScanBuilder::Minimum(const MnFcn &mfcn, const GradientCalculator &, const MinimumSeed &seed,
                                      const MnStrategy &, unsigned int, double) const
 {
@@ -26,7 +46,8 @@ FunctionMinimum ScanBuilder::Minimum(const MnFcn &mfcn, const GradientCalculator
    // function gradient is not used
    MnAlgebraicVector x = seed.Parameters().Vec();
    MnUserParameterState upst(seed.State(), mfcn.Up(), seed.Trafo());
-   MnParameterScan scan(mfcn.Fcn(), upst.Parameters(), seed.Fval());
+   const ScanFCN scanFcn(mfcn);
+   MnParameterScan scan(scanFcn, upst.Parameters(), seed.Fval());
    double amin = scan.Fval();
    unsigned int n = seed.Trafo().VariableParameters();
    MnAlgebraicVector dirin(n);
