@@ -442,8 +442,11 @@ include(RootInstallDirs)
 
 #---RPATH options-------------------------------------------------------------------------------
 
-# add to RPATH any directories outside the project that are in the linker search path
-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+# add to RPATH any directories outside the project that are in the linker search path,
+# unless the caller decided otherwise (e.g. packagers who relocate the installation)
+if(NOT DEFINED CMAKE_INSTALL_RPATH_USE_LINK_PATH)
+  set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
+endif()
 
 #---deal with the DCMAKE_IGNORE_PATH------------------------------------------------------------
 if(macos_native)
