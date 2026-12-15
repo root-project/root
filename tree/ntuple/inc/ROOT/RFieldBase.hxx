@@ -271,10 +271,10 @@ private:
    /// corresponding RNTuple descriptor. This on-disk ID is set when conneting to a page sink or source.
    ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
    /// The role of this field in the data model structure
-   ROOT::ENTupleStructure fStructure;
+   ROOT::ENTupleStructure fStructure = ROOT::ENTupleStructure::kUnknown;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
    /// and it is not an artificial field
-   bool fIsSimple;
+   bool fIsSimple = false;
    /// A field that is not backed on disk but computed, e.g. a default-constructed missing field or
    /// a field whose data is created by I/O customization rules. Subfields of artificial fields are
    /// artificial, too.
@@ -341,7 +341,7 @@ protected:
    /// Collections and classes own subfields
    std::vector<std::unique_ptr<RFieldBase>> fSubfields;
    /// Subfields point to their mother field
-   RFieldBase *fParent;
+   RFieldBase *fParent = nullptr;
    /// All fields that have columns have a distinct main column. E.g., for simple fields (`float`, `int`, ...), the
    /// principal column corresponds to the field type. For collection fields except fixed-sized arrays,
    /// the main column is the offset field.  Class fields have no column of their own.
