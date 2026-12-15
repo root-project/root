@@ -9,8 +9,7 @@
 # @author Pere Mato, CERN
 ############################################################################
 
-set(TREEVIEWER_HEADERS
-  HelpTextTV.h
+set(TREEVIEWER_HEADERS_NO_DEPRECATED
   TGTreeTable.h
   TParallelCoordEditor.h
   TParallelCoord.h
@@ -23,9 +22,14 @@ set(TREEVIEWER_HEADERS
   TTVSession.h
 )
 
+set(TREEVIEWER_HEADERS
+  HelpTextTV.h
+  ${TREEVIEWER_HEADERS_NO_DEPRECATED}
+)
+
 ROOT_STANDARD_LIBRARY_PACKAGE(TreeViewer
   HEADERS
-    ${TREEVIEWER_HEADERS}
+    ${TREEVIEWER_HEADERS_NO_DEPRECATED} # use those for the dictionary and PCM/PCH
   SOURCES
     src/HelpTextTV.cxx
     src/TGTreeTable.cxx

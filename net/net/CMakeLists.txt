@@ -8,8 +8,7 @@
 # CMakeLists.txt file for building ROOT net/net package
 ############################################################################
 
-set(NET_HEADERS
-  NetErrors.h
+set(NET_HEADERS_NO_DEPRECATED
   RRemoteProtocol.h
   TApplicationRemote.h
   TApplicationServer.h
@@ -38,9 +37,14 @@ set(NET_HEADERS
   TUDPSocket.h
 )
 
+set(NET_HEADERS
+  NetErrors.h
+  ${NET_HEADERS_NO_DEPRECATED}
+)
+
 ROOT_STANDARD_LIBRARY_PACKAGE(Net
   HEADERS
-    ${NET_HEADERS}
+    ${NET_HEADERS_NO_DEPRECATED} # use those for the dictionary and PCM/PCH
   SOURCES
     src/NetErrors.cxx
     src/TApplicationRemote.cxx

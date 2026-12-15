@@ -8,13 +8,17 @@
 # CMakeLists.txt file for building ROOT hist/histpainter package
 ############################################################################
 
-set(HISTPAINTER_HEADERS
-  Hoption.h
-  Hparam.h
+set(HISTPAINTER_HEADERS_NO_DEPRECATED
   TGraph2DPainter.h
   TGraphPainter.h
   THistPainter.h
   TPaletteAxis.h
+)
+
+set(HISTPAINTER_HEADERS
+  Hoption.h
+  Hparam.h
+  ${HISTPAINTER_HEADERS_NO_DEPRECATED}
 )
 
 set(RELATIVE_INC_HEADERS ${HISTPAINTER_HEADERS})
@@ -22,7 +26,7 @@ list(TRANSFORM RELATIVE_INC_HEADERS PREPEND inc/)
 
 ROOT_STANDARD_LIBRARY_PACKAGE(HistPainter
   HEADERS
-    ${HISTPAINTER_HEADERS}
+    ${HISTPAINTER_HEADERS_NO_DEPRECATED} # use those for the dictionary and PCM/PCH
   SOURCES
     src/TGraph2DPainter.cxx
     src/TGraphPainter.cxx
