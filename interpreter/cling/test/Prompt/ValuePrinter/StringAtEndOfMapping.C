@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include <cstring>
 #include <string>
+#include "cling/Interpreter/RuntimePrintValue.h"
 
 // Place a string of length Len at the very end of a mapping, followed by an
 // unmapped hole larger than the printer's 10000 character limit, and check
