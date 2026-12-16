@@ -106,7 +106,7 @@ const char *ROOT::Internal::RColumnElementBase::GetColumnTypeName(ENTupleColumnT
 }
 
 std::unique_ptr<ROOT::Internal::RColumnElementBase>
-ROOT::Internal::RColumnElementBase::Generate(const ROOT::RColumnDescriptor &onDisk)
+ROOT::Internal::RColumnElementBase::Create(const ROOT::RColumnDescriptor &onDisk)
 {
    const auto onDiskType = onDisk.GetType();
    std::unique_ptr<ROOT::Internal::RColumnElementBase> elem;
@@ -158,51 +158,51 @@ ROOT::Internal::RColumnElementBase::Generate(const ROOT::RColumnDescriptor &onDi
 }
 
 std::unique_ptr<ROOT::Internal::RColumnElementBase>
-ROOT::Internal::GenerateColumnElement(std::type_index inMemoryType, ENTupleColumnType onDiskType)
+ROOT::Internal::CreateColumnElement(std::type_index inMemoryType, ENTupleColumnType onDiskType)
 {
    if (inMemoryType == std::type_index(typeid(char))) {
-      return GenerateColumnElementInternal<char>(onDiskType);
+      return CreateColumnElementInternal<char>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(bool))) {
-      return GenerateColumnElementInternal<bool>(onDiskType);
+      return CreateColumnElementInternal<bool>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::byte))) {
-      return GenerateColumnElementInternal<std::byte>(onDiskType);
+      return CreateColumnElementInternal<std::byte>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::uint8_t))) {
-      return GenerateColumnElementInternal<std::uint8_t>(onDiskType);
+      return CreateColumnElementInternal<std::uint8_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::uint16_t))) {
-      return GenerateColumnElementInternal<std::uint16_t>(onDiskType);
+      return CreateColumnElementInternal<std::uint16_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::uint32_t))) {
-      return GenerateColumnElementInternal<std::uint32_t>(onDiskType);
+      return CreateColumnElementInternal<std::uint32_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::uint64_t))) {
-      return GenerateColumnElementInternal<std::uint64_t>(onDiskType);
+      return CreateColumnElementInternal<std::uint64_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::int8_t))) {
-      return GenerateColumnElementInternal<std::int8_t>(onDiskType);
+      return CreateColumnElementInternal<std::int8_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::int16_t))) {
-      return GenerateColumnElementInternal<std::int16_t>(onDiskType);
+      return CreateColumnElementInternal<std::int16_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::int32_t))) {
-      return GenerateColumnElementInternal<std::int32_t>(onDiskType);
+      return CreateColumnElementInternal<std::int32_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(std::int64_t))) {
-      return GenerateColumnElementInternal<std::int64_t>(onDiskType);
+      return CreateColumnElementInternal<std::int64_t>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(float))) {
-      return GenerateColumnElementInternal<float>(onDiskType);
+      return CreateColumnElementInternal<float>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(double))) {
-      return GenerateColumnElementInternal<double>(onDiskType);
+      return CreateColumnElementInternal<double>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(RColumnIndex))) {
-      return GenerateColumnElementInternal<RColumnIndex>(onDiskType);
+      return CreateColumnElementInternal<RColumnIndex>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(RColumnSwitch))) {
-      return GenerateColumnElementInternal<RColumnSwitch>(onDiskType);
+      return CreateColumnElementInternal<RColumnSwitch>(onDiskType);
    } else if (inMemoryType == std::type_index(typeid(RTestFutureColumn))) {
-      return GenerateColumnElementInternal<RTestFutureColumn>(onDiskType);
+      return CreateColumnElementInternal<RTestFutureColumn>(onDiskType);
    } else {
-      R__ASSERT(!"Invalid memory type in GenerateColumnElement");
+      R__ASSERT(!"Invalid memory type in CreateColumnElement");
    }
    // never here
    return nullptr;
 }
 
 std::unique_ptr<ROOT::Internal::RColumnElementBase>
-ROOT::Internal::GenerateColumnElement(std::type_index inMemoryType, const ROOT::RColumnDescriptor &onDisk)
+ROOT::Internal::CreateColumnElement(std::type_index inMemoryType, const ROOT::RColumnDescriptor &onDisk)
 {
-   auto elem = GenerateColumnElement(inMemoryType, onDisk.GetType());
+   auto elem = CreateColumnElement(inMemoryType, onDisk.GetType());
    elem->SetBitsOnStorage(onDisk.GetBitsOnStorage());
    if (auto range = onDisk.GetValueRange())
       elem->SetValueRange(range->fMin, range->fMax);
@@ -210,9 +210,9 @@ ROOT::Internal::GenerateColumnElement(std::type_index inMemoryType, const ROOT::
 }
 
 std::unique_ptr<ROOT::Internal::RColumnElementBase>
-ROOT::Internal::GenerateColumnElement(const RColumnElementBase::RIdentifier &elementId)
+ROOT::Internal::CreateColumnElement(const RColumnElementBase::RIdentifier &elementId)
 {
-   return GenerateColumnElement(elementId.fInMemoryType, elementId.fOnDiskType);
+   return CreateColumnElement(elementId.fInMemoryType, elementId.fOnDiskType);
 }
 
 void ROOT::Internal::BitPacking::PackBits(void *dst, const void *src, std::size_t count, std::size_t sizeofSrc,

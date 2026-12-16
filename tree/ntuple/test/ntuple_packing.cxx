@@ -71,7 +71,7 @@ TYPED_TEST_SUITE(PackingIndex, PackingIndexTypes);
 
 TEST(Packing, Bitfield)
 {
-   auto element = RColumnElementBase::Generate<bool>(ENTupleColumnType::kBit);
+   auto element = RColumnElementBase::Create<bool>(ENTupleColumnType::kBit);
    element->Pack(nullptr, nullptr, 0);
    element->Unpack(nullptr, nullptr, 0);
 
@@ -104,8 +104,8 @@ TEST(Packing, Bitfield)
 
 TEST(Packing, HalfPrecisionFloat)
 {
-   auto element32_16 = RColumnElementBase::Generate<float>(ENTupleColumnType::kReal16);
-   auto element64_16 = RColumnElementBase::Generate<double>(ENTupleColumnType::kReal16);
+   auto element32_16 = RColumnElementBase::Create<float>(ENTupleColumnType::kReal16);
+   auto element64_16 = RColumnElementBase::Create<double>(ENTupleColumnType::kReal16);
    element32_16->Pack(nullptr, nullptr, 0);
    element32_16->Unpack(nullptr, nullptr, 0);
    element64_16->Pack(nullptr, nullptr, 0);
@@ -154,7 +154,7 @@ TEST(Packing, HalfPrecisionFloat)
 
 TEST(Packing, RColumnSwitch)
 {
-   auto element = RColumnElementBase::Generate<RColumnSwitch>(ENTupleColumnType::kSwitch);
+   auto element = RColumnElementBase::Create<RColumnSwitch>(ENTupleColumnType::kSwitch);
    element->Pack(nullptr, nullptr, 0);
    element->Unpack(nullptr, nullptr, 0);
 
@@ -172,7 +172,7 @@ TYPED_TEST(PackingReal, SplitReal)
    using Pod_t = typename TestFixture::Helper_t::Pod_t;
    using Narrow_t = typename TestFixture::Helper_t::Narrow_t;
 
-   auto element = RColumnElementBase::Generate<Pod_t>(TestFixture::Helper_t::kColumnType);
+   auto element = RColumnElementBase::Create<Pod_t>(TestFixture::Helper_t::kColumnType);
    element->Pack(nullptr, nullptr, 0);
    element->Unpack(nullptr, nullptr, 0);
 
@@ -197,7 +197,7 @@ TYPED_TEST(PackingInt, SplitInt)
    using Pod_t = typename TestFixture::Helper_t::Pod_t;
    using Narrow_t = typename TestFixture::Helper_t::Narrow_t;
 
-   auto element = RColumnElementBase::Generate<Pod_t>(TestFixture::Helper_t::kColumnType);
+   auto element = RColumnElementBase::Create<Pod_t>(TestFixture::Helper_t::kColumnType);
    element->Pack(nullptr, nullptr, 0);
    element->Unpack(nullptr, nullptr, 0);
 
@@ -224,7 +224,7 @@ TYPED_TEST(PackingIndex, SplitIndex)
    using Pod_t = typename TestFixture::Helper_t::Pod_t;
    using Narrow_t = typename TestFixture::Helper_t::Narrow_t;
 
-   auto element = RColumnElementBase::Generate<RColumnIndex>(TestFixture::Helper_t::kColumnType);
+   auto element = RColumnElementBase::Create<RColumnIndex>(TestFixture::Helper_t::kColumnType);
    element->Pack(nullptr, nullptr, 0);
    element->Unpack(nullptr, nullptr, 0);
 

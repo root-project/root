@@ -119,7 +119,7 @@ public:
    Create(ROOT::ENTupleColumnType type, std::uint32_t columnIdx, std::uint16_t representationIdx)
    {
       auto column = std::unique_ptr<RReadColumn>(new RReadColumn(type, columnIdx, representationIdx));
-      column->fElement = ROOT::Internal::RColumnElementBase::Generate<CppT>(type);
+      column->fElement = ROOT::Internal::RColumnElementBase::Create<CppT>(type);
       return column;
    }
 
@@ -357,7 +357,7 @@ public:
    Create(ROOT::ENTupleColumnType type, std::uint32_t columnIdx, std::uint16_t representationIdx)
    {
       auto column = std::unique_ptr<RWriteColumn>(new RWriteColumn(type, columnIdx, representationIdx));
-      column->fElement = ROOT::Internal::RColumnElementBase::Generate<CppT>(type);
+      column->fElement = ROOT::Internal::RColumnElementBase::Create<CppT>(type);
       return column;
    }
 

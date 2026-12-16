@@ -152,7 +152,7 @@ RNTupleExporter::ExportPages(ROOT::Internal::RPageSource &source, const RPagesOp
          auto columnId = colInfo.fColDesc->GetPhysicalId();
          const auto &pages = clusterDesc.GetPageRange(columnId);
          const auto &colRange = clusterDesc.GetColumnRange(columnId);
-         auto colElement = ROOT::Internal::RColumnElementBase::Generate(*colInfo.fColDesc);
+         auto colElement = ROOT::Internal::RColumnElementBase::Create(*colInfo.fColDesc);
          colElement->SetBitsOnStorage(colInfo.fColDesc->GetBitsOnStorage());
 
          std::uint64_t pageIdx = 0;
