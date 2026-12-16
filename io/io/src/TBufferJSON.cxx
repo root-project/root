@@ -999,7 +999,13 @@ void *TBufferJSON::RestoreObject(const char *json_str, TClass **cl)
    if (!IsReading())
       return nullptr;
 
-   nlohmann::json docu = nlohmann::json::parse(json_str);
+   // Malformed text gives nullptr, as a document that is not an object or an array does.
+   nlohmann::json docu = nlohmann::json::parse(json_str, nullptr, false);
+
+   if (docu.is_discarded()) {
+      Error("RestoreObject", "cannot parse JSON: %.100s", json_str);
+      return nullptr;
+   }
 
    if (docu.is_null() || (!docu.is_object() && !docu.is_array()))
       return nullptr;

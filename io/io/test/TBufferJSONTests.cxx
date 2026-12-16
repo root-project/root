@@ -4,9 +4,12 @@
 #include "TInterpreter.h"
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
+#include "ROOT/TestSupport.hxx"
 
 // check utf8 coding with two bytes - most frequent usecase
 TEST(TBufferJSON, utf8_2)
@@ -194,4 +197,18 @@ TEST(TBufferJSON, SpecialNumbersDouble)
              "{\n  \"_typename\" : \"ContentD\",\n  \"v\" : \"nan\"\n}");
    delete p;
    p = nullptr;
+}
+
+// Malformed JSON gives nullptr and an error message, not an exception.
+TEST(TBufferJSON, MalformedJSON)
+{
+   std::unique_ptr<std::vector<std::string>> arr;
+   ROOT_EXPECT_ERROR_PARTIAL(arr = TBufferJSON::FromJSON<std::vector<std::string>>("[\"a\", "),
+                             "TBufferJSON::RestoreObject", "cannot parse JSON");
+   EXPECT_EQ(arr, nullptr);
+
+   std::unique_ptr<TNamed> named;
+   ROOT_EXPECT_ERROR_PARTIAL(named = TBufferJSON::FromJSON<TNamed>("{ \"_typename\" : \"TNamed\", \"fName\" "),
+                             "TBufferJSON::RestoreObject", "cannot parse JSON");
+   EXPECT_EQ(named, nullptr);
 }
