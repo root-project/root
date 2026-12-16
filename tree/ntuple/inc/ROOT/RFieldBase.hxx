@@ -270,6 +270,9 @@ private:
    /// When the columns are connected to a page source or page sink, the field represents a field id in the
    /// corresponding RNTuple descriptor. This on-disk ID is set when conneting to a page sink or source.
    ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
+   /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
+   /// for classes with dictionaries.
+   std::uint32_t fOnDiskTypeChecksum = 0;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
    /// and it is not an artificial field
    bool fIsSimple = false;
@@ -354,9 +357,6 @@ protected:
    std::vector<std::reference_wrapper<const ColumnRepresentation_t>> fColumnRepresentatives;
    /// C++ type version cached from the descriptor after a call to ConnectPageSource()
    std::uint32_t fOnDiskTypeVersion = kInvalidTypeVersion;
-   /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
-   /// for classes with dictionaries.
-   std::uint32_t fOnDiskTypeChecksum = 0;
    /// Properties of the type that allow for optimizations of collections of that type
    std::uint32_t fTraits = 0;
 
