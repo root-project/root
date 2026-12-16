@@ -607,6 +607,10 @@ __rooglobal__ void computeLognormal(Batches &batches)
    Batch K = batches.args[2];
    constexpr double rootOf2pi = 2.506628274631000502415765284811;
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
+      if (X[i] <= 0.0) {
+         batches.output[i] = 0.0;
+         continue;
+      }
       double lnxOverM0 = fast_log(X[i] / M0[i]);
       double lnk = fast_log(K[i]);
       if (lnk < 0)
@@ -624,6 +628,10 @@ __rooglobal__ void computeLognormalStandard(Batches &batches)
    Batch K = batches.args[2];
    constexpr double rootOf2pi = 2.506628274631000502415765284811;
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
+      if (X[i] <= 0.0) {
+         batches.output[i] = 0.0;
+         continue;
+      }
       double lnxOverM0 = fast_log(X[i]) - M0[i];
       double lnk = K[i];
       if (lnk < 0)
