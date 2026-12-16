@@ -66,10 +66,9 @@ void ConstructVector(void *where, std::size_t alignOfValue)
 
 ROOT::RArrayField::RArrayField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField,
                                std::size_t arrayLength)
-   : ROOT::RFieldBase(fieldName,
-                      "std::array<" + itemField->GetTypeName() + "," +
-                         Internal::GetNormalizedInteger(static_cast<unsigned long long>(arrayLength)) + ">",
-                      false /* isSimple */),
+   : ROOT::RUnaryField(fieldName, "std::array<" + itemField->GetTypeName() + "," +
+                                     Internal::GetNormalizedInteger(static_cast<unsigned long long>(arrayLength)) +
+                                     ">"),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {
@@ -87,20 +86,20 @@ ROOT::RArrayField::RArrayField(std::string_view fieldName, std::unique_ptr<RFiel
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RArrayField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RArrayField>(newName, std::move(newItemField), fArrayLength);
 }
 
 std::size_t ROOT::RArrayField::AppendImpl(const void *from)
 {
    std::size_t nbytes = 0;
-   if (fSubfields[0]->IsSimple()) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForWriting()->AppendV(from, fArrayLength);
-      nbytes += fArrayLength * GetPrincipalColumnOf(*fSubfields[0])->GetElement()->GetPackedSize();
+   if (fSubfield->IsSimple()) {
+      GetPrincipalColumnOf(*fSubfield)->ForWriting()->AppendV(from, fArrayLength);
+      nbytes += fArrayLength * GetPrincipalColumnOf(*fSubfield)->GetElement()->GetPackedSize();
    } else {
       auto arrayPtr = static_cast<const unsigned char *>(from);
       for (unsigned i = 0; i < fArrayLength; ++i) {
-         nbytes += CallAppendOn(*fSubfields[0], arrayPtr + (i * fItemSize));
+         nbytes += CallAppendOn(*fSubfield, arrayPtr + (i * fItemSize));
       }
    }
    return nbytes;
@@ -108,34 +107,34 @@ std::size_t ROOT::RArrayField::AppendImpl(const void *from)
 
 void ROOT::RArrayField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
 {
-   if (fSubfields[0]->IsSimple()) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(globalIndex * fArrayLength, fArrayLength, to);
+   if (fSubfield->IsSimple()) {
+      GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(globalIndex * fArrayLength, fArrayLength, to);
    } else {
       auto arrayPtr = static_cast<unsigned char *>(to);
       for (unsigned i = 0; i < fArrayLength; ++i) {
-         CallReadOn(*fSubfields[0], globalIndex * fArrayLength + i, arrayPtr + (i * fItemSize));
+         CallReadOn(*fSubfield, globalIndex * fArrayLength + i, arrayPtr + (i * fItemSize));
       }
    }
 }
 
 void ROOT::RArrayField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to)
 {
-   if (fSubfields[0]->IsSimple()) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(localIndex * fArrayLength, fArrayLength, to);
+   if (fSubfield->IsSimple()) {
+      GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(localIndex * fArrayLength, fArrayLength, to);
    } else {
       auto arrayPtr = static_cast<unsigned char *>(to);
       for (unsigned i = 0; i < fArrayLength; ++i) {
-         CallReadOn(*fSubfields[0], localIndex * fArrayLength + i, arrayPtr + (i * fItemSize));
+         CallReadOn(*fSubfield, localIndex * fArrayLength + i, arrayPtr + (i * fItemSize));
       }
    }
 }
 
 std::size_t ROOT::RArrayField::ReadBulkImpl(const RBulkSpec &bulkSpec)
 {
-   if (!fSubfields[0]->IsSimple())
+   if (!fSubfield->IsSimple())
       return RFieldBase::ReadBulkImpl(bulkSpec);
 
-   GetPrincipalColumnOf(*fSubfields[0])
+   GetPrincipalColumnOf(*fSubfield)
       ->ForReading()
       ->ReadV(bulkSpec.fFirstIndex * fArrayLength, bulkSpec.fCount * fArrayLength, bulkSpec.fValues);
    return RBulkSpec::kAllSet;
@@ -151,12 +150,12 @@ void ROOT::RArrayField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
 
 void ROOT::RArrayField::ConstructValue(void *where) const
 {
-   if (fSubfields[0]->GetTraits() & kTraitTriviallyConstructible)
+   if (fSubfield->GetTraits() & kTraitTriviallyConstructible)
       return;
 
    auto arrayPtr = reinterpret_cast<unsigned char *>(where);
    for (unsigned i = 0; i < fArrayLength; ++i) {
-      CallConstructValueOn(*fSubfields[0], arrayPtr + (i * fItemSize));
+      CallConstructValueOn(*fSubfield, arrayPtr + (i * fItemSize));
    }
 }
 
@@ -172,8 +171,8 @@ void ROOT::RArrayField::RArrayDeleter::operator()(void *objPtr, bool dtorOnly)
 
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RArrayField::GetDeleter() const
 {
-   if (!(fSubfields[0]->GetTraits() & kTraitTriviallyDestructible))
-      return std::make_unique<RArrayDeleter>(fItemSize, fArrayLength, GetAlignment(), GetDeleterOf(*fSubfields[0]));
+   if (!(fSubfield->GetTraits() & kTraitTriviallyDestructible))
+      return std::make_unique<RArrayDeleter>(fItemSize, fArrayLength, GetAlignment(), GetDeleterOf(*fSubfield));
    return std::make_unique<RDeleter>(GetAlignment());
 }
 
@@ -184,7 +183,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RArrayField::SplitValue(const RValue
    std::vector<RValue> result;
    result.reserve(fArrayLength);
    for (unsigned i = 0; i < fArrayLength; ++i) {
-      result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<void>(valuePtr, arrayPtr + (i * fItemSize))));
+      result.emplace_back(fSubfield->BindValue(std::shared_ptr<void>(valuePtr, arrayPtr + (i * fItemSize))));
    }
    return result;
 }
@@ -197,7 +196,7 @@ void ROOT::RArrayField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) cons
 //------------------------------------------------------------------------------
 
 ROOT::RRVecField::RRVecField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">", false /* isSimple */),
+   : ROOT::RUnaryField(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">"),
      fItemSize(itemField->GetValueSize()),
      fNWritten(0)
 {
@@ -212,15 +211,14 @@ ROOT::RRVecField::RRVecField(std::string_view fieldName, std::unique_ptr<RFieldB
    if (!itemField->GetTypeAlias().empty())
       SetTypeAlias("ROOT::VecOps::RVec<" + itemField->GetTypeAlias() + ">");
    Attach(std::move(itemField), "_0");
-   fValueSize =
-      Internal::EvalRVecValueSize(fSubfields[0]->GetAlignment(), fSubfields[0]->GetValueSize(), GetAlignment());
+   fValueSize = Internal::EvalRVecValueSize(fSubfield->GetAlignment(), fSubfield->GetValueSize(), GetAlignment());
 
    // Determine if we can optimimize bulk reading
-   if (fSubfields[0]->IsSimple()) {
-      fBulkSubfield = fSubfields[0].get();
+   if (fSubfield->IsSimple()) {
+      fBulkSubfield = fSubfield.get();
    } else {
-      if (auto f = dynamic_cast<RArrayField *>(fSubfields[0].get())) {
-         auto grandChildFields = fSubfields[0]->GetMutableSubfields();
+      if (auto f = dynamic_cast<RArrayField *>(fSubfield.get())) {
+         auto grandChildFields = fSubfield->GetMutableSubfields();
          if (grandChildFields[0]->IsSimple()) {
             fBulkSubfield = grandChildFields[0];
             fBulkNRepetition = f->GetLength();
@@ -231,7 +229,7 @@ ROOT::RRVecField::RRVecField(std::string_view fieldName, std::unique_ptr<RFieldB
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RRVecField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RRVecField>(newName, std::move(newItemField));
 }
 
@@ -240,12 +238,12 @@ std::size_t ROOT::RRVecField::AppendImpl(const void *from)
    auto [beginPtr, sizePtr, _] = Internal::GetRVecDataMembers(from);
 
    std::size_t nbytes = 0;
-   if (fSubfields[0]->IsSimple() && *sizePtr) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForWriting()->AppendV(*beginPtr, *sizePtr);
-      nbytes += *sizePtr * GetPrincipalColumnOf(*fSubfields[0])->GetElement()->GetPackedSize();
+   if (fSubfield->IsSimple() && *sizePtr) {
+      GetPrincipalColumnOf(*fSubfield)->ForWriting()->AppendV(*beginPtr, *sizePtr);
+      nbytes += *sizePtr * GetPrincipalColumnOf(*fSubfield)->GetElement()->GetPackedSize();
    } else {
       for (std::int32_t i = 0; i < *sizePtr; ++i) {
-         nbytes += CallAppendOn(*fSubfields[0], *beginPtr + i * fItemSize);
+         nbytes += CallAppendOn(*fSubfield, *beginPtr + i * fItemSize);
       }
    }
 
@@ -353,16 +351,16 @@ void ROOT::RRVecField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
    RNTupleLocalIndex collectionStart;
    fPrincipalColumn->ForReading()->GetCollectionInfo(globalIndex, &collectionStart, &nItems);
 
-   auto begin = ResizeRVec(to, nItems, fItemSize, fSubfields[0].get(), fItemDeleter.get());
+   auto begin = ResizeRVec(to, nItems, fItemSize, fSubfield.get(), fItemDeleter.get());
 
-   if (fSubfields[0]->IsSimple() && nItems) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(collectionStart, nItems, begin);
+   if (fSubfield->IsSimple() && nItems) {
+      GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(collectionStart, nItems, begin);
       return;
    }
 
    // Read the new values into the collection elements
    for (std::size_t i = 0; i < nItems; ++i) {
-      CallReadOn(*fSubfields[0], collectionStart + i, begin + (i * fItemSize));
+      CallReadOn(*fSubfield, collectionStart + i, begin + (i * fItemSize));
    }
 }
 
@@ -461,8 +459,8 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::RRVecField::BeforeConnectPageSource(Inte
    auto descGuard = pageSource.GetSharedDescriptorGuard();
    const auto &fieldDesc = descGuard->GetFieldDescriptor(GetOnDiskId());
    if (fieldDesc.GetTypeName().rfind("std::array<", 0) == 0) {
-      auto substitute = std::make_unique<RArrayAsRVecField>(
-         GetFieldName(), fSubfields[0]->Clone(fSubfields[0]->GetFieldName()), fieldDesc.GetNRepetitions());
+      auto substitute = std::make_unique<RArrayAsRVecField>(GetFieldName(), fSubfield->Clone(fSubfield->GetFieldName()),
+                                                            fieldDesc.GetNRepetitions());
       substitute->SetOnDiskId(GetOnDiskId());
       return substitute;
    }
@@ -500,8 +498,8 @@ void ROOT::RRVecField::RRVecDeleter::operator()(void *objPtr, bool dtorOnly)
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RRVecField::GetDeleter() const
 {
    if (fItemDeleter)
-      return std::make_unique<RRVecDeleter>(fSubfields[0]->GetAlignment(), fItemSize, GetDeleterOf(*fSubfields[0]));
-   return std::make_unique<RRVecDeleter>(fSubfields[0]->GetAlignment());
+      return std::make_unique<RRVecDeleter>(fSubfield->GetAlignment(), fItemSize, GetDeleterOf(*fSubfield));
+   return std::make_unique<RRVecDeleter>(fSubfield->GetAlignment());
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RRVecField::SplitValue(const RValue &value) const
@@ -511,8 +509,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RRVecField::SplitValue(const RValue 
    std::vector<RValue> result;
    result.reserve(*sizePtr);
    for (std::int32_t i = 0; i < *sizePtr; ++i) {
-      result.emplace_back(
-         fSubfields[0]->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), *beginPtr + i * fItemSize)));
+      result.emplace_back(fSubfield->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), *beginPtr + i * fItemSize)));
    }
    return result;
 }
@@ -524,7 +521,7 @@ size_t ROOT::RRVecField::GetValueSize() const
 
 size_t ROOT::RRVecField::GetAlignment() const
 {
-   return Internal::EvalRVecAlignment(fSubfields[0]->GetAlignment());
+   return Internal::EvalRVecAlignment(fSubfield->GetAlignment());
 }
 
 void ROOT::RRVecField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const
@@ -536,9 +533,8 @@ void ROOT::RRVecField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const
 
 ROOT::RVectorField::RVectorField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField,
                                  const ROOT::RFieldDescriptor *emulatedFrom)
-   : ROOT::RFieldBase(fieldName,
-                      emulatedFrom ? emulatedFrom->GetTypeName() : "std::vector<" + itemField->GetTypeName() + ">",
-                      false /* isSimple */),
+   : ROOT::RUnaryField(fieldName,
+                       emulatedFrom ? emulatedFrom->GetTypeName() : "std::vector<" + itemField->GetTypeName() + ">"),
      fItemSize(itemField->GetValueSize()),
      fNWritten(0)
 {
@@ -566,7 +562,7 @@ ROOT::RVectorField::RVectorField(std::string_view fieldName, std::unique_ptr<RFi
 ROOT::RVectorField::RVectorField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
    : RVectorField(fieldName, std::move(itemField), nullptr)
 {
-   Internal::EnsureTypedChildField(*fSubfields[0], *this);
+   Internal::EnsureTypedChildField(*fSubfield, *this);
 }
 
 std::unique_ptr<ROOT::RVectorField>
@@ -578,7 +574,7 @@ ROOT::RVectorField::CreateUntyped(std::string_view fieldName, std::unique_ptr<RF
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RVectorField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    auto isUntyped = GetTypeName().empty() || ((fTraits & kTraitEmulatedField) != 0);
    ROOT::RFieldDescriptor desc;
    if (isUntyped) {
@@ -608,12 +604,12 @@ std::size_t ROOT::RVectorField::AppendImpl(const void *from)
    R__ASSERT((typedValue->size() % fItemSize) == 0);
    std::size_t nbytes = 0;
 
-   if (fSubfields[0]->IsSimple() && count) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForWriting()->AppendV(typedValue->data(), count);
-      nbytes += count * GetPrincipalColumnOf(*fSubfields[0])->GetElement()->GetPackedSize();
+   if (fSubfield->IsSimple() && count) {
+      GetPrincipalColumnOf(*fSubfield)->ForWriting()->AppendV(typedValue->data(), count);
+      nbytes += count * GetPrincipalColumnOf(*fSubfield)->GetElement()->GetPackedSize();
    } else {
       for (unsigned i = 0; i < count; ++i) {
-         nbytes += CallAppendOn(*fSubfields[0], typedValue->data() + (i * fItemSize));
+         nbytes += CallAppendOn(*fSubfield, typedValue->data() + (i * fItemSize));
       }
    }
 
@@ -691,17 +687,17 @@ void ROOT::RVectorField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to
    RNTupleLocalIndex collectionStart;
    fPrincipalColumn->ForReading()->GetCollectionInfo(globalIndex, &collectionStart, &nItems);
 
-   if (fSubfields[0]->IsSimple()) {
+   if (fSubfield->IsSimple()) {
       typedValue->resize(nItems * fItemSize);
       if (nItems)
-         GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(collectionStart, nItems, typedValue->data());
+         GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(collectionStart, nItems, typedValue->data());
       return;
    }
 
-   ResizeVector(to, nItems, fItemSize, *fSubfields[0], fItemDeleter.get());
+   ResizeVector(to, nItems, fItemSize, *fSubfield, fItemDeleter.get());
 
    for (std::size_t i = 0; i < nItems; ++i) {
-      CallReadOn(*fSubfields[0], collectionStart + i, typedValue->data() + (i * fItemSize));
+      CallReadOn(*fSubfield, collectionStart + i, typedValue->data() + (i * fItemSize));
    }
 }
 
@@ -734,7 +730,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::RVectorField::BeforeConnectPageSource(In
    const auto &fieldDesc = descGuard->GetFieldDescriptor(GetOnDiskId());
    if (fieldDesc.GetTypeName().rfind("std::array<", 0) == 0) {
       auto substitute = std::make_unique<RArrayAsVectorField>(
-         GetFieldName(), fSubfields[0]->Clone(fSubfields[0]->GetFieldName()), fieldDesc.GetNRepetitions());
+         GetFieldName(), fSubfield->Clone(fSubfield->GetFieldName()), fieldDesc.GetNRepetitions());
       substitute->SetOnDiskId(GetOnDiskId());
       return substitute;
    }
@@ -748,7 +744,7 @@ void ROOT::RVectorField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
 
 void ROOT::RVectorField::ConstructValue(void *where) const
 {
-   ConstructVector(where, fSubfields[0]->GetAlignment());
+   ConstructVector(where, fSubfield->GetAlignment());
 }
 
 ROOT::RVectorField::RVectorDeleter::RVectorDeleter(std::size_t itemAlignment)
@@ -803,13 +799,13 @@ void ROOT::RVectorField::RVectorDeleter::operator()(void *objPtr, bool dtorOnly)
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RVectorField::GetDeleter() const
 {
    if (fItemDeleter)
-      return std::make_unique<RVectorDeleter>(fItemSize, fSubfields[0]->GetAlignment(), GetDeleterOf(*fSubfields[0]));
-   return std::make_unique<RVectorDeleter>(fSubfields[0]->GetAlignment());
+      return std::make_unique<RVectorDeleter>(fItemSize, fSubfield->GetAlignment(), GetDeleterOf(*fSubfield));
+   return std::make_unique<RVectorDeleter>(fSubfield->GetAlignment());
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RVectorField::SplitValue(const RValue &value) const
 {
-   return SplitVector(value.GetPtr<void>(), *fSubfields[0]);
+   return SplitVector(value.GetPtr<void>(), *fSubfield);
 }
 
 std::size_t ROOT::RVectorField::GetValueSize() const
@@ -829,8 +825,7 @@ void ROOT::RVectorField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 
 //------------------------------------------------------------------------------
 
-ROOT::RField<std::vector<bool>>::RField(std::string_view name)
-   : ROOT::RFieldBase(name, "std::vector<bool>", false /* isSimple */)
+ROOT::RField<std::vector<bool>>::RField(std::string_view name) : ROOT::RUnaryField(name, "std::vector<bool>")
 {
    Attach(std::make_unique<RField<bool>>("_0"));
 }
@@ -841,7 +836,7 @@ std::size_t ROOT::RField<std::vector<bool>>::AppendImpl(const void *from)
    auto count = typedValue->size();
    for (unsigned i = 0; i < count; ++i) {
       bool bval = (*typedValue)[i];
-      CallAppendOn(*fSubfields[0], &bval);
+      CallAppendOn(*fSubfield, &bval);
    }
    fNWritten += count;
    fPrincipalColumn->ForWriting()->Append(&fNWritten);
@@ -859,14 +854,14 @@ void ROOT::RField<std::vector<bool>>::ReadGlobalImpl(ROOT::NTupleSize_t globalIn
       typedValue->resize(nItems);
       for (std::size_t i = 0; i < nItems; ++i) {
          bool bval;
-         CallReadOn(*fSubfields[0], collectionStart + i, &bval);
+         CallReadOn(*fSubfield, collectionStart + i, &bval);
          (*typedValue)[i] = bval;
       }
    } else {
       typedValue->resize(fOnDiskNRepetitions);
       for (std::size_t i = 0; i < fOnDiskNRepetitions; ++i) {
          bool bval;
-         CallReadOn(*fSubfields[0], globalIndex * fOnDiskNRepetitions + i, &bval);
+         CallReadOn(*fSubfield, globalIndex * fOnDiskNRepetitions + i, &bval);
          (*typedValue)[i] = bval;
       }
    }
@@ -883,14 +878,14 @@ void ROOT::RField<std::vector<bool>>::ReadInClusterImpl(ROOT::RNTupleLocalIndex 
       typedValue->resize(nItems);
       for (std::size_t i = 0; i < nItems; ++i) {
          bool bval;
-         CallReadOn(*fSubfields[0], collectionStart + i, &bval);
+         CallReadOn(*fSubfield, collectionStart + i, &bval);
          (*typedValue)[i] = bval;
       }
    } else {
       typedValue->resize(fOnDiskNRepetitions);
       for (std::size_t i = 0; i < fOnDiskNRepetitions; ++i) {
          bool bval;
-         CallReadOn(*fSubfields[0], localIndex * fOnDiskNRepetitions + i, &bval);
+         CallReadOn(*fSubfield, localIndex * fOnDiskNRepetitions + i, &bval);
          (*typedValue)[i] = bval;
       }
    }
@@ -947,9 +942,9 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RField<std::vector<bool>>::SplitValu
    result.reserve(count);
    for (unsigned i = 0; i < count; ++i) {
       if (typedValue[i]) {
-         result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<bool>(new bool(true))));
+         result.emplace_back(fSubfield->BindValue(std::shared_ptr<bool>(new bool(true))));
       } else {
-         result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<bool>(new bool(false))));
+         result.emplace_back(fSubfield->BindValue(std::shared_ptr<bool>(new bool(false))));
       }
    }
    return result;
@@ -964,22 +959,21 @@ void ROOT::RField<std::vector<bool>>::AcceptVisitor(ROOT::Detail::RFieldVisitor 
 
 ROOT::RArrayAsRVecField::RArrayAsRVecField(std::string_view fieldName, std::unique_ptr<ROOT::RFieldBase> itemField,
                                            std::size_t arrayLength)
-   : ROOT::RFieldBase(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">", false /* isSimple */),
+   : ROOT::RUnaryField(fieldName, "ROOT::VecOps::RVec<" + itemField->GetTypeName() + ">"),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {
    if (!itemField->GetTypeAlias().empty())
       SetTypeAlias("ROOT::VecOps::RVec<" + itemField->GetTypeAlias() + ">");
    Attach(std::move(itemField), "_0");
-   fValueSize =
-      Internal::EvalRVecValueSize(fSubfields[0]->GetAlignment(), fSubfields[0]->GetValueSize(), GetAlignment());
-   if (!(fSubfields[0]->GetTraits() & kTraitTriviallyDestructible))
-      fItemDeleter = GetDeleterOf(*fSubfields[0]);
+   fValueSize = Internal::EvalRVecValueSize(fSubfield->GetAlignment(), fSubfield->GetValueSize(), GetAlignment());
+   if (!(fSubfield->GetTraits() & kTraitTriviallyDestructible))
+      fItemDeleter = GetDeleterOf(*fSubfield);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RArrayAsRVecField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RArrayAsRVecField>(newName, std::move(newItemField), fArrayLength);
 }
 
@@ -995,39 +989,38 @@ void ROOT::RArrayAsRVecField::ConstructValue(void *where) const
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RArrayAsRVecField::GetDeleter() const
 {
    if (fItemDeleter) {
-      return std::make_unique<RRVecField::RRVecDeleter>(fSubfields[0]->GetAlignment(), fItemSize,
-                                                        GetDeleterOf(*fSubfields[0]));
+      return std::make_unique<RRVecField::RRVecDeleter>(fSubfield->GetAlignment(), fItemSize, GetDeleterOf(*fSubfield));
    }
-   return std::make_unique<RRVecField::RRVecDeleter>(fSubfields[0]->GetAlignment());
+   return std::make_unique<RRVecField::RRVecDeleter>(fSubfield->GetAlignment());
 }
 
 void ROOT::RArrayAsRVecField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
 {
-   auto begin = RRVecField::ResizeRVec(to, fArrayLength, fItemSize, fSubfields[0].get(), fItemDeleter.get());
+   auto begin = RRVecField::ResizeRVec(to, fArrayLength, fItemSize, fSubfield.get(), fItemDeleter.get());
 
-   if (fSubfields[0]->IsSimple()) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(globalIndex * fArrayLength, fArrayLength, begin);
+   if (fSubfield->IsSimple()) {
+      GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(globalIndex * fArrayLength, fArrayLength, begin);
       return;
    }
 
    // Read the new values into the collection elements
    for (std::size_t i = 0; i < fArrayLength; ++i) {
-      CallReadOn(*fSubfields[0], globalIndex * fArrayLength + i, begin + (i * fItemSize));
+      CallReadOn(*fSubfield, globalIndex * fArrayLength + i, begin + (i * fItemSize));
    }
 }
 
 void ROOT::RArrayAsRVecField::ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to)
 {
-   auto begin = RRVecField::ResizeRVec(to, fArrayLength, fItemSize, fSubfields[0].get(), fItemDeleter.get());
+   auto begin = RRVecField::ResizeRVec(to, fArrayLength, fItemSize, fSubfield.get(), fItemDeleter.get());
 
-   if (fSubfields[0]->IsSimple()) {
-      GetPrincipalColumnOf(*fSubfields[0])->ForReading()->ReadV(localIndex * fArrayLength, fArrayLength, begin);
+   if (fSubfield->IsSimple()) {
+      GetPrincipalColumnOf(*fSubfield)->ForReading()->ReadV(localIndex * fArrayLength, fArrayLength, begin);
       return;
    }
 
    // Read the new values into the collection elements
    for (std::size_t i = 0; i < fArrayLength; ++i) {
-      CallReadOn(*fSubfields[0], localIndex * fArrayLength + i, begin + (i * fItemSize));
+      CallReadOn(*fSubfield, localIndex * fArrayLength + i, begin + (i * fItemSize));
    }
 }
 
@@ -1043,7 +1036,7 @@ void ROOT::RArrayAsRVecField::ReconcileOnDiskField(const RNTupleDescriptor &desc
 
 size_t ROOT::RArrayAsRVecField::GetAlignment() const
 {
-   return Internal::EvalRVecAlignment(fSubfields[0]->GetAlignment());
+   return Internal::EvalRVecAlignment(fSubfield->GetAlignment());
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RArrayAsRVecField::SplitValue(const ROOT::RFieldBase::RValue &value) const
@@ -1053,7 +1046,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RArrayAsRVecField::SplitValue(const 
    result.reserve(fArrayLength);
    for (unsigned i = 0; i < fArrayLength; ++i) {
       result.emplace_back(
-         fSubfields[0]->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), arrayPtr + (i * fItemSize))));
+         fSubfield->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), arrayPtr + (i * fItemSize))));
    }
    return result;
 }
@@ -1067,20 +1060,20 @@ void ROOT::RArrayAsRVecField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor
 
 ROOT::RArrayAsVectorField::RArrayAsVectorField(std::string_view fieldName, std::unique_ptr<ROOT::RFieldBase> itemField,
                                                std::size_t arrayLength)
-   : ROOT::RFieldBase(fieldName, "std::vector<" + itemField->GetTypeName() + ">", false /* isSimple */),
+   : ROOT::RUnaryField(fieldName, "std::vector<" + itemField->GetTypeName() + ">"),
      fItemSize(itemField->GetValueSize()),
      fArrayLength(arrayLength)
 {
    if (!itemField->GetTypeAlias().empty())
       SetTypeAlias("std::vector<" + itemField->GetTypeAlias() + ">");
    Attach(std::move(itemField), "_0");
-   if (!(fSubfields[0]->GetTraits() & kTraitTriviallyDestructible))
-      fItemDeleter = GetDeleterOf(*fSubfields[0]);
+   if (!(fSubfield->GetTraits() & kTraitTriviallyDestructible))
+      fItemDeleter = GetDeleterOf(*fSubfield);
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RArrayAsVectorField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RArrayAsVectorField>(newName, std::move(newItemField), fArrayLength);
 }
 
@@ -1091,34 +1084,34 @@ void ROOT::RArrayAsVectorField::GenerateColumns()
 
 void ROOT::RArrayAsVectorField::ConstructValue(void *where) const
 {
-   ConstructVector(where, fSubfields[0]->GetAlignment());
+   ConstructVector(where, fSubfield->GetAlignment());
 }
 
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RArrayAsVectorField::GetDeleter() const
 {
    if (fItemDeleter) {
-      return std::make_unique<RVectorField::RVectorDeleter>(fItemSize, fSubfields[0]->GetAlignment(),
-                                                            GetDeleterOf(*fSubfields[0]));
+      return std::make_unique<RVectorField::RVectorDeleter>(fItemSize, fSubfield->GetAlignment(),
+                                                            GetDeleterOf(*fSubfield));
    }
-   return std::make_unique<RVectorField::RVectorDeleter>(fSubfields[0]->GetAlignment());
+   return std::make_unique<RVectorField::RVectorDeleter>(fSubfield->GetAlignment());
 }
 
 void ROOT::RArrayAsVectorField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to)
 {
    auto typedValue = static_cast<std::vector<char> *>(to);
 
-   if (fSubfields[0]->IsSimple()) {
+   if (fSubfield->IsSimple()) {
       typedValue->resize(fArrayLength * fItemSize);
-      GetPrincipalColumnOf(*fSubfields[0])
+      GetPrincipalColumnOf(*fSubfield)
          ->ForReading()
          ->ReadV(globalIndex * fArrayLength, fArrayLength, typedValue->data());
       return;
    }
 
-   RVectorField::ResizeVector(to, fArrayLength, fItemSize, *fSubfields[0], fItemDeleter.get());
+   RVectorField::ResizeVector(to, fArrayLength, fItemSize, *fSubfield, fItemDeleter.get());
 
    for (std::size_t i = 0; i < fArrayLength; ++i) {
-      CallReadOn(*fSubfields[0], globalIndex * fArrayLength + i, typedValue->data() + (i * fItemSize));
+      CallReadOn(*fSubfield, globalIndex * fArrayLength + i, typedValue->data() + (i * fItemSize));
    }
 }
 
@@ -1126,18 +1119,18 @@ void ROOT::RArrayAsVectorField::ReadInClusterImpl(ROOT::RNTupleLocalIndex localI
 {
    auto typedValue = static_cast<std::vector<char> *>(to);
 
-   if (fSubfields[0]->IsSimple()) {
+   if (fSubfield->IsSimple()) {
       typedValue->resize(fArrayLength * fItemSize);
-      GetPrincipalColumnOf(*fSubfields[0])
+      GetPrincipalColumnOf(*fSubfield)
          ->ForReading()
          ->ReadV(localIndex * fArrayLength, fArrayLength, typedValue->data());
       return;
    }
 
-   RVectorField::ResizeVector(to, fArrayLength, fItemSize, *fSubfields[0], fItemDeleter.get());
+   RVectorField::ResizeVector(to, fArrayLength, fItemSize, *fSubfield, fItemDeleter.get());
 
    for (std::size_t i = 0; i < fArrayLength; ++i) {
-      CallReadOn(*fSubfields[0], localIndex * fArrayLength + i, typedValue->data() + (i * fItemSize));
+      CallReadOn(*fSubfield, localIndex * fArrayLength + i, typedValue->data() + (i * fItemSize));
    }
 }
 
@@ -1154,7 +1147,7 @@ void ROOT::RArrayAsVectorField::ReconcileOnDiskField(const RNTupleDescriptor &de
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RArrayAsVectorField::SplitValue(const ROOT::RFieldBase::RValue &value) const
 {
-   return SplitVector(value.GetPtr<void>(), *fSubfields[0]);
+   return SplitVector(value.GetPtr<void>(), *fSubfield);
 }
 
 std::size_t ROOT::RArrayAsVectorField::GetValueSize() const

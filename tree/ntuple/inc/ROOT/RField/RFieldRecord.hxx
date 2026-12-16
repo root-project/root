@@ -49,7 +49,7 @@ void AddItemToRecord(RRecordField &record, std::unique_ptr<RFieldBase> newItem);
 
 /// The field for an untyped record. The subfields are stored consecutively in a memory block, i.e.
 /// the memory layout is identical to one that a C++ struct would have
-class RRecordField : public RFieldBase {
+class RRecordField : public RNAryField {
    friend std::unique_ptr<RFieldBase>
    Internal::CreateEmulatedRecordField(std::string_view fieldName, std::vector<std::unique_ptr<RFieldBase>> itemFields,
                                        const RFieldDescriptor &emulatedFrom);
