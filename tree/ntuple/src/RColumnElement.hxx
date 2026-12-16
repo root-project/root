@@ -342,7 +342,7 @@ template <typename CppT, ENTupleColumnType>
 class RColumnElement;
 
 template <typename CppT>
-std::unique_ptr<RColumnElementBase> GenerateColumnElementInternal(ENTupleColumnType onDiskType)
+std::unique_ptr<RColumnElementBase> CreateColumnElementInternal(ENTupleColumnType onDiskType)
 {
    switch (onDiskType) {
    case ENTupleColumnType::kIndex64: return std::make_unique<RColumnElement<CppT, ENTupleColumnType::kIndex64>>();

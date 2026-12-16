@@ -84,9 +84,9 @@ public:
    virtual ~RColumnElementBase() = default;
 
    template <typename CppT>
-   static std::unique_ptr<RColumnElementBase> Generate(ENTupleColumnType onDiskType);
+   static std::unique_ptr<RColumnElementBase> Create(ENTupleColumnType onDiskType);
    /// Use the default C++ type for the given column type
-   static std::unique_ptr<RColumnElementBase> Generate(const ROOT::RColumnDescriptor &type);
+   static std::unique_ptr<RColumnElementBase> Create(const ROOT::RColumnDescriptor &type);
 
    static const char *GetColumnTypeName(ROOT::ENTupleColumnType type);
    /// Most types have a fixed on-disk bit width. Some low-precision column types
@@ -137,18 +137,18 @@ struct RTestFutureColumn {
 };
 
 std::unique_ptr<RColumnElementBase>
-GenerateColumnElement(std::type_index inMemoryType, ROOT::ENTupleColumnType onDiskType);
+CreateColumnElement(std::type_index inMemoryType, ROOT::ENTupleColumnType onDiskType);
 
 std::unique_ptr<RColumnElementBase>
-GenerateColumnElement(std::type_index inMemoryType, const ROOT::RColumnDescriptor &onDisk);
+CreateColumnElement(std::type_index inMemoryType, const ROOT::RColumnDescriptor &onDisk);
 
-std::unique_ptr<RColumnElementBase> GenerateColumnElement(const RColumnElementBase::RIdentifier &elementId);
+std::unique_ptr<RColumnElementBase> CreateColumnElement(const RColumnElementBase::RIdentifier &elementId);
 
 template <typename CppT>
-std::unique_ptr<RColumnElementBase> RColumnElementBase::Generate(ENTupleColumnType onDiskType)
+std::unique_ptr<RColumnElementBase> RColumnElementBase::Create(ENTupleColumnType onDiskType)
 {
-   static_assert(!std::is_same_v<CppT, void>, "Generate<void> is invalid: use non-templated Generate instead.");
-   return GenerateColumnElement(std::type_index(typeid(CppT)), onDiskType);
+   static_assert(!std::is_same_v<CppT, void>, "Create<void> is invalid: use non-templated Create instead.");
+   return CreateColumnElement(std::type_index(typeid(CppT)), onDiskType);
 }
 
 struct RColumnFormat {

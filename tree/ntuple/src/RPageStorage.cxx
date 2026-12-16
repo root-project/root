@@ -658,7 +658,7 @@ void ROOT::Internal::RPageSource::UnzipCluster(RCluster *cluster)
 
       allElements.reserve(allElements.size() + columnInfos.size());
       for (const auto &info : columnInfos) {
-         allElements.emplace_back(GenerateColumnElement(info.fElementId));
+         allElements.emplace_back(CreateColumnElement(info.fElementId));
          const auto element = allElements.back().get();
 
          const auto &pageRange = clusterDescriptor.GetPageRange(columnId);

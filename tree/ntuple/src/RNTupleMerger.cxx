@@ -1417,7 +1417,7 @@ ROOT::RResult<void> RNTupleMergeStrategyDefault::GenerateZeroPagesForColumns(siz
 
       const auto &columnDesc = fDstDescriptor.GetColumnDescriptor(column.fOutputId);
       try {
-         const auto colElement = RColumnElementBase::Generate(columnDesc);
+         const auto colElement = RColumnElementBase::Create(columnDesc);
          const auto nElements = nEntriesToGenerate * nElementsPerEntry;
          // TODO(gparolini): make this configurable
          constexpr auto kPageSizeLimit = 256 * 1024;
@@ -1480,8 +1480,8 @@ ROOT::RResult<void> RNTupleMergeStrategyDefault::MergeCommonColumns(ROOT::Intern
 
       const auto &columnDesc = fSrcDescriptor->GetColumnDescriptor(columnId);
       const auto srcColElement = column.fInMemoryType
-                                    ? ROOT::Internal::GenerateColumnElement(*column.fInMemoryType, columnDesc)
-                                    : RColumnElementBase::Generate(columnDesc);
+                                    ? ROOT::Internal::CreateColumnElement(*column.fInMemoryType, columnDesc)
+                                    : RColumnElementBase::Create(columnDesc);
 
       // Now get the pages for this column in this cluster
       const auto &pages = clusterDesc.GetPageRange(columnId);
