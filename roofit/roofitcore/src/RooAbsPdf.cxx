@@ -163,7 +163,9 @@ called for each data event.
 #include "RooHelpers.h"
 #include "RooFormulaVar.h"
 #include "RooDerivative.h"
+#include "RooListProxy.h"
 
+#include "Math/Util.h"
 #include "ROOT/StringUtils.hxx"
 #include "TMath.h"
 #include "TPaveText.h"
@@ -259,9 +261,12 @@ RooAbsPdf::RooAbsPdf(const char *name, const char *title,
 ////////////////////////////////////////////////////////////////////////////////
 /// Copy constructor
 
-RooAbsPdf::RooAbsPdf(const RooAbsPdf& other, const char* name) :
-  RooAbsReal(other,name),
-  _normMgr(other._normMgr,this), _selectComp(other._selectComp), _normRange(other._normRange)
+RooAbsPdf::RooAbsPdf(const RooAbsPdf &other, const char *name)
+   : RooAbsReal(other, name),
+     _normMgr(other._normMgr, this),
+     _selectComp(other._selectComp),
+     _normRange(other._normRange),
+     _normRangeSamples(other._normRangeSamples)
 {
   resetErrorCounters() ;
   setTraceCounter(other._traceCount) ;
@@ -410,7 +415,16 @@ double RooAbsPdf::getNorm(const RooArgSet* nset) const
   return ret ;
 }
 
-
+////////////////////////////////////////////////////////////////////////////////
+/// Return the normalization integral for the given normalization observables.
+const RooAbsReal *RooAbsPdf::getNormIntegral(const RooArgSet &nset) const
+{
+   if (!_normRangeSamples) {
+      return getNormObj(nullptr, &nset, nullptr);
+   }
+   syncNormalization(&nset);
+   return _norm;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return pointer to RooAbsReal object that implements calculation of integral over observables iset in range
@@ -516,9 +530,11 @@ bool RooAbsPdf::syncNormalization(const RooArgSet *nset, bool adjustProxies) con
          // component selection temporarily makes all RooRealIntegrals created during
          // that time always include all components.
          GlobalSelectComponentRAII selCompRAII(true);
-         normInt = std::unique_ptr<RooAbsReal>{createIntegral(depList, *getIntegratorConfig(), nr)}.release();
+         normInt = createNormalizationIntegral(_normRangeSamples ? *nset : depList, nr).release();
       }
-      static_cast<RooRealIntegral *>(normInt)->setAllowComponentSelection(false);
+      if (auto *integral = dynamic_cast<RooRealIntegral *>(normInt)) {
+         integral->setAllowComponentSelection(false);
+      }
       normInt->getVal();
       //     std::cout << "resulting normInt = " << normInt->GetName() << std::endl ;
 
@@ -2693,6 +2709,204 @@ void sterilizeClientCaches(RooAbsArg & arg) {
 
 } // namespace
 
+struct RooAbsPdf::NormRangeSamples {
+   std::vector<std::string> columns;
+   std::vector<double> coordinates;
+   std::vector<double> weights;
+};
+
+class RooAbsPdf::SampledNormalization final : public RooAbsReal {
+public:
+   SampledNormalization(const RooAbsPdf &pdf, const RooArgSet &observables, const char *rangeName)
+      : RooAbsReal(
+           (std::string{pdf.GetName()} + pdf.integralNameSuffix(observables, nullptr, rangeName).Data() + "_samples")
+              .c_str(),
+           "Fixed-sample normalization"),
+        _inputs("inputs", "Non-integrated model inputs", this),
+        _remaining("remaining", "Normally integrated observables", this, false, true),
+        _samples(pdf._normRangeSamples),
+        _rangeName(rangeName ? rangeName : "")
+   {
+      RooArgSet remaining;
+      pdf.getObservables(&observables, remaining);
+      for (const auto &column : _samples->columns) {
+         if (!dynamic_cast<const RooRealVar *>(observables.find(column.c_str()))) {
+            throw std::invalid_argument("RooAbsPdf: sample column '" + column +
+                                        "' must be a real variable in the normalization set");
+         }
+         if (auto *variable = remaining.find(column.c_str())) {
+            remaining.remove(*variable);
+         }
+      }
+      _remaining.add(remaining);
+
+      std::unique_ptr<RooArgSet> inputs{pdf.getParameters(observables)};
+      _inputs.add(*inputs);
+
+      // The sampled coordinates and the non-integrated inputs live in a private graph.
+      // The remaining integration variables retain their live ranges.
+      std::unique_ptr<RooArgSet> privateVariables{pdf.getVariables()};
+      privateVariables->remove(remaining, true, true);
+      _pdf = RooHelpers::cloneTreeWithSameParameters(pdf, privateVariables.get());
+      bindPrivateGraph();
+   }
+
+   SampledNormalization(const SampledNormalization &other, const char *name)
+      : RooAbsReal(other, name),
+        _inputs("inputs", this, other._inputs),
+        _remaining("remaining", this, other._remaining),
+        _samples(other._samples),
+        _rangeName(other._rangeName)
+   {
+      std::unique_ptr<RooArgSet> privateVariables{other._pdf->getVariables()};
+      privateVariables->remove(_remaining, true, true);
+      _pdf = RooHelpers::cloneTreeWithSameParameters(*other._pdf, privateVariables.get());
+      bindPrivateGraph();
+   }
+
+   TObject *clone(const char *name) const override { return new SampledNormalization(*this, name); }
+
+protected:
+   double evaluate() const override
+   {
+      _privateInputs.assignValueOnly(_inputs);
+      GlobalSelectComponentRAII selectAll(true);
+      ROOT::Math::KahanSum<double> sum;
+      auto coordinate = _samples->coordinates.begin();
+      for (double weight : _samples->weights) {
+         for (auto *variable : _sampledVariables) {
+            if (variable) {
+               variable->setCachedValue(*coordinate);
+            }
+            ++coordinate;
+         }
+         if (weight != 0.) {
+            sum += weight * (_integral ? _integral->getVal() : _pdf->getVal());
+         }
+      }
+      return sum.Sum();
+   }
+
+   bool
+   redirectServersHook(const RooAbsCollection &servers, bool mustReplaceAll, bool nameChange, bool isRecursive) override
+   {
+      if (_integral) {
+         _integral.reset();
+         _pdf->recursiveRedirectServers(_remaining);
+         buildIntegral();
+      }
+      return RooAbsReal::redirectServersHook(servers, mustReplaceAll, nameChange, isRecursive);
+   }
+
+private:
+   void bindPrivateGraph()
+   {
+      std::unique_ptr<RooArgSet> variables{_pdf->getVariables()};
+      for (const auto &column : _samples->columns) {
+         _sampledVariables.push_back(dynamic_cast<RooRealVar *>(variables->find(column.c_str())));
+      }
+      for (auto *input : _inputs) {
+         _privateInputs.add(*variables->find(*input));
+      }
+      buildIntegral();
+   }
+
+   void buildIntegral()
+   {
+      if (!_remaining.empty()) {
+         RooArgSet remaining{_remaining};
+         _integral = std::unique_ptr<RooAbsReal>{_pdf->createIntegral(
+            remaining, *_pdf->getIntegratorConfig(), _rangeName.empty() ? nullptr : _rangeName.c_str())};
+         if (!_integral) {
+            throw std::invalid_argument("RooAbsPdf: could not construct the integral over the remaining observables");
+         }
+      }
+   }
+
+   RooListProxy _inputs;
+   RooListProxy _remaining;
+   std::shared_ptr<const NormRangeSamples> _samples;
+   std::string _rangeName;
+   std::unique_ptr<RooAbsPdf> _pdf;
+   mutable RooArgSet _privateInputs;
+   std::vector<RooRealVar *> _sampledVariables;
+   std::unique_ptr<RooAbsReal> _integral;
+};
+
+std::unique_ptr<RooAbsReal>
+RooAbsPdf::createNormalizationIntegral(const RooArgSet &observables, const char *rangeName) const
+{
+   if (_normRangeSamples) {
+      return std::make_unique<SampledNormalization>(*this, observables, rangeName);
+   }
+   return std::unique_ptr<RooAbsReal>{createIntegral(observables, *getIntegratorConfig(), rangeName)};
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Use the rows of an unbinned dataset as joint quadrature points for PDF normalization.
+/// The real-valued columns must belong to the normalization set. At each row, all
+/// other normalization observables are integrated as usual, using the existing
+/// normalization range and integrator configuration.
+///
+/// The normalization is the weighted mean of these integrals, using the dataset's
+/// event weights. The weights must be finite and have a positive sum. This rule
+/// represents a reference measure with unit total mass in the sampled dimensions.
+///
+/// The coordinates and weights are copied. The configuration is in-memory only.
+/// Pass nullptr to restore ordinary normalization for all observables.
+void RooAbsPdf::setNormRangeSamples(const RooDataSet *samples)
+{
+   std::shared_ptr<NormRangeSamples> points;
+   if (samples) {
+      if (selfNormalized()) {
+         throw std::invalid_argument("RooAbsPdf: fixed normalization samples require a PDF normalized by RooFit");
+      }
+      points = std::make_shared<NormRangeSamples>();
+      std::vector<const RooRealVar *> columns;
+      for (auto *column : *samples->get()) {
+         auto *real = dynamic_cast<const RooRealVar *>(column);
+         if (!real) {
+            throw std::invalid_argument("RooAbsPdf: fixed normalization sample columns must be real variables");
+         }
+         columns.push_back(real);
+         points->columns.emplace_back(real->GetName());
+      }
+      if (columns.empty()) {
+         throw std::invalid_argument("RooAbsPdf: fixed normalization samples require at least one observable");
+      }
+
+      ROOT::Math::KahanSum<double> sumWeights;
+      for (int i = 0; i < samples->numEntries(); ++i) {
+         samples->get(i);
+         const double weight = samples->weight();
+         if (!std::isfinite(weight)) {
+            throw std::invalid_argument("RooAbsPdf: fixed normalization sample weights must be finite");
+         }
+         for (auto *column : columns) {
+            const double coordinate = column->getVal();
+            if (!std::isfinite(coordinate)) {
+               throw std::invalid_argument("RooAbsPdf: fixed normalization sample coordinates must be finite");
+            }
+            points->coordinates.push_back(coordinate);
+         }
+         points->weights.push_back(weight);
+         sumWeights += weight;
+      }
+      const double totalWeight = sumWeights.Sum();
+      if (!(totalWeight > 0.) || !std::isfinite(totalWeight)) {
+         throw std::invalid_argument("RooAbsPdf: fixed normalization sample weights must have a finite positive sum");
+      }
+      for (double &weight : points->weights) {
+         weight /= totalWeight;
+      }
+   }
+
+   _normRangeSamples = std::move(points);
+   sterilizeClientCaches(*this);
+   _normMgr.sterilize();
+   _norm = nullptr;
+   setValueDirty();
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 
