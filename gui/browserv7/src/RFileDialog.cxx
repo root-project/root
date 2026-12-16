@@ -21,6 +21,7 @@
 #include <sstream>
 #include <iostream>
 #include <algorithm>
+#include <charconv>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -289,6 +290,26 @@ bool IsPathBelow(const Browsable::RElementPath_t &path, const Browsable::RElemen
    return true;
 }
 
+//////////////////////////////////////////////////////////////////////////////////////////////
+/// Decode a path sent by the client. Returns nullptr, with an error logged, when the text is
+/// not a JSON array of strings. TBufferJSON throws on an element that is not a string.
+
+std::unique_ptr<Browsable::RElementPath_t> DecodeClientPath(const std::string &json)
+{
+   std::unique_ptr<Browsable::RElementPath_t> path;
+   try {
+      path = TBufferJSON::FromJSON<Browsable::RElementPath_t>(json);
+   } catch (const std::exception &e) {
+      R__LOG_ERROR(BrowserLog()) << "Fail to decode JSON " << json << " " << e.what();
+      return nullptr;
+   }
+
+   if (!path)
+      R__LOG_ERROR(BrowserLog()) << "Fail to decode JSON " << json;
+
+   return path;
+}
+
 } // namespace
 
 //////////////////////////////////////////////////////////////////////////////////////////////
@@ -298,7 +319,7 @@ void RFileDialog::ProcessMsg(unsigned connid, const std::string &arg)
 {
    if (arg.compare(0, 7, "CHPATH:") == 0) {
       if (GetCanChangePath()) {
-         auto path = TBufferJSON::FromJSON<Browsable::RElementPath_t>(arg.substr(7));
+         auto path = DecodeClientPath(arg.substr(7));
          if (path) fBrowsable.SetWorkingPath(*path);
       }
 
@@ -313,17 +334,16 @@ void RFileDialog::ProcessMsg(unsigned connid, const std::string &arg)
    } else if (arg.compare(0, 10, "DLGSELECT:") == 0) {
       // selected file name, if file exists - send request for confirmation
 
-      auto path = TBufferJSON::FromJSON<Browsable::RElementPath_t>(arg.substr(10));
-
-      if (!path) {
-         R__LOG_ERROR(BrowserLog()) << "Fail to decode JSON " << arg.substr(10);
-         return;
-      }
+      auto path = DecodeClientPath(arg.substr(10));
 
       // The path is looked up from the top element, so a dialog that cannot change its path
       // checks that the selection lies below its working path.
-      if (!GetCanChangePath() && !IsPathBelow(*path, fBrowsable.GetWorkingPath())) {
+      if (path && !GetCanChangePath() && !IsPathBelow(*path, fBrowsable.GetWorkingPath())) {
          R__LOG_ERROR(BrowserLog()) << "Selection outside of the working path refused " << arg.substr(10);
+         path.reset();
+      }
+
+      if (!path) {
          // The client closes the dialog on this answer, as after its own cancel.
          fSelect.clear();
          fDidSelect = true;
@@ -477,10 +497,26 @@ std::shared_ptr<RFileDialog> RFileDialog::Embed(const std::shared_ptr<RWebWindow
    if (!IsMessageToStartDialog(args))
       return nullptr;
 
-   auto arr = TBufferJSON::FromJSON<std::vector<std::string>>(args.substr(11));
+   // TBufferJSON throws on an element that is not a string.
+   std::unique_ptr<std::vector<std::string>> arr;
+   try {
+      arr = TBufferJSON::FromJSON<std::vector<std::string>>(args.substr(11));
+   } catch (const std::exception &e) {
+      R__LOG_ERROR(BrowserLog()) << "Embedded FileDialog failure - argument is not a JSON array of strings "
+                                 << args.substr(11) << " " << e.what();
+      return nullptr;
+   }
 
    if (!arr || (arr->size() < 3)) {
       R__LOG_ERROR(BrowserLog()) << "Embedded FileDialog failure - argument should have at least three strings" << args.substr(11);
+      return nullptr;
+   }
+
+   int chid = -1;
+   const std::string &schid = arr->at(2);
+   auto res = std::from_chars(schid.data(), schid.data() + schid.size(), chid);
+   if (schid.empty() || (res.ec != std::errc()) || (res.ptr != schid.data() + schid.size()) || (chid < 0)) {
+      R__LOG_ERROR(BrowserLog()) << "Embedded FileDialog failure - channel id is not a non-negative integer " << schid;
       return nullptr;
    }
 
@@ -492,8 +528,6 @@ std::shared_ptr<RFileDialog> RFileDialog::Embed(const std::shared_ptr<RWebWindow
       kind = kNewFile;
 
    auto dialog = std::make_shared<RFileDialog>(kind, "", arr->at(1));
-
-   auto chid = std::stoi(arr->at(2));
 
    if ((arr->size() > 3) && (arr->at(3) == "__cannotChangePath__"s)) {
       dialog->SetCanChangePath(false);
