@@ -624,6 +624,7 @@ public:
    }
 
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(CppT), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -632,6 +633,7 @@ public:
    static constexpr std::size_t kSize = sizeof(bool);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(bool), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -640,6 +642,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::byte);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::byte), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -648,6 +651,7 @@ public:
    static constexpr std::size_t kSize = sizeof(char);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(char), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -656,6 +660,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::int8_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int8_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -664,6 +669,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::uint8_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint8_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -672,6 +678,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::int16_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int16_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -680,6 +687,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::uint16_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint16_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -688,6 +696,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::int32_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int32_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -696,6 +705,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::uint32_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint32_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -704,6 +714,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::int64_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int64_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -712,6 +723,7 @@ public:
    static constexpr std::size_t kSize = sizeof(std::uint64_t);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint64_t), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -720,6 +732,7 @@ public:
    static constexpr std::size_t kSize = sizeof(float);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(float), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -728,6 +741,7 @@ public:
    static constexpr std::size_t kSize = sizeof(double);
    RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(double), ENTupleColumnType::kUnknown}; }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -739,6 +753,7 @@ public:
    {
       return RIdentifier{typeid(ROOT::Internal::RColumnIndex), ENTupleColumnType::kUnknown};
    }
+   bool IsMappable() const final { return false; }
 };
 
 template <>
@@ -750,6 +765,7 @@ public:
    {
       return RIdentifier{typeid(ROOT::Internal::RColumnSwitch), ENTupleColumnType::kUnknown};
    }
+   bool IsMappable() const final { return false; }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
