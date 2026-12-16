@@ -79,6 +79,7 @@ element type.
 #include <memory>
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <new>
 
 std::atomic<Int_t> TStreamerInfo::fgCount{0};
@@ -1946,8 +1947,27 @@ void TStreamerInfo::BuildOld()
 
    TIter next(fElements);
    TStreamerElement* element;
-   Int_t offset = 0;
+   Long64_t offset = 0;
    TMemberStreamer* streamer = 0;
+
+   // An element without a valid in-memory location must never be read into.
+   auto setMissing = [](TStreamerElement *target) {
+      target->SetOffset(kMissing);
+      target->SetNewType(TVirtualStreamerInfo::kNoType);
+   };
+
+   auto setCheckedOffset = [this, &setMissing](TStreamerElement *target, Long64_t value) {
+      if (value < 0 || value == kMissing || value > std::numeric_limits<Int_t>::max()) {
+         Error("BuildOld", "Element %s of class %s has offset %lld, which %s",
+               target->GetName(), GetName(), value,
+               value == kMissing ? "is reserved as kMissing and cannot be streamed"
+                                 : "cannot be represented as a valid streamer offset");
+         setMissing(target);
+         return false;
+      }
+      target->SetOffset(static_cast<Int_t>(value));
+      return true;
+   };
 
    int nBaze = 0;
 
@@ -2029,6 +2049,7 @@ void TStreamerInfo::BuildOld()
 
                if( !rule ) {
                   Error("BuildOld", "Could not find base class: %s for %s and could not find any matching rename rule\n", base->GetName(), GetName());
+                  setMissing(element);
                   continue;
                }
 
@@ -2039,6 +2060,8 @@ void TStreamerInfo::BuildOld()
                const TObjArray* targets = rule->GetTarget();
                if( !targets ) {
                   Error("BuildOld", "Could not find base class: %s for %s, renaming rule was found but is malformed\n", base->GetName(), GetName());
+                  setMissing(element);
+                  continue;
                }
                TString newBaseClass = ((TObjString*)targets->At(0))->GetString();
                baseclass = TClass::GetClass( newBaseClass );
@@ -2110,6 +2133,14 @@ void TStreamerInfo::BuildOld()
                infobase->BuildOld();
             }
 
+            if (baseOffset < 0) {
+               element->SetOffset(baseOffset);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            if (!setCheckedOffset(element, baseOffset))
+               continue;
+
             if (infobase && shouldHaveInfoLoc && baseclass->GetState() == TClass::kEmulated ) {
                if ( (fNVirtualInfoLoc + infobase->fNVirtualInfoLoc) > virtualInfoLocAlloc ) {
                   ULong_t *store = fVirtualInfoLoc;
@@ -2126,32 +2157,27 @@ void TStreamerInfo::BuildOld()
                fNVirtualInfoLoc += infobase->fNVirtualInfoLoc;
             }
 
-            if (baseOffset < 0) {
-               element->SetNewType(TVirtualStreamerInfo::kNoType);
-            } else {
-               auto align = baseclass->GetClassAlignment();
-               if (!ROOT::Internal::IsValidAlignment(align)) {
-                  // Print error only if this is meant to be the 'current'
-                  // class layout description.
-                  if (fClass->GetClassVersion() == fClassVersion) {
-                     Error("TStreamerInfo::BuildOld", "Cannot determine alignment for base class %s for element %s",
-                           baseclass->GetName(), GetName());
-                  }
-                  align = alignof(std::max_align_t);
+            auto align = baseclass->GetClassAlignment();
+            if (!ROOT::Internal::IsValidAlignment(align)) {
+               // Print error only if this is meant to be the 'current'
+               // class layout description.
+               if (fClass->GetClassVersion() == fClassVersion) {
+                  Error("TStreamerInfo::BuildOld", "Cannot determine alignment for base class %s for element %s",
+                        baseclass->GetName(), GetName());
                }
-               fAlignment = std::max(fAlignment, align);
+               align = alignof(std::max_align_t);
             }
-            element->SetOffset(baseOffset);
+            fAlignment = std::max(fAlignment, align);
             // We might be treating the base classes out of memory order.
-            offset = std::max(offset, baseOffset + baseclass->Size());
+            offset = std::max(offset, static_cast<Long64_t>(baseOffset) + baseclass->Size());
 
             continue;
          } else {
             // Not a base elem but still base, string or STL as a base
             nBaze++;
             TList* listOfBases = fClass->GetListOfBases();
-            Int_t baseOffset = -1;
-            Int_t asize = 0;
+            Long64_t baseOffset = -1;
+            Long64_t asize = 0;
             if (listOfBases) {
                // Do a search for the classname and some of its alternatives spelling.
 
@@ -2169,7 +2195,6 @@ void TStreamerInfo::BuildOld()
 
                if (!bc) {
                   // Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
-                  offset = kMissing;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2177,7 +2202,6 @@ void TStreamerInfo::BuildOld()
                           && !bc->GetClassPointer()->IsLoaded()
                           && bc->GetClassPointer()->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                   Error("BuildOld","The class \"%s\" is compiled and its base class \"%s\" is a collection and we do not have a dictionary for it, we will not be able to read or write this base class.",GetName(),bc->GetName());
-                  offset = kMissing;
                   element->SetOffset(kMissing);
                   element->SetNewType(TVirtualStreamerInfo::kNoType);
                   continue;
@@ -2207,16 +2231,22 @@ void TStreamerInfo::BuildOld()
                   }
                   if (!newElement) {
                      Error("BuildOld", "Could not find STL base class: %s for %s\n", element->GetName(), GetName());
+                     setMissing(element);
                      continue;
                   }
                   baseOffset = newElement->GetOffset();
+                  if (baseOffset == kMissing) {
+                     element->SetOffset(kMissing);
+                     element->SetNewType(TVirtualStreamerInfo::kNoType);
+                     continue;
+                  }
                   asize = newElement->GetSize();
                }
             }
             if (baseOffset == -1) {
                TClass* cb = element->GetClassPointer();
                if (!cb) {
-                  element->SetNewType(TVirtualStreamerInfo::kNoType);
+                  setMissing(element);
                   continue;
                }
                asize = cb->Size();
@@ -2225,9 +2255,14 @@ void TStreamerInfo::BuildOld()
 
             //  we know how to read but do we know where to read?
             if (baseOffset < 0) {
+               element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
                continue;
             }
+            const bool calculatedBaseOffset = !listOfBases && fClass->GetState() == TClass::kEmulated &&
+                                              fClass->GetStreamerInfos()->At(fClass->GetClassVersion()) == this;
+            if (!setCheckedOffset(element, baseOffset) && !calculatedBaseOffset)
+               continue;
 
             auto align = element->GetAlignment();
             if (!ROOT::Internal::IsValidAlignment(align)) {
@@ -2241,7 +2276,6 @@ void TStreamerInfo::BuildOld()
             }
             fAlignment = std::max(fAlignment, align);
 
-            element->SetOffset(baseOffset);
             // We might be treating the base classes out of memory order.
             offset = std::max(offset, baseOffset + asize);
             element->Init(this);
@@ -2289,7 +2323,13 @@ void TStreamerInfo::BuildOld()
             fClass->BuildRealData();
             streamer = 0;
             offset = GetDataMemberOffset(dm, streamer);
-            element->SetOffset(offset);
+            if (offset == kMissing) {
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
+            }
+            if (!setCheckedOffset(element, offset))
+               continue;
             element->Init(this);
 
             // Treat unique pointers and std arrays
@@ -2324,9 +2364,9 @@ void TStreamerInfo::BuildOld()
                 && !elemDm->IsLoaded()
                 && elemDm->GetCollectionProxy()->GetCollectionType() != ROOT::kSTLvector) {
                Error("BuildOld","The class \"%s\" is compiled and for its data member \"%s\", we do not have a dictionary for the collection \"%s\", we will not be able to read or write this data member.",GetName(),dm->GetName(),elemDm->GetName());
-               offset = kMissing;
                element->SetOffset(kMissing);
                element->SetNewType(TVirtualStreamerInfo::kNoType);
+               continue;
             }
             element->SetStreamer(streamer);
             int narr = element->GetArrayLength();
@@ -2339,7 +2379,8 @@ void TStreamerInfo::BuildOld()
             // We did not find it, let's look for it in the base classes via TRealData
             TRealData* rd = fClass->GetRealData(element->GetName());
             if (rd && rd->GetDataMember()) {
-               element->SetOffset(rd->GetThisOffset());
+               if (!setCheckedOffset(element, rd->GetThisOffset()))
+                  continue;
                element->Init(this);
                dm = rd->GetDataMember();
                dmType = dm->GetTypeName();
@@ -2356,9 +2397,15 @@ void TStreamerInfo::BuildOld()
                element->Init(this);
                if (pattern && pattern != this && pattern->IsBuilt()) {
                   int pair_element_offset = kMissing;
-                  pattern->GetStreamerElement(element->GetName(), pair_element_offset);
-                  if (pair_element_offset != kMissing) {
-                     element->SetOffset(pair_element_offset);
+                  auto *pairElement = pattern->GetStreamerElement(element->GetName(), pair_element_offset);
+                  if (pairElement) {
+                     if (pair_element_offset == kMissing) {
+                        element->SetOffset(kMissing);
+                        element->SetNewType(TVirtualStreamerInfo::kNoType);
+                        continue;
+                     }
+                     if (!setCheckedOffset(element, pair_element_offset))
+                        continue;
                   }
                }
             } else if (strcmp(element->GetName(), "fData") == 0 && strncmp(GetName(), "ROOT::VecOps::RVec", 18) == 0) {
@@ -2386,6 +2433,7 @@ void TStreamerInfo::BuildOld()
          fAlignment = std::max(fAlignment, align);
       }
 
+      Bool_t offsetIsMissing = kFALSE;
       // Now let's deal with Schema evolution
       Int_t newType = -1;
       TClassRef newClass;
@@ -2690,11 +2738,11 @@ void TStreamerInfo::BuildOld()
          }
       } else {
          element->SetNewType(TVirtualStreamerInfo::kNoType);
-         offset = kMissing;
+         offsetIsMissing = kTRUE;
          element->SetOffset(kMissing);
       }
 
-      if (offset != kMissing && fClass->GetState() <= TClass::kEmulated && !fClass->fIsSyntheticPair) {
+      if (!offsetIsMissing && fClass->GetState() <= TClass::kEmulated && !fClass->fIsSyntheticPair) {
          // Note the initialization in this case are
          // delayed until __after__ the schema evolution
          // section, just in case the info has changed.
@@ -2720,8 +2768,8 @@ void TStreamerInfo::BuildOld()
          // (e.g. forward declared classes, or classes with incomplete types info, etc..)
          const std::size_t align = element->GetAlignment();
          assert(ROOT::Internal::IsValidAlignment(align));
-         offset = (Int_t)AlignUp((std::size_t)offset, align);
-         element->SetOffset(offset);
+         offset = AlignUp(static_cast<std::size_t>(offset), align);
+         setCheckedOffset(element, offset);
          offset += asize;
          fAlignment = std::max(fAlignment, align);
       }
@@ -2788,7 +2836,15 @@ void TStreamerInfo::BuildOld()
 
             UpdateFromRule(this, s, element);
 
-            element->SetOffset(infoalloc ? infoalloc->GetOffset(element->GetName()) : 0);
+            auto *cachedElement = infoalloc ? static_cast<TStreamerElement *>(
+                                                 infoalloc->GetElements()->FindObject(element->GetName()))
+                                            : nullptr;
+            if (cachedElement && cachedElement->GetOffset() == kMissing) {
+               element->SetOffset(kMissing);
+               element->SetNewType(TVirtualStreamerInfo::kNoType);
+            } else {
+               setCheckedOffset(element, cachedElement ? cachedElement->GetOffset() : 0);
+            }
          } else if (rules.HasRuleWithTarget( element->GetName(), kTRUE ) ) {
             // The data member exist in the onfile StreamerInfo and there is a rule
             // that has the same member 'only' has a target ... so this means we are
@@ -2798,7 +2854,7 @@ void TStreamerInfo::BuildOld()
                // other data member, so let's do so (by not disabling it) even
                // if the value will be over-written by a rule.
             } else {
-               element->SetOffset(kMissing);
+               setMissing(element);
             }
          }
       } else if (rules && rules.HasRuleWithTarget( element->GetName(), kTRUE ) ) {
@@ -2810,7 +2866,7 @@ void TStreamerInfo::BuildOld()
             // other data member, so let's do so (by not disabling it) even
             // if the value will be over-written by a rule.
          } else {
-            element->SetOffset(kMissing);
+            setMissing(element);
          }
       }
 
@@ -3405,9 +3461,16 @@ void TStreamerInfo::ComputeSize()
    // However this is per se a non issue as this size will not be used for
    // anything.
 
-   TStreamerElement *element = (TStreamerElement*)fElements->Last();
-   //faster and more precise to use last element offset +size
-   //on 64 bit machines, offset may be forced to be a multiple of 8 bytes
+   // Use the last element that has storage in the object: faster and more
+   // precise to use its offset + size (on 64 bit machines, offset may be
+   // forced to be a multiple of 8 bytes).
+   TStreamerElement *element = nullptr;
+   for (Int_t i = fElements->GetLast(); i >= 0; --i) {
+      element = (TStreamerElement *)fElements->UncheckedAt(i);
+      if (element && element->GetOffset() != kMissing)
+         break;
+      element = nullptr;
+   }
    fSize = element ? element->GetOffset() + element->GetSize() : 0;
    if (fNVirtualInfoLoc > 0 && (fVirtualInfoLoc[0]+sizeof(TStreamerInfo*)) >= (ULong_t)fSize) {
       fSize = fVirtualInfoLoc[0] + sizeof(TStreamerInfo*);
@@ -4412,7 +4475,8 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
    TIter nextr(fClass->GetListOfRealData());
    char dmbracket[256];
    snprintf(dmbracket,255,"%s[",dm->GetName());
-   Int_t offset = kMissing;
+   Long64_t offset = kMissing;
+   Bool_t found = kFALSE;
    if (!fClass->IsLoaded()) {
       // If the 'class' is not loaded, we do not have a TClass bootstrap and thus
       // the 'RealData' might not have enough information because of the lack
@@ -4420,6 +4484,7 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (! (dm->Property() & kIsStatic) ) {
          // Give an offset only to non-static members.
          offset = dm->GetOffset();
+         found = kTRUE;
       }
    }
    TRealData *rdm;
@@ -4433,22 +4498,34 @@ Int_t TStreamerInfo::GetDataMemberOffset(TDataMember *dm, TMemberStreamer *&stre
       if (strcmp(rdmc,dm->GetName()) == 0) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
       if (strcmp(rdm->GetName(),dm->GetName()) == 0) {
          if (rdm->IsObject()) {
             offset = rdm->GetThisOffset();
             streamer = rdm->GetStreamer();
+            found = kTRUE;
             break;
          }
       }
       if (strstr(rdm->GetName(),dmbracket)) {
          offset   = rdm->GetThisOffset();
          streamer = rdm->GetStreamer();
+         found = kTRUE;
          break;
       }
    }
-   return offset;
+   if (found && offset == kMissing) {
+      Error("GetDataMemberOffset",
+            "Data member %s of class %s has offset %lld, which is reserved as kMissing and cannot be streamed",
+            dm->GetName(), fClass->GetName(), offset);
+   } else if (found && (offset < 0 || offset > std::numeric_limits<Int_t>::max())) {
+      Error("GetDataMemberOffset", "Data member %s of class %s has offset %lld, which cannot be represented",
+            dm->GetName(), fClass->GetName(), offset);
+      return kMissing;
+   }
+   return static_cast<Int_t>(offset);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

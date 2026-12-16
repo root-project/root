@@ -983,7 +983,7 @@ void TBufferXML::ClassMember(const char *name, const char *typeName, Int_t arrsi
    Int_t typ_id(-1), comp_type(-1);
 
    if (strcmp(typeName, "raw:data") == 0)
-      typ_id = TStreamerInfo::kMissing;
+      typ_id = TStreamerInfo::kRawData;
 
    if (typ_id < 0) {
       TDataType *dt = gROOT->GetType(typeName);
@@ -1023,7 +1023,7 @@ void TBufferXML::ClassMember(const char *name, const char *typeName, Int_t arrsi
 
    TStreamerElement *elem = nullptr;
 
-   if (typ_id == TStreamerInfo::kMissing) {
+   if (typ_id == TStreamerInfo::kRawData) {
       elem = new TStreamerElement(name, "title", 0, typ_id, "raw:data");
    } else if (typ_id == TStreamerInfo::kBase) {
       TClass *cl = TClass::GetClass(tname.Data());
