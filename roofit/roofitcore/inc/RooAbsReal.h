@@ -383,13 +383,21 @@ public:
 
   virtual bool hasGradient() const { return false; }
   virtual bool hasHessian() const { return false; }
-  virtual void gradient(double *) const {
-    if(!hasGradient()) throw std::runtime_error("RooAbsReal::gradient(double *) not implemented by this class!");
+  /// Write the gradient with respect to the parameters into `out`, which
+  /// needs one entry per parameter. Requires hasGradient(), see
+  /// RooFit::Experimental::generateGradient().
+  virtual void gradient(std::span<double> /*out*/) const
+  {
+     if (!hasGradient())
+        throw std::runtime_error("RooAbsReal::gradient() not implemented by this class!");
   }
-  virtual void hessian(double *) const
+  /// Write the Hessian matrix with respect to the parameters into `out`,
+  /// which needs one entry per pair of parameters. Requires hasHessian(), see
+  /// RooFit::Experimental::generateHessian().
+  virtual void hessian(std::span<double> /*out*/) const
   {
      if (!hasHessian())
-        throw std::runtime_error("RooAbsReal::hessian(double *) not implemented by this class!");
+        throw std::runtime_error("RooAbsReal::hessian() not implemented by this class!");
   }
 
   // PlotOn with command list
