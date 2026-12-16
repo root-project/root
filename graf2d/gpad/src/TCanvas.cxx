@@ -2579,6 +2579,7 @@ extern "C" void ROOT_TCanvas_Update(void* TheCanvas) {
    static_cast<TCanvas*>(TheCanvas)->Update();
 }
 
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Update canvas pad buffers.
 
@@ -2586,9 +2587,11 @@ void TCanvas::Update()
 {
    fUpdated = kTRUE;
 
-   if (fUpdating) return;
+   if (fUpdating)
+      return;
 
-   if (fPixmapID == -1) return;
+   if (fPixmapID == -1)
+      return;
 
    static const union CastFromFuncToVoidPtr_t {
       CastFromFuncToVoidPtr_t(): fFuncPtr(ROOT_TCanvas_Update) {}
@@ -2603,7 +2606,8 @@ void TCanvas::Update()
       if ((*gThreadXAR)("CUPD", 3, arr, nullptr)) return;
    }
 
-   if (!fCanvasImp) return;
+   if (!fCanvasImp)
+      return;
 
    if (!gVirtualX->IsCmdThread()) {
       // Why do we have this (which uses the interpreter to funnel the Update()
@@ -2617,40 +2621,112 @@ void TCanvas::Update()
 
    fUpdating = kTRUE;
 
-   if (!fCanvasImp->PerformUpdate(kFALSE)) {
+   if (IsOldGraphics())
+      PerformUpdateOld();
+   else if (!fCanvasImp->PerformUpdate(kFALSE))
+      PerformUpdate();
 
-      if (!IsBatch())
-         FeedbackMode(kFALSE); // Goto double buffer mode
+   fUpdating = kFALSE;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+/// Performs graphical operation which are directly goes to output device
+/// Method can be used directly from canvas or invoked from
+/// appropriate thread / event loop bycorrespondent TCanvasImp class
+
+void TCanvas::PerformUpdate()
+{
+   if (!IsBatch())
+      FeedbackMode(kFALSE); // Goto double buffer mode
+
+   Bool_t withDoubleBuffer = fPainter->IsImplementDoubleBuffer();
+
+   if (withDoubleBuffer) {
+      // update only modified pads
 
       Int_t need_rapaint = IsAnyNeedRepaint();
 
-      if (UseGL() && (fGLDevice != -1)) {
-         // TODO: try to reorganize GL part to follow normal painting rules
+      Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
+      Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
 
-         // Always flush GL canvas, eventually  if (need_rapaint & 5)
-         Flush();
-      } else {
-         Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
-         Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
-
-         // TODO: verify why transparency is used
-         if (need_rapaint & mask) {
-            PaintModified();
-            Flush();
-         }
-
-         // real XOR only when supported
-         if (useXor && (need_rapaint & 4)) {
-            FeedbackMode(kTRUE);
-            PaintOperations(kTRUE);
-            FeedbackMode(kFALSE);
-         }
+      if (need_rapaint & mask) {
+        PaintModified();
+        fPainter->SelectDrawable(fCanvasID);
+        CopyPixmaps();
+        fPainter->UpdateDrawable(1);
       }
 
-      SetCursor(kCross);
+      // real XOR only when supported
+      if (useXor && (need_rapaint & 4)) {
+         FeedbackMode(kTRUE);
+         PaintOperations(kTRUE);
+         FeedbackMode(kFALSE);
+      }
+   } else {
+      // performs complete painting of the canvas
+      if (IsEditable())
+         fHilightPadBorder = gPad;
+
+      Bool_t use_gl = UseGL() && (fGLDevice != -1) && gGLManager;
+
+      TContext ctxt(this, kTRUE);
+
+      TVirtualPS *tvps = gVirtualPS;
+      gVirtualPS = nullptr;
+
+      if (use_gl)
+         gGLManager->MakeCurrent(fGLDevice);
+
+      fPainter->InitPainter();
+
+      Paint();
+
+      fPainter->LockPainter();
+
+      if (use_gl)
+         gGLManager->Flush(fGLDevice);
+      gVirtualPS = tvps;
+
+      fHilightPadBorder = nullptr;
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Performs graphical operation which are directly goes to output device
+/// This is old implementation which based on gVirtualX features
+
+void TCanvas::PerformUpdateOld()
+{
+   if (!IsBatch())
+      FeedbackMode(kFALSE); // Goto double buffer mode
+
+   Int_t need_rapaint = IsAnyNeedRepaint();
+
+   if (UseGL() && (fGLDevice != -1)) {
+      // TODO: try to reorganize GL part to follow normal painting rules
+
+      // Always flush GL canvas, eventually  if (need_rapaint & 5)
+      Flush();
+   } else {
+      Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
+      Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
+
+      // TODO: verify why transparency is used
+      if (need_rapaint & mask) {
+         PaintModified();
+         Flush();
+      }
+
+      // real XOR only when supported
+      if (useXor && (need_rapaint & 4)) {
+         FeedbackMode(kTRUE);
+         PaintOperations(kTRUE);
+         FeedbackMode(kFALSE);
+      }
    }
 
-   fUpdating = kFALSE;
+   SetCursor(kCross);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
