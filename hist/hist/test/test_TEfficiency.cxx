@@ -402,3 +402,15 @@ TEST(TFEfficiency, ConsistencyWithTGraph)
 {
    testConsistencyWithTGraph();
 }
+
+// At large n the likelihood ratio that orders the Feldman-Cousins acceptance set overflowed
+// to +inf, and the interval came out about 2.4 times too wide here. The reference values come
+// from an independent Neyman construction ordered by the log of the likelihood ratio.
+TEST(TFEfficiency, FeldmanCousinsLargeN)
+{
+   EXPECT_NEAR(TEfficiency::FeldmanCousins(100000, 50000, 0.95, false), 0.49690, 1e-6);
+   EXPECT_NEAR(TEfficiency::FeldmanCousins(100000, 50000, 0.95, true), 0.50310, 1e-6);
+   // small n, where nothing overflowed, is unchanged
+   EXPECT_NEAR(TEfficiency::FeldmanCousins(100, 37, 0.95, false), 0.2769530, 1e-6);
+   EXPECT_NEAR(TEfficiency::FeldmanCousins(100, 37, 0.95, true), 0.4695885, 1e-6);
+}
