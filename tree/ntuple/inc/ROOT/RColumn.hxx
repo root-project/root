@@ -316,8 +316,6 @@ private:
    ROOT::NTupleSize_t fInitialNElements = 1;
    /// The number of elements written
    ROOT::NTupleSize_t fNElements = 0;
-   /// Global index of the first element in this column; usually == 0, unless it is a deferred column
-   ROOT::NTupleSize_t fFirstElementIndex = 0;
 
    /// Used when trying to append to a full write page. If possible, expand the page. Otherwise, flush and reset
    /// to the minimal size.
@@ -405,7 +403,6 @@ public:
    void Flush();
    void CommitSuppressed();
    std::size_t GetWritePageCapacity() const { return fWritePage.GetCapacity(); }
-   ROOT::NTupleSize_t GetFirstElementIndex() const { return fFirstElementIndex; }
 };
 
 inline RReadColumn *RColumn::ForReading()

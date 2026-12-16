@@ -29,7 +29,6 @@ void ROOT::Internal::RWriteColumn::ConnectPageSink(ROOT::DescriptorId_t fieldId,
    }
 
    fPageSink = &pageSink;
-   fFirstElementIndex = firstElementIndex;
 
    auto columnBuilder = fPageSink->NewColumn();
    fOnDiskId = columnBuilder.GetPhysicalColumnId();
