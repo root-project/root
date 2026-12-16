@@ -11,7 +11,7 @@
 ################################################################################
 
 
-from ._utils import _kwargs_to_roocmdargs, cpp_signature
+from ._utils import _data, _kwargs_to_roocmdargs, _span_helpers, cpp_signature
 
 
 class RooAbsCollection(object):
@@ -53,6 +53,58 @@ class RooAbsCollection(object):
 
         self._addOwned(arg, silent)
         ROOT.SetOwnership(arg, False)
+
+    @cpp_signature("void RooAbsCollection::getRealValues(std::span<double> out) const;")
+    def getRealValues(self, out=None):
+        r"""Returns the values of all elements as a NumPy array, in the order of the collection.
+        Optionally, the values are written into a preallocated float64 array `out`.
+        \code{.py}
+        x0 = params.getRealValues()
+        \endcode
+        """
+        import numpy as np
+
+        if out is None:
+            out = np.empty(len(self), dtype=np.float64)
+        if isinstance(out, np.ndarray):
+            _span_helpers().getRealValues(self, _data(out), out.size)
+        else:
+            self._getRealValues(out)
+        return out
+
+    @cpp_signature("void RooAbsCollection::setRealValues(std::span<const double> values);")
+    def setRealValues(self, values):
+        r"""Takes any sequence of numbers, for example a NumPy array or a Python list.
+        \code{.py}
+        params.setRealValues([1.0, 2.0])
+        \endcode
+        """
+        import numpy as np
+
+        values = np.ascontiguousarray(values, dtype=np.float64)
+        _span_helpers().setRealValues(self, _data(values), values.size)
+
+    @cpp_signature(
+        "void RooAbsCollection::getRanges(std::span<double> lower, std::span<double> upper,"
+        "                                 const char *rangeName=nullptr) const;"
+    )
+    def getRanges(self, rangeName=None):
+        r"""Returns the lower and upper limits of all elements as a tuple of two NumPy arrays, in the order of the
+        collection. Unbounded limits are infinite, as `scipy.optimize.Bounds` expects them. An element that has no
+        range with the name `rangeName` reports its default range.
+        \code{.py}
+        bounds = scipy.optimize.Bounds(*params.getRanges())
+        \endcode
+        """
+        import numpy as np
+
+        lower = np.empty(len(self), dtype=np.float64)
+        upper = np.empty(len(self), dtype=np.float64)
+        args = (self, _data(lower), _data(upper), len(self))
+        if rangeName is not None:
+            args += (rangeName,)
+        _span_helpers().getRanges(*args)
+        return lower, upper
 
     @cpp_signature(
         "RooAbsCollection::printLatex(const RooCmdArg& arg1={}, const RooCmdArg& arg2={},"

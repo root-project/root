@@ -46,6 +46,9 @@ implemented using the container denoted by RooAbsCollection::Storage_t.
 #include <iostream>
 #include <fstream>
 #include <memory>
+#include <sstream>
+#include <stdexcept>
+#include <tuple>
 #include <unordered_set>
 
 namespace RooFit {
@@ -1138,6 +1141,112 @@ bool RooAbsCollection::setStringValue(const char* name, const char* newVal, bool
    ras->setVal(newVal);
 
    return false;
+}
+
+namespace {
+
+void checkNumberOfValues(RooAbsCollection const &coll, const char *funcName, std::size_t nValues)
+{
+   if (nValues != coll.size()) {
+      std::stringstream ss;
+      ss << "RooAbsCollection::" << funcName << "(" << coll.GetName() << "): got " << nValues << " values for "
+         << coll.size() << " elements";
+      throw std::invalid_argument(ss.str());
+   }
+}
+
+std::invalid_argument
+wrongTypeError(RooAbsCollection const &coll, const char *funcName, RooAbsArg const &arg, const char *typeName)
+{
+   std::stringstream ss;
+   ss << "RooAbsCollection::" << funcName << "(" << coll.GetName() << "): element \"" << arg.GetName() << "\" is not a "
+      << typeName;
+   return std::invalid_argument(ss.str());
+}
+
+} // namespace
+
+////////////////////////////////////////////////////////////////////////////////
+/// Write the values of all elements into `out`, in the order of the
+/// collection. Bulk version of getRealValue().
+/// \throws std::invalid_argument if `out` has not one entry per element, or if
+///         an element is not a RooAbsReal.
+
+void RooAbsCollection::getRealValues(std::span<double> out) const
+{
+   checkNumberOfValues(*this, "getRealValues", out.size());
+   for (std::size_t i = 0; i < _list.size(); ++i) {
+      auto *real = dynamic_cast<RooAbsReal const *>(_list[i]);
+      if (!real) {
+         throw wrongTypeError(*this, "getRealValues", *_list[i], "RooAbsReal");
+      }
+      out[i] = real->getVal();
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Set the values of all elements, in the order of the collection. Bulk
+/// version of setRealValue(). If setting a value throws, for example because
+/// it is outside the range of a RooRealVar, all elements get their previous
+/// values back. Only an element whose previous value can't be set anymore
+/// keeps its new one.
+/// \throws std::invalid_argument if `values` has not one entry per element, or
+///         if an element is not a RooAbsRealLValue. Nothing is changed then.
+
+void RooAbsCollection::setRealValues(std::span<const double> values)
+{
+   checkNumberOfValues(*this, "setRealValues", values.size());
+
+   std::vector<RooAbsRealLValue *> lvalues;
+   lvalues.reserve(_list.size());
+   for (RooAbsArg *arg : _list) {
+      auto *lvalue = dynamic_cast<RooAbsRealLValue *>(arg);
+      if (!lvalue) {
+         throw wrongTypeError(*this, "setRealValues", *arg, "RooAbsRealLValue");
+      }
+      lvalues.push_back(lvalue);
+   }
+
+   std::vector<double> oldValues;
+   oldValues.reserve(lvalues.size());
+   try {
+      for (std::size_t i = 0; i < lvalues.size(); ++i) {
+         oldValues.push_back(lvalues[i]->getVal());
+         lvalues[i]->setVal(values[i]);
+      }
+   } catch (...) {
+      // In reverse order, for elements that are in the collection more than once
+      for (std::size_t i = oldValues.size(); i-- > 0;) {
+         try {
+            lvalues[i]->setVal(oldValues[i]);
+         } catch (...) {
+            // The previous value was out of range already. Go on with the
+            // other elements and report the original error.
+         }
+      }
+      throw;
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Write the lower and upper limits of the range `rangeName` of all elements
+/// into `lower` and `upper`, in the order of the collection. Bulk version of
+/// RooAbsRealLValue::getRange(). As there, an element that has no range with
+/// this name reports its default range.
+/// \throws std::invalid_argument if `lower` or `upper` has not one entry per
+///         element, or if an element is not a RooAbsRealLValue.
+
+void RooAbsCollection::getRanges(std::span<double> lower, std::span<double> upper, const char *rangeName) const
+{
+   checkNumberOfValues(*this, "getRanges", lower.size());
+   checkNumberOfValues(*this, "getRanges", upper.size());
+   for (std::size_t i = 0; i < _list.size(); ++i) {
+      auto *lvalue = dynamic_cast<RooAbsRealLValue const *>(_list[i]);
+      if (!lvalue) {
+         throw wrongTypeError(*this, "getRanges", *_list[i], "RooAbsRealLValue");
+      }
+      std::tie(lower[i], upper[i]) = lvalue->getRange(rangeName);
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////

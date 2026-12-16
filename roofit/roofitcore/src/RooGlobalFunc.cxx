@@ -1141,6 +1141,25 @@ RooCmdArg LinkFlatMap(FlatMap<std::string, RooAbsData *> const &args)
    return processFlatMap("LinkDataSliceMany", processLinkItem<RooAbsData>, args);
 }
 
+namespace PySpan {
+
+void getRealValues(RooAbsCollection const &coll, double *out, std::size_t n)
+{
+   coll.getRealValues({out, n});
+}
+
+void setRealValues(RooAbsCollection &coll, double const *values, std::size_t n)
+{
+   coll.setRealValues({values, n});
+}
+
+void getRanges(RooAbsCollection const &coll, double *lower, double *upper, std::size_t n, const char *rangeName)
+{
+   coll.getRanges({lower, n}, {upper, n}, rangeName);
+}
+
+} // namespace PySpan
+
 } // namespace Detail
 
 } // namespace RooFit

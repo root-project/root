@@ -111,6 +111,16 @@ Concretely, this means:
     the `cpu` backend overestimated the parameter uncertainties by a factor
     of sqrt(2).
 
+### Getting and setting all values of a collection at once
+
+The new `RooAbsCollection::getRealValues()` and `RooAbsCollection::setRealValues()`
+read and write the values of all elements of a collection in one call, in the
+order of the collection, and `RooAbsCollection::getRanges()` gets the limits of
+their ranges. In Python, `getRealValues()` returns a NumPy array,
+`setRealValues()` takes any sequence of numbers, and `getRanges()` returns the
+lower and upper limits as two NumPy arrays. This makes it easy to use RooFit
+likelihoods with external minimizers like the ones in SciPy.
+
 ### Timing output of `RooFit::MultiProcess`
 
 The experimental `RooFit::TimingAnalysis()` fit option now writes the timings

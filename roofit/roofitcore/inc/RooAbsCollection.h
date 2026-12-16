@@ -203,6 +203,11 @@ public:
    bool setCatIndex(const char* name, Int_t newVal=0, bool verbose=false) ;
    bool setStringValue(const char* name, const char* newVal="", bool verbose=false) ;
 
+   // Values of all elements, in the order of the collection
+   void getRealValues(std::span<double> out) const;
+   void setRealValues(std::span<const double> values);
+   void getRanges(std::span<double> lower, std::span<double> upper, const char *rangeName = nullptr) const;
+
   // Group operations on AbsArgs
   void setAttribAll(const Text_t* name, bool value=true) ;
 

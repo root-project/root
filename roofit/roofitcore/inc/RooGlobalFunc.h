@@ -23,6 +23,7 @@
 #include "ROOT/RConfig.hxx"
 #include <TColor.h>
 
+#include <cstddef>
 #include <map>
 #include <string>
 
@@ -502,6 +503,18 @@ RooCmdArg ImportFlatMap(FlatMap<std::string, RooDataHist *> const &args);
 RooCmdArg ImportFlatMap(FlatMap<std::string, TH1 *> const &args);
 RooCmdArg ImportFlatMap(FlatMap<std::string, RooDataSet *> const &args);
 RooCmdArg LinkFlatMap(FlatMap<std::string, RooAbsData *> const &args);
+
+// Variants of functions that take a std::span, taking a pointer and a size instead. The pythonizations pass NumPy
+// arrays through them, because the bindings can't convert these to the std::span backport of C++17 builds. They are
+// compiled, because an exception that passes through a function declared to the interpreter is not caught on macOS.
+namespace PySpan {
+
+void getRealValues(RooAbsCollection const &coll, double *out, std::size_t n);
+void setRealValues(RooAbsCollection &coll, double const *values, std::size_t n);
+void getRanges(RooAbsCollection const &coll, double *lower, double *upper, std::size_t n,
+               const char *rangeName = nullptr);
+
+} // namespace PySpan
 
 } // namespace Detail
 
