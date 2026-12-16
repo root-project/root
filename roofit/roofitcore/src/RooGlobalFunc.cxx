@@ -38,6 +38,8 @@
 #include <TInterpreter.h>
 
 #include <algorithm>
+#include <sstream>
+#include <stdexcept>
 
 namespace RooFit {
 
@@ -136,6 +138,32 @@ void writeCodegenDebugMacro(RooAbsReal const &absReal, std::string const &name)
    if (auto *wrapper = dynamic_cast<RooEvaluatorWrapper const *>(&absReal)) {
       wrapper->writeDebugMacro(name);
    }
+}
+
+namespace {
+
+RooEvaluatorWrapper &evaluatorWrapper(RooAbsReal &absReal, const char *funcName)
+{
+   auto *wrapper = dynamic_cast<RooEvaluatorWrapper *>(&absReal);
+   if (!wrapper) {
+      std::stringstream ss;
+      ss << "RooFit::Experimental::" << funcName << "(" << absReal.GetName()
+         << "): only supported for functions created with RooAbsPdf::createNLL() or RooAbsReal::createChi2()";
+      throw std::invalid_argument(ss.str());
+   }
+   return *wrapper;
+}
+
+} // namespace
+
+void generateGradient(RooAbsReal &absReal)
+{
+   evaluatorWrapper(absReal, "generateGradient").generateGradient();
+}
+
+void generateHessian(RooAbsReal &absReal)
+{
+   evaluatorWrapper(absReal, "generateHessian").generateHessian();
 }
 
 } // namespace Experimental

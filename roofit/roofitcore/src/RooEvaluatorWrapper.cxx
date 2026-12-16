@@ -1108,11 +1108,19 @@ void RooEvaluatorWrapper::setUseGeneratedFunctionCode(bool flag)
 
 void RooEvaluatorWrapper::gradient(double *out) const
 {
+   if (!hasGradient()) {
+      throw std::runtime_error("RooEvaluatorWrapper::gradient(): no gradient code, call "
+                               "RooFit::Experimental::generateGradient() first");
+   }
    _funcWrapper->gradient(out);
 }
 
 void RooEvaluatorWrapper::hessian(double *out) const
 {
+   if (!hasHessian()) {
+      throw std::runtime_error("RooEvaluatorWrapper::hessian(): no Hessian code, call "
+                               "RooFit::Experimental::generateHessian() first");
+   }
    _funcWrapper->hessian(out);
 }
 

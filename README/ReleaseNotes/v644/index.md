@@ -121,6 +121,17 @@ their ranges. In Python, `getRealValues()` returns a NumPy array,
 lower and upper limits as two NumPy arrays. This makes it easy to use RooFit
 likelihoods with external minimizers like the ones in SciPy.
 
+### Gradients and Hessians of likelihoods from automatic differentiation
+
+The new functions `RooFit::Experimental::generateGradient()` and
+`RooFit::Experimental::generateHessian()` generate the code for the gradient
+and the Hessian of a function created with `createNLL()` or `createChi2()`,
+using automatic differentiation with Clad. After that, `RooAbsReal::gradient()`
+and `RooAbsReal::hessian()` evaluate the exact derivatives, while the function
+value is still computed by the chosen evaluation backend. This makes the
+derivatives available to minimizers outside of ROOT. The interface is
+experimental and might change.
+
 ### Timing output of `RooFit::MultiProcess`
 
 The experimental `RooFit::TimingAnalysis()` fit option now writes the timings
