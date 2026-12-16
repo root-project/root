@@ -606,6 +606,9 @@ void TCanvas::Init(Bool_t init_virtualx_graphics)
 
 void TCanvas::Build()
 {
+   fUseOldGraphics = fCanvasImp && fCanvasImp->IsUsesVirtualX() ? gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0 : kFALSE;
+   fUseDoubleBuffers = !fUseOldGraphics && fPainter ? fPainter->IsImplementDoubleBuffer() : kTRUE;
+
    // Get window identifier
    if (fCanvasID == -1 && fCanvasImp)
       fCanvasID = fCanvasImp->InitWindow();
@@ -963,7 +966,11 @@ TObject *TCanvas::DrawClonePad()
       fCanvasImp = factory->CreateCanvasImp(this, GetName(), fWindowTopX, fWindowTopY,
                                              fWindowWidth, fWindowHeight);
       if (!fCanvasImp) return nullptr;
+      CreatePainter();
       fCanvasImp->ShowMenuBar(TestBit(kMenuBar));
+      fUseOldGraphics = fCanvasImp && fCanvasImp->IsUsesVirtualX() ? gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0 : kFALSE;
+      fUseDoubleBuffers = !fUseOldGraphics && fPainter ? fPainter->IsImplementDoubleBuffer() : kTRUE;
+      // should we call Init here??
       fCanvasID = fCanvasImp->InitWindow();
    }
    this->cd();
@@ -1532,21 +1539,6 @@ Bool_t TCanvas::IsFolder() const
 Bool_t TCanvas::IsWeb() const
 {
    return fCanvasImp ? fCanvasImp->IsWeb() : kFALSE;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Is old graphics approach is used
-/// With old gVirtualX it was allowed to directly paint on canvas device
-/// All other kinds of backends and new paint mode for gVirtualX do not
-/// allow this and instead Modified()/Update() logic is used
-/// Old graphics mode kept here for backward compatibility, but will be removed in ROOT7
-
-Bool_t TCanvas::IsOldGraphics() const
-{
-   if (!fCanvasImp || !fCanvasImp->IsUsesVirtualX())
-      return kFALSE;
-
-   return gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2243,11 +2235,18 @@ void TCanvas::SetCanvasImp(TCanvasImp *imp)
    Bool_t was_web = IsWeb();
    Bool_t was_nox = fCanvasImp && !fCanvasImp->IsUsesVirtualX();
 
+   SafeDelete(fPainter);
+
    fCanvasImp = imp;
+
+   // set default values
+   fUseOldGraphics = kTRUE;
+   fUseDoubleBuffers = kTRUE;
 
    if (fCanvasImp) {
       if (fCanvasImp->IsWeb()) {
          // special handling for web canvas, need to be sync with possible apps
+         fUseOldGraphics = kFALSE;
          fCanvasID = fCanvasImp->InitWindow();
          fPixmapID = 0;
          fMother = this;
@@ -2255,6 +2254,7 @@ void TCanvas::SetCanvasImp(TCanvasImp *imp)
          if (!fCh) fCh = 600;
       } else {
          Init(fCanvasImp->IsUsesVirtualX());
+         CreatePainter();
          Build();
          ResizePad();
       }
@@ -2640,9 +2640,7 @@ void TCanvas::PerformUpdate()
    if (!IsBatch())
       FeedbackMode(kFALSE); // Goto double buffer mode
 
-   Bool_t withDoubleBuffer = fPainter->IsImplementDoubleBuffer();
-
-   if (withDoubleBuffer) {
+   if (fUseDoubleBuffers) {
       // update only modified pads
 
       Int_t need_rapaint = IsAnyNeedRepaint();
