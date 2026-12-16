@@ -507,17 +507,19 @@ public:
 
    bool hasGradient() const { return _hasGradient; }
    bool hasHessian() const { return _hasHessian; }
-   void gradient(double *out) const
+   void gradient(std::span<double> out) const
    {
+      checkOutputSize("gradient", out.size(), _params.size());
       updateGradientVarBuffer();
-      std::fill(out, out + _params.size(), 0.0);
-      _grad(_varBuffer.data(), _observables.data(), _xlArr.data(), out);
+      std::fill(out.begin(), out.end(), 0.0);
+      _grad(_varBuffer.data(), _observables.data(), _xlArr.data(), out.data());
    }
-   void hessian(double *out) const
+   void hessian(std::span<double> out) const
    {
+      checkOutputSize("hessian", out.size(), _params.size() * _params.size());
       updateGradientVarBuffer();
-      std::fill(out, out + _params.size() * _params.size(), 0.0);
-      _hessian(_varBuffer.data(), _observables.data(), _xlArr.data(), out);
+      std::fill(out.begin(), out.end(), 0.0);
+      _hessian(_varBuffer.data(), _observables.data(), _xlArr.data(), out.data());
    }
 
    void createGradient();
@@ -537,6 +539,16 @@ public:
    loadData(RooAbsData const &data, RooSimultaneous const *simPdf, std::string const &rangeName, bool skipZeroWeights);
 
 private:
+   static void checkOutputSize(const char *funcName, std::size_t size, std::size_t expected)
+   {
+      if (size != expected) {
+         std::stringstream ss;
+         ss << "RooEvaluatorWrapper::" << funcName << "(): the output has " << size << " entries instead of "
+            << expected;
+         throw std::invalid_argument(ss.str());
+      }
+   }
+
    void updateGradientVarBuffer() const;
 
    void buildFuncAndGradFunctors();
@@ -1106,7 +1118,7 @@ void RooEvaluatorWrapper::setUseGeneratedFunctionCode(bool flag)
       createFuncWrapper();
 }
 
-void RooEvaluatorWrapper::gradient(double *out) const
+void RooEvaluatorWrapper::gradient(std::span<double> out) const
 {
    if (!hasGradient()) {
       throw std::runtime_error("RooEvaluatorWrapper::gradient(): no gradient code, call "
@@ -1115,7 +1127,7 @@ void RooEvaluatorWrapper::gradient(double *out) const
    _funcWrapper->gradient(out);
 }
 
-void RooEvaluatorWrapper::hessian(double *out) const
+void RooEvaluatorWrapper::hessian(std::span<double> out) const
 {
    if (!hasHessian()) {
       throw std::runtime_error("RooEvaluatorWrapper::hessian(): no Hessian code, call "

@@ -125,7 +125,7 @@ TEST(RooONNXFunc, Basic_CodegenAD)
 
    std::vector<double> output_vec(10);
 
-   roo_final.gradient(output_vec.data());
+   roo_final.gradient(output_vec);
    roo_final.setUseGeneratedFunctionCode(true);
    // For debugging
    // roo_final.writeDebugMacro("codegen");
@@ -140,7 +140,7 @@ TEST(RooONNXFunc, Basic_CodegenAD)
       output_vec[i] = 0.;
    }
 
-   roo_final.gradient(output_vec.data());
+   roo_final.gradient(output_vec);
 
    for (int i = 0; i < 10; ++i) {
       EXPECT_NEAR(output_vec[i], refGrad[i], 1e-5);
@@ -174,7 +174,7 @@ TEST(RooONNXFunc, Basic_CodegenAD_2Tensors)
    const std::size_t nTotal = 10 + 5;
    std::vector<double> output_vec(nTotal);
 
-   roo_final.gradient(output_vec.data());
+   roo_final.gradient(output_vec);
    roo_final.setUseGeneratedFunctionCode(true);
 
    for (int i = 0; i < 10; ++i) {
@@ -190,7 +190,7 @@ TEST(RooONNXFunc, Basic_CodegenAD_2Tensors)
       output_vec[i] = 0.;
    }
 
-   roo_final.gradient(output_vec.data());
+   roo_final.gradient(output_vec);
 
    for (int i = 0; i < 10; ++i) {
       EXPECT_NEAR(output_vec[i], refGrad0[i], 1e-5);
@@ -217,7 +217,7 @@ void checkCodegenHessian(RooAbsReal &func, std::size_t n, double refVal, std::ve
    if (!refGrad.empty()) {
       roo_final.generateGradient();
       std::vector<double> grad(n);
-      roo_final.gradient(grad.data());
+      roo_final.gradient(grad);
       for (std::size_t i = 0; i < n; ++i) {
          EXPECT_NEAR(grad[i], refGrad[i], 1e-5);
       }
@@ -225,7 +225,7 @@ void checkCodegenHessian(RooAbsReal &func, std::size_t n, double refVal, std::ve
 
    roo_final.generateHessian();
    std::vector<double> hess(n * n);
-   roo_final.hessian(hess.data());
+   roo_final.hessian(hess);
    for (std::size_t i = 0; i < n * n; ++i) {
       EXPECT_NEAR(hess[i], refHess[i], 1e-5);
    }

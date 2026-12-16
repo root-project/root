@@ -1186,6 +1186,16 @@ void getRanges(RooAbsCollection const &coll, double *lower, double *upper, std::
    coll.getRanges({lower, n}, {upper, n}, rangeName);
 }
 
+void gradient(RooAbsReal const &func, double *out, std::size_t n)
+{
+   func.gradient({out, n});
+}
+
+void hessian(RooAbsReal const &func, double *out, std::size_t n)
+{
+   func.hessian({out, n});
+}
+
 } // namespace PySpan
 
 } // namespace Detail

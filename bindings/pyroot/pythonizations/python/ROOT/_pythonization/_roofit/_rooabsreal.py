@@ -12,7 +12,15 @@
 ################################################################################
 
 
-from ._utils import _kwargs_to_roocmdargs, cpp_signature, _pack_cmd_args
+import sys
+
+from ._utils import _data, _kwargs_to_roocmdargs, _pack_cmd_args, _span_helpers, cpp_signature
+
+
+def _is_numpy_array(obj):
+    # Without importing NumPy, which other arguments don't need
+    numpy = sys.modules.get("numpy")
+    return numpy is not None and isinstance(obj, numpy.ndarray)
 
 
 class RooAbsReal(object):
@@ -128,6 +136,19 @@ class RooAbsReal(object):
         out = self._chi2FitTo["RooLinkedList const&"](args[0], _pack_cmd_args(*args[1:], **kwargs))
         ROOT.SetOwnership(out, True)
         return out
+
+    # gradient() and hessian() can't be passed a NumPy array directly, see _span_helpers()
+    def gradient(self, out):
+        if _is_numpy_array(out):
+            _span_helpers().gradient(self, _data(out), out.size)
+        else:
+            self._gradient(out)
+
+    def hessian(self, out):
+        if _is_numpy_array(out):
+            _span_helpers().hessian(self, _data(out), out.size)
+        else:
+            self._hessian(out)
 
     def setEvalErrorLoggingMode(m):
 

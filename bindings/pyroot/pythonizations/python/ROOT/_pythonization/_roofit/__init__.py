@@ -216,6 +216,13 @@ def pythonize_roofit_class(klass, name):
     return
 
 
+@pythonization("RooEvaluatorWrapper", ns="RooFit::Experimental")
+def pythonize_evaluator_wrapper(klass):
+    # Its overrides would hide the pythonizations of RooAbsReal
+    klass.gradient = RooAbsReal.gradient
+    klass.hessian = RooAbsReal.hessian
+
+
 def pythonize_roofit_namespace(ns):
 
     for python_func in python_roofit_functions:

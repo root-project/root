@@ -132,6 +132,11 @@ value is still computed by the chosen evaluation backend. This makes the
 derivatives available to minimizers outside of ROOT. The interface is
 experimental and might change.
 
+`RooAbsReal::gradient()` and `RooAbsReal::hessian()` now take a
+`std::span<double>` instead of a `double *` for the output, and throw if it
+doesn't have the right size. Code that calls or overrides them has to be
+adapted. In Python, the output can still be a NumPy array.
+
 ### Timing output of `RooFit::MultiProcess`
 
 The experimental `RooFit::TimingAnalysis()` fit option now writes the timings

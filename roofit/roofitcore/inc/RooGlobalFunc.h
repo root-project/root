@@ -91,9 +91,9 @@ inline void writeCodegenDebugMacro(std::unique_ptr<RooAbsReal> const &absReal, s
 /// with automatic differentiation, so that RooAbsReal::gradient() can evaluate
 /// it. The function value is still computed like before.
 ///
-/// RooAbsReal::gradient() writes one entry for each parameter into its output
-/// array, in the order of `absReal.getParameters(nullptr, params, false)`. This
-/// includes the constant parameters.
+/// RooAbsReal::gradient() writes one entry for each parameter into its output,
+/// in the order of `absReal.getParameters(nullptr, params, false)`. This
+/// includes the constant parameters. The output must have exactly this size.
 ///
 /// \param absReal Function created with RooAbsPdf::createNLL() or RooAbsReal::createChi2().
 /// \throws std::invalid_argument if `absReal` was not created by one of these
@@ -102,8 +102,8 @@ inline void writeCodegenDebugMacro(std::unique_ptr<RooAbsReal> const &absReal, s
 void generateGradient(RooAbsReal &absReal);
 
 /// Like generateGradient(), but for the Hessian matrix, which
-/// RooAbsReal::hessian() evaluates. Its output array holds the full matrix,
-/// with one row and column for each parameter.
+/// RooAbsReal::hessian() evaluates. Its output holds the full matrix, with
+/// one row and column for each parameter.
 void generateHessian(RooAbsReal &absReal);
 
 } // Experimental
@@ -532,6 +532,8 @@ void getRealValues(RooAbsCollection const &coll, double *out, std::size_t n);
 void setRealValues(RooAbsCollection &coll, double const *values, std::size_t n);
 void getRanges(RooAbsCollection const &coll, double *lower, double *upper, std::size_t n,
                const char *rangeName = nullptr);
+void gradient(RooAbsReal const &func, double *out, std::size_t n);
+void hessian(RooAbsReal const &func, double *out, std::size_t n);
 
 } // namespace PySpan
 

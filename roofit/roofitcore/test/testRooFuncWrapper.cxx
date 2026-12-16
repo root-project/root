@@ -208,7 +208,7 @@ TEST_P(FactoryTest, NLLFit)
 
    // Get AD based derivative
    std::vector<double> dMyNLL(paramsMyNLL.size(), 0);
-   nllFunc->gradient(dMyNLL.data());
+   nllFunc->gradient(dMyNLL);
 
    // Check if derivatives are equal
    for (std::size_t i = 0; i < paramsMyNLL.size(); ++i) {
@@ -780,10 +780,10 @@ TEST(RooFuncWrapper, ExponentialGradientNearZeroSlope)
       slope.setVal(ref.slope);
       nll->getVal();
       double gradient = 0.;
-      nll->gradient(&gradient);
+      nll->gradient(std::span<double>{&gradient, 1});
       EXPECT_NEAR(gradient, ref.gradient, 1e-9) << "gradient at slope " << ref.slope;
       double hessian = 0.;
-      nll->hessian(&hessian);
+      nll->hessian(std::span<double>{&hessian, 1});
       EXPECT_NEAR(hessian, ref.hessian, 1e-9 * ref.hessian) << "Hessian at slope " << ref.slope;
    }
 }
@@ -818,20 +818,24 @@ TEST(RooFuncWrapper, GenerateGradientAndHessian)
 
    // Without generated code, there are no derivatives
    EXPECT_FALSE(nll->hasGradient());
-   EXPECT_THROW(nll->gradient(gradient.data()), std::runtime_error);
-   EXPECT_THROW(nll->hessian(hessian.data()), std::runtime_error);
+   EXPECT_THROW(nll->gradient(gradient), std::runtime_error);
+   EXPECT_THROW(nll->hessian(hessian), std::runtime_error);
 
    RooFit::Experimental::generateGradient(*nll);
    EXPECT_TRUE(nll->hasGradient());
    EXPECT_FALSE(nll->hasHessian());
-   EXPECT_THROW(nll->hessian(hessian.data()), std::runtime_error);
+   EXPECT_THROW(nll->hessian(hessian), std::runtime_error);
 
    RooFit::Experimental::generateHessian(*nll);
    EXPECT_TRUE(nll->hasHessian());
 
+   // The output needs to have the right size
+   EXPECT_THROW(nll->gradient(hessian), std::invalid_argument);
+   EXPECT_THROW(nll->hessian(gradient), std::invalid_argument);
+
    // The derivatives are in the order of the parameters
-   nll->gradient(gradient.data());
-   nll->hessian(hessian.data());
+   nll->gradient(gradient);
+   nll->hessian(hessian);
    const double eps = 1e-5;
    std::vector<double> gradientUp(n);
    std::vector<double> gradientDown(n);
@@ -841,9 +845,9 @@ TEST(RooFuncWrapper, GenerateGradientAndHessian)
 
       const double orig = param.getVal();
       param.setVal(orig + eps);
-      nll->gradient(gradientUp.data());
+      nll->gradient(gradientUp);
       param.setVal(orig - eps);
-      nll->gradient(gradientDown.data());
+      nll->gradient(gradientDown);
       param.setVal(orig);
       for (std::size_t j = 0; j < n; ++j) {
          EXPECT_NEAR(hessian[i + n * j], (gradientUp[j] - gradientDown[j]) / (2 * eps), 1e-6)
