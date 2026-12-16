@@ -87,6 +87,25 @@ inline void writeCodegenDebugMacro(std::unique_ptr<RooAbsReal> const &absReal, s
    return writeCodegenDebugMacro(*absReal, name);
 }
 
+/// Generate the code for the gradient of a likelihood or chi-square function
+/// with automatic differentiation, so that RooAbsReal::gradient() can evaluate
+/// it. The function value is still computed like before.
+///
+/// RooAbsReal::gradient() writes one entry for each parameter into its output
+/// array, in the order of `absReal.getParameters(nullptr, params, false)`. This
+/// includes the constant parameters.
+///
+/// \param absReal Function created with RooAbsPdf::createNLL() or RooAbsReal::createChi2().
+/// \throws std::invalid_argument if `absReal` was not created by one of these
+///         functions, and std::runtime_error if a component of the model
+///         doesn't support code generation or if ROOT was built without Clad.
+void generateGradient(RooAbsReal &absReal);
+
+/// Like generateGradient(), but for the Hessian matrix, which
+/// RooAbsReal::hessian() evaluates. Its output array holds the full matrix,
+/// with one row and column for each parameter.
+void generateHessian(RooAbsReal &absReal);
+
 } // Experimental
 
 std::string getBatchCompute();

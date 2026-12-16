@@ -787,3 +787,71 @@ TEST(RooFuncWrapper, ExponentialGradientNearZeroSlope)
       EXPECT_NEAR(hessian, ref.hessian, 1e-9 * ref.hessian) << "Hessian at slope " << ref.slope;
    }
 }
+
+// The derivatives of a likelihood that is evaluated with the default backend
+// are generated with the functions in RooFit::Experimental.
+TEST(RooFuncWrapper, GenerateGradientAndHessian)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl{RooFit::WARNING};
+
+   RooRealVar x{"x", "x", 0., -10., 10.};
+   RooRealVar mu{"mu", "mu", 1., -10., 10.};
+   RooRealVar sigma{"sigma", "sigma", 2., 0.1, 10.};
+   RooGaussian pdf{"gauss", "gauss", x, mu, sigma};
+
+   // No random data, to not change the random numbers of the other tests
+   RooArgSet observables{x};
+   RooDataSet data{"data", "data", observables};
+   for (int i = 0; i < 50; ++i) {
+      x.setVal(-4. + 0.2 * i);
+      data.add(observables);
+   }
+
+   std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data)};
+   RooArgSet params;
+   nll->getParameters(nullptr, params, /*stripDisconnected=*/false);
+   const std::size_t n = params.size();
+   ASSERT_EQ(n, 2u);
+
+   std::vector<double> gradient(n);
+   std::vector<double> hessian(n * n);
+
+   // Without generated code, there are no derivatives
+   EXPECT_FALSE(nll->hasGradient());
+   EXPECT_THROW(nll->gradient(gradient.data()), std::runtime_error);
+   EXPECT_THROW(nll->hessian(hessian.data()), std::runtime_error);
+
+   RooFit::Experimental::generateGradient(*nll);
+   EXPECT_TRUE(nll->hasGradient());
+   EXPECT_FALSE(nll->hasHessian());
+   EXPECT_THROW(nll->hessian(hessian.data()), std::runtime_error);
+
+   RooFit::Experimental::generateHessian(*nll);
+   EXPECT_TRUE(nll->hasHessian());
+
+   // The derivatives are in the order of the parameters
+   nll->gradient(gradient.data());
+   nll->hessian(hessian.data());
+   const double eps = 1e-5;
+   std::vector<double> gradientUp(n);
+   std::vector<double> gradientDown(n);
+   for (std::size_t i = 0; i < n; ++i) {
+      auto &param = static_cast<RooRealVar &>(*params[i]);
+      EXPECT_NEAR(gradient[i], getNumDerivative(*nll, param, RooArgSet{}, eps), 1e-6) << param.GetName();
+
+      const double orig = param.getVal();
+      param.setVal(orig + eps);
+      nll->gradient(gradientUp.data());
+      param.setVal(orig - eps);
+      nll->gradient(gradientDown.data());
+      param.setVal(orig);
+      for (std::size_t j = 0; j < n; ++j) {
+         EXPECT_NEAR(hessian[i + n * j], (gradientUp[j] - gradientDown[j]) / (2 * eps), 1e-6)
+            << param.GetName() << ", " << params[j]->GetName();
+      }
+   }
+
+   // Only functions from createNLL() or createChi2() are supported
+   EXPECT_THROW(RooFit::Experimental::generateGradient(mu), std::invalid_argument);
+   EXPECT_THROW(RooFit::Experimental::generateHessian(mu), std::invalid_argument);
+}
