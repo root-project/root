@@ -125,6 +125,7 @@ class RNTupleAttrSetReader final {
    std::unique_ptr<RNTupleReader> fReader;
    /// The reconstructed user model
    std::unique_ptr<ROOT::RNTupleModel> fUserModel;
+   std::vector<ROOT::RFieldBase *> fUserFields;
 
    RNTupleAttrSetReader(std::unique_ptr<RNTupleReader> reader, std::uint16_t vSchemaMajor);
 
