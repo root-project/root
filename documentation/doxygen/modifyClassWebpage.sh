@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Replace the original collaboration diagram in the doxygen webpages by the diagram of used libraries.
 
 HTMLPATH=$DOXYGEN_OUTPUT_DIRECTORY/html

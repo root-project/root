@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Run commands to generate notebooks, possibly in parallel.
 # List dependencies below as <tutorial> <tutorial it depends on>
 

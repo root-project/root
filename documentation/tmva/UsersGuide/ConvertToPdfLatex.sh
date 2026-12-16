@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # author Eckhard von Toerne (Bonn U.)
 # this script implements changes to tex files for migration to pdflatex
