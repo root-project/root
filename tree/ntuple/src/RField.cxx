@@ -46,7 +46,7 @@ void ROOT::RFieldZero::Attach(std::unique_ptr<RFieldBase> child)
    fSubfieldNames.insert(childName);
 }
 
-ROOT::RFieldZero::RFieldZero() : RFieldBase("", "", false /* isSimple */)
+ROOT::RFieldZero::RFieldZero() : RNAryField("", "")
 {
    fTraits |= kTraitExtensible;
 }
@@ -570,7 +570,7 @@ void ROOT::RField<std::string>::AcceptVisitor(ROOT::Detail::RFieldVisitor &visit
 //------------------------------------------------------------------------------
 
 ROOT::RRecordField::RRecordField(std::string_view name, const RRecordField &source)
-   : ROOT::RFieldBase(name, source.GetTypeName(), false /* isSimple */),
+   : ROOT::RNAryField(name, source.GetTypeName()),
      fMaxAlignment(source.fMaxAlignment),
      fSize(source.fSize),
      fOffsets(source.fOffsets)
@@ -582,7 +582,7 @@ ROOT::RRecordField::RRecordField(std::string_view name, const RRecordField &sour
 }
 
 ROOT::RRecordField::RRecordField(std::string_view fieldName, std::string_view typeName)
-   : ROOT::RFieldBase(fieldName, typeName, false /* isSimple */)
+   : ROOT::RNAryField(fieldName, typeName)
 {
 }
 
@@ -605,7 +605,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::Internal::CreateEmulatedVectorField(std:
 
 ROOT::RRecordField::RRecordField(std::string_view fieldName, std::vector<std::unique_ptr<RFieldBase>> itemFields,
                                  const ROOT::RFieldDescriptor *emulatedFrom)
-   : ROOT::RFieldBase(fieldName, emulatedFrom ? emulatedFrom->GetTypeName() : "", false /* isSimple */)
+   : ROOT::RNAryField(fieldName, emulatedFrom ? emulatedFrom->GetTypeName() : "")
 {
    AttachItemFields(std::move(itemFields));
    fTraits |= !!emulatedFrom * kTraitEmulatedField;
@@ -911,7 +911,7 @@ void ROOT::RBitsetField::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) con
 
 ROOT::RNullableField::RNullableField(std::string_view fieldName, const std::string &typePrefix,
                                      std::unique_ptr<RFieldBase> itemField)
-   : ROOT::RFieldBase(fieldName, typePrefix + "<" + itemField->GetTypeName() + ">", false /* isSimple */)
+   : ROOT::RUnaryField(fieldName, typePrefix + "<" + itemField->GetTypeName() + ">")
 {
    if (!itemField->GetTypeAlias().empty())
       SetTypeAlias(typePrefix + "<" + itemField->GetTypeAlias() + ">");
@@ -949,7 +949,7 @@ std::size_t ROOT::RNullableField::AppendNull()
 
 std::size_t ROOT::RNullableField::AppendValue(const void *from)
 {
-   auto nbytesItem = CallAppendOn(*fSubfields[0], from);
+   auto nbytesItem = CallAppendOn(*fSubfield, from);
    fNWritten++;
    fPrincipalColumn->ForWriting()->Append(&fNWritten);
    return sizeof(ROOT::Internal::RColumnIndex) + nbytesItem;
@@ -968,7 +968,7 @@ void ROOT::RNullableField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
    }
 
    if (fIsEvolvedFromInnerType)
-      fSubfields[0]->SetOnDiskId(GetOnDiskId());
+      fSubfield->SetOnDiskId(GetOnDiskId());
 }
 
 ROOT::RNTupleLocalIndex ROOT::RNullableField::GetItemIndex(ROOT::NTupleSize_t globalIndex)
@@ -1002,17 +1002,17 @@ struct PolymorphicClass {
 } // namespace
 
 ROOT::RUniquePtrField::RUniquePtrField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : RNullableField(fieldName, "std::unique_ptr", std::move(itemField)), fItemDeleter(GetDeleterOf(*fSubfields[0]))
+   : RNullableField(fieldName, "std::unique_ptr", std::move(itemField)), fItemDeleter(GetDeleterOf(*fSubfield))
 {
-   Internal::EnsureTypedChildField(*fSubfields[0], *this);
-   if (const auto *classField = dynamic_cast<const ROOT::RClassField *>(fSubfields[0].get())) {
+   Internal::EnsureTypedChildField(*fSubfield, *this);
+   if (const auto *classField = dynamic_cast<const ROOT::RClassField *>(fSubfield.get())) {
       fPolymorphicTypeInfo = classField->GetPolymorphicTypeInfo();
    }
 }
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RUniquePtrField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RUniquePtrField>(newName, std::move(newItemField));
 }
 
@@ -1026,7 +1026,7 @@ std::size_t ROOT::RUniquePtrField::AppendImpl(const void *from)
          // TIsAProxy. If one of them needs updating because of changes in C++, also check the other one.
          const std::type_info &t = typeid(*static_cast<const PolymorphicClass *>(obj));
          if (t != *fPolymorphicTypeInfo) {
-            std::string msg = "invalid dynamic type of object, expected " + fSubfields[0]->GetTypeName();
+            std::string msg = "invalid dynamic type of object, expected " + fSubfield->GetTypeName();
             int err = 0;
             char *demangled = TClassEdit::DemangleTypeIdName(t, err);
             if (!err) {
@@ -1057,7 +1057,7 @@ void *ROOT::RUniquePtrField::PrepareRead(void *to, bool hasOnDiskValue)
       fItemDeleter->operator()(valuePtr, false /* dtorOnly */);
       valuePtr = nullptr;
    } else if (!isValidValue && hasOnDiskValue) {
-      valuePtr = CallCreateObjectRawPtrOn(*fSubfields[0]);
+      valuePtr = CallCreateObjectRawPtrOn(*fSubfield);
       ptr->reset(reinterpret_cast<char *>(valuePtr));
    }
 
@@ -1073,9 +1073,9 @@ void ROOT::RUniquePtrField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void 
    auto valuePtr = PrepareRead(to, hasOnDiskValue);
    if (hasOnDiskValue) {
       if (fIsEvolvedFromInnerType) {
-         CallReadOn(*fSubfields[0], globalIndex, valuePtr);
+         CallReadOn(*fSubfield, globalIndex, valuePtr);
       } else {
-         CallReadOn(*fSubfields[0], itemIndex, valuePtr);
+         CallReadOn(*fSubfield, itemIndex, valuePtr);
       }
    }
 }
@@ -1091,7 +1091,7 @@ void ROOT::RUniquePtrField::ReadInClusterImpl(ROOT::RNTupleLocalIndex localIndex
    const bool hasOnDiskValue = itemIndex.GetIndexInCluster() != ROOT::kInvalidNTupleIndex;
    auto valuePtr = PrepareRead(to, hasOnDiskValue);
    if (hasOnDiskValue)
-      CallReadOn(*fSubfields[0], itemIndex, valuePtr);
+      CallReadOn(*fSubfield, itemIndex, valuePtr);
 }
 
 void ROOT::RUniquePtrField::RUniquePtrDeleter::operator()(void *objPtr, bool dtorOnly)
@@ -1106,7 +1106,7 @@ void ROOT::RUniquePtrField::RUniquePtrDeleter::operator()(void *objPtr, bool dto
 
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RUniquePtrField::GetDeleter() const
 {
-   return std::make_unique<RUniquePtrDeleter>(GetDeleterOf(*fSubfields[0]));
+   return std::make_unique<RUniquePtrDeleter>(GetDeleterOf(*fSubfield));
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RUniquePtrField::SplitValue(const RValue &value) const
@@ -1115,7 +1115,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RUniquePtrField::SplitValue(const RV
    auto valuePtr = value.GetPtr<void>();
    const auto &uniquePtr = *static_cast<std::unique_ptr<char> *>(valuePtr.get());
    if (uniquePtr) {
-      result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<void>(valuePtr, uniquePtr.get())));
+      result.emplace_back(fSubfield->BindValue(std::shared_ptr<void>(valuePtr, uniquePtr.get())));
    }
    return result;
 }
@@ -1123,16 +1123,16 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RUniquePtrField::SplitValue(const RV
 //------------------------------------------------------------------------------
 
 ROOT::ROptionalField::ROptionalField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : RNullableField(fieldName, "std::optional", std::move(itemField)), fItemDeleter(GetDeleterOf(*fSubfields[0]))
+   : RNullableField(fieldName, "std::optional", std::move(itemField)), fItemDeleter(GetDeleterOf(*fSubfield))
 {
-   Internal::EnsureTypedChildField(*fSubfields[0], *this);
-   if (fSubfields[0]->GetTraits() & kTraitTriviallyDestructible)
+   Internal::EnsureTypedChildField(*fSubfield, *this);
+   if (fSubfield->GetTraits() & kTraitTriviallyDestructible)
       fTraits |= kTraitTriviallyDestructible;
 }
 
 bool *ROOT::ROptionalField::GetEngagementPtr(void *optionalPtr) const
 {
-   return reinterpret_cast<bool *>(reinterpret_cast<unsigned char *>(optionalPtr) + fSubfields[0]->GetValueSize());
+   return reinterpret_cast<bool *>(reinterpret_cast<unsigned char *>(optionalPtr) + fSubfield->GetValueSize());
 }
 
 const bool *ROOT::ROptionalField::GetEngagementPtr(const void *optionalPtr) const
@@ -1142,7 +1142,7 @@ const bool *ROOT::ROptionalField::GetEngagementPtr(const void *optionalPtr) cons
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::ROptionalField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<ROptionalField>(newName, std::move(newItemField));
 }
 
@@ -1159,11 +1159,11 @@ void ROOT::ROptionalField::PrepareRead(void *to, bool hasOnDiskValue)
 {
    auto engagementPtr = GetEngagementPtr(to);
    if (hasOnDiskValue) {
-      if (!(*engagementPtr) && !(fSubfields[0]->GetTraits() & kTraitTriviallyConstructible))
-         CallConstructValueOn(*fSubfields[0], to);
+      if (!(*engagementPtr) && !(fSubfield->GetTraits() & kTraitTriviallyConstructible))
+         CallConstructValueOn(*fSubfield, to);
       *engagementPtr = true;
    } else {
-      if (*engagementPtr && !(fSubfields[0]->GetTraits() & kTraitTriviallyDestructible))
+      if (*engagementPtr && !(fSubfield->GetTraits() & kTraitTriviallyDestructible))
          fItemDeleter->operator()(to, true /* dtorOnly */);
       *engagementPtr = false;
    }
@@ -1178,9 +1178,9 @@ void ROOT::ROptionalField::ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *
    PrepareRead(to, hasOnDiskValue);
    if (hasOnDiskValue) {
       if (fIsEvolvedFromInnerType) {
-         CallReadOn(*fSubfields[0], globalIndex, to);
+         CallReadOn(*fSubfield, globalIndex, to);
       } else {
-         CallReadOn(*fSubfields[0], itemIndex, to);
+         CallReadOn(*fSubfield, itemIndex, to);
       }
    }
 }
@@ -1196,7 +1196,7 @@ void ROOT::ROptionalField::ReadInClusterImpl(ROOT::RNTupleLocalIndex localIndex,
    const bool hasOnDiskValue = itemIndex.GetIndexInCluster() != ROOT::kInvalidNTupleIndex;
    PrepareRead(to, hasOnDiskValue);
    if (hasOnDiskValue)
-      CallReadOn(*fSubfields[0], itemIndex, to);
+      CallReadOn(*fSubfield, itemIndex, to);
 }
 
 void ROOT::ROptionalField::ConstructValue(void *where) const
@@ -1217,8 +1217,8 @@ void ROOT::ROptionalField::ROptionalDeleter::operator()(void *objPtr, bool dtorO
 std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::ROptionalField::GetDeleter() const
 {
    return std::make_unique<ROptionalDeleter>(
-      (fSubfields[0]->GetTraits() & kTraitTriviallyDestructible) ? nullptr : GetDeleterOf(*fSubfields[0]),
-      fSubfields[0]->GetValueSize(), GetAlignment());
+      (fSubfield->GetTraits() & kTraitTriviallyDestructible) ? nullptr : GetDeleterOf(*fSubfield),
+      fSubfield->GetValueSize(), GetAlignment());
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::ROptionalField::SplitValue(const RValue &value) const
@@ -1226,7 +1226,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::ROptionalField::SplitValue(const RVa
    std::vector<RValue> result;
    const auto valuePtr = value.GetPtr<void>().get();
    if (*GetEngagementPtr(valuePtr)) {
-      result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), valuePtr)));
+      result.emplace_back(fSubfield->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), valuePtr)));
    }
    return result;
 }
@@ -1235,7 +1235,7 @@ size_t ROOT::ROptionalField::GetValueSize() const
 {
    const auto alignment = GetAlignment();
    // real size is the sum of the value size and the engagement boolean
-   const auto actualSize = fSubfields[0]->GetValueSize() + sizeof(bool);
+   const auto actualSize = fSubfield->GetValueSize() + sizeof(bool);
    auto padding = 0;
    if (alignment > 1) {
       auto remainder = actualSize % alignment;
@@ -1247,13 +1247,13 @@ size_t ROOT::ROptionalField::GetValueSize() const
 
 size_t ROOT::ROptionalField::GetAlignment() const
 {
-   return fSubfields[0]->GetAlignment();
+   return fSubfield->GetAlignment();
 }
 
 //------------------------------------------------------------------------------
 
 ROOT::RAtomicField::RAtomicField(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField)
-   : RFieldBase(fieldName, "std::atomic<" + itemField->GetTypeName() + ">", false /* isSimple */)
+   : RUnaryField(fieldName, "std::atomic<" + itemField->GetTypeName() + ">")
 {
    Internal::EnsureTypedChildField(*itemField, *this);
    if (itemField->GetTraits() & kTraitTriviallyConstructible)
@@ -1269,7 +1269,7 @@ ROOT::RAtomicField::RAtomicField(std::string_view fieldName, std::unique_ptr<RFi
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RAtomicField::CloneImpl(std::string_view newName) const
 {
-   auto newItemField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newItemField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::make_unique<RAtomicField>(newName, std::move(newItemField));
 }
 
@@ -1279,14 +1279,14 @@ void ROOT::RAtomicField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
    if (fieldDesc.GetTypeName().rfind("std::atomic<", 0) == 0) {
       EnsureMatchingOnDiskField(desc, kDiffTypeName).ThrowOnError();
    } else {
-      fSubfields[0]->SetOnDiskId(GetOnDiskId());
+      fSubfield->SetOnDiskId(GetOnDiskId());
    }
 }
 
 std::vector<ROOT::RFieldBase::RValue> ROOT::RAtomicField::SplitValue(const RValue &value) const
 {
    std::vector<RValue> result;
-   result.emplace_back(fSubfields[0]->BindValue(value.GetPtr<void>()));
+   result.emplace_back(fSubfield->BindValue(value.GetPtr<void>()));
    return result;
 }
 

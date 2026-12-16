@@ -24,16 +24,20 @@ struct RFieldBaseTest : public ROOT::RFieldBase {
          auto firstElementIdx = descGuard->GetColumnDescriptor(fPrincipalColumn->GetOnDiskId()).GetFirstElementIndex();
          return fnColumnElementIndexToEntry(firstElementIdx);
       }
-      if (!fSubfields.empty())
-         return static_cast<const RFieldBaseTest &>(*fSubfields[0]).GetFirstEntry();
-      R__ASSERT(false);
-      return 0;
+
+      return ROOT::kInvalidNTupleIndex;
    }
 };
 
 std::size_t GetFirstEntry(const RFieldBase &f)
 {
-   return static_cast<const RFieldBaseTest &>(f).GetFirstEntry();
+   auto result = static_cast<const RFieldBaseTest &>(f).GetFirstEntry();
+   if (result == ROOT::kInvalidNTupleIndex) {
+      auto subfields = f.GetConstSubfields();
+      R__ASSERT(!subfields.empty());
+      result = GetFirstEntry(*subfields[0]);
+   }
+   return result;
 }
 } // anonymous namespace
 

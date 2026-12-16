@@ -312,8 +312,8 @@ private:
    {
       fIsSimple = false;
       fIsArtificial = true;
-      for (auto &field : fSubfields) {
-         field->SetArtificial();
+      for (std::size_t i = 0; i < GetNSubfields(); ++i) {
+         GetSubfieldAt(i)->SetArtificial();
       }
    }
 
@@ -336,8 +336,6 @@ protected:
       kDiffNRepetitions = 0x10
    };
 
-   /// Collections and classes own subfields
-   std::vector<std::unique_ptr<RFieldBase>> fSubfields;
    /// Subfields point to their mother field
    RFieldBase *fParent = nullptr;
    /// All fields that have columns have a distinct main column. E.g., for simple fields (`float`, `int`, ...), the
@@ -555,6 +553,19 @@ protected:
    /// Add a new subfield to the list of nested fields. Throws an exception if childName is non-empty and the passed
    /// field has a different name.
    void Attach(std::unique_ptr<RFieldBase> child, std::string_view expectedChildName = "");
+   virtual std::size_t GetNSubfields() const { return 0; }
+   virtual void SetSubfieldAt(std::size_t /* idx */, std::unique_ptr<RFieldBase> /* child */) { R__ASSERT(false); }
+   virtual void AddSubfield(std::unique_ptr<RFieldBase> /* child */) { R__ASSERT(false); }
+   virtual RFieldBase *GetSubfieldAt(std::size_t /* idx */)
+   {
+      R__ASSERT(false);
+      return nullptr;
+   }
+   virtual const RFieldBase *GetSubfieldAt(std::size_t /* idx */) const
+   {
+      R__ASSERT(false);
+      return nullptr;
+   }
 
    /// Called by ConnectPageSource() before connecting; derived classes may override this as appropriate, e.g.
    /// for the application of I/O rules. In the process, the field at hand or its subfields may be marked as
@@ -729,6 +740,75 @@ public:
    virtual void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const;
 }; // class RFieldBase
 
+/// Base class for fields with exactly one subfield (such as enum, atomic, collections). We don't support/expect an
+/// empty fSubfield because all descendants set the subfield in their constructor.
+class RUnaryField : public RFieldBase {
+protected:
+   std::unique_ptr<RFieldBase> fSubfield;
+
+   std::size_t GetNSubfields() const final
+   {
+      R__ASSERT(fSubfield);
+      return 1;
+   }
+
+   void AddSubfield(std::unique_ptr<RFieldBase> child) final
+   {
+      R__ASSERT(!fSubfield);
+      R__ASSERT(child->GetParent() == this);
+      fSubfield = std::move(child);
+   }
+
+   void SetSubfieldAt(std::size_t idx, std::unique_ptr<RFieldBase> child)
+   {
+      R__ASSERT(idx == 0 && fSubfield);
+      R__ASSERT(child->GetParent() == this);
+      fSubfield = std::move(child);
+   }
+
+   RFieldBase *GetSubfieldAt(std::size_t idx) final
+   {
+      R__ASSERT(idx == 0 && fSubfield);
+      return fSubfield.get();
+   }
+
+   const RFieldBase *GetSubfieldAt(std::size_t idx) const final
+   {
+      R__ASSERT(idx == 0 && fSubfield);
+      return fSubfield.get();
+   }
+
+   RUnaryField(std::string_view name, std::string_view type) : RFieldBase(name, type, false /* isSimple */) {}
+};
+
+/// Base class for fields with a variable number of subfields (0..n), such as record and class.
+/// Note that the RSoAField descendant, in princple, could inherit from RUnaryField, but due to the RRuleField middle
+/// class ends up inheriting from RNAryField, a minor inefficiency.
+class RNAryField : public RFieldBase {
+protected:
+   std::vector<std::unique_ptr<RFieldBase>> fSubfields;
+
+   std::size_t GetNSubfields() const final { return fSubfields.size(); }
+
+   void AddSubfield(std::unique_ptr<RFieldBase> child) final
+   {
+      R__ASSERT(child->GetParent() == this);
+      fSubfields.emplace_back(std::move(child));
+   }
+
+   void SetSubfieldAt(std::size_t idx, std::unique_ptr<RFieldBase> child)
+   {
+      R__ASSERT(child->GetParent() == this);
+      fSubfields.at(idx) = std::move(child);
+   }
+
+   RFieldBase *GetSubfieldAt(std::size_t idx) final { return fSubfields.at(idx).get(); }
+
+   const RFieldBase *GetSubfieldAt(std::size_t idx) const final { return fSubfields.at(idx).get(); }
+
+   RNAryField(std::string_view name, std::string_view type) : RFieldBase(name, type, false /* isSimple */) {}
+};
+
 /// Iterates over the subtree of fields in depth-first search order
 template <bool IsConstT>
 class RFieldBase::RSchemaIteratorTemplate {
@@ -759,13 +839,13 @@ public:
    void Advance()
    {
       auto itr = fStack.rbegin();
-      if (!itr->fFieldPtr->fSubfields.empty()) {
-         fStack.emplace_back(Position(itr->fFieldPtr->fSubfields[0].get(), 0));
+      if (itr->fFieldPtr->GetNSubfields() > 0) {
+         fStack.emplace_back(Position(itr->fFieldPtr->GetSubfieldAt(0), 0));
          return;
       }
 
       unsigned int nextIdxInParent = ++(itr->fIdxInParent);
-      while (nextIdxInParent >= itr->fFieldPtr->fParent->fSubfields.size()) {
+      while (nextIdxInParent >= itr->fFieldPtr->fParent->GetNSubfields()) {
          if (fStack.size() == 1) {
             itr->fFieldPtr = itr->fFieldPtr->fParent;
             itr->fIdxInParent = -1;
@@ -775,7 +855,7 @@ public:
          itr = fStack.rbegin();
          nextIdxInParent = ++(itr->fIdxInParent);
       }
-      itr->fFieldPtr = itr->fFieldPtr->fParent->fSubfields[nextIdxInParent].get();
+      itr->fFieldPtr = itr->fFieldPtr->fParent->GetSubfieldAt(nextIdxInParent);
    }
 
    iterator operator++(int) /* postfix */

@@ -47,7 +47,7 @@ class RFieldVisitor;
 /// and GetFunctionDeleteTwoIterators().
 ///
 /// The collection proxy for a given class can be set via TClass::CopyCollectionProxy().
-class RProxiedCollectionField : public RFieldBase {
+class RProxiedCollectionField : public RUnaryField {
 protected:
    /// Allows for iterating over the elements of a proxied collection. RCollectionIterableOnce avoids an additional
    /// iterator copy (see TVirtualCollectionProxy::GetFunctionCopyIterator) and thus can only be iterated once.
