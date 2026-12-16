@@ -64,6 +64,11 @@ ROOT::RNTupleAttrSetReader::RNTupleAttrSetReader(std::unique_ptr<RNTupleReader> 
    std::stable_sort(fEntryRanges.begin(), fEntryRanges.end(),
                     [](const auto &a, const auto &b) { return a.first.GetStart() < b.first.GetStart(); });
 
+   // TODO(gparolini): find a way to avoid this const_cast
+   auto &metaModel = const_cast<ROOT::RNTupleModel &>(fReader->GetModel());
+   auto *userRootField = ROOT::Internal::GetFieldZeroOfModel(metaModel).GetMutableSubfields()[kMetaFieldIndex_UserData];
+   fUserFields = userRootField->GetMutableSubfields();
+
    R__LOG_INFO(ROOT::Internal::NTupleLog()) << "Loaded " << fEntryRanges.size() << " attribute entries.";
 }
 
@@ -74,30 +79,30 @@ const ROOT::RNTupleDescriptor &ROOT::RNTupleAttrSetReader::GetDescriptor() const
 
 ROOT::RNTupleAttrRange ROOT::RNTupleAttrSetReader::LoadEntry(ROOT::NTupleSize_t index, REntry &entry)
 {
+   if (R__unlikely(entry.GetModelId() != fUserModel->GetModelId()))
+      throw RException(R__FAIL("mismatch between entry and model"));
+
    // TODO(gparolini): find a way to avoid this const_cast
    auto &metaModel = const_cast<ROOT::RNTupleModel &>(fReader->GetModel());
    auto &metaEntry = metaModel.GetDefaultEntry();
 
-   if (R__unlikely(entry.GetModelId() != fUserModel->GetModelId()))
-      throw RException(R__FAIL("mismatch between entry and model"));
-
    // Load the meta fields
-   metaEntry.fValues[kMetaFieldIndex_RangeStart].Read(index);
-   metaEntry.fValues[kMetaFieldIndex_RangeLen].Read(index);
+   auto &rangeStartValue = metaEntry.fValues[kMetaFieldIndex_RangeStart];
+   auto &rangeLenValue = metaEntry.fValues[kMetaFieldIndex_RangeLen];
+   rangeStartValue.Read(index);
+   rangeLenValue.Read(index);
 
    // Load the user fields into `entry`
-   auto *userRootField = ROOT::Internal::GetFieldZeroOfModel(metaModel).GetMutableSubfields()[kMetaFieldIndex_UserData];
-   const auto userFields = userRootField->GetMutableSubfields();
-   assert(entry.fValues.size() == userFields.size());
-   for (std::size_t i = 0; i < userFields.size(); ++i) {
-      auto *field = userFields[i];
+   assert(entry.fValues.size() == fUserFields.size());
+   for (std::size_t i = 0; i < fUserFields.size(); ++i) {
+      auto *field = fUserFields[i];
       field->Read(index, entry.fValues[i].GetPtr<void>().get());
    }
 
-   auto pStart = metaEntry.fValues[kMetaFieldIndex_RangeStart].GetPtr<NTupleSize_t>();
-   auto pLen = metaEntry.fValues[kMetaFieldIndex_RangeLen].GetPtr<NTupleSize_t>();
+   const auto rangeStart = rangeStartValue.GetRef<ROOT::NTupleSize_t>();
+   const auto rangeLen = rangeLenValue.GetRef<NTupleSize_t>();
 
-   return RNTupleAttrRange::FromStartLength(*pStart, *pLen);
+   return RNTupleAttrRange::FromStartLength(rangeStart, rangeLen);
 }
 
 ROOT::RNTupleAttrRange ROOT::RNTupleAttrSetReader::LoadEntry(ROOT::NTupleSize_t index)
