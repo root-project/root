@@ -37,7 +37,7 @@ entry is used to write the user-provided fields.
 struct RNTupleAttrEntry {
    REntry &fMetaEntry;
    REntry &fScopedEntry;
-   ROOT::RNTupleModel &fMetaModel;
+   const std::vector<ROOT::RFieldBase *> &fUserFields;
 
    std::size_t Append();
    ROOT::DescriptorId_t GetModelId() const { return fMetaEntry.GetModelId(); }
@@ -157,6 +157,7 @@ class RNTupleAttrSetWriter final {
    const RNTupleFillContext *fMainFillContext = nullptr;
    /// The model that the user provided on creation. Used to create user-visible entries.
    std::unique_ptr<RNTupleModel> fUserModel;
+   std::vector<ROOT::RFieldBase *> fUserFields;
 
    // Cached values of the meta entry pointers.
    std::shared_ptr<ROOT::NTupleSize_t> fRangeStartPtr;

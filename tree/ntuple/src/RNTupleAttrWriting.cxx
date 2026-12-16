@@ -42,13 +42,10 @@ std::size_t ROOT::Internal::RNTupleAttrEntry::Append()
    bytesWritten += fMetaEntry.fValues[kMetaFieldIndex_RangeLen].Append();
 
    // Bind the user model's memory to the meta model's subfields
-   const auto &userFields = ROOT::Internal::GetFieldZeroOfModel(fMetaModel)
-                               .GetMutableSubfields()[kMetaFieldIndex_UserData]
-                               ->GetMutableSubfields();
-   assert(userFields.size() == fScopedEntry.fValues.size());
+   assert(fUserFields.size() == fScopedEntry.fValues.size());
    for (std::size_t i = 0; i < fScopedEntry.fValues.size(); ++i) {
       std::shared_ptr<void> userPtr = fScopedEntry.fValues[i].GetPtr<void>();
-      auto value = userFields[i]->BindValue(userPtr);
+      auto value = fUserFields[i]->BindValue(userPtr);
       bytesWritten += value.Append();
    }
    return bytesWritten;
@@ -106,6 +103,9 @@ ROOT::RNTupleAttrSetWriter::RNTupleAttrSetWriter(const RNTupleFillContext &mainF
      fRangeStartPtr(std::move(rangeStartPtr)),
      fRangeLenPtr(std::move(rangeLenPtr))
 {
+   fUserFields = ROOT::Internal::GetFieldZeroOfModel(*fFillContext.fModel)
+                    .GetMutableSubfields()[kMetaFieldIndex_UserData]
+                    ->GetMutableSubfields();
 }
 
 ROOT::RNTupleAttrPendingRange ROOT::RNTupleAttrSetWriter::BeginRange()
@@ -133,7 +133,7 @@ void ROOT::RNTupleAttrSetWriter::CommitRange(ROOT::RNTupleAttrPendingRange pendi
    R__ASSERT(end >= pendingRange.GetStart());
    *fRangeStartPtr = pendingRange.GetStart();
    *fRangeLenPtr = end - pendingRange.GetStart();
-   Internal::RNTupleAttrEntry pair{metaEntry, entry, *fFillContext.fModel};
+   Internal::RNTupleAttrEntry pair{metaEntry, entry, fUserFields};
    fFillContext.FillImpl(pair);
 }
 
