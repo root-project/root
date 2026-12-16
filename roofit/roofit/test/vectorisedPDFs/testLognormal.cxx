@@ -16,7 +16,11 @@
 
 #include "VectorisedPDFTests.h"
 
+#include "RooFit/Evaluator.h"
+#include "RooHelpers.h"
 #include "RooLognormal.h"
+
+#include <vector>
 
 class TestLognormal : public PDFTest {
 protected:
@@ -74,3 +78,35 @@ COMPARE_FIXED_VALUES_NORM_LOG(TestLognormalInMeanAndX, CompareFixedNormLog)
 FIT_TEST_SCALAR(TestLognormalInMeanAndX, RunScalar)
 FIT_TEST_BATCH(TestLognormalInMeanAndX, RunBatch)
 FIT_TEST_BATCH_VS_SCALAR(TestLognormalInMeanAndX, CompareBatchScalar)
+
+// The batched evaluation used to return NaN for x <= 0, while the scalar one returns zero.
+TEST(RooLognormal, BatchedEvaluationNonPositiveX)
+{
+   // The observable range intentionally includes non-positive values, which triggers a warning in the constructor.
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl{RooFit::ERROR};
+
+   const std::vector<double> xValues{-1., 0., 0.5, 1., 3.};
+
+   for (bool useStandardParametrization : {false, true}) {
+      // The unsafe k value is 1 in the default parametrization and 0 in the standard one.
+      RooRealVar x{"x", "x", -5., 5.};
+      RooRealVar m0{"m0", "m0", useStandardParametrization ? 0.5 : 2., 0.1, 10.};
+      RooRealVar k{"k", "k", useStandardParametrization ? 0.7 : 1.5, useStandardParametrization ? 0.1 : 1.1,
+                   useStandardParametrization ? 0.9 : 2.};
+      RooLognormal pdf{"pdf", "pdf", x, m0, k, useStandardParametrization};
+
+      RooFit::Evaluator evaluator{pdf};
+      evaluator.setInput("x", xValues, false);
+      const auto results = evaluator.run();
+      ASSERT_EQ(results.size(), xValues.size());
+
+      for (std::size_t i = 0; i < xValues.size(); ++i) {
+         x.setVal(xValues[i]);
+         EXPECT_NEAR(results[i], pdf.getVal(), 1e-12)
+            << "x = " << xValues[i] << ", standard = " << useStandardParametrization;
+         if (xValues[i] <= 0.) {
+            EXPECT_DOUBLE_EQ(results[i], 0.) << "x = " << xValues[i] << ", standard = " << useStandardParametrization;
+         }
+      }
+   }
+}
