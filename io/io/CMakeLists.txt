@@ -16,10 +16,6 @@ else ()
   set(rawfile_local_sources src/RRawFileUnix.cxx)
 endif ()
 
-if (uring)
-  list(APPEND rawfile_local_headers ROOT/RIoUring.hxx)
-endif ()
-
 ROOT_LINKER_LIBRARY(RIO
   src/InternalIOUtils.cxx
   src/RConcurrentHashColl.cxx
@@ -73,7 +69,13 @@ target_link_libraries(RIO PUBLIC ${ROOT_ATOMIC_LIBS})
 target_link_libraries(RIO PRIVATE nlohmann_json::nlohmann_json)
 
 if(uring)
-  target_link_libraries(RIO PUBLIC uring::uring)
+  target_link_libraries(RIO
+    # RIO itself always links it
+    PRIVATE uring::uring
+    # consumers in the build tree also get it,
+    # as per convention of headers being included "res/":
+    INTERFACE $<BUILD_INTERFACE:uring::uring>
+  )
 endif()
 
 # keep include directory for ROOT/RSha256.hxx private
