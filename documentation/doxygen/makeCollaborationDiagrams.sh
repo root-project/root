@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Scan libraries in ROOTSYS, and create a collaboration diagram for each. Put those in the
 # doxygen html directory to be picked up by the class overview pages.
 
