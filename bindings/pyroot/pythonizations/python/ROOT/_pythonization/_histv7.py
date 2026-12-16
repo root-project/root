@@ -1,4 +1,8 @@
+import enum
+
 from . import pythonization
+
+# Indexing
 
 
 def _is_RBinIndex(index):
@@ -213,13 +217,106 @@ def _setitem(self, index, value):
     self.SetBinContent(indices, value)
 
 
+# Plotting
+
+
+class Kind(str, enum.Enum):
+    COUNT = "COUNT"
+    MEAN = "MEAN"
+
+
+def _get_ptr(self, writable: bool = False):
+    import ROOT
+
+    ptr = ROOT.Experimental.Internal.GetPtr(self, writable)
+    shape = (self.GetTotalNBins(),)
+    if hasattr(ptr, "reshape"):
+        ptr.reshape(shape)
+    elif hasattr(ptr, "__reshape__"):
+        ptr.__reshape__(shape)
+        # TODO: CPPInstance should probably expose this information somehow...
+        ptr.__shape__ = shape
+    else:
+        raise ValueError("unable to reshape pointer")
+
+    return ptr
+
+
+def _get_shape(self):
+    return [axis.GetTotalNBins() for axis in self.GetAxes()]
+
+
+def _get_slices(self, flow: bool = False):
+    slices = [slice(None)] * self.GetNDimensions()
+
+    if not flow:
+        for i, axis in enumerate(self.GetAxes()):
+            fullRange = axis.GetFullRange()
+            start = 1 if fullRange.GetBegin().IsUnderflow() else None
+            stop = -1 if fullRange.GetEnd().IsInvalid() else None
+            slices[i] = slice(start, stop)
+
+    return tuple(slices)
+
+
+def _RBinWithError_to_array_float64(ptr):
+    import numpy as np
+
+    import ROOT
+
+    addr = ROOT.addressof(ptr)
+    # Each element has two 64-bit doubles.
+    dims = (2 * ptr.__shape__[0],)
+    ll = ROOT._cppyy.ll.bind_value("double[]", addr, dims)
+    return np.frombuffer(ll, dtype=np.float64)
+
+
+def _values(self, flow: bool = False, writable: bool = False):
+    import numpy as np
+
+    ptr = _get_ptr(self, writable)
+
+    # Prepare a 1-dimensional array from the pointer to bin contents.
+    if hasattr(ptr, "typecode"):
+        arr = np.frombuffer(ptr, dtype=ptr.typecode)
+    elif hasattr(type(ptr), "__cpp_name__"):
+        cpp = type(ptr).__cpp_name__
+        if cpp == "ROOT::Experimental::RBinWithError":
+            arr = _RBinWithError_to_array_float64(ptr)
+            # Select fSum, which is the first element of each pair.
+            arr = arr[::2]
+        else:
+            raise ValueError(f"could not convert bin content type: {cpp}")
+    else:
+        raise ValueError("could not convert bin content type")
+
+    # Reshape the array for multidimensional histograms.
+    arr = arr.reshape(_get_shape(self), order="C")
+    # Slice the array according to the flow argument
+    arr = arr[_get_slices(self, flow)]
+    # FIXME: the user can just overwrite this...
+    arr.setflags(write=writable)
+
+    return arr
+
+
 @pythonization("RHistEngine<", ns="ROOT::Experimental", is_prefix=True)
 def pythonize_engine(klass):
+    # Indexing
     klass.__getitem__ = _getitem
     klass.__setitem__ = _setitem
+
+    # Plotting
+    klass.kind = Kind.COUNT
+    klass.values = _values
 
 
 @pythonization("RHist<", ns="ROOT::Experimental", is_prefix=True)
 def pythonize_hist(klass):
+    # Indexing
     klass.__getitem__ = _getitem
     klass.__setitem__ = _setitem
+
+    # Plotting
+    klass.kind = Kind.COUNT
+    klass.values = _values

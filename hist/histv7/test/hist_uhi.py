@@ -1,12 +1,16 @@
 import platform
 import unittest
 
+import numpy as np
 import ROOT
 
 RBinIndex = ROOT.Experimental.RBinIndex
+RCategoricalAxis = ROOT.Experimental.RCategoricalAxis
 RHist = ROOT.Experimental.RHist
 RHistEngine = ROOT.Experimental.RHistEngine
 RRegularAxis = ROOT.Experimental.RRegularAxis
+RVariableBinAxis = ROOT.Experimental.RVariableBinAxis
+RWeight = ROOT.Experimental.RWeight
 
 
 class HistEngine_Indexing(unittest.TestCase):
@@ -244,3 +248,158 @@ class Hist_Indexing(unittest.TestCase):
 
         with self.assertRaises(IndexError):
             hist[0, 1] = 2
+
+
+class HistEngine_Plotting(unittest.TestCase):
+    def test_kind(self):
+        Bins = 20
+        engine = RHistEngine["int"](Bins, (0, Bins))
+        self.assertEqual(engine.kind, "COUNT")
+
+    def test_values(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        values = engine.values()
+        self.assertEqual(values.ndim, 1)
+        self.assertEqual(len(values), 20)
+        self.assertEqual(values.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        engine.Fill(0.5)
+        self.assertEqual(values[0], 1)
+
+        # Test with floating-point bin content type
+        engine = RHistEngine["double"](axis)
+        values = engine.values()
+        self.assertEqual(values.ndim, 1)
+        self.assertEqual(len(values), 20)
+        self.assertEqual(values.dtype, np.float64)
+
+        engine.Fill(0.5, RWeight(2.0))
+        self.assertEqual(values[0], 2.0)
+
+        # Test with special bin content type: should expose fSum
+        engine = RHistEngine["ROOT::Experimental::RBinWithError"](axis)
+        values = engine.values()
+        self.assertEqual(values.ndim, 1)
+        self.assertEqual(len(values), 20)
+        self.assertEqual(values.dtype, np.float64)
+
+        engine.Fill(0.5, RWeight(2.0))
+        self.assertEqual(values[0], 2.0)
+        # A possible error could be to have fSum2 behind...
+        self.assertEqual(values[1], 0.0)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        values = engine.values()
+        self.assertEqual(values.ndim, 2)
+        self.assertEqual(values.shape, (20, 20))
+        self.assertEqual(values.dtype, np.int32)
+
+    def test_values_flow(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        # (Re)test the default flow=False
+        values = engine.values(flow=False)
+        self.assertEqual(len(values), 20)
+
+        values = engine.values(flow=True)
+        self.assertEqual(len(values), 22)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        values = engine.values(flow=True)
+        self.assertEqual(values.shape, (22, 22))
+
+        # Test that the argument has no effect if flow bins are disabled
+        axis = RRegularAxis(Bins, (0, Bins), enableFlowBins=False)
+        engine = RHistEngine["int"](axis)
+        values = engine.values(flow=False)
+        self.assertEqual(len(values), 20)
+
+        values = engine.values(flow=True)
+        self.assertEqual(len(values), 20)
+
+        # Test with other axis types
+        bins = [i for i in range(0, Bins + 1)]
+        axis = RVariableBinAxis(bins)
+        engine = RHistEngine["int"](axis)
+        values = engine.values(flow=False)
+        self.assertEqual(len(values), 20)
+
+        values = engine.values(flow=True)
+        self.assertEqual(len(values), 22)
+
+        categories = ["a", "b", "c"]
+        axis = RCategoricalAxis(categories)
+        engine = RHistEngine["int"](axis)
+        values = engine.values(flow=False)
+        self.assertEqual(len(values), 3)
+
+        values = engine.values(flow=True)
+        self.assertEqual(len(values), 4)
+
+    def test_values_writable(self):
+        Bins = 20
+        engine = RHistEngine["int"](Bins, (0, Bins))
+
+        # Test the default values are not writable
+        values = engine.values()
+        # (NB: "writeable" is an alternative spelling that NumPy uses)
+        self.assertFalse(values.flags.writeable)
+        with self.assertRaises(ValueError):
+            values[...] = 1
+
+        # The user can request a writable array
+        values = engine.values(writable=True)
+        self.assertTrue(values.flags.writeable)
+        values[...] = 1
+        # The value is written back to the histogram
+        self.assertEqual(engine.GetBinContent(0), 1)
+
+
+class Hist_Plotting(unittest.TestCase):
+    def test_kind(self):
+        Bins = 20
+        hist = RHist["int"](Bins, (0, Bins))
+        self.assertEqual(hist.kind, "COUNT")
+
+    def test_values(self):
+        Bins = 20
+        hist = RHist["int"](Bins, (0, Bins))
+
+        values = hist.values()
+        self.assertEqual(values.ndim, 1)
+        self.assertEqual(len(values), 20)
+        self.assertEqual(values.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        hist.Fill(0.5)
+        self.assertEqual(hist.GetNEntries(), 1)
+        self.assertEqual(values[0], 1)
+
+    def test_values_writable(self):
+        Bins = 20
+        hist = RHist["int"](Bins, (0, Bins))
+
+        # Test the default values are not writeable
+        values = hist.values()
+        # (NB: "writeable" is an alternative spelling that NumPy uses)
+        self.assertFalse(values.flags.writeable)
+        self.assertFalse(hist.GetStats().IsTainted())
+        with self.assertRaises(ValueError):
+            values[...] = 1
+
+        # The user can request a writable array
+        values = hist.values(writable=True)
+        self.assertTrue(values.flags.writeable)
+        # The histogram statistics are now tainted
+        self.assertTrue(hist.GetStats().IsTainted())
+        values[...] = 1
+        # The value is written back to the histogram
+        self.assertEqual(hist.GetBinContent(0), 1)
