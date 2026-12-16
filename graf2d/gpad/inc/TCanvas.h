@@ -85,6 +85,9 @@ private:
 
    Bool_t   IsOldGraphics() const;
 
+   void     PerformUpdate();
+   void     PerformUpdateOld();
+
 protected:
    void     ExecuteEvent(Int_t event, Int_t px, Int_t py) override;
    //-- used by friend TThread class
