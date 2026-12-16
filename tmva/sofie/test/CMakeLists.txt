@@ -162,7 +162,10 @@ endif()
 
 
 # Any features that link against libpython are disabled if built with tpython=OFF
-if (tpython AND ROOT_KERAS_FOUND AND BLAS_FOUND)
+# if (tpython AND ROOT_KERAS_FOUND AND BLAS_FOUND)
+# Keras parser tests are permanently disabled, because they don't work anymore
+# with TensorFlow 2.22, and anyway don't exist anymore in ROOT 6.42.
+if (FALSE)
 
    configure_file(generateKerasModels.py generateKerasModels.py COPYONLY)
    configure_file(scale_by_2_op.hxx scale_by_2_op.hxx COPYONLY)

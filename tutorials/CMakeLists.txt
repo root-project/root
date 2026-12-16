@@ -367,7 +367,10 @@ else()
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_RSofieReader.C)
   endif()
   # These SOFIE tutorials take models trained via PyMVA-PyKeras as input
-  if (NOT tmva-sofie OR NOT ROOT_KERAS_FOUND)
+  # if (NOT tmva-sofie OR NOT ROOT_KERAS_FOUND)
+  # Keras parser tests are permanently disabled, because they don't work anymore
+  # with TensorFlow 2.22, and anyway don't exist anymore in ROOT 6.42.
+  if (TRUE)
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_Keras.py)
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_Models.py)
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_Keras_HiggsModel.py)
