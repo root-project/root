@@ -115,6 +115,8 @@ set(HEADER_OUTPUT_PATH ${CMAKE_BINARY_DIR}/include)
 
 #---Set the ROOT version--------------------------------------------------------------------
 include(cmake/modules/SetROOTVersion.cmake)
+# The version is read from this header at configure time
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/core/foundation/inc/ROOT/RVersion.hxx)
 
 message(STATUS "Building ROOT version ${ROOT_FULL_VERSION}")
 
