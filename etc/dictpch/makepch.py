@@ -8,6 +8,10 @@
 # $2: cxxflags (optional; required if extra headers are supplied)
 # $3: extra headers to be included in the PCH (optional)
 #
+# --wheel: build the PCH of an installed ROOT wheel. root-build-dir is the
+# directory that contains this script's etc/dictpch/, the current directory is
+# only used for the temporary files of rootcling.
+#
 # exit code 1 for invocation errors; else exit code of rootcling invocation.
 #
 # Copyright (c) 2014 Rene Brun and Fons Rademakers
@@ -23,7 +27,7 @@ import shutil
 
 #-------------------------------------------------------------------------------
 def getArgs():
-   argv = sys.argv
+   argv = [arg for arg in sys.argv if arg != "--wheel"]
    argc = len(argv)
    if argc < 2:
       print("ERROR: too few arguments specified!")
@@ -55,6 +59,10 @@ def makepch():
    """
    rootdir = "."
    cfgdir = os.path.join("etc","dictpch")
+   wheelMode = "--wheel" in sys.argv
+   if wheelMode:
+      rootdir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+      cfgdir = os.path.join(rootdir,"etc","dictpch")
    allheadersFilename = os.path.join(cfgdir,"allHeaders.h")
    alllinkdefsFilename = os.path.join(cfgdir,"allLinkDefs.h")
    cppflagsFilename = os.path.join(cfgdir,"allCppflags.txt")
@@ -92,6 +100,10 @@ def makepch():
                  cppFlags]
 
    cppflagsList.append(extraCppflags)
+
+   if wheelMode:
+      # allLinkDefs.h includes the linkdefs as "etc/dictpch/..."
+      cppflagsList.append("-I%s" %rootdir)
 
    allCppFlags = " ".join(cppflagsList)
 

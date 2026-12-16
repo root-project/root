@@ -18,6 +18,7 @@ import types
 from importlib.machinery import ModuleSpec
 
 from . import _asan  # noqa: F401  # imported for side effects for setup specific to AddressSanitizer environments
+from . import _pch  # noqa: F401  # imported for side effects: builds the precompiled header that the wheels do not contain
 from ._facade import ROOTFacade
 from ._python_version import _root_python_version
 

@@ -45,6 +45,8 @@ wheel.packages = [
 cmake.args = [
 	"-GNinja", 
 ]
+# The precompiled header is built on the user's machine on first use, see ROOT/_pch.py
+wheel.exclude = ["ROOT/etc/allDict.cxx.pch"]
 
 [tool.scikit-build.cmake.define]
 # CMake install directories
