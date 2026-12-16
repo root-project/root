@@ -94,13 +94,6 @@ public:
    /// bit size per type.
    static std::pair<std::uint16_t, std::uint16_t> GetValidBitRange(ROOT::ENTupleColumnType type);
 
-   /// Derived, typed classes tell whether the on-storage layout is bitwise identical to the memory layout
-   virtual bool IsMappable() const
-   {
-      R__ASSERT(false);
-      return false;
-   }
-
    virtual void SetBitsOnStorage(std::size_t bitsOnStorage)
    {
       if (bitsOnStorage != fBitsOnStorage)
@@ -124,6 +117,8 @@ public:
       std::memcpy(destination, source, count);
    }
 
+   /// Derived, typed classes tell whether the on-storage layout is bitwise identical to the memory layout
+   virtual bool IsMappable() const = 0;
    std::size_t GetSize() const { return fSize; }
    std::size_t GetBitsOnStorage() const { return fBitsOnStorage; }
    std::optional<std::pair<double, double>> GetValueRange() const { return fValueRange; }
