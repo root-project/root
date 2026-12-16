@@ -198,7 +198,7 @@ std::string BuildMapTypeName(ROOT::RMapField::EMapType mapType, const ROOT::RFie
 } // anonymous namespace
 
 ROOT::RRuleField::RRuleField(std::string_view fieldName, std::string_view typeName, TClass *classp)
-   : RFieldBase(fieldName, typeName, false /* isSimple */), fClass(classp)
+   : RNAryField(fieldName, typeName), fClass(classp)
 {
 }
 
@@ -1190,7 +1190,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumNa
 }
 
 ROOT::REnumField::REnumField(std::string_view fieldName, TEnum *enump)
-   : ROOT::RFieldBase(fieldName, GetRenormalizedTypeName(enump->GetQualifiedName()), false /* isSimple */)
+   : ROOT::RUnaryField(fieldName, GetRenormalizedTypeName(enump->GetQualifiedName()))
 {
    // Avoid accidentally supporting std types through TEnum.
    if (enump->Property() & kIsDefinedInStd) {
@@ -1217,7 +1217,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, TEnum *enump)
 
 ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumName,
                              std::unique_ptr<RFieldBase> intField)
-   : ROOT::RFieldBase(fieldName, enumName, false /* isSimple */)
+   : ROOT::RUnaryField(fieldName, enumName)
 {
    Attach(std::move(intField));
    fTraits |= kTraitTriviallyConstructible | kTraitTriviallyDestructible;
@@ -1225,7 +1225,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view enumNa
 
 ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view emulatedFromType,
                              std::string_view underlyingIntType)
-   : ROOT::RFieldBase(fieldName, emulatedFromType, false /* isSimple */)
+   : ROOT::RUnaryField(fieldName, emulatedFromType)
 {
    auto intField = Create("_0", std::string(underlyingIntType)).Unwrap();
    Attach(std::move(intField));
@@ -1234,7 +1234,7 @@ ROOT::REnumField::REnumField(std::string_view fieldName, std::string_view emulat
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::REnumField::CloneImpl(std::string_view newName) const
 {
-   auto newIntField = fSubfields[0]->Clone(fSubfields[0]->GetFieldName());
+   auto newIntField = fSubfield->Clone(fSubfield->GetFieldName());
    return std::unique_ptr<REnumField>(new REnumField(newName, GetTypeName(), std::move(newIntField)));
 }
 
@@ -1247,7 +1247,7 @@ void ROOT::REnumField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
 std::vector<ROOT::RFieldBase::RValue> ROOT::REnumField::SplitValue(const RValue &value) const
 {
    std::vector<RValue> result;
-   result.emplace_back(fSubfields[0]->BindValue(value.GetPtr<void>()));
+   result.emplace_back(fSubfield->BindValue(value.GetPtr<void>()));
    return result;
 }
 
@@ -1331,7 +1331,7 @@ ROOT::RProxiedCollectionField::RCollectionIterableOnce::GetIteratorFuncs(TVirtua
 }
 
 ROOT::RProxiedCollectionField::RProxiedCollectionField(std::string_view fieldName, TClass *classp)
-   : RFieldBase(fieldName, GetRenormalizedTypeName(classp->GetName()), false /* isSimple */), fNWritten(0)
+   : RUnaryField(fieldName, GetRenormalizedTypeName(classp->GetName())), fNWritten(0)
 {
    if (!classp->GetCollectionProxy())
       throw RException(R__FAIL(std::string(classp->GetName()) + " has no associated collection proxy"));
@@ -1404,7 +1404,7 @@ std::unique_ptr<ROOT::RFieldBase> ROOT::RProxiedCollectionField::CloneImpl(std::
    auto clone =
       std::unique_ptr<RProxiedCollectionField>(new RProxiedCollectionField(newName, fProxy->GetCollectionClass()));
    clone->fItemSize = fItemSize;
-   clone->Attach(fSubfields[0]->Clone(fSubfields[0]->GetFieldName()));
+   clone->Attach(fSubfield->Clone(fSubfield->GetFieldName()));
    return clone;
 }
 
@@ -1415,7 +1415,7 @@ std::size_t ROOT::RProxiedCollectionField::AppendImpl(const void *from)
    TVirtualCollectionProxy::TPushPop RAII(fProxy.get(), const_cast<void *>(from));
    for (auto ptr : RCollectionIterableOnce{const_cast<void *>(from), fIFuncsWrite, fProxy.get(),
                                            (fCollectionType == kSTLvector ? fItemSize : 0U)}) {
-      nbytes += CallAppendOn(*fSubfields[0], ptr);
+      nbytes += CallAppendOn(*fSubfield, ptr);
       count++;
    }
 
@@ -1437,7 +1437,7 @@ void ROOT::RProxiedCollectionField::ReadGlobalImpl(ROOT::NTupleSize_t globalInde
    unsigned i = 0;
    for (auto elementPtr : RCollectionIterableOnce{obj, fIFuncsRead, fProxy.get(),
                                                   (fCollectionType == kSTLvector || obj != to ? fItemSize : 0U)}) {
-      CallReadOn(*fSubfields[0], collectionStart + (i++), elementPtr);
+      CallReadOn(*fSubfield, collectionStart + (i++), elementPtr);
    }
    if (obj != to)
       fProxy->Commit(obj);
@@ -1477,7 +1477,7 @@ std::unique_ptr<ROOT::RFieldBase::RDeleter> ROOT::RProxiedCollectionField::GetDe
 {
    if (fProperties & TVirtualCollectionProxy::kNeedDelete) {
       std::size_t itemSize = fCollectionType == kSTLvector ? fItemSize : 0U;
-      return std::make_unique<RProxiedCollectionDeleter>(fProxy, GetDeleterOf(*fSubfields[0]), itemSize);
+      return std::make_unique<RProxiedCollectionDeleter>(fProxy, GetDeleterOf(*fSubfield), itemSize);
    }
    return std::make_unique<RProxiedCollectionDeleter>(fProxy);
 }
@@ -1517,7 +1517,7 @@ std::vector<ROOT::RFieldBase::RValue> ROOT::RProxiedCollectionField::SplitValue(
    TVirtualCollectionProxy::TPushPop RAII(fProxy.get(), valueRawPtr);
    for (auto ptr : RCollectionIterableOnce{valueRawPtr, fIFuncsWrite, fProxy.get(),
                                            (fCollectionType == kSTLvector ? fItemSize : 0U)}) {
-      result.emplace_back(fSubfields[0]->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), ptr)));
+      result.emplace_back(fSubfield->BindValue(std::shared_ptr<void>(value.GetPtr<void>(), ptr)));
    }
    return result;
 }
@@ -1558,7 +1558,7 @@ ROOT::RMapField::RMapField(std::string_view fieldName, EMapType mapType, std::un
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RMapField::CloneImpl(std::string_view newName) const
 {
-   return std::make_unique<RMapField>(newName, fMapType, fSubfields[0]->Clone(fSubfields[0]->GetFieldName()));
+   return std::make_unique<RMapField>(newName, fMapType, fSubfield->Clone(fSubfield->GetFieldName()));
 }
 
 void ROOT::RMapField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
@@ -1593,7 +1593,7 @@ ROOT::RSetField::RSetField(std::string_view fieldName, ESetType setType, std::un
 
 std::unique_ptr<ROOT::RFieldBase> ROOT::RSetField::CloneImpl(std::string_view newName) const
 {
-   return std::make_unique<RSetField>(newName, fSetType, fSubfields[0]->Clone(fSubfields[0]->GetFieldName()));
+   return std::make_unique<RSetField>(newName, fSetType, fSubfield->Clone(fSubfield->GetFieldName()));
 }
 
 void ROOT::RSetField::ReconcileOnDiskField(const RNTupleDescriptor &desc)
@@ -1788,14 +1788,14 @@ std::size_t ROOT::RField<TObject>::GetOffsetOfMember(const char *name)
 }
 
 ROOT::RField<TObject>::RField(std::string_view fieldName, const RField<TObject> &source)
-   : ROOT::RFieldBase(fieldName, "TObject", false /* isSimple */)
+   : ROOT::RNAryField(fieldName, "TObject")
 {
    fTraits |= kTraitTypeChecksum;
    Attach(source.GetConstSubfields()[0]->Clone("fUniqueID"));
    Attach(source.GetConstSubfields()[1]->Clone("fBits"));
 }
 
-ROOT::RField<TObject>::RField(std::string_view fieldName) : ROOT::RFieldBase(fieldName, "TObject", false /* isSimple */)
+ROOT::RField<TObject>::RField(std::string_view fieldName) : ROOT::RNAryField(fieldName, "TObject")
 {
    assert(TObject::Class()->GetClassVersion() == 1);
 
@@ -1985,7 +1985,7 @@ struct RVariantTag {
 } // anonymous namespace
 
 ROOT::RVariantField::RVariantField(std::string_view name, const RVariantField &source)
-   : ROOT::RFieldBase(name, source.GetTypeName(), false /* isSimple */),
+   : ROOT::RNAryField(name, source.GetTypeName()),
      fMaxItemSize(source.fMaxItemSize),
      fMaxAlignment(source.fMaxAlignment),
      fTagOffset(source.fTagOffset),
@@ -1998,8 +1998,7 @@ ROOT::RVariantField::RVariantField(std::string_view name, const RVariantField &s
 }
 
 ROOT::RVariantField::RVariantField(std::string_view fieldName, std::vector<std::unique_ptr<RFieldBase>> itemFields)
-   : ROOT::RFieldBase(fieldName, "std::variant<" + GetTypeList(itemFields, false /* useTypeAliases */) + ">",
-                      false /* isSimple */)
+   : ROOT::RNAryField(fieldName, "std::variant<" + GetTypeList(itemFields, false /* useTypeAliases */) + ">")
 {
    for (const auto &f : itemFields) {
       Internal::EnsureTypedChildField(*f, *this);

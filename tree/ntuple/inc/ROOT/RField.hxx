@@ -55,7 +55,7 @@ void SetAllowFieldSubstitutions(RFieldZero &fieldZero, bool val);
 
 /// The container field for an ntuple model, which itself has no physical representation.
 /// Therefore, the zero field must not be connected to a page source or sink.
-class RFieldZero final : public RFieldBase {
+class RFieldZero final : public RNAryField {
    friend void ROOT::Internal::SetAllowFieldSubstitutions(RFieldZero &, bool);
 
    /// If field substitutions are allowed, upon connecting to a page source the field hierarchy will replace created
@@ -134,7 +134,7 @@ public:
 }; // RInvalidField
 
 /// Base class for fields that are subject to I/O customization rules. Used by the class field and the SoA field.
-class RRuleField : public RFieldBase {
+class RRuleField : public RNAryField {
 protected:
    // The read rule function receives a pointer to the in-memory object
    using RuleFunc_t = std::function<void(void *)>;
@@ -318,7 +318,7 @@ std::unique_ptr<RFieldBase> CreateEmulatedEnumField(std::string_view fieldName, 
 }
 
 /// The field for an unscoped or scoped enum with dictionary
-class REnumField : public RFieldBase {
+class REnumField : public RUnaryField {
    friend std::unique_ptr<RFieldBase> Internal::CreateEmulatedEnumField(std::string_view fieldName,
                                                                         std::string_view emulatedFromType,
                                                                         std::string_view underlyingIntType);
@@ -333,11 +333,11 @@ private:
 protected:
    std::unique_ptr<RFieldBase> CloneImpl(std::string_view newName) const final;
 
-   void ConstructValue(void *where) const final { CallConstructValueOn(*fSubfields[0], where); }
+   void ConstructValue(void *where) const final { CallConstructValueOn(*fSubfield, where); }
 
-   std::size_t AppendImpl(const void *from) final { return CallAppendOn(*fSubfields[0], from); }
-   void ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to) final { CallReadOn(*fSubfields[0], globalIndex, to); }
-   void ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to) final { CallReadOn(*fSubfields[0], localIndex, to); }
+   std::size_t AppendImpl(const void *from) final { return CallAppendOn(*fSubfield, from); }
+   void ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to) final { CallReadOn(*fSubfield, globalIndex, to); }
+   void ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to) final { CallReadOn(*fSubfield, localIndex, to); }
 
    void ReconcileOnDiskField(const RNTupleDescriptor &desc) final;
 
@@ -348,8 +348,8 @@ public:
    ~REnumField() override = default;
 
    std::vector<RValue> SplitValue(const RValue &value) const final;
-   size_t GetValueSize() const final { return fSubfields[0]->GetValueSize(); }
-   size_t GetAlignment() const final { return fSubfields[0]->GetAlignment(); }
+   size_t GetValueSize() const final { return fSubfield->GetValueSize(); }
+   size_t GetAlignment() const final { return fSubfield->GetAlignment(); }
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 };
 
@@ -550,7 +550,7 @@ public:
 
 /// TObject requires special handling of the fBits and fUniqueID members
 template <>
-class RField<TObject> final : public RFieldBase {
+class RField<TObject> final : public RNAryField {
    static std::size_t GetOffsetOfMember(const char *name);
    static std::size_t GetOffsetUniqueID() { return GetOffsetOfMember("fUniqueID"); }
    static std::size_t GetOffsetBits() { return GetOffsetOfMember("fBits"); }
