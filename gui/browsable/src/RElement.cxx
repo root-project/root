@@ -15,6 +15,7 @@
 #include "TBufferJSON.h"
 
 #include <algorithm>
+#include <charconv>
 
 using namespace ROOT::Browsable;
 using namespace std::string_literals;
@@ -176,13 +177,20 @@ std::string RElement::GetPathAsString(const RElementPath_t &path)
 /// Extract index from name
 /// Index coded by client with `###<indx>$$$` suffix
 /// Such coding used by browser to identify element by index
+/// When the text between `###` and `$$$` is not a non-negative integer,
+/// returns -1 and leaves the name unchanged, as the client does.
 
 int RElement::ExtractItemIndex(std::string &name)
 {
    auto p1 = name.rfind("###"), p2 = name.rfind("$$$");
    if ((p1 == std::string::npos) || (p2 == std::string::npos) || (p1 >= p2) || (p2 != name.length()-3)) return -1;
 
-   int indx = std::stoi(name.substr(p1+3,p2-p1-3));
+   int indx = -1;
+   const char *beg = name.data() + p1 + 3, *end = name.data() + p2;
+   auto res = std::from_chars(beg, end, indx);
+   if ((beg == end) || (res.ec != std::errc()) || (res.ptr != end) || (indx < 0))
+      return -1;
+
    name.resize(p1);
    return indx;
 }
