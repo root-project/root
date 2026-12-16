@@ -20,6 +20,7 @@ endif()
 ROOT_ADD_GTEST(testVectorizedPDFs
     testAddPdf.cxx
     testArgusBG.cxx
+    testBMixDecay.cxx
     testBernstein.cxx
     testBifurGauss.cxx
     testBreitWigner.cxx
