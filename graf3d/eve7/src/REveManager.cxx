@@ -1054,8 +1054,9 @@ void REveManager::WindowData(unsigned connid, const std::string &arg)
       return;
    }
 
-   // A message that is not a MIR is reported and dropped. FromJSON() throws on
-   // malformed text and on a missing key, and returns nullptr on a wrong _typename.
+   // A message that is not a MIR is reported and dropped. FromJSON() throws on a
+   // missing key and on a value of a wrong type, and returns nullptr on malformed
+   // text and on a wrong _typename.
    std::unique_ptr<MIR> mir;
    try {
       mir = TBufferJSON::FromJSON<MIR>(arg);
