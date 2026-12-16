@@ -137,6 +137,9 @@ experimental and might change.
 doesn't have the right size. Code that calls or overrides them has to be
 adapted. In Python, the output can still be a NumPy array.
 
+The new tutorial `rf621_scipy_minimization.py` uses these functions and the
+ones of `RooAbsCollection` above to minimize likelihoods with SciPy.
+
 ### Timing output of `RooFit::MultiProcess`
 
 The experimental `RooFit::TimingAnalysis()` fit option now writes the timings
