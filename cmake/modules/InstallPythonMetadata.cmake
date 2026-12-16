@@ -12,6 +12,14 @@ if(NOT _wheel_build AND pyroot AND Python3_FOUND)
     set(DISTINFO_INSTALL_DIR "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
   endif()
 
+  # An incremental build after a version change would otherwise keep the old version's metadata
+  file(GLOB _distinfo_dirs RELATIVE "${DISTINFO_INSTALL_DIR}" "${DISTINFO_INSTALL_DIR}/root-*.dist-info")
+  foreach(_distinfo_dir IN LISTS _distinfo_dirs)
+    if(NOT _distinfo_dir STREQUAL "root-${ROOT_VERSION}.dist-info")
+      file(REMOVE_RECURSE "${DISTINFO_INSTALL_DIR}/${_distinfo_dir}")
+    endif()
+  endforeach()
+
   configure_file("${CMAKE_SOURCE_DIR}/config/METADATA.in" "${DISTINFO_INSTALL_DIR}/root-${ROOT_VERSION}.dist-info/METADATA" @ONLY NEWLINE_STYLE UNIX)
   file(WRITE "${DISTINFO_INSTALL_DIR}/root-${ROOT_VERSION}.dist-info/INSTALLER" "CMake")
   install(DIRECTORY "${DISTINFO_INSTALL_DIR}/root-${ROOT_VERSION}.dist-info" DESTINATION "${CMAKE_INSTALL_PYTHONDIR}")

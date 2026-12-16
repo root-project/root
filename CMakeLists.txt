@@ -545,6 +545,7 @@ install(
    PATTERN "python*" EXCLUDE
    PATTERN "cmake" EXCLUDE
    PATTERN "pkgconfig" EXCLUDE
+   PATTERN "*.dist-info" EXCLUDE
 )
 
 # modules.idx
