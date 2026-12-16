@@ -2915,7 +2915,7 @@ void TCling::InspectMembers(TMemberInspector& insp, const void* obj,
    //          cl->GetName());
    // }
    if (cl->Size() != recLayout.getSize().getQuantity()) {
-      Error("InspectMembers","TClass and cling disagree on the size of the class %s, respectively %d %lld\n",
+      Error("InspectMembers","TClass and cling disagree on the size of the class %s, respectively %lld %lld\n",
             cl->GetName(),cl->Size(),(Long64_t)recLayout.getSize().getQuantity());
    }
 
@@ -8603,7 +8603,7 @@ void* TCling::ClassInfo_New(ClassInfo_t* cinfo) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n) const
+void* TCling::ClassInfo_New(ClassInfo_t* cinfo, Long64_t n) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->New(n,*fNormalizedCtxt);
@@ -8611,7 +8611,7 @@ void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-void* TCling::ClassInfo_New(ClassInfo_t* cinfo, int n, void* arena) const
+void* TCling::ClassInfo_New(ClassInfo_t* cinfo, Long64_t n, void* arena) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->New(n, arena,*fNormalizedCtxt);
@@ -8635,7 +8635,7 @@ Long_t TCling::ClassInfo_Property(ClassInfo_t* cinfo) const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-int TCling::ClassInfo_Size(ClassInfo_t* cinfo) const
+Long64_t TCling::ClassInfo_Size(ClassInfo_t* cinfo) const
 {
    TClingClassInfo* TClinginfo = (TClingClassInfo*) cinfo;
    return TClinginfo->Size();

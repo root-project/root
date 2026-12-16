@@ -1005,7 +1005,7 @@ Int_t TGenCollectionProxy::GetCollectionType() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Return the offset between two consecutive value_types (memory layout).
 
-ULong_t TGenCollectionProxy::GetIncrement() const {
+TVirtualCollectionProxy::size_type TGenCollectionProxy::GetIncrement() const {
    if (!fValue.load(std::memory_order_relaxed)) {
       Initialize(kFALSE);
    }
@@ -1457,7 +1457,7 @@ void TGenCollectionProxy::operator()(TBuffer &b, void *objp)
 
 struct TGenCollectionProxy__SlowIterator {
    TVirtualCollectionProxy *fProxy;
-   UInt_t fIndex;
+   ULong64_t fIndex;
    TGenCollectionProxy__SlowIterator(TVirtualCollectionProxy *proxy) : fProxy(proxy), fIndex(0) {}
 };
 
@@ -1466,7 +1466,7 @@ struct TGenCollectionProxy__SlowIterator {
 void TGenCollectionProxy__SlowCreateIterators(void * /* collection */, void **begin_arena, void **end_arena, TVirtualCollectionProxy *proxy)
 {
    new (*begin_arena) TGenCollectionProxy__SlowIterator(proxy);
-   *(UInt_t*)*end_arena = proxy->Size();
+   *(ULong64_t*)*end_arena = proxy->Size();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1474,7 +1474,7 @@ void TGenCollectionProxy__SlowCreateIterators(void * /* collection */, void **be
 void *TGenCollectionProxy__SlowNext(void *iter, const void *end)
 {
    TGenCollectionProxy__SlowIterator *iterator = (TGenCollectionProxy__SlowIterator*)iter;
-   if (iterator->fIndex != *(UInt_t*)end) {
+   if (iterator->fIndex != *(ULong64_t*)end) {
       void *result = iterator->fProxy->At(iterator->fIndex);
       ++(iterator->fIndex);
       return result;

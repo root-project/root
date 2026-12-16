@@ -21,6 +21,7 @@ See the \ref Matrix page for the documentation of the linear algebra package
 */
 
 #include <typeinfo>
+#include <limits>
 
 #include "TMatrixT.h"
 #include "TBuffer.h"
@@ -3181,7 +3182,15 @@ void TMatrixT<Element>::Streamer(TBuffer &R__b)
          R__b >> this->fNcols;
          R__b >> this->fRowLwb;
          R__b >> this->fColLwb;
-         this->fNelems = R__b.ReadArray(fElements);
+         Long64_t nelems = R__b.ReadArray(fElements);
+         if (nelems > std::numeric_limits<Int_t>::max()) {
+            this->Error("Streamer", "fElements has %lld elements (larger than 2^31), which is not supported for version %d",
+                        nelems, R__v);
+            delete[] fElements;
+            fElements = nullptr;
+            nelems = 0;
+         }
+         this->fNelems = static_cast<Int_t>(nelems);
          R__b.CheckByteCount(R__s, R__c, TMatrixT<Element>::IsA());
       }
       // in version <=2 , the matrix was stored column-wise

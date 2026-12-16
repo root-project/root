@@ -42,7 +42,7 @@ public:
    Int_t           GetMaximum() const override { return fMaximum; }
    Int_t           GetMinimum() const override { return fMinimum; }
    const char     *GetTypeName() const override;
-   Double_t        GetValue(Int_t i=0) const override;
+   Double_t        GetValue(Long64_t i=0) const override;
    void           *GetValuePointer() const override { return fValue; }
    bool            IncludeRange(TLeaf *) override;
    void            Import(TClonesArray *list, Int_t n) override;

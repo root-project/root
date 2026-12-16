@@ -556,7 +556,7 @@ operator+(T i, const TString &s)
     char buffer[32];
     // coverity[secure_coding] Buffer is large enough (2^64 = 20 digits).
     snprintf(buffer, sizeof(buffer), "%lld", static_cast<Long64_t>(i));
-    return TString(buffer, strlen(buffer), s.Data(), s.Length());
+    return TString(buffer, static_cast<Ssiz_t>(strlen(buffer)), s.Data(), s.Length());
 }
 
 template<class T>
@@ -566,7 +566,7 @@ operator+(T u, const TString &s)
     char buffer[32];
     // coverity[secure_coding] Buffer is large enough (2^64 = 20 digits).
     snprintf(buffer, sizeof(buffer), "%llu", static_cast<ULong64_t>(u));
-    return TString(buffer, strlen(buffer), s.Data(), s.Length());
+    return TString(buffer, static_cast<Ssiz_t>(strlen(buffer)), s.Data(), s.Length());
 }
 
 template<class T>
@@ -576,7 +576,7 @@ operator+(T f, const TString &s)
     char buffer[32];
     // coverity[secure_coding] Buffer is large enough: width specified in format
     snprintf(buffer, sizeof(buffer), "%.17Lg", static_cast<LongDouble_t>(f));
-    return TString(buffer, strlen(buffer), s.Data(), s.Length());
+    return TString(buffer, static_cast<Ssiz_t>(strlen(buffer)), s.Data(), s.Length());
 }
 
 inline TString &TString::Append(const char *cs)

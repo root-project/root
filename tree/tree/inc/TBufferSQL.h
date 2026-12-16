@@ -104,33 +104,31 @@ public:
    void     WriteFastArray(void  *start,  const TClass *cl, Long64_t n=1, TMemberStreamer *s=nullptr) final;
    Int_t    WriteFastArray(void **startp, const TClass *cl, Long64_t n=1, bool isPreAlloc=false, TMemberStreamer *s=nullptr) final;
 
-   void     ReadFastArray(bool      *, Int_t ) final;
-   void     ReadFastArray(Char_t    *, Int_t ) final;
-   void     ReadFastArrayString(Char_t   *, Int_t ) final;
-   void     ReadFastArray(UChar_t   *, Int_t ) final;
-   void     ReadFastArray(Short_t   *, Int_t ) final;
-   void     ReadFastArray(UShort_t  *, Int_t ) final;
-   void     ReadFastArray(Int_t     *, Int_t ) final;
-   void     ReadFastArray(UInt_t    *, Int_t ) final;
-   void     ReadFastArray(Long_t    *, Int_t ) final;
-   void     ReadFastArray(ULong_t   *, Int_t ) final;
-   void     ReadFastArray(Long64_t  *, Int_t ) final;
-   void     ReadFastArray(ULong64_t *, Int_t ) final;
+   void     ReadFastArray(bool      *, Long64_t ) final;
+   void     ReadFastArray(Char_t    *, Long64_t ) final;
+   void     ReadFastArrayString(Char_t *, Long64_t ) final;
+   void     ReadFastArray(UChar_t   *, Long64_t ) final;
+   void     ReadFastArray(Short_t   *, Long64_t ) final;
+   void     ReadFastArray(UShort_t  *, Long64_t ) final;
+   void     ReadFastArray(Int_t     *, Long64_t ) final;
+   void     ReadFastArray(UInt_t    *, Long64_t ) final;
+   void     ReadFastArray(Long_t    *, Long64_t ) final;
+   void     ReadFastArray(ULong_t   *, Long64_t ) final;
+   void     ReadFastArray(Long64_t  *, Long64_t ) final;
+   void     ReadFastArray(ULong64_t *, Long64_t ) final;
    void     ReadFastArray(Float_t   *, Long64_t ) final;
-   void     ReadFastArray(Double_t  *, Int_t ) final;
-   void     ReadFastArrayFloat16(Float_t  *f, Int_t n, TStreamerElement *ele=nullptr) final;
-   void     ReadFastArrayDouble32(Double_t  *d, Int_t n, TStreamerElement *ele=nullptr) final;
-   void     ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue)  final;
-   void     ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits) final;
-   void     ReadFastArrayWithFactor(Double_t *ptr, Int_t n, Double_t factor, Double_t minvalue) final;
-   void     ReadFastArrayWithNbits(Double_t *ptr, Int_t n, Int_t nbits)  final;
-   void     ReadFastArray(void  *, const TClass *, Int_t n=1, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
-   void     ReadFastArray(void **, const TClass *, Int_t n=1, bool isPreAlloc=false, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
+   void     ReadFastArray(Double_t  *, Long64_t ) final;
+   void     ReadFastArrayFloat16(Float_t  *f, Long64_t n, TStreamerElement *ele=nullptr) final;
+   void     ReadFastArrayDouble32(Double_t  *d, Long64_t n, TStreamerElement *ele=nullptr) final;
+   void     ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue)  final;
+   void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) final;
+   void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) final;
+   void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits)  final;
+   void     ReadFastArray(void  *, const TClass *, Long64_t n=1, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
+   void     ReadFastArray(void **, const TClass *, Long64_t n=1, bool isPreAlloc=false, TMemberStreamer *s=nullptr, const TClass *onFileClass=nullptr) final;
 
    ClassDefOverride(TBufferSQL, 0); // Implementation of TBuffer to load and write to a SQL database
 
 };
 
 #endif
-
-

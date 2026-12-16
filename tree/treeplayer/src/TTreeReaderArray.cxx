@@ -73,7 +73,11 @@ public:
    {
       TClonesArray *myClonesArray = GetCA(proxy);
       if (myClonesArray) {
-         return myClonesArray->UncheckedAt(idx);
+         if (idx >= std::numeric_limits<Int_t>::max()) {
+            Error("TClonesReader::At()", "Index %zu is too big to access TClonesArray", idx);
+            return nullptr;
+         }
+         return myClonesArray->UncheckedAt(static_cast<Int_t>(idx));
       } else
          return nullptr;
    }
@@ -105,7 +109,7 @@ bool IsCPContiguous(const TVirtualCollectionProxy &cp)
    }
 }
 
-UInt_t GetCPValueSize(const TVirtualCollectionProxy &cp)
+Long64_t GetCPValueSize(const TVirtualCollectionProxy &cp)
 {
    if (auto cl = cp.GetValueClass())
       return cl->Size();
@@ -265,7 +269,7 @@ public:
       if (!proxy->Read())
          return nullptr;
 
-      Int_t objectSize;
+      Long64_t objectSize;
       void *array = (void *)proxy->GetStart();
 
       if (fBasicTypeSize == -1) {
@@ -493,7 +497,11 @@ public:
       TClonesArray *myClonesArray = GetCA(proxy);
       if (!myClonesArray)
          return nullptr;
-      return (Byte_t *)myClonesArray->At(idx) + fOffset;
+      if (idx >= std::numeric_limits<Int_t>::max()) {
+         Error("TClonesReader::At()", "Index %zu is too big to access TClonesArray", idx);
+         return nullptr;
+      }
+      return (Byte_t *)myClonesArray->At(static_cast<Int_t>(idx)) + fOffset;
    }
 };
 

@@ -410,8 +410,8 @@ void parallelMergeServer(bool cache = false) {
 
          // Info("fastMergeServerHist","Received input from client %d for %s",clientId,filename.Data());
 
-         TMemFile *transient = new TMemFile(filename,mess->Buffer() + mess->Length(),length,"UPDATE"); // UPDATE because we need to remove the TTree after merging them.
-         mess->SetBufferOffset(mess->Length()+length);
+         TMemFile *transient = new TMemFile(filename,mess->Buffer() + mess->Length64(),length,"UPDATE"); // UPDATE because we need to remove the TTree after merging them.
+         mess->SetBufferOffset(mess->Length64()+length);
 
          const Float_t clientThreshold = 0.75; // control how often the histogram are merged.  Here as soon as half the clients have reported.
 

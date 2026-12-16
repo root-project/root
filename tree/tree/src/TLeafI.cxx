@@ -103,7 +103,7 @@ const char *TLeafI::GetTypeName() const
 /// - if leaf is a simple type, i must be set to 0
 /// - if leaf is an array, i is the array element number to be returned
 
-Double_t TLeafI::GetValue(Int_t i) const
+Double_t TLeafI::GetValue(Long64_t i) const
 {
    if (fIsUnsigned) return (UInt_t)fValue[i];
    return fValue[i];
@@ -256,4 +256,3 @@ void TLeafI::SetAddress(void *add)
       fValue[0] = 0;
    }
 }
-

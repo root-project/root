@@ -2339,8 +2339,8 @@ std::string ROOT::Internal::RNTupleSerializer::SerializeStreamerInfos(const Stre
    }
    TBufferFile buffer(TBuffer::kWrite);
    buffer.WriteObject(&streamerInfos);
-   assert(buffer.Length() > 0);
-   return std::string{buffer.Buffer(), static_cast<UInt_t>(buffer.Length())};
+   assert(buffer.Length64() > 0);
+   return std::string{buffer.Buffer(), static_cast<UInt_t>(buffer.Length64())};
 }
 
 ROOT::RResult<ROOT::Internal::RNTupleSerializer::StreamerInfoMap_t>

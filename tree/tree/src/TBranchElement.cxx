@@ -1489,15 +1489,19 @@ void TBranchElement::FillLeavesCollection(TBuffer& b)
    }
 
    TVirtualCollectionProxy* proxy = GetCollectionProxy();
-   Int_t n = 0;
+   ULong64_t n = 0;
    // We are in a block so the helper pops as soon as possible.
    TVirtualCollectionProxy::TPushPop helper(proxy, fObject);
    n = proxy->Size();
 
-   if (n > fMaximum) {
-      fMaximum = n;
+   if (n > kMaxInt) {
+      Error("FillLeaves", "Branch %s: collection size %llu exceeds maximum allowed size %d", GetName(), n, kMaxInt);
+      return;
    }
-   b << n;
+   if (static_cast<Int_t>(n) > fMaximum) {
+      fMaximum = static_cast<Int_t>(n);
+   }
+   b << static_cast<Int_t>(n);
 
    if(fSTLtype != ROOT::kSTLvector && proxy->HasPointers() && fSplitLevel > TTree::kSplitCollectionOfPointers ) {
       fPtrIterators->CreateIterators(fObject, proxy);
@@ -2036,7 +2040,7 @@ TStreamerInfo *TBranchElement::FindOnfileInfo(TClass *valueClass, const TObjArra
 }
 
 namespace {
-void GatherArtificialElements(const TObjArray &branches, TStreamerInfoActions::TIDs &ids, TString prefix, TStreamerInfo *info, Int_t offset) {
+void GatherArtificialElements(const TObjArray &branches, TStreamerInfoActions::TIDs &ids, TString prefix, TStreamerInfo *info, Long64_t offset) {
    size_t ndata = info->GetNelement();
    for (size_t i =0; i < ndata; ++i) {
       TStreamerElement *nextel = info->GetElement(i);
@@ -3005,12 +3009,12 @@ const char* TBranchElement::GetTypeName() const
 
 ////////////////////////////////////////////////////////////////////////////////
 
-template Double_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
-template Long64_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
-template LongDouble_t TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const;
+template Double_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
+template Long64_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
+template LongDouble_t TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const;
 
 template <typename T>
-T TBranchElement::GetTypedValue(Int_t j, Int_t len, bool subarr) const
+T TBranchElement::GetTypedValue(Long64_t j, Int_t len, bool subarr) const
 {
    // -- Returns the branch value.
    //
@@ -3913,7 +3917,7 @@ static void PrintElements(const TStreamerInfo *info, const TStreamerInfoActions:
             info->ls();
          }
       } else if (cursor.fNestedIDs) {
-         Printf("      Within subobject of type %s offset = %d", cursor.fNestedIDs->fInfo->GetName(), cursor.fNestedIDs->fOffset);
+         Printf("      Within subobject of type %s offset = %lld", cursor.fNestedIDs->fInfo->GetName(), cursor.fNestedIDs->fOffset);
          PrintElements(cursor.fNestedIDs->fInfo, cursor.fNestedIDs->fIDs);
       }
    }
@@ -4117,7 +4121,7 @@ void TBranchElement::ReadLeavesMakeClass(TBuffer& b)
       if ((n[0] < 0) || (n[0] > fMaximum)) {
          if (IsMissingCollection()) {
             n[0] = 0;
-            b.SetBufferOffset(b.Length() - sizeof(n));
+            b.SetBufferOffset(b.Length64() - sizeof(n));
          } else {
             Error("ReadLeaves", "Incorrect size read for the container in %s\nThe size read is %d when the maximum is %d\nThe size is reset to 0 for this entry (%lld)", GetName(), n[0], fMaximum, GetReadEntry());
             n[0] = 0;
@@ -4357,7 +4361,7 @@ void TBranchElement::ReadLeavesCollection(TBuffer& b)
    if ((n < 0) || (n > fMaximum)) {
       if (IsMissingCollection()) {
          n = 0;
-         b.SetBufferOffset(b.Length()-sizeof(n));
+         b.SetBufferOffset(b.Length64()-sizeof(n));
       } else {
          Error("ReadLeaves", "Incorrect size read for the container in %s\n\tThe size read is %d while the maximum is %d\n\tThe size is reset to 0 for this entry (%lld)", GetName(), n, fMaximum, GetReadEntry());
          n = 0;
@@ -4545,7 +4549,7 @@ void TBranchElement::ReadLeavesClones(TBuffer& b)
    if ((n < 0) || (n > fMaximum)) {
       if (IsMissingCollection()) {
          n = 0;
-         b.SetBufferOffset(b.Length()-sizeof(n));
+         b.SetBufferOffset(b.Length64()-sizeof(n));
       } else {
          Error("ReadLeaves", "Incorrect size read for the container in %s\n\tThe size read is %d while the maximum is %d\n\tThe size is reset to 0 for this entry (%lld)", GetName(), n, fMaximum, GetReadEntry());
          n = 0;

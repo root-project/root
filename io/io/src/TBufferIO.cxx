@@ -260,17 +260,10 @@ Bool_t TBufferIO::CheckObject(const void *obj, const TClass *ptrClass)
 /// Set ptr and ClassPtr respectively to the address of the object and
 /// a pointer to its TClass.
 
-void TBufferIO::GetMappedObject(UInt_t tag, void *&ptr, TClass *&ClassPtr) const
+void TBufferIO::GetMappedObject(Long64_t tag, void *&ptr, TClass *&ClassPtr) const
 {
-   // original code in TBufferFile is wrong, fMap->GetSize() is just number of entries, cannot be used for tag checks
-
-   //  if (tag > (UInt_t)fMap->GetSize()) {
-   //     ptr = nullptr;
-   //     ClassPtr = nullptr;
-   //   } else {
    ptr = (void *)(Longptr_t)fMap->GetValue(tag);
    ClassPtr = (TClass *)(Longptr_t)fClassMap->GetValue(tag);
-   //  }
 }
 
 ////////////////////////////////////////////////////////////////////////////////////

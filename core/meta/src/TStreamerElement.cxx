@@ -34,6 +34,7 @@
 #include "strlcpy.h"
 
 #include <cstdio>
+#include <limits>
 #include <string>
 
 using std::string;
@@ -134,13 +135,25 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
       comma = strstr(left,",");
       if (!comma || comma >right) return;
    }
+   const auto getTStringLength = [](const char *begin, const char *end, Ssiz_t &length) {
+      const auto distance = end - begin;
+      if (distance < 0 || distance > std::numeric_limits<Ssiz_t>::max()) {
+         ::Error("GetRange", "Range specification is too long for TString");
+         return false;
+      }
+      length = static_cast<Ssiz_t>(distance);
+      return true;
+   };
+
    //search if nbits is specified
    const char *comma2 = nullptr;
    if (comma) comma2 = strstr(comma+1,",");
    if (comma2 > right) comma2 = nullptr;
    Int_t nbits = 32;
    if (comma2) {
-      TString sbits(comma2+1,right-comma2-1);
+      Ssiz_t bitsLength;
+      if (!getTStringLength(comma2 + 1, right, bitsLength)) return;
+      TString sbits(comma2 + 1, bitsLength);
       sscanf(sbits.Data(),"%d",&nbits);
       if (nbits < 2 || nbits > 32) {
          ::Error("GetRange","Illegal specification for the number of bits; %d. reset to 32.",nbits);
@@ -148,8 +161,15 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
       }
       right = comma2;
    }
-   TString range(left+1,right-left-1);
-   TString sxmin(left+1,comma-left-1);
+   Ssiz_t rangeLength;
+   Ssiz_t xminLength;
+   Ssiz_t xmaxLength;
+   if (!getTStringLength(left + 1, right, rangeLength) ||
+       !getTStringLength(left + 1, comma, xminLength) ||
+       !getTStringLength(comma + 1, right, xmaxLength))
+      return;
+   TString range(left + 1, rangeLength);
+   TString sxmin(left + 1, xminLength);
    sxmin.ToLower();
    sxmin.ReplaceAll(" ","");
    if (sxmin.Contains("pi")) {
@@ -163,7 +183,7 @@ static void GetRange(const char *comments, Double_t &xmin, Double_t &xmax, Doubl
    } else {
       sscanf(sxmin.Data(),"%lg",&xmin);
    }
-   TString sxmax(comma+1,right-comma-1);
+   TString sxmax(comma + 1, xmaxLength);
    sxmax.ToLower();
    sxmax.ReplaceAll(" ","");
    if (sxmax.Contains("pi")) {
@@ -348,7 +368,7 @@ Int_t TStreamerElement::GetExecID() const
    //check if an Exec is specified in the comment field
    char *action = (char*)strstr(GetTitle(),"EXEC:");
    if (!action) return 0;
-   Int_t nch = strlen(action)+1;
+   auto nch = strlen(action) + 1;
    char *caction = new char[nch];
    strlcpy(caction,action+5,nch);
    char *blank = (char*)strchr(caction,' ');
@@ -404,7 +424,7 @@ void TStreamerElement::GetSequenceType(TString &sequenceType) const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of this element in bytes.
 
-Int_t TStreamerElement::GetSize() const
+Long64_t TStreamerElement::GetSize() const
 {
    return fSize;
 }
@@ -495,7 +515,7 @@ Bool_t TStreamerElement::IsTransient() const
    if (fType == TVirtualStreamerInfo::kCacheNew) return kTRUE;
    if (fType == TVirtualStreamerInfo::kCacheDelete) return kTRUE;
    if (fType == TVirtualStreamerInfo::kCache) return kTRUE;
-   if (fType == TVirtualStreamerInfo::kMissing) return kTRUE;
+   if (fType == TVirtualStreamerInfo::kRawData) return kTRUE;
    if (TVirtualStreamerInfo::kSkip <= fType && fType < TVirtualStreamerInfo::kConv) return kTRUE;
 
    return kFALSE;
@@ -724,7 +744,7 @@ TClass *TStreamerBase::GetClassPointer() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of baseclass in bytes.
 
-Int_t TStreamerBase::GetSize() const
+Long64_t TStreamerBase::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
@@ -1022,7 +1042,7 @@ ULongptr_t TStreamerBasicPointer::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of basicpointer in bytes.
 
-Int_t TStreamerBasicPointer::GetSize() const
+Long64_t TStreamerBasicPointer::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
@@ -1150,7 +1170,7 @@ ULongptr_t TStreamerLoop::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of counter in bytes.
 
-Int_t TStreamerLoop::GetSize() const
+Long64_t TStreamerLoop::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(void*);
    return sizeof(void*);
@@ -1250,7 +1270,7 @@ ULongptr_t TStreamerBasicType::GetMethod() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of this element in bytes.
 
-Int_t TStreamerBasicType::GetSize() const
+Long64_t TStreamerBasicType::GetSize() const
 {
    return fSize;
 }
@@ -1370,12 +1390,12 @@ const char *TStreamerObject::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of object class in bytes.
 
-Int_t TStreamerObject::GetSize() const
+Long64_t TStreamerObject::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   Int_t classSize = 8;
+   Long64_t classSize = 8;
    if (cl)
       classSize = cl->Size();
    if (fArrayLength)
@@ -1481,12 +1501,12 @@ const char *TStreamerObjectAny::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Int_t TStreamerObjectAny::GetSize() const
+Long64_t TStreamerObjectAny::GetSize() const
 {
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   Int_t classSize = 8;
+   Long64_t classSize = 8;
    if (cl)
       classSize = cl->Size();
    if (fArrayLength)
@@ -1597,7 +1617,7 @@ const char *TStreamerObjectPointer::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of objectpointer in bytes.
 
-Int_t TStreamerObjectPointer::GetSize() const
+Long64_t TStreamerObjectPointer::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
@@ -1700,7 +1720,7 @@ const char *TStreamerObjectAnyPointer::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of objectpointer in bytes.
 
-Int_t TStreamerObjectAnyPointer::GetSize() const
+Long64_t TStreamerObjectAnyPointer::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(void *);
    return sizeof(void *);
@@ -1772,7 +1792,7 @@ const char *TStreamerString::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Int_t TStreamerString::GetSize() const
+Long64_t TStreamerString::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(TString);
    return sizeof(TString);
@@ -2023,7 +2043,7 @@ TClass *TStreamerSTL::GetClassPointer() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of STL container in bytes.
 
-Int_t TStreamerSTL::GetSize() const
+Long64_t TStreamerSTL::GetSize() const
 {
    // Since the STL collection might or might not be emulated and that the
    // sizeof the object depends on this, let's just always retrieve the
@@ -2031,7 +2051,7 @@ Int_t TStreamerSTL::GetSize() const
    TClass *cl = GetNewClass();
    if (!cl)
       cl = GetClassPointer();
-   UInt_t size = 0;
+   Long64_t size = 0;
    if (cl==nullptr) {
       if (!TestBit(kWarned)) {
          Error("GetSize","Could not find the TClass for %s.\n"
@@ -2246,7 +2266,7 @@ const char *TStreamerSTLstring::GetInclude() const
 ////////////////////////////////////////////////////////////////////////////////
 /// Returns size of anyclass in bytes.
 
-Int_t TStreamerSTLstring::GetSize() const
+Long64_t TStreamerSTLstring::GetSize() const
 {
    if (fArrayLength) return fArrayLength*sizeof(string);
    return sizeof(string);

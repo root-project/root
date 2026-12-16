@@ -362,7 +362,7 @@ public:
    CyclicCollectionProxy();
    TVirtualCollectionProxy *Generate() const final { return new CyclicCollectionProxy(); }
    Int_t GetCollectionType() const final { return 0; }
-   ULong_t GetIncrement() const final { return 0; }
+   size_type GetIncrement() const final { return 0; }
    size_type Sizeof() const final { return 0; }
    bool HasPointers() const final { return false; }
    TClass *GetValueClass() const final;

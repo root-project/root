@@ -264,7 +264,7 @@ bool ROOT::Detail::TBranchProxy::Setup()
       if (pcl==TClonesArray::Class()) {
          // We always skip the clones array
 
-         Int_t i = fDirector->GetReadEntry();
+         auto i = fDirector->GetReadEntry();
          if (i<0)  fDirector->SetReadEntry(0);
          if (fParent->Read()) {
             if (i<0) fDirector->SetReadEntry(i);
@@ -287,7 +287,10 @@ bool ROOT::Detail::TBranchProxy::Setup()
          }
       }
 
-      fElement = (TStreamerElement*)pcl->GetStreamerInfo()->GetStreamerElement(fDataMember, fOffset);
+      // Note: If/when GetStreamerElement gets upgraded, pass directly fOffset.
+      Int_t offset = 0;
+      fElement = (TStreamerElement*)pcl->GetStreamerInfo()->GetStreamerElement(fDataMember, offset);
+      fOffset = offset;
       if (fElement) {
          fIsaPointer = fElement->IsaPointer();
          fClass = fElement->GetClassPointer();
@@ -399,7 +402,7 @@ bool ROOT::Detail::TBranchProxy::Setup()
                   && (be->GetType()!=31 && be->GetType()!=41)) {
 
                if (fClass==TClonesArray::Class()) {
-                  Int_t i = be->GetTree()->GetReadEntry();
+                  auto i = be->GetTree()->GetReadEntry();
                   if (i<0) i = 0;
                   be->GetEntry(i);
 
@@ -521,8 +524,8 @@ bool ROOT::Detail::TBranchProxy::Setup()
             fMemberOffset = fClass->GetDataMemberOffset(member);
 
             if (fMemberOffset < 0) {
-               Error("Setup","%s",Form("Negative offset %d for %s in %s",
-                                  fMemberOffset,fBranch->GetName(),
+               Error("Setup","%s",Form("Negative offset %lld for %s in %s",
+                                  static_cast<Long64_t>(fMemberOffset),fBranch->GetName(),
                                   bcount?bcount->GetName():"unknown"));
                fMemberOffset = 0;
             } else if (fMemberOffset == TVirtualStreamerInfo::kMissing) {
@@ -549,7 +552,8 @@ bool ROOT::Detail::TBranchProxy::Setup()
             }
             if (fMemberOffset < 0) {
                Error("Setup", "%s",
-                     Form("Negative offset %d for %s in %s, class: %s", fMemberOffset, fDataMember.Data(),
+                     Form("Negative offset %lld for %s in %s, class: %s",
+                          static_cast<Long64_t>(fMemberOffset), fDataMember.Data(),
                           fBranch->GetName(), fClass->GetName()));
                fMemberOffset = 0;
             } else if (fMemberOffset == TVirtualStreamerInfo::kMissing) {

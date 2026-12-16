@@ -18,30 +18,41 @@
 
 namespace TStreamerInfoUtils {
 
+/// Read a count from the buffer using the 64-bit count encoding: when the high
+/// bit of the 32-bit word is set the remaining 31 bits form the high part of a
+/// 64-bit count, and the following UInt_t carries the low 32 bits.
+///
+/// \param b    The input buffer (operator>> must be available for Int_t/UInt_t).
+/// \return     The count encoded in the stream (negative values are returned as-is
+///             only for counts that were not written with the 64-bit encoding).
+inline Long64_t ReadCollectionSize(TBuffer &b)
+{
+   Int_t nobjects;
+   b >> nobjects;
+   // std::signbit is not available (yet?) on Windows.
+   // Instead, we check if nobjects is negative to determine if the high bit is set.
+   if (nobjects >= 0)
+      return nobjects;
+   ULong64_t nobjects64 = (static_cast<ULong64_t>(nobjects) & 0x7fffffff) << 32;
+   UInt_t nobjectsLow;
+   b >> nobjectsLow;
+   nobjects64 |= nobjectsLow;
+   return static_cast<Long64_t>(nobjects64);
+}
+
 /// Read the number-of-objects count from the buffer using the encoding introduced
-/// in TStreamerInfo version 11: when the high bit of the 32-bit word is set the
-/// remaining 31 bits form the high part of a 64-bit count, and the following
-/// UInt_t carries the low 32 bits.
+/// in TStreamerInfo version 11 (see ReadCollectionSize(TBuffer&)).
 ///
 /// \param b    The input buffer (operator>> must be available for Int_t/UInt_t).
 /// \param vers The TStreamerInfo version that was used when the data was written.
 /// \return     The number of objects encoded in the stream.
 inline ULong64_t ReadCollectionSize(TBuffer &b, Version_t vers)
 {
+   if (vers >= 11)
+      return ReadCollectionSize(b);
    Int_t nobjects;
    b >> nobjects;
-   ULong64_t nobjects64;
-   // std::signbit is not available (yet?) on Windows.
-   // Instead, we check if nobjects is negative to determine if the high bit is set.
-   if (nobjects < 0 && vers >= 11) {
-      nobjects64 = (static_cast<ULong64_t>(nobjects) & 0x7fffffff) << 32;
-      UInt_t nobjectsLow;
-      b >> nobjectsLow;
-      nobjects64 |= nobjectsLow;
-   } else {
-      nobjects64 = nobjects;
-   }
-   return nobjects64;
+   return nobjects;
 }
 
 /// Write the number-of-objects count to the buffer using the encoding introduced

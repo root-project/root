@@ -66,7 +66,7 @@ void hclient(Bool_t evol=kFALSE)
          mess.Reset();              // re-use TMessage object
          mess.WriteObject(hpx);     // write object in message buffer
          sock->Send(mess);          // send message
-         messlen  += mess.Length();
+         messlen  += mess.Length64();
          cmesslen += mess.CompLength();
       }
    }

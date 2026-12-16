@@ -34,7 +34,7 @@ int MPSend(TSocket *s, unsigned code)
    TBufferFile wBuf(TBuffer::kWrite);
    wBuf.WriteUInt(code);
    wBuf.WriteULong(0);
-   return s->SendRaw(wBuf.Buffer(), wBuf.Length());
+   return ROOT::Internal::MPSendBuffer(s, wBuf);
 }
 
 
@@ -55,8 +55,8 @@ MPCodeBufPair MPRecv(TSocket *s)
 {
    char *rawbuf = new char[sizeof(UInt_t)];
    //receive message code
-   unsigned nBytes = s->RecvRaw(rawbuf, sizeof(UInt_t));
-   if (nBytes == 0) {
+   Int_t nBytes = s->RecvRaw(rawbuf, sizeof(UInt_t));
+   if (nBytes <= 0) {
       return std::make_pair(MPCode::kRecvError, nullptr);
    }
    //read message code
@@ -77,8 +77,13 @@ MPCodeBufPair MPRecv(TSocket *s)
    //receive object if needed
    std::unique_ptr<TBufferFile> objBuf; //defaults to nullptr
    if (classBufSize != 0) {
+      if (classBufSize > static_cast<ULong_t>(std::numeric_limits<Int_t>::max())) {
+         Error("MPRecv", "Buffer length %lu exceeds the maximum supported length (%d)\n", classBufSize,
+               std::numeric_limits<Int_t>::max());
+         return std::make_pair(MPCode::kRecvError, nullptr);
+      }
       char *classBuf = new char[classBufSize];
-      s->RecvRaw(classBuf, classBufSize);
+      s->RecvRaw(classBuf, static_cast<Int_t>(classBufSize));
       objBuf.reset(new TBufferFile(TBuffer::kRead, classBufSize, classBuf, true)); //the buffer is deleted by TBuffer's dtor
    }
 

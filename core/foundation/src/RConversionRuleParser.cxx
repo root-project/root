@@ -490,7 +490,7 @@ namespace ROOT
                                    const SourceTypeList_t& source,
                                    MembersTypeMap_t& members,
                                    std::string& className, std::string& mappedName,
-                                   std::ostream& output )
+                                   const std::string& funcName, std::ostream& output )
    {
       if (!source.empty()) {
          Bool_t start = true;
@@ -586,12 +586,30 @@ namespace ROOT
             // Initialize the structure - to be changed later
             ////////////////////////////////////////////////////////////////////
 
+            // A rule can apply to several on-file versions, each with its own
+            // on-file class and layout, so the offsets are cached per on-file class.
+            output << "      static thread_local TClass *onfile_class_" << mappedName << " = nullptr;\n";
             for( it = source.begin(); it != source.end(); ++it ) {
                output << "      ";
-               output << "static Long_t offset_Onfile_" << mappedName;
-               output << "_" << it->second << " = oldObj->GetClass()->GetDataMemberOffset(\"";
-               output << it->second << "\");\n";
+               output << "static thread_local Long_t offset_Onfile_" << mappedName;
+               output << "_" << it->second << " = 0;\n";
             }
+            output << "      if (oldObj->GetClass() != onfile_class_" << mappedName << ") {\n";
+            for( it = source.begin(); it != source.end(); ++it ) {
+               output << "         ";
+               output << "offset_Onfile_" << mappedName << "_" << it->second;
+               output << " = oldObj->GetClass()->GetDataMemberOffset(\"" << it->second << "\");\n";
+               if( it->first.fType == "" )
+                  continue;
+               output << "         if (offset_Onfile_" << mappedName << "_" << it->second;
+               output << " == TVirtualStreamerInfo::kMissing) {\n";
+               output << "            ::Fatal(\"" << funcName << "\", \"Internal error: no offset for the on-file member '";
+               output << it->second << "' in %s\", oldObj->GetClass()->GetName());\n";
+               output << "            return;\n";
+               output << "         }\n";
+            }
+            output << "         onfile_class_" << mappedName << " = oldObj->GetClass();\n";
+            output << "      }\n";
             output << "      " << "char *onfile_add = (char*)oldObj->GetObject();\n";
             output << "      " << mappedName << "_Onfile onfile(\n";
 
@@ -633,6 +651,11 @@ namespace ROOT
             output << "      static Long_t offset_" << *it << " = ";
             output << "cls->GetDataMemberOffset(\"" << *it << "\");";
             output << std::endl;
+            output << "      if (offset_" << *it << " == TVirtualStreamerInfo::kMissing) {\n";
+            output << "         ::Fatal(\"" << funcName << "\", \"Internal error: no offset for the target member '";
+            output << *it << "' in %s\", cls->GetName());\n";
+            output << "         return;\n";
+            output << "      }\n";
             if (memData.fDimensions.size()) {
                output << "      typedef " << memData.fType << " " << *it << "_t" << memData.fDimensions << ";" << std::endl;
                output << "      " << *it << "_t& " << *it << " = ";
@@ -683,7 +706,7 @@ namespace ROOT
       TSchemaRuleProcessor::SplitDeclaration( rule["source"], source );
       TSchemaRuleProcessor::SplitList( rule["target"], target );
 
-      WriteAutoVariables( target, source, members, className, mappedName, output );
+      WriteAutoVariables( target, source, members, className, mappedName, func.str(), output );
       output << "      " << className << "* newObj = (" << className;
       output << "*)target;" << std::endl;
       output << "      // Supress warning message.\n";
@@ -736,7 +759,7 @@ namespace ROOT
       std::list<std::string> target;
       TSchemaRuleProcessor::SplitList( rule["target"], target );
 
-      WriteAutoVariables( target, source, members, className, mappedName, output );
+      WriteAutoVariables( target, source, members, className, mappedName, func.str(), output );
       output << "      " << className << "* newObj = (" << className;
       output << "*)target;" << std::endl << std::endl;
 

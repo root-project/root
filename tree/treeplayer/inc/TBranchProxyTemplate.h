@@ -50,7 +50,7 @@ namespace Internal {
          obj(director,parent, name, top, mid) {};
       ~TObjProxy() {};
 
-      Int_t GetOffset() { return obj.GetOffset(); }
+      Longptr_t GetOffset() { return obj.GetOffset(); }
 
       void Print() {
          obj.Print();
@@ -96,9 +96,12 @@ namespace Internal {
 
       const TClonesArray* GetPtr() { return obj.GetPtr(); }
 
-      Int_t GetEntries() { return obj.GetEntries(); }
+      ULong64_t GetEntries() { return obj.GetEntries(); }
 
-      const T* At(UInt_t i) {
+      const T* At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const T* At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const T* At(ULong64_t i) {
          static T default_val;
          if (!obj.Read()) return &default_val;
          if (obj.GetWhere()==0) return &default_val;
@@ -110,6 +113,8 @@ namespace Internal {
 
       const T* operator [](Int_t i) { return At(i); }
       const T* operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const T* operator [](I i) { return At(i); }
 
    };
 
@@ -140,10 +145,13 @@ namespace Internal {
          return obj.GetPtr();
       }
 
-      Int_t GetEntries() { return obj.GetEntries(); }
+      ULong64_t GetEntries() { return obj.GetEntries(); }
 
-      const value_t& At(UInt_t i) {
-         static const value_t default_val;
+      const value_t& At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const value_t& At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const value_t& At(ULong64_t i) {
+         static const value_t default_val{};
          if (!obj.Read()) return default_val;
          if (obj.GetWhere()==0) return default_val;
 
@@ -154,6 +162,8 @@ namespace Internal {
 
       const value_t& operator [](Int_t i) { return At(i); }
       const value_t& operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const value_t& operator [](I i) { return At(i); }
 
    };
 
@@ -186,7 +196,7 @@ namespace Internal {
          return fCollection;
       }
 
-      Int_t GetEntries() {
+      ULong64_t GetEntries() {
          T *temp =   TObjProxy<T>::GetPtr();
          if (temp) {
             GetCollection();
@@ -197,20 +207,28 @@ namespace Internal {
          return 0;
       }
 
-      const value_t At(UInt_t i) {
+      const value_t At(UInt_t i) { return At(static_cast<ULong64_t>(i)); }
+      template <class I, std::enable_if_t<std::is_integral_v<I> && !std::is_same_v<I, UInt_t> && !std::is_same_v<I, ULong64_t>, int> = 0>
+      const value_t At(I i) { return At(static_cast<ULong64_t>(i)); }
+      const value_t At(ULong64_t i) {
          static value_t default_val;
          T *temp =  TObjProxy<T>::GetPtr();
          if (temp) {
             GetCollection();
-            if (!fCollection) return 0;
+            if (!fCollection) return default_val;
             TVirtualCollectionProxy::TPushPop helper( fCollection, temp );
-            return *(value_t*)(fCollection->At(i));
+            if (i >= fCollection->Size()) return default_val;
+            value_t *element = (value_t*)fCollection->At(i);
+            if (element) return *element;
+            return default_val;
          }
          else return default_val;
       }
 
       const value_t operator [](Int_t i) { return At(i); }
       const value_t operator [](UInt_t i) { return At(i); }
+      template <class I, std::enable_if_t<std::is_integral_v<I>, int> = 0>
+      const value_t operator [](I i) { return At(i); }
 
       T* operator->() { return  TObjProxy<T>::GetPtr(); }
       operator T*() { return  TObjProxy<T>::GetPtr(); }

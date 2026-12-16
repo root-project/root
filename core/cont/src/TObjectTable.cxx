@@ -338,7 +338,7 @@ void TObjectTable::Expand(Int_t newSize)
 
 void TObjectTable::InstanceStatistics() const
 {
-   int n, h, s, ncum = 0, hcum = 0, scum = 0, tcum = 0, thcum = 0;
+   long long n, h, s, ncum = 0, hcum = 0, scum = 0, tcum = 0, thcum = 0;
 
    if (fTally == 0 || !fTable)
       return;
@@ -355,7 +355,7 @@ void TObjectTable::InstanceStatistics() const
       h = cl->GetHeapInstanceCount();
       s = cl->Size();
       if (n > 0) {
-         Printf("%-24s %8d%11d%9d%14d%13d", cl->GetName(), n, h, s, n*s, h*s);
+         Printf("%-24s %8lld%11lld%9lld%14lld%13lld", cl->GetName(), n, h, s, n*s, h*s);
          ncum  += n;
          hcum  += h;
          scum  += s;
@@ -364,7 +364,7 @@ void TObjectTable::InstanceStatistics() const
       }
    }
    Printf("--------------------------------------------------------------------------------");
-   Printf("Total:                   %8d%11d%9d%14d%13d", ncum, hcum, scum, tcum, thcum);
+   Printf("Total:                   %8lld%11lld%9lld%14lld%13lld", ncum, hcum, scum, tcum, thcum);
    Printf("================================================================================\n");
 }
 

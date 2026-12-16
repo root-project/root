@@ -32,7 +32,7 @@ public:
    virtual ~TBase64() { }
 
    static TString Encode(const char *data);
-   static TString Encode(const char *data, Int_t len);
+   static TString Encode(const char *data, Long64_t len);
    static TString Decode(const char *data);
 
    ClassDef(TBase64,0)  // Base64 encoding/decoding

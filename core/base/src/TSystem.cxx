@@ -3217,6 +3217,23 @@ int TSystem::CompileMacro(const char *filename, Option_t *opt,
    PrependPathName(depdir, depfilename);
    depfilename += "_" + extension + ".d";
 
+   TString dict = libname + "_ACLiC_dict";
+   // Dictionary file names also become C++ identifiers, so sanitize them before
+   // using the name to locate the companion rdict PCM.
+   static const int maxforbidden = 27;
+   static const char *forbidden_chars[maxforbidden] =
+      { "+","-","*","/","&","%","|","^",">","<",
+        "=","~",".","(",")","[","]","!",",","$",
+        " ",":","'","#","@","\\","\"" };
+   for (int ic = 0; ic < maxforbidden; ++ic)
+      dict.ReplaceAll(forbidden_chars[ic], "_");
+   if (dict.Last('.') != dict.Length() - 1)
+      dict.Append(".");
+   PrependPathName(build_loc, dict);
+   TString pcmfilename = dict;
+   pcmfilename.Chop();
+   pcmfilename += "_rdict.pcm";
+
    if ( !recompile ) {
 
       Long_t lib_time, file_time;
@@ -3319,6 +3336,13 @@ int TSystem::CompileMacro(const char *filename, Option_t *opt,
 
          }
 
+      }
+
+      if (!modified && gSystem->AccessPathName(pcmfilename) != 0) {
+         // Loading the compiled library requires its dictionary PCM. Rebuild
+         // if a clean or interrupted build left the library behind without it.
+         modified = kTRUE;
+         recompile = kTRUE;
       }
    }
 
@@ -3487,20 +3511,6 @@ int TSystem::CompileMacro(const char *filename, Option_t *opt,
    R__WriteDependencyFile(build_loc, depfilename, filename_fullpath, library, libname, extension, version_var_prefix, includes, defines, incPath);
 
    // ======= Select the dictionary name
-   TString dict = libname + "_ACLiC_dict";
-
-   // the file name end up in the file produced
-   // by rootcling as a variable name so all character need to be valid!
-   static const int maxforbidden = 27;
-   static const char *forbidden_chars[maxforbidden] =
-      { "+","-","*","/","&","%","|","^",">","<",
-        "=","~",".","(",")","[","]","!",",","$",
-        " ",":","'","#","@","\\","\"" };
-   for( int ic = 0; ic < maxforbidden; ic++ ) {
-      dict.ReplaceAll( forbidden_chars[ic],"_" );
-   }
-   if ( dict.Last('.')!=dict.Length()-1 ) dict.Append(".");
-   PrependPathName( build_loc, dict ) ;
    TString dicth = dict;
    TString dictObj = dict;
    dict += "cxx"; //no need to keep the extension of the original file, any extension will do

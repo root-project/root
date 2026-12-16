@@ -64,7 +64,7 @@ int checkEmulatedClass(const char *className, std::size_t expectedAlignment, Int
       return 2;
    }
    if (cl->GetClassSize() != expectedSize) {
-      Error("checkEmulatedClass", "TClass for %s has size %d, expected %d", className, cl->GetClassSize(),
+      Error("checkEmulatedClass", "TClass for %s has size %lld, expected %d", className, cl->GetClassSize(),
             expectedSize);
       return 3;
    }

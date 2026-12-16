@@ -67,6 +67,7 @@ protected:
    void operator=(const TBuffer &) = delete;
 
    Int_t Read(const char *name) override { return TObject::Read(name); }
+   using TObject::Write;
    Int_t Write(const char *name, Int_t opt, Long64_t bufsize) override
                               { return TObject::Write(name, opt, bufsize); }
    Int_t Write(const char *name, Int_t opt, Long64_t bufsize) const override
@@ -109,7 +110,16 @@ public:
    char    *GetCurrent() const { return fBufCur; }
    Size_t   BufferSize() const { return fBufSize; }
    void     DetachBuffer() { fBuffer = nullptr; }
-   Size_t   Length()     const { return (Size_t)(fBufCur - fBuffer); }
+   Size_t   Length64()   const { return (Size_t)(fBufCur - fBuffer); }
+   Int_t    Length()     const
+   {
+      // Legacy interface, use Length64() to support buffers larger than 2GB.
+      const Size_t len = Length64();
+      if (R__unlikely(len > static_cast<Size_t>(kMaxInt)))
+         Fatal("Length", "Buffer length %zu exceeds the maximum of %d supported by this function, use Length64()", len,
+               kMaxInt);
+      return static_cast<Int_t>(len);
+   }
    void     Expand(ULong64_t newsize, Bool_t copy = kTRUE);  // expand buffer to newsize
    void     AutoExpand(ULong64_t size_needed);  // expand buffer to newsize
    Bool_t   ByteSwapBuffer(ULong64_t n, EDataType type);  // Byte-swap N primitive-elements in the buffer
@@ -125,7 +135,7 @@ public:
 
    virtual Int_t      GetVersionOwner() const  = 0;
    virtual Int_t      GetMapCount() const  = 0;
-   virtual void       GetMappedObject(UInt_t tag, void* &ptr, TClass* &ClassPtr) const = 0;
+   virtual void       GetMappedObject(Long64_t tag, void* &ptr, TClass* &ClassPtr) const = 0;
    virtual void       MapObject(const TObject *obj, ULong64_t offset = 1) = 0;
    virtual void       MapObject(const void *obj, const TClass *cl, ULong64_t offset = 1) = 0;
    virtual void       Reset() = 0;
@@ -278,76 +288,76 @@ public:
    virtual   void     ReadWithFactor(Double_t *ptr, Double_t factor, Double_t minvalue) = 0;
    virtual   void     ReadWithNbits(Double_t *ptr, Int_t nbits) = 0;
 
-   virtual   Int_t    ReadArray(Bool_t    *&b) = 0;
-   virtual   Int_t    ReadArray(Char_t    *&c) = 0;
-   virtual   Int_t    ReadArray(UChar_t   *&c) = 0;
-   virtual   Int_t    ReadArray(Short_t   *&h) = 0;
-   virtual   Int_t    ReadArray(UShort_t  *&h) = 0;
-   virtual   Int_t    ReadArray(Int_t     *&i) = 0;
-   virtual   Int_t    ReadArray(UInt_t    *&i) = 0;
-   virtual   Int_t    ReadArray(Long_t    *&l) = 0;
-   virtual   Int_t    ReadArray(ULong_t   *&l) = 0;
-   virtual   Int_t    ReadArray(Long64_t  *&l) = 0;
-   virtual   Int_t    ReadArray(ULong64_t *&l) = 0;
-   virtual   Int_t    ReadArray(Float_t   *&f) = 0;
-   virtual   Int_t    ReadArray(Double_t  *&d) = 0;
-   virtual   Int_t    ReadArrayFloat16(Float_t *&f, TStreamerElement *ele = nullptr) = 0;
-   virtual   Int_t    ReadArrayDouble32(Double_t *&d, TStreamerElement *ele = nullptr) = 0;
+   virtual   Long64_t ReadArray(Bool_t    *&b) = 0;
+   virtual   Long64_t ReadArray(Char_t    *&c) = 0;
+   virtual   Long64_t ReadArray(UChar_t   *&c) = 0;
+   virtual   Long64_t ReadArray(Short_t   *&h) = 0;
+   virtual   Long64_t ReadArray(UShort_t  *&h) = 0;
+   virtual   Long64_t ReadArray(Int_t     *&i) = 0;
+   virtual   Long64_t ReadArray(UInt_t    *&i) = 0;
+   virtual   Long64_t ReadArray(Long_t    *&l) = 0;
+   virtual   Long64_t ReadArray(ULong_t   *&l) = 0;
+   virtual   Long64_t ReadArray(Long64_t  *&l) = 0;
+   virtual   Long64_t ReadArray(ULong64_t *&l) = 0;
+   virtual   Long64_t ReadArray(Float_t   *&f) = 0;
+   virtual   Long64_t ReadArray(Double_t  *&d) = 0;
+   virtual   Long64_t ReadArrayFloat16(Float_t *&f, TStreamerElement *ele = nullptr) = 0;
+   virtual   Long64_t ReadArrayDouble32(Double_t *&d, TStreamerElement *ele = nullptr) = 0;
 
-   virtual   Int_t    ReadStaticArray(Bool_t    *b) = 0;
-   virtual   Int_t    ReadStaticArray(Char_t    *c) = 0;
-   virtual   Int_t    ReadStaticArray(UChar_t   *c) = 0;
-   virtual   Int_t    ReadStaticArray(Short_t   *h) = 0;
-   virtual   Int_t    ReadStaticArray(UShort_t  *h) = 0;
-   virtual   Int_t    ReadStaticArray(Int_t     *i) = 0;
-   virtual   Int_t    ReadStaticArray(UInt_t    *i) = 0;
-   virtual   Int_t    ReadStaticArray(Long_t    *l) = 0;
-   virtual   Int_t    ReadStaticArray(ULong_t   *l) = 0;
-   virtual   Int_t    ReadStaticArray(Long64_t  *l) = 0;
-   virtual   Int_t    ReadStaticArray(ULong64_t *l) = 0;
-   virtual   Int_t    ReadStaticArray(Float_t   *f) = 0;
-   virtual   Int_t    ReadStaticArray(Double_t  *d) = 0;
-   virtual   Int_t    ReadStaticArrayFloat16(Float_t  *f, TStreamerElement *ele = nullptr) = 0;
-   virtual   Int_t    ReadStaticArrayDouble32(Double_t  *d, TStreamerElement *ele = nullptr) = 0;
+   virtual   Long64_t ReadStaticArray(Bool_t    *b) = 0;
+   virtual   Long64_t ReadStaticArray(Char_t    *c) = 0;
+   virtual   Long64_t ReadStaticArray(UChar_t   *c) = 0;
+   virtual   Long64_t ReadStaticArray(Short_t   *h) = 0;
+   virtual   Long64_t ReadStaticArray(UShort_t  *h) = 0;
+   virtual   Long64_t ReadStaticArray(Int_t     *i) = 0;
+   virtual   Long64_t ReadStaticArray(UInt_t    *i) = 0;
+   virtual   Long64_t ReadStaticArray(Long_t    *l) = 0;
+   virtual   Long64_t ReadStaticArray(ULong_t   *l) = 0;
+   virtual   Long64_t ReadStaticArray(Long64_t  *l) = 0;
+   virtual   Long64_t ReadStaticArray(ULong64_t *l) = 0;
+   virtual   Long64_t ReadStaticArray(Float_t   *f) = 0;
+   virtual   Long64_t ReadStaticArray(Double_t  *d) = 0;
+   virtual   Long64_t ReadStaticArrayFloat16(Float_t  *f, TStreamerElement *ele = nullptr) = 0;
+   virtual   Long64_t ReadStaticArrayDouble32(Double_t  *d, TStreamerElement *ele = nullptr) = 0;
 
-   virtual   void     ReadFastArray(Bool_t    *b, Int_t n) = 0;
-   virtual   void     ReadFastArray(Char_t    *c, Int_t n) = 0;
-   virtual   void     ReadFastArrayString(Char_t *c, Int_t n) = 0;
-   virtual   void     ReadFastArray(UChar_t   *c, Int_t n) = 0;
-   virtual   void     ReadFastArray(Short_t   *h, Int_t n) = 0;
-   virtual   void     ReadFastArray(UShort_t  *h, Int_t n) = 0;
-   virtual   void     ReadFastArray(Int_t     *i, Int_t n) = 0;
-   virtual   void     ReadFastArray(UInt_t    *i, Int_t n) = 0;
-   virtual   void     ReadFastArray(Long_t    *l, Int_t n) = 0;
-   virtual   void     ReadFastArray(ULong_t   *l, Int_t n) = 0;
-   virtual   void     ReadFastArray(Long64_t  *l, Int_t n) = 0;
-   virtual   void     ReadFastArray(ULong64_t *l, Int_t n) = 0;
+   virtual   void     ReadFastArray(Bool_t    *b, Long64_t n) = 0;
+   virtual   void     ReadFastArray(Char_t    *c, Long64_t n) = 0;
+   virtual   void     ReadFastArrayString(Char_t *c, Long64_t n) = 0;
+   virtual   void     ReadFastArray(UChar_t   *c, Long64_t n) = 0;
+   virtual   void     ReadFastArray(Short_t   *h, Long64_t n) = 0;
+   virtual   void     ReadFastArray(UShort_t  *h, Long64_t n) = 0;
+   virtual   void     ReadFastArray(Int_t     *i, Long64_t n) = 0;
+   virtual   void     ReadFastArray(UInt_t    *i, Long64_t n) = 0;
+   virtual   void     ReadFastArray(Long_t    *l, Long64_t n) = 0;
+   virtual   void     ReadFastArray(ULong_t   *l, Long64_t n) = 0;
+   virtual   void     ReadFastArray(Long64_t  *l, Long64_t n) = 0;
+   virtual   void     ReadFastArray(ULong64_t *l, Long64_t n) = 0;
    virtual   void     ReadFastArray(Float_t   *f, Long64_t n) = 0;
-   virtual   void     ReadFastArray(Double_t  *d, Int_t n) = 0;
-   virtual   void     ReadFastArrayFloat16(Float_t  *f, Int_t n, TStreamerElement *ele = nullptr) = 0;
-   virtual   void     ReadFastArrayDouble32(Double_t  *d, Int_t n, TStreamerElement *ele = nullptr) = 0;
-   virtual   void     ReadFastArrayWithFactor(Float_t *ptr, Int_t n, Double_t factor, Double_t minvalue) = 0;
-   virtual   void     ReadFastArrayWithNbits(Float_t *ptr, Int_t n, Int_t nbits) = 0;
-   virtual   void     ReadFastArrayWithFactor(Double_t *ptr, Int_t n, Double_t factor, Double_t minvalue) = 0;
-   virtual   void     ReadFastArrayWithNbits(Double_t *ptr, Int_t n, Int_t nbits) = 0;
-   virtual   void     ReadFastArray(void  *start , const TClass *cl, Int_t n=1, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
-   virtual   void     ReadFastArray(void **startp, const TClass *cl, Int_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
+   virtual   void     ReadFastArray(Double_t  *d, Long64_t n) = 0;
+   virtual   void     ReadFastArrayFloat16(Float_t  *f, Long64_t n, TStreamerElement *ele = nullptr) = 0;
+   virtual   void     ReadFastArrayDouble32(Double_t  *d, Long64_t n, TStreamerElement *ele = nullptr) = 0;
+   virtual   void     ReadFastArrayWithFactor(Float_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) = 0;
+   virtual   void     ReadFastArrayWithNbits(Float_t *ptr, Long64_t n, Int_t nbits) = 0;
+   virtual   void     ReadFastArrayWithFactor(Double_t *ptr, Long64_t n, Double_t factor, Double_t minvalue) = 0;
+   virtual   void     ReadFastArrayWithNbits(Double_t *ptr, Long64_t n, Int_t nbits) = 0;
+   virtual   void     ReadFastArray(void  *start , const TClass *cl, Long64_t n=1, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
+   virtual   void     ReadFastArray(void **startp, const TClass *cl, Long64_t n=1, Bool_t isPreAlloc=kFALSE, TMemberStreamer *s = nullptr, const TClass *onFileClass = nullptr) = 0;
 
-   virtual   void     WriteArray(const Bool_t    *b, Int_t n) = 0;
-   virtual   void     WriteArray(const Char_t    *c, Int_t n) = 0;
-   virtual   void     WriteArray(const UChar_t   *c, Int_t n) = 0;
-   virtual   void     WriteArray(const Short_t   *h, Int_t n) = 0;
-   virtual   void     WriteArray(const UShort_t  *h, Int_t n) = 0;
-   virtual   void     WriteArray(const Int_t     *i, Int_t n) = 0;
-   virtual   void     WriteArray(const UInt_t    *i, Int_t n) = 0;
-   virtual   void     WriteArray(const Long_t    *l, Int_t n) = 0;
-   virtual   void     WriteArray(const ULong_t   *l, Int_t n) = 0;
-   virtual   void     WriteArray(const Long64_t  *l, Int_t n) = 0;
-   virtual   void     WriteArray(const ULong64_t *l, Int_t n) = 0;
-   virtual   void     WriteArray(const Float_t   *f, Int_t n) = 0;
-   virtual   void     WriteArray(const Double_t  *d, Int_t n) = 0;
-   virtual   void     WriteArrayFloat16(const Float_t  *f, Int_t n, TStreamerElement *ele = nullptr) = 0;
-   virtual   void     WriteArrayDouble32(const Double_t  *d, Int_t n, TStreamerElement *ele = nullptr) = 0;
+   virtual   void     WriteArray(const Bool_t    *b, Long64_t n) = 0;
+   virtual   void     WriteArray(const Char_t    *c, Long64_t n) = 0;
+   virtual   void     WriteArray(const UChar_t   *c, Long64_t n) = 0;
+   virtual   void     WriteArray(const Short_t   *h, Long64_t n) = 0;
+   virtual   void     WriteArray(const UShort_t  *h, Long64_t n) = 0;
+   virtual   void     WriteArray(const Int_t     *i, Long64_t n) = 0;
+   virtual   void     WriteArray(const UInt_t    *i, Long64_t n) = 0;
+   virtual   void     WriteArray(const Long_t    *l, Long64_t n) = 0;
+   virtual   void     WriteArray(const ULong_t   *l, Long64_t n) = 0;
+   virtual   void     WriteArray(const Long64_t  *l, Long64_t n) = 0;
+   virtual   void     WriteArray(const ULong64_t *l, Long64_t n) = 0;
+   virtual   void     WriteArray(const Float_t   *f, Long64_t n) = 0;
+   virtual   void     WriteArray(const Double_t  *d, Long64_t n) = 0;
+   virtual   void     WriteArrayFloat16(const Float_t  *f, Long64_t n, TStreamerElement *ele = nullptr) = 0;
+   virtual   void     WriteArrayDouble32(const Double_t  *d, Long64_t n, TStreamerElement *ele = nullptr) = 0;
 
    virtual   void     WriteFastArray(const Bool_t    *b, Long64_t n) = 0;
    virtual   void     WriteFastArray(const Char_t    *c, Long64_t n) = 0;

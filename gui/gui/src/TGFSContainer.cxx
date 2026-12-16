@@ -55,6 +55,10 @@ Utility class used by the file selection dialog (TGFSDialog).
 #include "TBufferFile.h"
 #include "TImage.h"
 #include "TASUtils.h"
+#include "TError.h"
+
+#include <cstddef>
+#include <limits>
 
 #include <cstdio>
 #include <ctime>
@@ -462,11 +466,31 @@ Atom_t TGFileItem::HandleDNDEnter(Atom_t *)
 
 void TGFileItem::SetDNDData(TDNDData *data)
 {
+   if (data->fDataLength < 0 ||
+       static_cast<ULong64_t>(data->fDataLength) > std::numeric_limits<std::size_t>::max()) {
+      Error("SetDNDData", "DND data length %lld cannot be represented by the memory allocation API\n",
+            data->fDataLength);
+      return;
+   }
+
+   const auto dataLength = static_cast<std::size_t>(data->fDataLength);
+   void *newData = nullptr;
+   if (dataLength != 0) {
+      if (!data->fData) {
+         Error("SetDNDData", "DND data is null for a non-empty payload\n");
+         return;
+      }
+      newData = calloc(dataLength, sizeof(unsigned char));
+      if (!newData) {
+         Error("SetDNDData", "Could not allocate %lld bytes for DND data\n", data->fDataLength);
+         return;
+      }
+      memcpy(newData, data->fData, dataLength);
+   }
+
    if (fDNDData.fDataLength > 0)
       free(fDNDData.fData);
-   fDNDData.fData = calloc(data->fDataLength, sizeof(unsigned char));
-   if (fDNDData.fData)
-      memcpy(fDNDData.fData, data->fData, data->fDataLength);
+   fDNDData.fData = newData;
    fDNDData.fDataLength = data->fDataLength;
    fDNDData.fDataType = data->fDataType;
 }
@@ -480,7 +504,7 @@ void TGFileItem::SetDNDObject(TObject *obj)
       free(fDNDData.fData);
    fBuf->WriteObject(obj);
    fDNDData.fData = fBuf->Buffer();
-   fDNDData.fDataLength = fBuf->Length();
+   fDNDData.fDataLength = fBuf->Length64();
    fDNDData.fDataType = gVirtualX->InternAtom("application/root", kFALSE);
 }
 

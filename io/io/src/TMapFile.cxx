@@ -86,6 +86,7 @@ robust Streamer mechanism I opted for 3).
 
 #include <fcntl.h>
 #include <cerrno>
+#include <limits>
 
 #include "TMapFile.h"
 #include "TKeyMapFile.h"
@@ -170,7 +171,7 @@ struct SetFreeIfTMapFile_t {
 ////////////////////////////////////////////////////////////////////////////////
 //// Constructor.
 
-TMapRec::TMapRec(const char *name, const TObject *obj, Int_t size, void *buf)
+TMapRec::TMapRec(const char *name, const TObject *obj, Long64_t size, void *buf)
 {
    fName      = StrDup(name);
    fClassName = 0;
@@ -242,8 +243,12 @@ TMapFile::TMapFile()
 /// This protected ctor is called via the static Create() method.
 
 TMapFile::TMapFile(const char *name, const char *title, Option_t *option,
-                   Int_t size, TMapFile *&newMapFile)
+                   Long64_t size, TMapFile *&newMapFile)
 {
+   if (size < 0 || size > std::numeric_limits<Int_t>::max()) {
+      Fatal("TMapFile", "Requested size (%lld) must be between 0 and %d bytes.", size,
+            std::numeric_limits<Int_t>::max());
+   }
 #ifndef WIN32
    fFd          = -1;
    fSemaphore   = -1;
@@ -373,9 +378,9 @@ TMapFile::TMapFile(const char *name, const char *title, Option_t *option,
 
    if (((mapto = MapToAddress()) == (void *)-1) ||
 #ifndef WIN32
-       ((fMmallocDesc = mmalloc_attach(fFd, mapto, fSize)) == 0)) {
+       ((fMmallocDesc = mmalloc_attach(static_cast<int>(fFd), mapto, static_cast<Int_t>(fSize))) == 0)) {
 #else
-       ((fMmallocDesc = mmalloc_attach((HANDLE) fFd, mapto, fSize)) == 0)) {
+       ((fMmallocDesc = mmalloc_attach((HANDLE) fFd, mapto, static_cast<Int_t>(fSize))) == 0)) {
 #endif
 
       if (mapto == (void *)-1) {
@@ -680,7 +685,7 @@ void TMapFile::Update(TObject *obj)
          mr->fObject->Streamer(*b);
          mr->fBufSize = b->BufferSize() + 8; // extra space at end of buffer (used for free block count) there on
          mr->fBuffer  = b->Buffer();
-         SumBuffer(b->Length());
+         SumBuffer(b->Length64());
          b->DetachBuffer();
          delete b;
       }
@@ -1111,7 +1116,7 @@ void TMapFile::ls(Option_t *) const
 
       TMapRec *mr = GetFirst();
       while (OrgAddress(mr)) {
-         Printf("%-20s %-20s %-10d", mr->GetName(fOffset),
+         Printf("%-20s %-20s %-10lld", mr->GetName(fOffset),
                 mr->GetClassName(fOffset), mr->fBufSize);
          mr = mr->GetNext(fOffset);
       }
@@ -1127,8 +1132,9 @@ void TMapFile::ls(Option_t *) const
 void TMapFile::SumBuffer(Long64_t bufsize)
 {
    fWritten++;
-   fSumBuffer  += bufsize;
-   fSum2Buffer += bufsize*bufsize;
+   Double_t size = bufsize;
+   fSumBuffer  += size;
+   fSum2Buffer += size*size;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1138,12 +1144,12 @@ void TMapFile::SumBuffer(Long64_t bufsize)
 /// and standard deviation of all objects written so far to this file.
 /// Returns mean value + one standard deviation.
 
-Int_t TMapFile::GetBestBuffer()
+Long64_t TMapFile::GetBestBuffer()
 {
    if (!fWritten) return TBuffer::kMinimalSize;
    Double_t mean = fSumBuffer/fWritten;
    Double_t rms2 = std::abs(fSum2Buffer/fSumBuffer - mean*mean);
-   return (Int_t)(mean + std::sqrt(rms2));
+   return (Long64_t)(mean + std::sqrt(rms2));
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1168,7 +1174,7 @@ void *TMapFile::GetBreakval() const
 /// a TMapFile is always on the memory mapped heap (when "NEW", "CREATE"
 /// or "RECREATE" are used).
 
-TMapFile *TMapFile::Create(const char *name, Option_t *option, Int_t size,
+TMapFile *TMapFile::Create(const char *name, Option_t *option, Long64_t size,
                            const char *title)
 {
    TMapFile *newMapFile;
@@ -1274,4 +1280,3 @@ TMapFile *TMapFile::WhichMapFile(void *addr)
    }
    return 0;
 }
-

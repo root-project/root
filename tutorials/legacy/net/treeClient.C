@@ -96,7 +96,7 @@ void treeClient(Bool_t evol=kFALSE)
          mess.WriteLong64(file->GetEND());
          file->CopyTo(mess);
          sock->Send(mess);          // send message
-         messlen  += mess.Length();
+         messlen  += mess.Length64();
          cmesslen += mess.CompLength();
 
          file->ResetAfterMerge(nullptr);  // This resets only the TTree objects.

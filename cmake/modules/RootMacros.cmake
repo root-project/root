@@ -215,7 +215,7 @@ function(REFLEX_GENERATE_DICTIONARY dictionary)
          ${ARG_OPTIONS}
          "-I$<JOIN:$<REMOVE_DUPLICATES:$<FILTER:${include_dirs},EXCLUDE,^$>>,;-I>"
          "$<$<BOOL:$<JOIN:${definitions},>>:-D$<JOIN:${definitions},;-D>>"
-    OUTPUT ${gensrcdict} ${rootmapname}
+    OUTPUT ${gensrcdict} ${rootmapname} ${dictionary}_rdict.pcm
     DEPENDS ${headerfiles} ${selectionfile} ${ARG_DEPENDS}
 
     COMMAND_EXPAND_LISTS
@@ -3439,7 +3439,9 @@ function(ROOTTEST_ADD_TEST testname)
       get_filename_component(absfilep ${copyfile} ABSOLUTE)
       get_filename_component(copyname ${absfilep} NAME)
       configure_file(${absfilep} ${test_working_dir}/${copyname} COPYONLY)
+      list(APPEND copy_files ${absfilep})
     endforeach()
+    set(copy_to_builddir COPY_TO_BUILDDIR ${copy_files})
   endif()
 
   get_filename_component(logfile "${CMAKE_CURRENT_BINARY_DIR}/${testname}.log" ABSOLUTE)
@@ -3515,6 +3517,7 @@ function(ROOTTEST_ADD_TEST testname)
                         ${run_serial}
                         ${failregex}
                         ${passregex}
+                        ${copy_to_builddir}
                         PYTHON_DEPS ${pythondeps}
                         DEPENDS ${deplist}
                         FIXTURES_SETUP ${fixtures_setup}

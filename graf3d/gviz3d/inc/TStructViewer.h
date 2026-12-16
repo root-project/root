@@ -38,7 +38,7 @@ private:
 
 
 private:
-   void     AddNode(TStructNode* node, ULong_t size);
+   void     AddNode(TStructNode* node, ULong64_t size);
    void     CountMembers(TClass* cl, TStructNode* parent, void* pointer);
    void     Prepare();
    void     Reset();

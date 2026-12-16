@@ -108,16 +108,16 @@ protected:
    TGenCollectionProxy* InitializeEx(Bool_t silent) override;
 
    // Object input streamer
-   void ReadItems(int nElements, TBuffer &b);
+   void ReadItems(ULong64_t nElements, TBuffer &b);
 
    // Object output streamer
-   void WriteItems(int nElements, TBuffer &b);
+   void WriteItems(ULong64_t nElements, TBuffer &b);
 
    // Shrink the container
-   void Shrink(UInt_t nCurr, UInt_t left, Bool_t force);
+   void Shrink(ULong64_t nCurr, ULong64_t left, Bool_t force);
 
    // Expand the container
-   void Expand(UInt_t nCurr, UInt_t left, Bool_t force);
+   void Expand(ULong64_t nCurr, ULong64_t left, Bool_t force);
 
 private:
    TEmulatedCollectionProxy &operator=(const TEmulatedCollectionProxy &); // Not implemented.

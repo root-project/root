@@ -95,7 +95,7 @@ PyObject *op_reduce(PyObject *self, PyObject * /*args*/)
    // the buffer contents; use a string for the class name, used when casting
    // on reading back in (see CPPInstanceExpand defined above)
    PyObject *res2 = PyTuple_New(2);
-   PyTuple_SetItem(res2, 0, PyBytes_FromStringAndSize(buff->Buffer(), buff->Length()));
+   PyTuple_SetItem(res2, 0, PyBytes_FromStringAndSize(buff->Buffer(), buff->Length64()));
    PyTuple_SetItem(res2, 1, PyBytes_FromString(className.c_str()));
 
    PyObject *result = PyTuple_New(2);

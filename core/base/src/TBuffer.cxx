@@ -226,7 +226,7 @@ void TBuffer::SetBuffer(void *buf, ULong64_t newsiz, Bool_t adopt, ReAllocCharFu
 
 void TBuffer::Expand(ULong64_t newsize, Bool_t copy)
 {
-   ULong64_t l  = Length();
+   ULong64_t l  = Length64();
    if ( l > newsize && copy ) {
       newsize = l;
    }
