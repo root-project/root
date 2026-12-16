@@ -11,6 +11,8 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.                    #
 ################################################################################
 
+import functools
+
 
 def _kwargs_to_roocmdargs(*args, **kwargs):
     """Helper function to check kwargs with keys that correspond to a function that creates RooCmdArg."""
@@ -189,6 +191,29 @@ def _decaytype_string_to_enum(caller, kwargs):
                 raise exception
 
     return kwargs
+
+
+@functools.cache
+def _span_helpers():
+    """Returns the namespace of C++ functions that take a pointer and a size
+    where the RooFit interface takes a std::span. NumPy arrays have to be passed
+    like this, because the bindings can't convert them to the std::span backport
+    that ROOT uses in C++17 builds.
+    """
+    import ROOT
+
+    return ROOT.RooFit.Detail.PySpan
+
+
+def _data(array):
+    """Returns what to pass as the pointer to the elements of a NumPy array."""
+    # The bindings can't convert an array without elements
+    if array.size > 0:
+        return array
+
+    import ROOT
+
+    return ROOT.nullptr
 
 
 def cpp_signature(sig):
