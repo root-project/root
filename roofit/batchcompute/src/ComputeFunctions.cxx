@@ -90,7 +90,7 @@ __rooglobal__ void computeBMixDecay(Batches &batches)
 
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
       batches.output[i] =
-         coef0[i] * (1.0 - tagFlav[i] * delMistag[0]) + coef1[i] * (mixState[i] * (1.0 - 2.0 * mistag[0]));
+         coef0[i] * (1.0 - tagFlav[i] * delMistag[i]) + coef1[i] * (mixState[i] * (1.0 - 2.0 * mistag[i]));
    }
 }
 
