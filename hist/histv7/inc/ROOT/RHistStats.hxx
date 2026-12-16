@@ -240,7 +240,7 @@ public:
    ///
    /// This function computes the uncorrected sample variance:
    /// \f[
-   /// \sigma^2 = \frac{1}{\sum w_i} \sum(w_i \cdot x_i - \mu)^2
+   /// \sigma^2 = \frac{1}{\sum w_i} \sum w_i \cdot (x_i - \mu)^2
    /// \f]
    /// With some rewriting, this is equivalent to:
    /// \f[
@@ -267,11 +267,11 @@ public:
    ///
    /// This function computes the uncorrected sample standard deviation:
    /// \f[
-   /// \sigma = \sqrt{\frac{1}{\sum w_i} \sum(w_i \cdot x_i - \mu)^2}
+   /// \sigma = \sqrt{\frac{1}{\sum w_i} \sum w_i \cdot (x_i - \mu)^2}
    /// \f]
    /// With some rewriting, this is equivalent to:
    /// \f[
-   /// \sigma = \sqrt{\frac{\sum w_i \cdot x_i^2}{\sum w_i} - \frac{(\sum w_i \cdot x_i)^2}{(\sum w_i)^2}}
+   /// \sigma = \sqrt{\frac{\sum w_i \cdot x_i^2}{\sum w_i} - \mu^2}
    /// \f]
    ///
    /// This function does not include Bessel's correction needed for an unbiased estimator of population variance.
