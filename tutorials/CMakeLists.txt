@@ -196,6 +196,11 @@ if(NOT roofit)
                   roofit/histfactory/*.C roofit/histfactory/*.py)
 endif()
 
+if(NOT clad)
+  # Uses gradients and Hessians from automatic differentiation with Clad
+  list(APPEND roofit_veto roofit/roofit/rf621_scipy_minimization.py)
+endif()
+
 if(NOT unuran)
   set(unuran_veto  math/testrandom.C math/unuran/unuranDemo.C math/unuran/unuranFoamTest.C
                    math/multidimSampling.C)
@@ -765,6 +770,7 @@ if(pyroot)
       roofit/roofit/rf401_importttreethx.py
       roofit/roofit/rf409_NumPyPandasToRooFit.py
       roofit/roofit/rf617_simulation_based_inference_multidimensional.py
+      roofit/roofit/rf621_scipy_minimization.py
       visualisation/graphs/gr001_simple.py
       visualisation/graphs/gr002_errors.py
       visualisation/graphs/gr003_errors2.py
@@ -822,6 +828,10 @@ if(pyroot)
       machine_learning/ml_dataloader_TensorFlow.py
   )
 
+  file(GLOB requires_scipy RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
+      roofit/roofit/rf621_scipy_minimization.py
+  )
+
   file(GLOB requires_matplotlib RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}
       hist/hist003_TH1_draw_uhi.py
       hist/hist007_TH1_liveupdate_uhi.py
@@ -842,6 +852,7 @@ if(pyroot)
       requires_numba
       requires_numpy
       requires_pandas
+      requires_scipy
       requires_sklearn
       requires_tensorflow
       requires_torch

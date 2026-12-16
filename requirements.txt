@@ -38,6 +38,9 @@ uhi
 matplotlib
 mplhep
 
+# RooFit: minimization with SciPy (tutorial rf621)
+scipy
+
 # For testing
 nbconvert>=7.17.0
 pytest
