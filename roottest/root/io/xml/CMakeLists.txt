@@ -45,3 +45,6 @@ ROOTTEST_ADD_TEST(filexml
                   OUTREF filexml.ref
                   FIXTURES_REQUIRED xmlTestDict_fixture)
 
+ROOTTEST_ADD_TEST(xmlkeytitle
+                  MACRO runxmlkeytitle.C
+                  OUTREF xmlkeytitle.ref)
