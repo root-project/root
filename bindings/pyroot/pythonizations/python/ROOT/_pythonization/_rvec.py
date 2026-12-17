@@ -57,28 +57,7 @@ print(rvec) # { 42.000000, 2.0000000, 3.0000000 }
 """
 
 from . import pythonization
-from ._numpy_types import _get_numpy_typestr_from_cpp_type, _has_numpy_type
-
-
-def _get_cpp_type_from_numpy_type(dtype):
-    cpptypes = {
-        "i1": "signed char",
-        "u1": "unsigned char",
-        "i2": "Short_t",
-        "u2": "UShort_t",
-        "i4": "int",
-        "u4": "unsigned int",
-        "i8": "Long64_t",
-        "u8": "ULong64_t",
-        "f4": "float",
-        "f8": "double",
-        "b1": "bool",
-    }
-
-    if dtype not in cpptypes:
-        raise RuntimeError("Object not convertible: Python object has unknown data-type '" + dtype + "'.")
-
-    return cpptypes[dtype]
+from ._numpy_types import _get_numpy_typestr_from_cpp_type, _get_tree_type_from_numpy_type, _has_numpy_type
 
 
 def _AsRVec(arr):
@@ -142,7 +121,7 @@ def _AsRVec(arr):
         )
 
     # Construct an RVec of the correct data-type
-    cppdtype = _get_cpp_type_from_numpy_type(dtype)
+    cppdtype = _get_tree_type_from_numpy_type(dtype)
     out = ROOT.VecOps.RVec[cppdtype](ROOT._cppyy.ll.reinterpret_cast[f"{cppdtype} *"](data), size)
 
     # Bind pyobject holding adopted memory to the RVec
