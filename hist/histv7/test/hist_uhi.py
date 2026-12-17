@@ -362,6 +362,147 @@ class HistEngine_Plotting(unittest.TestCase):
         # The value is written back to the histogram
         self.assertEqual(engine.GetBinContent(0), 1)
 
+    def test_variances(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        # "For an unweighed histogram [...], this should return the same as values"
+        variances = engine.variances()
+        self.assertEqual(variances.ndim, 1)
+        self.assertEqual(len(variances), 20)
+        self.assertEqual(variances.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        engine.Fill(0.5)
+        self.assertEqual(variances[0], 1)
+
+        # "[...] if the histogram was not filled with weights, and None otherwise"
+        engine = RHistEngine["float"](axis)
+        self.assertIsNone(engine.variances())
+
+        # "The sum of squared weights for weighted histograms [...]" - should expose fSum2
+        engine = RHistEngine["ROOT::Experimental::RBinWithError"](axis)
+        variances = engine.variances()
+        self.assertEqual(variances.ndim, 1)
+        self.assertEqual(len(variances), 20)
+        self.assertEqual(variances.dtype, np.float64)
+
+        engine.Fill(0.5, RWeight(2.0))
+        self.assertEqual(variances[0], 4.0)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        variances = engine.variances()
+        self.assertEqual(variances.ndim, 2)
+        self.assertEqual(variances.shape, (20, 20))
+        self.assertEqual(variances.dtype, np.int32)
+
+    def test_variances_flow(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        # (Re)test the default flow=False
+        variances = engine.variances(flow=False)
+        self.assertEqual(len(variances), 20)
+
+        variances = engine.variances(flow=True)
+        self.assertEqual(len(variances), 22)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        variances = engine.variances(flow=True)
+        self.assertEqual(variances.shape, (22, 22))
+
+    def test_variances_writable(self):
+        Bins = 20
+        engine = RHistEngine["ROOT::Experimental::RBinWithError"](Bins, (0, Bins))
+
+        # Test the default variances are not writable
+        variances = engine.variances()
+        # (NB: "writeable" is an alternative spelling that NumPy uses)
+        self.assertFalse(variances.flags.writeable)
+        with self.assertRaises(ValueError):
+            variances[...] = 1
+
+        # The user can request a writable array
+        variances = engine.variances(writable=True)
+        self.assertTrue(variances.flags.writeable)
+        variances[...] = 1
+        # The variance is written back to the histogram
+        c = engine.GetBinContent(0)
+        self.assertEqual(c.fSum, 0)
+        self.assertEqual(c.fSum2, 1)
+
+    def test_counts(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        counts = engine.counts()
+        self.assertEqual(counts.ndim, 1)
+        self.assertEqual(len(counts), 20)
+        self.assertEqual(counts.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        engine.Fill(0.5)
+        self.assertEqual(counts[0], 1)
+
+        # Test with floating-point bin content type
+        engine = RHistEngine["double"](axis)
+        counts = engine.counts()
+        self.assertEqual(counts.ndim, 1)
+        self.assertEqual(len(counts), 20)
+        self.assertEqual(counts.dtype, np.float64)
+
+        engine.Fill(0.5, RWeight(2.0))
+        self.assertEqual(counts[0], 2.0)
+
+        # Test with special bin content type: returns the number of effective entries
+        engine = RHistEngine["ROOT::Experimental::RBinWithError"](axis)
+        counts = engine.counts()
+        self.assertEqual(counts.ndim, 1)
+        self.assertEqual(len(counts), 20)
+        self.assertEqual(counts.dtype, np.float64)
+
+        engine.Fill(0.5, RWeight(2.0))
+        # In this case, the returned array is NOT zero-copy, so it must be recomputed.
+        counts = engine.counts()
+        self.assertEqual(counts[0], 1.0)
+        engine.Fill(0.5)
+        counts = engine.counts()
+        self.assertEqual(counts[0], 1.8)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        counts = engine.counts()
+        self.assertEqual(counts.ndim, 2)
+        self.assertEqual(counts.shape, (20, 20))
+        self.assertEqual(counts.dtype, np.int32)
+
+    def test_counts_flow(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+
+        # (Re)test the default flow=False
+        counts = engine.counts(flow=False)
+        self.assertEqual(len(counts), 20)
+
+        counts = engine.counts(flow=True)
+        self.assertEqual(len(counts), 22)
+
+        # Test with special bin content type
+        engine = RHistEngine["ROOT::Experimental::RBinWithError"](axis)
+        counts = engine.counts(flow=True)
+        self.assertEqual(len(counts), 22)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        counts = engine.counts(flow=True)
+        self.assertEqual(counts.shape, (22, 22))
+
 
 class Hist_Plotting(unittest.TestCase):
     def test_kind(self):
@@ -403,3 +544,54 @@ class Hist_Plotting(unittest.TestCase):
         values[...] = 1
         # The value is written back to the histogram
         self.assertEqual(hist.GetBinContent(0), 1)
+
+    def test_variances(self):
+        Bins = 20
+        hist = RHist["int"](Bins, (0, Bins))
+
+        variances = hist.variances()
+        self.assertEqual(variances.ndim, 1)
+        self.assertEqual(len(variances), 20)
+        self.assertEqual(variances.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        hist.Fill(0.5)
+        self.assertEqual(hist.GetNEntries(), 1)
+        self.assertEqual(variances[0], 1)
+
+    def test_variances_writable(self):
+        Bins = 20
+        hist = RHist["ROOT::Experimental::RBinWithError"](Bins, (0, Bins))
+
+        # Test the default variances are not writeable
+        variances = hist.variances()
+        # (NB: "writeable" is an alternative spelling that NumPy uses)
+        self.assertFalse(variances.flags.writeable)
+        self.assertFalse(hist.GetStats().IsTainted())
+        with self.assertRaises(ValueError):
+            variances[...] = 1
+
+        # The user can request a writable array
+        variances = hist.variances(writable=True)
+        self.assertTrue(variances.flags.writeable)
+        # The histogram statistics are now tainted
+        self.assertTrue(hist.GetStats().IsTainted())
+        variances[...] = 1
+        # The variance is written back to the histogram
+        c = hist.GetBinContent(0)
+        self.assertEqual(c.fSum, 0)
+        self.assertEqual(c.fSum2, 1)
+
+    def test_counts(self):
+        Bins = 20
+        hist = RHist["int"](Bins, (0, Bins))
+
+        counts = hist.counts()
+        self.assertEqual(counts.ndim, 1)
+        self.assertEqual(len(counts), 20)
+        self.assertEqual(counts.dtype, np.int32)
+
+        # The returned array is zero-copy, so fills are reflected.
+        hist.Fill(0.5)
+        self.assertEqual(hist.GetNEntries(), 1)
+        self.assertEqual(counts[0], 1)
