@@ -34,10 +34,90 @@
 
 #include <cmath>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 using FitTest = RooFitEvalBackendTest;
+
+TEST(RooAbsPdf, FixedNormalizationSamples)
+{
+   RooRealVar x{"x", "x", 0., 4.};
+   RooRealVar y{"y", "y", 0., 4.};
+   RooRealVar t{"t", "t", 0., 2.};
+   RooRealVar theta{"theta", "theta", 0., 0., 2.};
+   RooArgSet observables{x, y, t};
+   RooGenericPdf pdf{"pdf", "(1 + theta*x*y)*(1 + t)", {theta, x, y, t}};
+
+   RooRealVar w{"w", "quadrature weight", 1.};
+   {
+      RooArgSet coordinates{x, y};
+      RooDataSet points{"points", "correlated integration points", {x, y, w}, RooFit::WeightVar(w)};
+      x = 1.;
+      y = 1.;
+      points.add(coordinates, 1.);
+      x = 2.;
+      y = 3.;
+      points.add(coordinates, 3.);
+      pdf.setNormRangeSamples(&points);
+   }
+
+   x = 1.;
+   y = 2.;
+   t = 1.;
+   EXPECT_NEAR(pdf.getNorm(&observables), 4., 1.e-10);
+   EXPECT_NEAR(pdf.getVal(observables), 0.5, 1.e-10);
+
+   theta = 1.;
+   // The row-weighted kinematic factor is (1*2 + 3*7)/4. The integral over t is 4.
+   EXPECT_NEAR(pdf.getNormIntegral(observables)->getVal(), 23., 1.e-10);
+   EXPECT_NEAR(pdf.getVal(observables), 6. / 23., 1.e-10);
+   EXPECT_DOUBLE_EQ(x.getVal(), 1.);
+   EXPECT_DOUBLE_EQ(y.getVal(), 2.);
+   EXPECT_DOUBLE_EQ(t.getVal(), 1.);
+
+   RooDataSet observed{"observed", "observations", observables};
+   observed.add(observables);
+   x = 2.;
+   observed.add(observables);
+   {
+      std::unique_ptr<RooAbsReal> nll{pdf.createNLL(observed, RooFit::EvalBackend::Cpu())};
+      EXPECT_NEAR(nll->getVal(), -std::log(6. / 23.) - std::log(10. / 23.), 1.e-8);
+      theta = 0.;
+      EXPECT_NEAR(nll->getVal(), -2. * std::log(0.5), 1.e-8);
+      theta = 1.;
+   }
+
+   t.setRange("shortTime", 0., 1.);
+   pdf.setNormRange("shortTime");
+   EXPECT_NEAR(pdf.getNorm(&observables), 23. * 1.5 / 4., 1.e-10);
+   t.setMax("shortTime", 1.5);
+   EXPECT_NEAR(pdf.getNorm(&observables), 23. * 2.625 / 4., 1.e-10);
+   pdf.setNormRange(nullptr);
+
+   pdf.setNormRangeSamples(nullptr);
+   EXPECT_NEAR(pdf.getNorm(&observables), 320., 1.e-8);
+}
+
+TEST(RooAbsPdf, FixedNormalizationSamplesValidation)
+{
+   RooRealVar x{"x", "x", 0., 4.};
+   RooRealVar y{"y", "y", 0., 4.};
+   RooGenericPdf pdf{"pdf", "1 + x*y", {x, y}};
+   RooArgSet observables{x, y};
+   RooDataSet points{"points", "integration points", observables};
+   EXPECT_THROW(pdf.setNormRangeSamples(&points), std::invalid_argument);
+
+   x = 2.;
+   y = 3.;
+   points.add(observables);
+   // The supplied point replaces the ordinary ranges in the sampled dimensions.
+   x.setRange(0., 1.);
+   pdf.setNormRangeSamples(&points);
+   RooArgSet partial{x};
+   EXPECT_THROW(pdf.getNorm(&partial), std::invalid_argument);
+   EXPECT_NEAR(pdf.getNorm(&observables), 7., 1.e-10);
+}
 
 // ROOT-10668: Asympt. correct errors don't work when title and name differ
 TEST_P(FitTest, AsymptoticallyCorrectErrors)
