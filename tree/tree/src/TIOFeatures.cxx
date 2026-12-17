@@ -48,7 +48,6 @@ using namespace ROOT;
  * to the `TIOFeatures` object do not propagate to the `TTree`.
  */
 
-
 ////////////////////////////////////////////////////////////////////////////
 /// \brief Clear a specific IO feature from this set.
 /// \param[in] input_bits The specific feature to disable.
@@ -120,9 +119,9 @@ static std::string GetUnsupportedName(TBasket::EUnsupportedIOBits enum_flag)
 /// Sets a feature in the `TIOFeatures` object; emits an Error message if
 /// the IO feature is not supported by this version of ROOT.
 ///
-/// If the feature is supported by ROOT, this function returns true; otherwise,
-/// it returns false.
-bool TIOFeatures::Set(Experimental::EIOFeatures input_bits)
+/// If the feature is supported by ROOT, this function returns success; otherwise,
+/// it returns an error describing the reason for failure.
+ROOT::RResult<void> TIOFeatures::Set(Experimental::EIOFeatures input_bits)
 {
    return Set(static_cast<EIOFeatures>(input_bits));
 }
@@ -134,27 +133,26 @@ bool TIOFeatures::Set(Experimental::EIOFeatures input_bits)
 /// Sets a feature in the `TIOFeatures` object; emits an Error message if
 /// the IO feature is not supported by this version of ROOT.
 ///
-/// If the feature is supported by ROOT, this function returns true; otherwise,
-/// it returns false.
-bool TIOFeatures::Set(EIOFeatures input_bits)
+/// If the feature is supported by ROOT, this function returns success; otherwise,
+/// it returns an error describing the reason for failure.
+ROOT::RResult<void> TIOFeatures::Set(EIOFeatures input_bits)
 {
    TBasket::EIOBits enum_bits = static_cast<TBasket::EIOBits>(input_bits);
    auto bits = static_cast<UChar_t>(enum_bits);
    if (R__unlikely((bits & static_cast<UChar_t>(TBasket::EIOBits::kSupported)) != bits)) {
       UChar_t unsupported = bits & static_cast<UChar_t>(TBasket::EUnsupportedIOBits::kUnsupported);
       if (unsupported) {
-         Error("SetFeature", "A feature was request (%s) but this feature is no longer supported.",
-               GetUnsupportedName(static_cast<TBasket::EUnsupportedIOBits>(unsupported)).c_str());
+         return R__FAIL(std::string("A feature was request (") +
+                        GetUnsupportedName(static_cast<TBasket::EUnsupportedIOBits>(unsupported)).c_str() +
+                        ") but this feature is no longer supported.");
       } else {
-         Error("SetFeature", "An unknown feature was requested (flag=%s); cannot enable it.",
-               std::bitset<32>(unsupported).to_string().c_str());
+         return R__FAIL(std::string("An unknown feature was requested (flag=") +
+                        std::bitset<32>(unsupported).to_string() + "); cannot enable it.");
       }
-      return false;
    }
    fIOBits |= bits;
-   return true;
+   return ROOT::RResult<void>::Success();
 }
-
 
 /////////////////////////////////////////////////////////////////////////////
 /// \brief Given a IO feature string, set the corresponding feature
@@ -167,27 +165,24 @@ bool TIOFeatures::Set(EIOFeatures input_bits)
 /// use the type-safe `Set` version instead.  This has been added for better
 /// CLI interfaces.
 ///
-/// Returns true only if a new feature was set; otherwise emits an error message
-/// and returns false.
-bool TIOFeatures::Set(const std::string &value)
+/// Returns success only if a new feature was set; otherwise emits an error message
+/// and returns an error describing the reason for failure.
+ROOT::RResult<void> TIOFeatures::Set(const std::string &value)
 {
    TClass *cl = TBasket::Class();
    if (cl == nullptr) {
-      Error("Set", "Could not retrieve TBasket's class");
-      return false;
+      return R__FAIL("Could not retrieve TBasket's class");
    }
-   TEnum *eIOBits = static_cast<TEnum*>(cl->GetListOfEnums()->FindObject("EIOBits"));
+   TEnum *eIOBits = static_cast<TEnum *>(cl->GetListOfEnums()->FindObject("EIOBits"));
    if (eIOBits == nullptr) {
-      Error("Set", "Could not locate TBasket::EIOBits enum");
-      return false;
+      return R__FAIL("Could not locate TBasket::EIOBits enum");
    }
    for (auto constant : ROOT::Detail::TRangeStaticCast<TEnumConstant>(eIOBits->GetConstants())) {
       if (!strcmp(constant->GetName(), value.c_str())) {
          return Set(static_cast<EIOFeatures>(constant->GetValue()));
       }
    }
-   Error("Set", "Could not locate %s in TBasket::EIOBits", value.c_str());
-   return false;
+   return R__FAIL(std::string("Could not locate ") + value + " in TBasket::EIOBits");
 }
 
 ////////////////////////////////////////////////////////////////////////////
