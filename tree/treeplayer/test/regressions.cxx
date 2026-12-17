@@ -369,7 +369,7 @@ TEST(TTreeReaderRegressions, STLContainerNestedInTClonesArray)
    gInterpreter->AutoLoad("Track");
    ROOT::TestSupport::FileRaii fileGuard{fileName};
    {
-      std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPath().c_str(), "recreate")};
+      std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPathAsCStr(), "recreate")};
       auto tree = std::make_unique<TTree>(treeName, treeName);
       auto arr = std::make_unique<TClonesArray>("Track", 1);
 
@@ -396,7 +396,7 @@ TEST(TTreeDrawRegressions, ExpressionNotShadowedByFile)
 {
    ROOT::TestSupport::FileRaii shadowingFile{"abs"};
    {
-      std::ofstream f(shadowingFile.GetPath());
+      std::ofstream f(shadowingFile.GetPathAsCStr());
       f << "This is a text file, not a C++ script.\n";
    }
 
@@ -433,7 +433,7 @@ TEST(TTreeDrawRegressions, MacroWithExtensionRecognizedAsScript)
 {
    ROOT::TestSupport::FileRaii macroFile{"abs.C"};
    {
-      std::ofstream f(macroFile.GetPath());
+      std::ofstream f(macroFile.GetPathAsCStr());
       f << "double abs()\n{\n   return x;\n}\n";
    }
 
@@ -479,16 +479,12 @@ TEST(TTreeScan, IntOverflow)
    std::ostringstream strCout;
    {
       if (auto *treePlayer = static_cast<TTreePlayer *>(tree->GetPlayer())) {
-         struct FileRAII {
-            const char *fPath;
-            FileRAII(const char *name) : fPath(name) {}
-            ~FileRAII() { std::remove(fPath); }
-         } redirectFile{"tree_20226_regression_redirect.txt"};
+         ROOT::TestSupport::FileRaii redirectFile{"tree_20226_regression_redirect.txt"};
          treePlayer->SetScanRedirect(true);
-         treePlayer->SetScanFileName(redirectFile.fPath);
+         treePlayer->SetScanFileName(redirectFile.GetPathAsCStr());
          tree->Scan("val", "", "", TTree::kMaxEntries, 3);
 
-         std::ifstream redirectStream(redirectFile.fPath);
+         std::ifstream redirectStream(redirectFile.GetPathAsCStr());
          std::stringstream redirectOutput;
          redirectOutput << redirectStream.rdbuf();
 
@@ -571,16 +567,12 @@ TEST(TTreeScan, chainNameWithDifferentTreeName)
    std::ostringstream strCout;
    {
       if (auto *treePlayer = static_cast<TTreePlayer *>(c.GetPlayer())) {
-         struct FileRAII {
-            const char *fPath;
-            FileRAII(const char *name) : fPath(name) {}
-            ~FileRAII() { std::remove(fPath); }
-         } redirectFile{"tree_20248_regression_redirect.txt"};
+         ROOT::TestSupport::FileRaii redirectFile{"tree_20248_regression_redirect.txt"};
          treePlayer->SetScanRedirect(true);
-         treePlayer->SetScanFileName(redirectFile.fPath);
+         treePlayer->SetScanFileName(redirectFile.GetPathAsCStr());
          c.Scan("differentNameForChain.val", "", "colsize=30");
 
-         std::ifstream redirectStream(redirectFile.fPath);
+         std::ifstream redirectStream(redirectFile.GetPathAsCStr());
          std::stringstream redirectOutput;
          redirectOutput << redirectStream.rdbuf();
 
@@ -733,17 +725,13 @@ TEST(TTreeScan, TTreeGetBranchOfFriendTChain)
    std::ostringstream strCout;
    {
       if (auto *treePlayer = static_cast<TTreePlayer *>(tree1->GetPlayer())) {
-         struct FileRAII {
-            const char *fPath;
-            FileRAII(const char *name) : fPath(name) {}
-            ~FileRAII() { std::remove(fPath); }
-         } redirectFile{"tree_20249_regression_redirect.txt"};
+         ROOT::TestSupport::FileRaii redirectFile{"tree_20249_regression_redirect.txt"};
          treePlayer->SetScanRedirect(true);
-         treePlayer->SetScanFileName(redirectFile.fPath);
+         treePlayer->SetScanFileName(redirectFile.GetPathAsCStr());
 
          tree1->Scan("value:stepzerochain.value", "", "colsize=24");
 
-         std::ifstream redirectStream(redirectFile.fPath);
+         std::ifstream redirectStream(redirectFile.GetPathAsCStr());
          std::stringstream redirectOutput;
          redirectOutput << redirectStream.rdbuf();
 
@@ -788,7 +776,7 @@ TEST(TTreeScan, ULong64Precision)
    constexpr const char *treeName{"tree_7844"};
    ROOT::TestSupport::FileRaii fileGuard{"tree_7844.root"};
    {
-      std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPath().c_str(), "recreate")};
+      std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPathAsCStr(), "recreate")};
       auto tree = std::make_unique<TTree>(treeName, treeName);
 
       ULong64_t x = value;
@@ -797,7 +785,7 @@ TEST(TTreeScan, ULong64Precision)
       file->Write();
    }
 
-   std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPath().c_str())};
+   std::unique_ptr<TFile> file{TFile::Open(fileGuard.GetPathAsCStr())};
    auto tree = file->Get<TTree>(treeName);
 
    auto *treePlayer = static_cast<TTreePlayer *>(tree->GetPlayer());
@@ -871,4 +859,33 @@ TEST(TTreeFormulaRegressions, SqrtOfNegative)
    EXPECT_TRUE(std::isnan(tf2.EvalInstance()));
    TTreeFormula tf3("tf3", "sqrt(x + 9)", &t);
    EXPECT_FLOAT_EQ(tf3.EvalInstance(), 3.);
+}
+
+// #24688
+TEST(TTreeFormulaRegressions, PrintValueOutOfBounds)
+{
+   auto t = std::make_unique<TTree>("tn", "tt");
+   int n = 300;
+   t->Branch("n", &n, "n/I");
+   t->Fill();
+   if (auto *treePlayer = static_cast<TTreePlayer *>(t->GetPlayer())) {
+      ROOT::TestSupport::FileRaii redirectFile("PrintValueOutOfBounds_regression_redirect.txt");
+      treePlayer->SetScanRedirect(true);
+      std::cout << redirectFile.GetPathAsCStr() << std::endl;
+      treePlayer->SetScanFileName(redirectFile.GetPathAsCStr());
+      t->Scan("n", "", "colsize=2");
+      std::ifstream redirectStream(redirectFile.GetPathAsCStr());
+      std::stringstream redirectOutput;
+      redirectOutput << redirectStream.rdbuf();
+
+      const static std::string expectedScanOut{
+         R"Scan(*****************
+*    Row   *  n *
+*****************
+*        0 * 3e *
+*****************
+)Scan"};
+      EXPECT_EQ(redirectOutput.str(), expectedScanOut);
+   } else
+      throw std::runtime_error("Could not retrieve TTreePlayer from main tree!");
 }
