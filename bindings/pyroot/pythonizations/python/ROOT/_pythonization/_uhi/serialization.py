@@ -9,6 +9,7 @@
 ################################################################################
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from typing import Any
 
 import ROOT
@@ -155,44 +156,120 @@ def _validate_uhi_dict_for_root_ctor(uhi_dict: dict[str, Any]) -> None:
         raise ValueError("Invalid UHI dict: missing required keys 'axes' and 'storage'.")
 
 
+class SerializationAdapter(ABC):
+    """
+    The histogram specific operations needed by the serialization.
+    Each family of histogram classes implements them in its own adapter,
+    and passes an instance of it to _add_serialization_features.
+    """
+
+    @abstractmethod
+    def use_original_constructor(self, obj: Any) -> bool:
+        """
+        Return True if obj is to be passed to the original constructor,
+        even if it can be converted to a UHI dictionary.
+        """
+
+    @abstractmethod
+    def writer_info(self, hist: Any) -> dict[str, Any]:
+        """
+        Return the information on the histogram to store in the writer info.
+        """
+
+    @abstractmethod
+    def axes_to_dict(self, hist: Any) -> list[dict[str, Any]]:
+        """
+        Return a dictionary representation of each axis of the histogram.
+        """
+
+    @abstractmethod
+    def storage_to_dict(self, hist: Any) -> dict[str, Any]:
+        """
+        Return a dictionary representation of the histogram storage.
+        """
+
+    @abstractmethod
+    def construct(self, hist: Any, uhi_dict: dict[str, Any]) -> None:
+        """
+        Call the original constructor of hist with the arguments corresponding to the given UHI dictionary.
+        """
+
+    @abstractmethod
+    def set_storage(self, hist: Any, storage_dict: dict[str, Any]) -> None:
+        """
+        Set the histogram storage from the given storage dictionary.
+        """
+
+
+class TH1Adapter(SerializationAdapter):
+    def use_original_constructor(self, obj: Any) -> bool:
+        return isinstance(obj, ROOT.TH1)
+
+    def writer_info(self, hist: Any) -> dict[str, Any]:
+        return {
+            "class": hist.ClassName(),
+            "name": hist.GetName(),
+        }
+
+    def axes_to_dict(self, hist: Any) -> list[dict[str, Any]]:
+        from .tags import _get_axis
+
+        return [_axis_to_dict(_get_axis(hist, i), hist.axes[i]) for i in range(hist.GetDimension())]
+
+    def storage_to_dict(self, hist: Any) -> dict[str, Any]:
+        return _storage_to_dict(hist)
+
+    def construct(self, hist: Any, uhi_dict: dict[str, Any]) -> None:
+        from .indexing import _temporarily_disable_add_directory
+
+        # get constructor arguments
+        ctor_args = _get_ctor_args(hist, uhi_dict)
+
+        # call original constructor
+        # don't add to the global directory
+        with _temporarily_disable_add_directory():
+            hist._original_init_(*ctor_args)
+
+    def set_storage(self, hist: Any, storage_dict: dict[str, Any]) -> None:
+        _set_histogram_storage_from_dict(hist, storage_dict)
+
+
 def _to_uhi_(self) -> dict[str, Any]:
-    from .tags import _get_axis
+    adapter = self._uhi_adapter_
 
     return {
         "uhi_schema": 1,
         "writer_info": {
             "ROOT": {
                 "version": ROOT.__version__,
-                "class": self.ClassName(),
-                "name": self.GetName(),
+                **adapter.writer_info(self),
             }
         },
-        "axes": [_axis_to_dict(_get_axis(self, i), self.axes[i]) for i in range(self.GetDimension())],
-        "storage": _storage_to_dict(self),
+        "axes": adapter.axes_to_dict(self),
+        "storage": adapter.storage_to_dict(self),
     }
 
 
-def _from_uhi_(cls, uhi_dict: dict[str, Any]) -> ROOT.TH1:
+def _init_from_uhi_dict(self, uhi_dict: dict[str, Any]) -> None:
+    _validate_uhi_dict_for_root_ctor(uhi_dict)
+
+    adapter = self._uhi_adapter_
+
+    # call original constructor
+    adapter.construct(self, uhi_dict)
+
+    # set storage
+    adapter.set_storage(self, uhi_dict["storage"])
+
+
+def _from_uhi_(cls, uhi_dict: dict[str, Any]) -> Any:
     # validate input
     if not _is_uhi_dict(uhi_dict):
         raise ValueError("Input is not a valid UHI dictionary.")
 
-    _validate_uhi_dict_for_root_ctor(uhi_dict)
-
-    from .indexing import _temporarily_disable_add_directory
-
-    # get constructor arguments
-    ctor_args = _get_ctor_args(cls, uhi_dict)
-
     # allocate instance
     self = cls.__new__(cls)
 
-    # call original constructor
-    # don't add to the global directory
-    with _temporarily_disable_add_directory():
-        self._original_init_(*ctor_args)
-
-    # set storage
-    _set_histogram_storage_from_dict(self, uhi_dict["storage"])
+    _init_from_uhi_dict(self, uhi_dict)
 
     return self
