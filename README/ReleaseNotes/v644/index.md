@@ -67,6 +67,8 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 
 ## RooFit
 
+* `RooKeysPdf` and `RooNDKeysPdf` now support datasets with negative event weights, such as sWeights or simulated samples with negative weights ([#12639](https://github.com/root-project/root/issues/12639)). Before, a single negative weight made `RooKeysPdf` return NaN everywhere, and `RooNDKeysPdf` could return NaN as well. The kernel widths now depend on the weights only through their magnitudes, and the events with negative weights subtract their kernels from the estimate. A dataset with a non-positive sum of weights or a non-positive weighted variance now raises a `std::invalid_argument` exception, as does a `RooNDKeysPdf` with rotation or adaptive widths whose weighted covariance matrix is not positive definite. Apart from these exceptions for degenerate data, results for datasets without negative weights are unchanged.
+
 ### Removal of the legacy evaluation backend
 
 The `legacy` evaluation backend for likelihood and chi-square fits is removed.
