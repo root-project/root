@@ -137,6 +137,9 @@ ID, as in `eval_task:<job>:<task>`.
 * Filter, column and tooltip expressions no longer accept assignments, `++`, `--` or the address-of `&`, and casts are written as `(double)x`.
 * `REveManager::ScheduleCallAsMIR()` runs a call from server code on the MIR thread.
 * `REveSelection` gets its role in the constructor, and `SetIsMaster()` and `SetIsHighlight()` are removed. Setters that only the class itself uses are now protected in `REveElement`, `REveTrack`, `REveCamera`, `REveScene`, `REveDigitSet`, `REveBoxSet` and `REvePointSetArray`.
+* `REveLogo::SetUnits()` selects the units of a logo's position and size: fractions of the view, the default, or CSS pixels from an edge of the view, for a logo that keeps its size and margin. In 6.42 the position was a fraction and the size was in pixels; such a logo now needs `SetUnits(REveLogo::kPixels)` and a position in pixels.
+* `REveViewer::SetAxesColor()` sets the colour of the 3D axes.
+* `REveElement::AddElement()`, `RemoveElement()` and `RemoveElements()` are no longer virtual. A subclass acts on a new or removed child in the protected hooks `OnAddElement()`, which is new, `OnRemoveElement()` and `OnRemoveElements()`. The last two were `RemoveElementLocal()` and `RemoveElementsLocal()`, and an override of an old name is no longer called.
 
 ## Geometry
 
