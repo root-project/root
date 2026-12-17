@@ -264,6 +264,44 @@ TEST(RooAbsPdf, GlobalObservableLaterUsedAsParameter)
    EXPECT_NE(nllModel->getVal(), before);
 }
 
+// Follow-up of GitHub issue #24610: createNLL() for a RooSimultaneous left the
+// "__conditional__" attribute on the conditional observables of the user. A
+// later likelihood without ConditionalObservables() then still treated them as
+// conditional observables and gave a wrong value.
+TEST(RooAbsPdf, ConditionalObservableOfSimultaneousLaterNormalized)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+   RooRandom::randomGenerator()->SetSeed(4321);
+
+   RooRealVar x("x", "x", 0, 10);
+   RooRealVar sx("sx", "sx", 0.8, 0.2, 2.0);
+   RooRealVar m1("m1", "m1", 5, 3, 7);
+   RooRealVar m2("m2", "m2", 5.2, 3, 7);
+   RooGaussian g1("g1", "g1", x, m1, sx);
+   RooGaussian g2("g2", "g2", x, m2, sx);
+   RooCategory cat("cat", "cat", {{"A", 0}, {"B", 1}});
+   RooSimultaneous sim("sim", "sim", {{"A", &g1}, {"B", &g2}}, cat);
+
+   std::unique_ptr<RooDataSet> dataA{g1.generate({x, sx}, 100)};
+   std::unique_ptr<RooDataSet> dataB{g2.generate({x, sx}, 100)};
+   RooDataSet comb("comb", "comb", {x, sx}, Index(cat), Import({{"A", dataA.get()}, {"B", dataB.get()}}));
+
+   // Reference: sx is a normal observable, before it is a conditional observable.
+   const double ref = std::unique_ptr<RooAbsReal>{sim.createNLL(comb)}->getVal();
+
+   // As a conditional observable, sx is not normalized over: the value is different.
+   const double cond = std::unique_ptr<RooAbsReal>{sim.createNLL(comb, ConditionalObservables(sx))}->getVal();
+   EXPECT_NE(cond, ref);
+   EXPECT_FALSE(sx.getAttribute("__conditional__"));
+
+   EXPECT_DOUBLE_EQ(std::unique_ptr<RooAbsReal>{sim.createNLL(comb)}->getVal(), ref);
+
+   // The attribute is persistent, so it can also be set already, e.g. in a workspace from an older ROOT version
+   sx.setAttribute("__conditional__");
+   EXPECT_DOUBLE_EQ(std::unique_ptr<RooAbsReal>{sim.createNLL(comb)}->getVal(), ref);
+}
+
 // ROOT-9530: RooFit side-band fit inconsistent with fit to full range
 TEST_P(FitTest, MultiRangeFit)
 {
