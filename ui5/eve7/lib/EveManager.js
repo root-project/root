@@ -942,7 +942,9 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             return;
 
          for (const evl of this.controllers) {
-            if (typeof evl.eveViewerId !== 'undefined' && evl.eveViewerId == el.fElementId)
+            // Controllers of views without viewer attributes, such as the Lego, do not define the method.
+            if (typeof evl.eveViewerId !== 'undefined' && evl.eveViewerId == el.fElementId &&
+                typeof evl.updateViewerAttributes === 'function')
             {
                evl.updateViewerAttributes();
             }
