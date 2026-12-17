@@ -1415,23 +1415,65 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
 
    /** The maker of an REveLogo: a screen-space image for an overlay scene,
-     * drawn as an RC.ZLogo (a ZSprite) of constant pixel size, its shape from
-     * the image alpha. It implements the ZText interaction interface, so
-     * Overlay moves and resizes it as is. The render data has no entries; the
-     * image named in the core JSON comes from the viewer's texture cache, as
-     * the text's font does. Picked as the default control does it. */
+     * drawn as an RC.ZLogo (a ZSprite), its shape from the image alpha. It
+     * implements the ZText interaction interface, so Overlay moves and resizes
+     * it. The render data has no entries; the image named in the core JSON
+     * comes from the viewer's texture cache, as the text's font does. Picked
+     * as the default control does it.
+     *
+     * ZLogo takes its position in the (0,1) overlay box, the image centred on
+     * it, and its size in CSS pixels. The maker places it from the logo's
+     * units, REveLogo::EUnits, whenever the view changes size, and keeps a
+     * move or a resize in those units. In pixels the edge an offset counts
+     * from stays the edge it counts from. A resize from the grip keeps the
+     * opposite corner, the top left, where it is. */
    class LogoMaker extends ElementMaker {
 
       build() {
          const el = this.el, creator = this.scene.creator, viewer = creator.viewer;
 
          const logo = new RC.ZLogo({
-            x:         el.fPosX,
-            y:         el.fPosY,
-            size:      el.fSize,
             opacity:   el.fOpacity,
             resizable: el.fResizable
          });
+         this.logo = logo;
+         this.viewer = viewer;
+
+         // The placement in the logo's units. In pixels, the edges the offsets
+         // count from, and the offsets; an offset in (-1, 0) is flush.
+         const px = (el.fUnits === 1);
+         this.place_px = px;
+         this.size = el.fSize;
+         if (px) {
+            this.from_right = el.fPosX < 0;
+            this.from_top = el.fPosY < 0;
+            const flush = (v) => (v > -1 ? 0 : -v);
+            this.off_x = this.from_right ? flush(el.fPosX) : el.fPosX;
+            this.off_y = this.from_top ? flush(el.fPosY) : el.fPosY;
+         } else {
+            this.x = el.fPosX;
+            this.y = el.fPosY;
+         }
+
+         // The overlay is drawn into a target RQ_SSAA times the canvas. ZLogo
+         // gives the shader its size, frame and grip in device pixels of the
+         // canvas, from the view height of its pixel scale, so that height is
+         // the target's.
+         const ssaa = Number(viewer.RQ_SSAA) || 1;
+         const proto = RC.ZLogo.prototype;
+         logo.setPixelScale = (f, W, H) => proto.setPixelScale.call(logo, f, W, H * ssaa);
+         logo.setPixelScale(logo._pxToScreen, 0, logo._vpH);
+
+         // Overlay calls these on a move, a resize and a new view size; ZLogo's
+         // own versions work in overlay fractions and CSS pixels.
+         logo.ovlSetPos = (x, y) => { proto.ovlSetPos.call(logo, x, y); this.keepPos(x, y); };
+         logo.ovlSetSize = (s) => this.resize(s);
+         logo.ovlPlace = () => this.place();
+         logo.setLogoTexture = (tex, w, h) => { proto.setLogoTexture.call(logo, tex, w, h); this.place(); };
+
+         // The scale sets the logo's size in device pixels and its grip.
+         viewer.overlay.givePixelScale(logo);
+         this.place();
 
          // fSource is REveLogo::EImageSource_e: kImageDir (0) is the directory
          // registered with REveLogo::SetImageDir, kTextures (1) is ui5/eve7/textures,
@@ -1461,7 +1503,73 @@ sap.ui.define(['rootui5/eve7/lib/EveManager', 'rootui5/eve7/lib/RenderData', 'ro
 
          if (creator.RcPickable(el, logo, true))
             logo.get_ctrl = () => this;
-         return logo;
+         // Overlay's click handler reads the element from the object it picked.
+         logo.eve_el = el;
+
+         // ZLogo's position is its own matrix, and EveScene sets the element's
+         // matrix on the drawing it gets, so the logo goes into a group that
+         // takes that matrix.
+         const holder = new RC.Group();
+         holder.add(logo);
+         return holder;
+      }
+
+      /** The view's size in CSS pixels. */
+      cssView() {
+         const c = this.viewer.canvas, pr = c.pixelRatio || 1;
+         return { w: Math.max(c.width / pr, 1), h: Math.max(c.height / pr, 1) };
+      }
+
+      /** The image's half width and half height, in overlay fractions. */
+      halfExtent(view) {
+         const l = this.logo;
+         const hy = 0.5 * l.ovlGetSize() / view.h;
+         return { hx: hy * l._aspect_wh * view.h / view.w, hy: hy };
+      }
+
+      /** Place the ZLogo from the logo's units and the view's size. The size
+        * is capped at ten view heights. */
+      place() {
+         const l = this.logo, proto = RC.ZLogo.prototype, view = this.cssView();
+         const css = Math.min(this.place_px ? this.size : this.size * view.h, 10 * view.h);
+         proto.ovlSetSize.call(l, css);
+         if (!this.place_px) {
+            proto.ovlSetPos.call(l, this.x, this.y);
+            return;
+         }
+         const e = this.halfExtent(view);
+         const fx = this.off_x / view.w + e.hx, fy = this.off_y / view.h + e.hy;
+         proto.ovlSetPos.call(l, this.from_right ? 1 - fx : fx, this.from_top ? 1 - fy : fy);
+      }
+
+      /** After a move: the position in the logo's units. */
+      keepPos(x, y) {
+         if (!this.place_px) { this.x = x; this.y = y; return; }
+         const view = this.cssView(), e = this.halfExtent(view);
+         this.off_x = (this.from_right ? 1 - x : x) * view.w - e.hx * view.w;
+         this.off_y = (this.from_top ? 1 - y : y) * view.h - e.hy * view.h;
+      }
+
+      /** After a resize: the size in the logo's units. */
+      keepSize() {
+         const css = this.logo.ovlGetSize();
+         this.size = this.place_px ? css : css / this.cssView().h;
+      }
+
+      /** Resize to `s` CSS pixels, capped as in place(), keeping the top-left
+        * corner in place: Overlay resizes from the grip at the bottom right
+        * and expects the grip to follow the pointer. The new size and
+        * position are kept in the logo's units. */
+      resize(s) {
+         const l = this.logo, proto = RC.ZLogo.prototype, view = this.cssView();
+         const [x, y] = l.ovlGetPos();
+         const e0 = this.halfExtent(view);
+         proto.ovlSetSize.call(l, Math.min(s, 10 * view.h));
+         this.keepSize();
+         const e1 = this.halfExtent(view);
+         const nx = x - e0.hx + e1.hx, ny = y + e0.hy - e1.hy;
+         proto.ovlSetPos.call(l, nx, ny);
+         this.keepPos(nx, ny);
       }
 
    } // class LogoMaker
