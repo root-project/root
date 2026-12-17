@@ -14,7 +14,7 @@
 
 #include <algorithm>  // std::equal, std::rotate
 
-#include "OrderTrackingJob.h"
+#include "OrderTrackingJob.h" // Includes then RooFit/MultiProcess/Job.h
 #include "gtest/gtest.h"
 
 TEST(FIFOQueue, TaskOrder)
