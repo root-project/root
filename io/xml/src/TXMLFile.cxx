@@ -423,9 +423,7 @@ TKey *TXMLFile::CreateKey(TDirectory *mother, const void *obj, const TClass *cl,
 TKey *TXMLFile::CreateKey(TDirectory *mother, const void *obj, const TClass *cl, const char *name, const char *title,
                           Int_t)
 {
-   auto *key = new TKeyXML(mother, ++fKeyCounter, obj, cl, name);
-   key->SetTitle(title);
-   return key;
+   return new TKeyXML(mother, ++fKeyCounter, obj, cl, name, title);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
