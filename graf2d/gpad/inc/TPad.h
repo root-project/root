@@ -32,6 +32,7 @@ class TPadDrawOperation;
 class TPad : public TVirtualPad, public TAttBBox2D {
 
 friend class TWebCanvas;
+friend class TCanvas;
 
 private:
    TObject      *fTip{nullptr};     ///<! tool tip associated with box

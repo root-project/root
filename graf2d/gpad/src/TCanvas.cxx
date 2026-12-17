@@ -21,6 +21,7 @@
 #include "TDatime.h"
 #include "TClass.h"
 #include "TStyle.h"
+#include "TButton.h"
 #include "TBox.h"
 #include "TCanvasImp.h"
 #include "TDialogCanvas.h"
@@ -2633,34 +2634,132 @@ void TCanvas::Update()
 ////////////////////////////////////////////////////////////////////////////////
 /// Performs graphical operation which are directly goes to output device
 /// Method can be used directly from canvas or invoked from
-/// appropriate thread / event loop bycorrespondent TCanvasImp class
+/// appropriate thread / event loop by correspondent TCanvasImp class
 
 void TCanvas::PerformUpdate()
 {
-   if (!IsBatch())
-      FeedbackMode(kFALSE); // Goto double buffer mode
+   // should never happen - painter must exists
+   if (!fPainter)
+      return;
+
+   // set gray scale
+   TColor::SetGrayscale(IsGrayscale());
 
    if (fUseDoubleBuffers) {
-      // update only modified pads
+      // draw modified pads
 
-      Int_t need_rapaint = IsAnyNeedRepaint();
+      auto activePad = gPad;
 
       Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
-      Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
 
-      if (need_rapaint & mask) {
-        PaintModified();
-        fPainter->SelectDrawable(fCanvasID);
-        CopyPixmaps();
-        fPainter->UpdateDrawable(1);
-      }
+      // here - just for use of pad local coordinates
+      fPainter->SetDoubleBuffer(fCanvasID, kTRUE);
+      fPainter->SelectDrawable(fCanvasID);
 
-      // real XOR only when supported
-      if (useXor && (need_rapaint & 4)) {
-         FeedbackMode(kTRUE);
+      fDoubleBuffer = kTRUE;
+
+      Bool_t need_rebuild = kFALSE; // if canvas need to be rebuild from pads pixmaps
+
+      auto walk_paint = [this, useXor, &need_rebuild, activePad](auto &self, TPad *pad) -> void {
+
+         Bool_t need_paint = pad->IsModified();
+
+         if (need_paint) {
+            fPainter->SelectDrawable(pad->GetPixmapID());
+            fPainter->SetDrawMode(pad->GetPixmapID(), TVirtualX::kCopy);
+            fPainter->OnPad(pad);
+            gPad = pad;
+            pad->PaintBorder(pad->GetFillColor(), kTRUE);
+            if (pad == this)
+               pad->PaintDate(); // only need to
+            need_rebuild = kTRUE;
+         } else if ((!useXor && !pad->fDrawOper.empty()) || (pad->GetBorderMode() > 0 && IsEditable()))
+            need_rebuild = kTRUE; // any draw operation performed directly to window
+
+         std::vector<TPad *> subpads;
+
+         // iterate and paint all primitives - beside subpads
+         TIter next(pad->GetListOfPrimitives());
+         while (auto obj = next()) {
+            if (auto *subpad = dynamic_cast<TPad *>(obj))
+               subpads.emplace_back(subpad);
+            else if (need_paint)
+               obj->Paint(next.GetOption());
+         }
+
+         if (need_paint)
+            pad->Modified(kFALSE);
+
+         // walk and paint all subpads
+         for (auto p : subpads)
+            self(self, p);
+      };
+
+      // walk over all subpads and fill
+      walk_paint(walk_paint, this);
+
+      // select normal drawing mode
+      // fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
+
+      // here - just for use absolute coordinates
+      // fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
+      // fDoubleBuffer = kFALSE;
+
+      // select canvas id
+      fPainter->SelectDrawable(fCanvasID);
+
+      auto walk_copypixmap = [this, useXor, activePad](auto &self, TPad *pad) -> void {
+
+         fPainter->OnPad(pad);
+
+         // set gpad while gPad coordinates are used for border and operations
+         gPad = pad;
+
+         // copy pixmap on canvas window
+         // it also clear previous xor operation if any
+         pad->CopyPixmap();
+
+         // after pixmap is copied - show on the top interactive operations
+         if (!useXor)
+            pad->PaintOperations(kFALSE); // just paint operations
+
+         // copy all sub-pads
+         TIter next(pad->GetListOfPrimitives());
+         while (auto obj = next()) {
+            if (auto *subpad = dynamic_cast<TPad *>(obj))
+               self(self, subpad);
+         }
+
+         if ((pad == activePad) && IsEditable()) {
+            gPad = pad;
+            gROOT->SetSelectedPad(pad);
+            pad->AbsCoordinates(kTRUE);
+            pad->PaintBorder(-pad->GetHighLightColor(), kFALSE);
+            pad->AbsCoordinates(kFALSE);
+            // pad->HighLight(pad->GetHighLightColor());
+         }
+      };
+
+
+      if (need_rebuild)
+         walk_copypixmap(walk_copypixmap, this);
+
+      if (useXor) {
+         // select XOR mode
+         fPainter->SetDrawMode(fCanvasID, TVirtualX::kInvert);
+
+         // draw all operations in xor mode
          PaintOperations(kTRUE);
-         FeedbackMode(kFALSE);
+
+         fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
       }
+
+      // important - sync display
+      fPainter->UpdateDrawable(1);
+
+
+      gPad = activePad;
+
    } else {
       // performs complete painting of the canvas
       if (IsEditable())
