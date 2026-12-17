@@ -77,7 +77,7 @@ public:
 
    /// Fill an entry into the histogram with a weight.
    ///
-   /// This overload is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This overload is not available for integral bin content types (see \ref RHist::SupportsWeightedFilling).
    ///
    /// If one of the arguments is outside the corresponding axis and flow bins are disabled, the entry will be silently
    /// discarded.
@@ -98,7 +98,7 @@ public:
    /// Fill an entry into the histogram.
    ///
    /// For weighted filling, pass an RWeight as the last argument. This is not available for integral bin content types
-   /// (see \ref RHistEngine::SupportsWeightedFilling).
+   /// (see \ref RHist::SupportsWeightedFilling).
    ///
    /// If one of the arguments is outside the corresponding axis and flow bins are disabled, the entry will be silently
    /// discarded.
