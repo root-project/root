@@ -23,9 +23,16 @@
 
 #include "TH1.h"
 #include "TError.h"
-#include "THashList.h"
 #include "TMath.h"
 #include "TH1Merger.h"
+#include "THashList.h"
+#include "TString.h"
+#include "Math/QuantFuncMathCore.h"
+#include "Math/SpecFuncMathCore.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 class TProfileHelper {
 
@@ -65,6 +72,15 @@ public:
 
    template <typename T>
    static void SetErrorOption(T* p, Option_t * opt);
+
+   struct Chi2Result {
+      double pValue = 0.;
+      double chi2 = 0.;
+      int ndf = 0;
+      int goodBinsFlag = 0;
+   };
+   template <typename T>
+   static Chi2Result ComputeTProfileChi2Test(const T *p1, const T *p2, Option_t *option, double *residuals);
 };
 
 template <typename T>
@@ -776,6 +792,233 @@ void TProfileHelper::SetBinEntries(T* p, Int_t bin, Double_t w) {
    p->fBinEntries.fArray[bin] = w;
    if (p->fBinSumw2.fN) p->fBinSumw2.fArray[bin] = w;
 
+}
+
+namespace {
+struct WelchResult {
+   double deviate;
+   bool lowStatistics; // Can't compute effective number of entries nu, so falling back to using nu=1
+};
+
+////////////////////////////////////////////////////////////////////////////////
+/// Compare the means of one bin of two profiles using the Welch t-test, and return the
+/// standard-normal deviate z that has the same two-sided p-value. z has the sign of m1 - m2.
+/// The caller must ensure e1sq + e2sq > 0.
+/// The errors are assumed to come from TProfile::GetBinError(), i.e. computed from the biased variance.
+/// They are corrected by n / (n - 1) before the test.
+///
+/// \param[in] m1,m2 Bin means.
+/// \param[in] e1sq,e2sq Squared errors of the means.
+/// \param[in] n1,n2 Effective numbers of entries, used for the Welch-Satterthwaite degrees of freedom.
+/// \return A struct containing the standard-nominal deviate and a flag signalling if low statistics were encountered.
+[[maybe_unused]]
+WelchResult WelchEquivalentZ(double m1, double e1sq, double n1, double m2, double e2sq, double n2)
+{
+   // The profile errors are computed from the biased variance (division by n). The Welch test
+   // assumes the unbiased variance, so correct with n / (n - 1), which also holds for reliability weights.
+   if (n1 > 1.)
+      e1sq *= n1 / (n1 - 1.);
+   if (n2 > 1.)
+      e2sq *= n2 / (n2 - 1.);
+
+   // Compute Welch statistic t, and its standard error s
+   const double sumEsq = e1sq + e2sq;
+   const double t = (m1 - m2) / std::sqrt(sumEsq);
+   const double absT = std::abs(t);
+   if (absT == 0.)
+      return {0., false};
+
+   // Compute Welch-Satterthwaite degrees of freedom nu. If a profile doesn't have an error, ignore it.
+   double nu = 0.;
+   bool undefined = false;
+   double denom = 0.;
+   bool lowStatistics = false;
+   const double esqs[2] = {e1sq, e2sq};
+   const double ns[2] = {n1, n2};
+   for (int side = 0; side < 2; ++side) {
+      if (esqs[side] <= 0.)
+         continue;
+      if (ns[side] <= 1.) {
+         undefined = true;
+         break;
+      }
+      denom += esqs[side] * esqs[side] / (ns[side] - 1.);
+   }
+   if (undefined || denom <= 0.) {
+      lowStatistics = true;
+      nu = 1.;
+   } else {
+      nu = sumEsq * sumEsq / denom;
+   }
+
+   // For very large nu, the t distribution can pass as a normal distribution.
+   if (nu > 1.E6)
+      return {t, lowStatistics};
+
+   // Convert the Welch T into the equivalent value in the normal distribution.
+   // One-sided tail probability (= p/2). ROOT::Math::tdistribution_cdf_c() computes 1 - cdf and loses
+   // all precision below ~1E-16, so use the complementary incomplete beta function directly.
+   const double q = 0.5 * ROOT::Math::inc_beta(nu / (nu + absT * absT), 0.5 * nu, 0.5);
+   if (!(q > std::numeric_limits<double>::min()))
+      return {t, lowStatistics}; // tail underflows: t is the asymptotic (and larger) value
+
+   double z = ROOT::Math::normal_quantile_c(q, 1.);
+   if (!std::isfinite(z))
+      return {t, lowStatistics};
+   // The t distribution has heavier tails than the normal distribution, so |z| <= |t|.
+   // Clamp to protect against rounding in the far tails.
+   z = std::clamp(z, 0., absT);
+   return t > 0 ? WelchResult{z, lowStatistics} : WelchResult{-z, lowStatistics};
+}
+
+} // namespace
+
+////////////////////////////////////////////////////////////////////////////////
+/// Test whether two profiles have the same mean in every bin. See TProfile::Chi2TestX().
+template <typename T>
+TProfileHelper::Chi2Result
+TProfileHelper::ComputeTProfileChi2Test(const T *p1, const T *p2, Option_t *option, double *residuals)
+{
+   Chi2Result result;
+
+   if (p1->fErrorMode != kERRORMEAN || p2->fErrorMode != kERRORMEAN) {
+      p1->Error("Chi2TestX", "To compute the Chi2 between TProfiles, the 'error of mean' needs to be used.");
+      return result;
+   }
+
+   // Need to flush all buffers before reading the histograms
+   if (p1->fBuffer)
+      const_cast<T *>(p1)->BufferEmpty();
+   if (p2->fBuffer)
+      const_cast<T *>(p2)->BufferEmpty();
+
+   const TAxis *xaxis1 = p1->GetXaxis();
+   const TAxis *yaxis1 = p1->GetYaxis();
+   const TAxis *zaxis1 = p1->GetZaxis();
+   const auto nbinx = xaxis1->GetNbins();
+   const auto nbiny = yaxis1->GetNbins();
+   const auto nbinz = zaxis1->GetNbins();
+   if (nbinx != p2->GetXaxis()->GetNbins() || nbiny != p2->GetYaxis()->GetNbins() ||
+       nbinz != p2->GetZaxis()->GetNbins()) {
+      p1->Error("Chi2TestX", "The profiles have different numbers of bins.");
+      return result;
+   }
+
+   TString opt = option;
+   opt.ToUpper();
+   const auto dim = p1->GetDimension();
+
+   // Bin range, as in TH1::Chi2TestX
+   int i_start = 1, j_start = 1, k_start = 1;
+   int i_end = nbinx, j_end = nbiny, k_end = nbinz;
+   if (opt.Contains("OF")) {
+      if (dim == 3)
+         k_end = nbinz + 1;
+      if (dim >= 2)
+         j_end = nbiny + 1;
+      if (dim >= 1)
+         i_end = nbinx + 1;
+   }
+   if (opt.Contains("UF")) {
+      if (dim == 3)
+         k_start = 0;
+      if (dim >= 2)
+         j_start = 0;
+      if (dim >= 1)
+         i_start = 0;
+   }
+   if (xaxis1->TestBit(TAxis::kAxisRange)) {
+      i_start = xaxis1->GetFirst();
+      i_end = xaxis1->GetLast();
+   }
+   if (yaxis1->TestBit(TAxis::kAxisRange)) {
+      j_start = yaxis1->GetFirst();
+      j_end = yaxis1->GetLast();
+   }
+   if (zaxis1->TestBit(TAxis::kAxisRange)) {
+      k_start = zaxis1->GetFirst();
+      k_end = zaxis1->GetLast();
+   }
+
+   int nOneSided = 0;
+   bool lowStat1 = false;
+   bool lowStat2 = false;
+   bool lowStatNu = false;
+   unsigned int residualCounter = 0;
+
+   for (auto i = i_start; i <= i_end; ++i) {
+      for (auto j = j_start; j <= j_end; ++j) {
+         for (auto k = k_start; k <= k_end; ++k, ++residualCounter) {
+            if (residuals)
+               residuals[residualCounter] = 0.;
+
+            const int bin = p1->GetBin(i, j, k);
+            const double w1 = p1->fBinEntries.fArray[bin];
+            const double w2 = p2->fBinEntries.fArray[bin];
+            if (w1 == 0. && w2 == 0.)
+               continue;
+            if (w1 == 0. || w2 == 0.) {
+               ++nOneSided;
+               continue;
+            }
+
+            const double e1sq = p1->GetBinErrorSqUnchecked(bin);
+            const double e2sq = p2->GetBinErrorSqUnchecked(bin);
+            if (e1sq + e2sq <= 0.) {
+               p1->Error("Chi2TestX", "Both profiles have zero errors in bin %d,%d,%d.", i, j, k);
+               result.pValue = 0.;
+               result.chi2 = 0.;
+               result.ndf = 0;
+               return result;
+            }
+
+            const double n1 = TProfileHelper::GetBinEffectiveEntries(const_cast<T *>(p1), bin);
+            const double n2 = TProfileHelper::GetBinEffectiveEntries(const_cast<T *>(p2), bin);
+            if (n1 < 10.)
+               lowStat1 = true;
+            if (n2 < 10.)
+               lowStat2 = true;
+
+            const auto [z, localLowStatNu] =
+               WelchEquivalentZ(p1->RetrieveBinContent(bin), e1sq, n1, p2->RetrieveBinContent(bin), e2sq, n2);
+            result.chi2 += z * z;
+            result.ndf += 1;
+            lowStatNu |= localLowStatNu;
+            if (residuals)
+               residuals[residualCounter] = z;
+         }
+      }
+   }
+
+   if (nOneSided > 0) {
+      p1->Info("Chi2TestX", "%d bin(s) with entries in only one of the two profiles were ignored.", nOneSided);
+   }
+   if (lowStat1) {
+      result.goodBinsFlag += 1;
+      p1->Info(
+         "Chi2TestX",
+         "There is a bin in the first profile with less than 10 effective entries. Its error estimate is unreliable.");
+   }
+   if (lowStat2) {
+      result.goodBinsFlag += 2;
+      p1->Info(
+         "Chi2TestX",
+         "There is a bin in the second profile with less than 10 effective entries. Its error estimate is unreliable.");
+   }
+   if (lowStatNu) {
+      p1->Info("Chi2TestX", "The degrees of freedom of the Welch test could not be computed for some bins, "
+                            "because only one effective entry was available. Using nu = 1 there.");
+   }
+
+   if (result.ndf == 0) {
+      p1->Error("Chi2TestX", "No bin has entries in both profiles.");
+      result.chi2 = 0.;
+      result.pValue = 0.;
+      return result;
+   }
+
+   result.pValue = TMath::Prob(result.chi2, result.ndf);
+   return result;
 }
 
 #endif
