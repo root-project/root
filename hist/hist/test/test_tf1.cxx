@@ -34,6 +34,27 @@ double functionConst(const double *x, const double *p)
 
 constexpr Float_t delta = 1.E-11f;
 
+TEST(TF1, ParameterNamesLookup)
+{
+   TF1Parameters params(3);
+   params.SetParName(0, "scale");
+   params.SetParName(1, "offset");
+   params.SetParName(2, "width");
+
+   EXPECT_EQ(params.GetParNumber("scale"), 0);
+   EXPECT_EQ(params.GetParNumber("offset"), 1);
+   EXPECT_EQ(params.GetParNumber("width"), 2);
+   EXPECT_EQ(params.GetParNumber("missing"), -1);
+   EXPECT_EQ(params.GetParNumber(nullptr), -1);
+
+   TF1Parameters copy(params);
+   EXPECT_EQ(copy.GetParNumber("offset"), 1);
+
+   TF1Parameters assigned;
+   assigned = params;
+   EXPECT_EQ(assigned.GetParNumber("width"), 2);
+}
+
 void coeffNamesGeneric(TString &formula, TObjArray *coeffNames)
 {
    TF1 cn0("cn0", formula, 0, 1);
