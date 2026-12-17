@@ -54,7 +54,10 @@ endif(ROOT_SKLEARN_FOUND)
 
 
 # Enable tests based on available python modules
-if(ROOT_TORCH_FOUND)
+# if(ROOT_TORCH_FOUND)
+# PyTorch tests are permanently disabled, because they don't work anymore with
+# PyTorch 2.16, and anyway don't exist anymore in ROOT 6.42.
+if(FALSE)
    configure_file(generatePyTorchModelClassification.py generatePyTorchModelClassification.py COPYONLY)
    configure_file(generatePyTorchModelMulticlass.py generatePyTorchModelMulticlass.py COPYONLY)
    configure_file(generatePyTorchModelRegression.py generatePyTorchModelRegression.py COPYONLY)
@@ -80,7 +83,8 @@ if(ROOT_TORCH_FOUND)
       LIBRARIES ${Libraries})
    ROOT_ADD_TEST(PyMVA-Torch-Multiclass COMMAND testPyTorchMulticlass DEPENDS ${PyMVA-Torch-Multiclass-depends})
 
-endif(ROOT_TORCH_FOUND)
+endif(FALSE)
+# endif(ROOT_TORCH_FOUND)
 
 if((ROOT_KERAS_FOUND AND ROOT_THEANO_FOUND) OR (ROOT_KERAS_FOUND AND ROOT_TENSORFLOW_FOUND))
 

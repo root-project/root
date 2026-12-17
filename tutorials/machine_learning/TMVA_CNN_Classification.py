@@ -32,7 +32,10 @@ useTMVACNN = opt[0] if len(opt) > 0  else False
 useKerasCNN = opt[1] if len(opt) > 1 else False
 useTMVADNN = opt[2] if len(opt) > 2 else False
 useTMVABDT = opt[3] if len(opt) > 3 else False
-usePyTorchCNN = opt[4] if len(opt) > 4 else False
+# usePyTorchCNN = opt[4] if len(opt) > 4 else False
+# PyTorch CNN is disabled, because it doesn't work with PyTorch >=2.16,
+# and anyway it doesn't exist anymore in ROOT 6.42.
+usePyTorchCNN = False
 
 TMVA = ROOT.TMVA
 TFile = ROOT.TFile
