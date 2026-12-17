@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 import ROOT
 
+RAxisVariant = ROOT.Experimental.RAxisVariant
 RBinIndex = ROOT.Experimental.RBinIndex
 RCategoricalAxis = ROOT.Experimental.RCategoricalAxis
 RHist = ROOT.Experimental.RHist
@@ -503,6 +504,16 @@ class HistEngine_Plotting(unittest.TestCase):
         counts = engine.counts(flow=True)
         self.assertEqual(counts.shape, (22, 22))
 
+    def test_axes(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        engine = RHistEngine["int"](axis)
+        self.assertEqual(len(engine.axes), 1)
+
+        # Test multidimensional histogram
+        engine = RHistEngine["int"](axis, axis)
+        self.assertEqual(len(engine.axes), 2)
+
 
 class Hist_Plotting(unittest.TestCase):
     def test_kind(self):
@@ -595,3 +606,48 @@ class Hist_Plotting(unittest.TestCase):
         hist.Fill(0.5)
         self.assertEqual(hist.GetNEntries(), 1)
         self.assertEqual(counts[0], 1)
+
+    def test_axes(self):
+        Bins = 20
+        axis = RRegularAxis(Bins, (0, Bins))
+        hist = RHist["int"](axis)
+        self.assertEqual(len(hist.axes), 1)
+
+        # Test multidimensional histogram
+        hist = RHist["int"](axis, axis)
+        self.assertEqual(len(hist.axes), 2)
+
+
+class Axis(unittest.TestCase):
+    def test_RegularAxis(self):
+        Bins = 20
+        axis = RAxisVariant(RRegularAxis(Bins, (0, Bins)))
+        self.assertEqual(axis[0], (0.0, 1.0))
+        self.assertEqual(axis[19], (19.0, 20.0))
+        self.assertEqual(len(axis), 20)
+        bins = [(i, i + 1) for i in range(0, Bins)]
+        self.assertEqual(list(axis), bins)
+        self.assertFalse(axis.traits.circular)
+        self.assertFalse(axis.traits.discrete)
+
+    def test_VariableBinAxis(self):
+        Bins = 20
+        bins = [i for i in range(0, Bins + 1)]
+        axis = RAxisVariant(RVariableBinAxis(bins))
+        self.assertEqual(axis[0], (0.0, 1.0))
+        self.assertEqual(axis[19], (19.0, 20.0))
+        self.assertEqual(len(axis), 20)
+        bins = [(i, i + 1) for i in range(0, Bins)]
+        self.assertEqual(list(axis), bins)
+        self.assertFalse(axis.traits.circular)
+        self.assertFalse(axis.traits.discrete)
+
+    def test_CategoricalAxis(self):
+        categories = ["a", "b", "c"]
+        axis = RAxisVariant(RCategoricalAxis(categories))
+        self.assertEqual(axis[0], "a")
+        self.assertEqual(axis[2], "c")
+        self.assertEqual(len(axis), 3)
+        self.assertEqual(list(axis), categories)
+        self.assertFalse(axis.traits.circular)
+        self.assertTrue(axis.traits.discrete)

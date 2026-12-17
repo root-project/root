@@ -368,6 +368,10 @@ def _counts(self, flow: bool = False):
     return arr
 
 
+def _axes(self):
+    return list(self.GetAxes())
+
+
 @pythonization("RHistEngine<", ns="ROOT::Experimental", is_prefix=True)
 def pythonize_engine(klass):
     # Indexing
@@ -379,6 +383,7 @@ def pythonize_engine(klass):
     klass.values = _values
     klass.variances = _variances
     klass.counts = _counts
+    klass.axes = property(_axes)
 
 
 @pythonization("RHist<", ns="ROOT::Experimental", is_prefix=True)
@@ -392,3 +397,62 @@ def pythonize_hist(klass):
     klass.values = _values
     klass.variances = _variances
     klass.counts = _counts
+    klass.axes = property(_axes)
+
+
+# Axes for UHI Plotting
+
+
+def _axis_getitem(self, index):
+    if regular := self.GetRegularAxis():
+        return (regular.ComputeLowEdge(index), regular.ComputeHighEdge(index))
+    elif variable := self.GetVariableBinAxis():
+        edges = variable.GetBinEdges()
+        return (edges[index], edges[index + 1])
+    elif categorical := self.GetCategoricalAxis():
+        return categorical.GetCategories()[index]
+    else:
+        raise ValueError("unimplemented axis type")
+
+
+def _axis_len(self):
+    return self.GetNNormalBins()
+
+
+def _axis_iter(self):
+    if regular := self.GetRegularAxis():
+        for i in range(len(self)):
+            yield (regular.ComputeLowEdge(i), regular.ComputeHighEdge(i))
+    elif variable := self.GetVariableBinAxis():
+        edges = variable.GetBinEdges()
+        for i in range(len(self)):
+            yield (edges[i], edges[i + 1])
+    elif categorical := self.GetCategoricalAxis():
+        categories = categorical.GetCategories()
+        for i in range(len(self)):
+            yield categories[i]
+    else:
+        raise ValueError("unimplemented axis type")
+
+
+class AxisTraits:
+    def __init__(self, circular: bool = False, discrete: bool = False):
+        self.circular = circular
+        self.discrete = discrete
+
+
+def _axis_traits(self):
+    if self.GetRegularAxis() or self.GetVariableBinAxis():
+        return AxisTraits(circular=False, discrete=False)
+    elif self.GetCategoricalAxis():
+        return AxisTraits(circular=False, discrete=True)
+    else:
+        raise ValueError("unimplemented axis type")
+
+
+@pythonization("RAxisVariant", ns="ROOT::Experimental")
+def pythonize_axis(klass):
+    klass.__getitem__ = _axis_getitem
+    klass.__len__ = _axis_len
+    klass.__iter__ = _axis_iter
+    klass.traits = property(_axis_traits)
