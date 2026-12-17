@@ -279,6 +279,12 @@ sap.ui.define([
       detachViewer: function()
       {
          this.mgr.controllers[0].removeView(this.mgr.GetElement(this.eveViewerId));
+         // The layout change of removeView() resized this view and scheduled
+         // onResizeTimeout(), which would run on the destroyed view.
+         if (this.resize_tmout) {
+            clearTimeout(this.resize_tmout);
+            delete this.resize_tmout;
+         }
          this.destroy();
       },
 
