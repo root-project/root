@@ -259,6 +259,15 @@ def _get_slices(self, flow: bool = False):
     return tuple(slices)
 
 
+def _finalize_np_array(self, arr, flow: bool = False):
+    # Reshape the array for multidimensional histograms.
+    arr = arr.reshape(_get_shape(self), order="C")
+    # Slice the array according to the flow argument
+    arr = arr[_get_slices(self, flow)]
+
+    return arr
+
+
 def _RBinWithError_to_array_float64(ptr):
     import numpy as np
 
@@ -290,12 +299,71 @@ def _values(self, flow: bool = False, writable: bool = False):
     else:
         raise ValueError("could not convert bin content type")
 
-    # Reshape the array for multidimensional histograms.
-    arr = arr.reshape(_get_shape(self), order="C")
-    # Slice the array according to the flow argument
-    arr = arr[_get_slices(self, flow)]
+    arr = _finalize_np_array(self, arr, flow=flow)
     # FIXME: the user can just overwrite this...
     arr.setflags(write=writable)
+
+    return arr
+
+
+def _variances(self, flow: bool = False, writable: bool = False):
+    import numpy as np
+
+    ptr = _get_ptr(self, writable)
+
+    # Prepare a 1-dimensional array from the pointer to bin contents.
+    if hasattr(ptr, "typecode"):
+        # If the histogram supports weighted filling, we cannot be sure about the variances.
+        if self.SupportsWeightedFilling:
+            return None
+        arr = np.frombuffer(ptr, dtype=ptr.typecode)
+    elif hasattr(type(ptr), "__cpp_name__"):
+        cpp = type(ptr).__cpp_name__
+        if cpp == "ROOT::Experimental::RBinWithError":
+            arr = _RBinWithError_to_array_float64(ptr)
+            # Select fSum2, which is the second element of each pair.
+            arr = arr[1::2]
+        else:
+            raise ValueError(f"could not convert bin content type: {cpp}")
+    else:
+        raise ValueError("could not convert bin content type")
+
+    arr = _finalize_np_array(self, arr, flow=flow)
+    # FIXME: the user can just overwrite this...
+    arr.setflags(write=writable)
+
+    return arr
+
+
+def _counts(self, flow: bool = False):
+    import numpy as np
+
+    ptr = _get_ptr(self, writable=False)
+
+    if hasattr(ptr, "typecode"):
+        # "number of entries in each bin for an unweighted"
+        arr = np.frombuffer(ptr, dtype=ptr.typecode)
+        arr = _finalize_np_array(self, arr, flow=flow)
+        # FIXME: the user can just overwrite this...
+        arr.setflags(write=False)
+    elif hasattr(type(ptr), "__cpp_name__"):
+        cpp = type(ptr).__cpp_name__
+        if cpp == "ROOT::Experimental::RBinWithError":
+            arr = _RBinWithError_to_array_float64(ptr)
+            # Each bin is a pair (fSum, fSum2).
+            sum_of_weights = _finalize_np_array(self, arr[::2], flow=flow)
+            sum_of_weights_squared = _finalize_np_array(self, arr[1::2], flow=flow)
+
+            arr = np.divide(
+                sum_of_weights**2,
+                sum_of_weights_squared,
+                out=np.zeros_like(sum_of_weights, dtype=np.float64),
+                where=sum_of_weights_squared != 0,
+            )
+        else:
+            raise ValueError(f"could not convert bin content type: {cpp}")
+    else:
+        raise ValueError("could not convert bin content type")
 
     return arr
 
@@ -309,6 +377,8 @@ def pythonize_engine(klass):
     # Plotting
     klass.kind = Kind.COUNT
     klass.values = _values
+    klass.variances = _variances
+    klass.counts = _counts
 
 
 @pythonization("RHist<", ns="ROOT::Experimental", is_prefix=True)
@@ -320,3 +390,5 @@ def pythonize_hist(klass):
     # Plotting
     klass.kind = Kind.COUNT
     klass.values = _values
+    klass.variances = _variances
+    klass.counts = _counts
