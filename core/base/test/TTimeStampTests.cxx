@@ -1,10 +1,13 @@
 #include "gtest/gtest.h"
 
+#include <ROOT/TestSupport.hxx>
+
 #include "TTimeStamp.h"
 #include "TBufferFile.h"
 #include "TString.h"
 
 #include <ctime>
+#include <cstdio>
 
 // 2^31: the first second that does not fit in a signed 32-bit integer
 // (2038-01-19 03:14:08 UTC).
@@ -200,4 +203,25 @@ TEST(TTimeStamp, StreamerRoundTrip)
    EXPECT_EQ(123456789, out->GetNanoSec());
    EXPECT_NEAR(4000000000.123456789, out->AsDouble(), 1e-6);
    delete out;
+}
+
+TEST(TTimeStamp, MktimeFromUTC)
+{
+   // Emulates how TGAxis use MktimeFromUTC
+   Int_t year, mm, dd, hh, mi, ss;
+   // Typical mistake: start month and day at zero instead of one
+   ASSERT_EQ(6, sscanf("1970-00-00 00:00:00", "%d-%d-%d %d:%d:%d", &year, &mm, &dd, &hh, &mi, &ss));
+   //Get time offset in seconds since EPOCH:
+   struct tm tp;
+   tp.tm_year   = year - 1900;
+   tp.tm_mon    = mm - 1; // month is now -1
+   tp.tm_mday   = dd;
+   tp.tm_hour   = hh;
+   tp.tm_min    = mi;
+   tp.tm_sec    = ss;
+   tp.tm_isdst  = 0;
+
+   ROOT::TestSupport::CheckDiagsRAII diagRAII;
+   diagRAII.requiredDiag(kError, "TTimeStamp::MktimeFromUTC", "invalid tm_t input timestamp");
+   TTimeStamp::MktimeFromUTC(&tp);
 }

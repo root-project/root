@@ -43,7 +43,7 @@ void df027_SQliteDependencyOverVersion ()
       xaxis->SetTimeDisplay(1);
       xaxis->SetLabelSize(0.02);
       xaxis->SetNdivisions(512, kFALSE);
-      xaxis->SetTimeFormat("%Y-%m-%d%F1970-00-00 00:00:00");
+      xaxis->SetTimeFormat("%Y-%m-%d%F1970-01-01 00:00:00");
       histo.SetStats(kFALSE);
    };
 
