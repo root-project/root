@@ -381,7 +381,11 @@ else()
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_RSofieReader.C)
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_Inference.py)
   endif()
-  if (NOT tmva-sofie OR NOT ROOT_TORCH_FOUND)
+  # if (NOT tmva-sofie OR NOT ROOT_TORCH_FOUND)
+  # if(ROOT_TORCH_FOUND)
+  # PyTorch tests are permanently disabled, because they don't work anymore with
+  # PyTorch 2.16, and anyway don't exist anymore in ROOT 6.42.
+  if (TRUE)
     list(APPEND tmva_veto machine_learning/TMVA_SOFIE_PyTorch.C)
   endif()
   if (NOT tmva-sofie OR NOT ROOT_TORCH_FOUND OR NOT ROOT_ONNX_FOUND)
@@ -848,7 +852,10 @@ if(pyroot)
     set (machine_learning-TMVA_SOFIE_RDataFrame-py-depends tutorial-machine_learning-TMVA_SOFIE_Keras_HiggsModel)
   endif()
 
-  if(NOT tmva-pymva)
+  # if(NOT tmva-pymva)
+  # PyTorch tests are permanently disabled, because they don't work anymore with
+  # PyTorch 2.16, and anyway don't exist anymore in ROOT 6.42.
+  if(TRUE)
     file(GLOB tmva_veto_py RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} machine_learning/pytorch/*.py)
     list(APPEND pyveto ${tmva_veto_py})
   endif()
