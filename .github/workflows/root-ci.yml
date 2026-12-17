@@ -79,6 +79,14 @@ env:
   GLOBAL_OVERRIDES: 'asserts=ON LLVM_ENABLE_ASSERTIONS=ON'
   ROOT_TEST_S3_ACCESS_KEY: ${{ secrets.ROOT_TEST_S3_ACCESS_KEY }}
   ROOT_TEST_S3_SECRET_KEY: ${{ secrets.ROOT_TEST_S3_SECRET_KEY }}
+  # Variables used by PR workflows
+  ROOT_CI_BASE_REF_BRANCH_NAME: ${{ github.base_ref }}
+  ROOT_CI_HASH: ${{ github.sha }}
+  ROOT_CI_PR_ORIGIN_URL: ${{ github.event.pull_request.head.repo.clone_url }}
+  ROOT_CI_PR_DECIMAL: ${{ github.event.pull_request.number }}
+  ROOT_CI_PR_HEAD_REF_BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+  ROOT_CI_HEAD_HASH: ${{ github.event.pull_request.head.sha }}
+  ROOT_CI_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -154,23 +162,25 @@ jobs:
       - name: "Check Python environment"
         run: echo "Python is now $(which python3) $(python3 --version)"
 
+      - name: "Check CI Environment Variables"
+        if: github.event_name == 'pull_request'
+        run: python3 src/.github/workflows/utilities/check_ci_env_variables.py
+
       - name: Pull Request Build
         if: github.event_name == 'pull_request'
         env:
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           OVERRIDES: ${{ join( matrix.overrides, ' ') }}
         run: |
-          src/.github/workflows/root-ci-config/build_root.py  \
-                    --buildtype       RelWithDebInfo          \
-                    --incremental     false                   \
-                    --base_ref        ${{ github.base_ref }}  \
-                    --sha             ${{ github.sha }}       \
-                    --pull_repository ${GITHUB_PR_ORIGIN}  \
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}  \
-                    --head_sha        ${{ github.event.pull_request.head.sha }}             \
-                    --repository      ${{ github.server_url }}/${{ github.repository }}     \
-                    --platform        ${{ matrix.platform }}                                \
+          src/.github/workflows/root-ci-config/build_root.py             \
+                    --buildtype       RelWithDebInfo                     \
+                    --incremental     false                              \
+                    --base_ref        "${ROOT_CI_BASE_REF_BRANCH_NAME}"  \
+                    --sha             "${ROOT_CI_HASH}"                  \
+                    --pull_repository "${ROOT_CI_PR_ORIGIN_URL}"         \
+                    --head_ref        "refs/pull/${ROOT_CI_PR_DECIMAL}/head:${ROOT_CI_PR_HEAD_REF_BRANCH_NAME}"  \
+                    --head_sha        "${ROOT_CI_HEAD_HASH}"             \
+                    --repository      "${ROOT_CI_REPO_URL}"              \
+                    --platform        ${{ matrix.platform }}             \
                     --overrides       ${GLOBAL_OVERRIDES} ${OVERRIDES}
 
       - name: Workflow dispatch
@@ -302,24 +312,28 @@ jobs:
         with:
           ref: ${{ inputs.ref_name }}
 
+      - name: "Check CI Environment Variables"
+        if: github.event_name == 'pull_request'
+        shell: cmd
+        run: "C:\\setenv.bat ${{ matrix.target_arch }} &&
+              python .github/workflows/utilities/check_ci_env_variables.py"
+
       - name: Pull Request Build
         if: github.event_name == 'pull_request'
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         shell: cmd
         run: "C:\\setenv.bat ${{ matrix.target_arch }} &&
               python .github/workflows/root-ci-config/build_root.py
                     --buildtype       ${{ matrix.config }}
                     --platform        windows10
                     --incremental     %INCREMENTAL%
-                    --base_ref        ${{ github.base_ref }}
-                    --sha             ${{ github.sha }}
-                    --pull_repository %GITHUB_PR_ORIGIN%
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:%GITHUB_PR_HEAD_REF%
-                    --head_sha        ${{ github.event.pull_request.head.sha }}
-                    --repository      ${{ github.server_url }}/${{ github.repository }}
+                    --base_ref        %ROOT_CI_BASE_REF_BRANCH_NAME%
+                    --sha             %ROOT_CI_HASH%
+                    --pull_repository %ROOT_CI_PR_ORIGIN_URL%
+                    --head_ref        refs/pull/%ROOT_CI_PR_DECIMAL%/head:%ROOT_CI_PR_HEAD_REF_BRANCH_NAME%
+                    --head_sha        %ROOT_CI_HEAD_HASH%
+                    --repository      %ROOT_CI_REPO_URL%
                     --architecture    ${{ matrix.target_arch }}"
 
       - name: Workflow dispatch/call
@@ -545,26 +559,26 @@ jobs:
       - uses: root-project/gcc-problem-matcher-improved@main
         with:
           build-directory: /github/home/ROOT-CI/src/
-
+      - name: "Check CI Environment Variables"
+        if: github.event_name == 'pull_request'
+        run: python3 .github/workflows/utilities/check_ci_env_variables.py
       - name: Pull Request Build
         if: ${{ github.event_name == 'pull_request' }}
         id: PR
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           OVERRIDES: ${{ join( matrix.overrides, ' ') }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
                     --platform        ${{ matrix.image }}
                     --platform_config ${{ matrix.platform_config }}
                     --incremental     ${INCREMENTAL}
-                    --base_ref        ${{ github.base_ref }}
-                    --sha             ${{ github.sha }}
-                    --pull_repository ${GITHUB_PR_ORIGIN}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
-                    --head_sha        ${{ github.event.pull_request.head.sha }}
-                    --repository      ${{ github.server_url }}/${{ github.repository }}
+                    --base_ref        ${ROOT_CI_BASE_REF_BRANCH_NAME}
+                    --sha             ${ROOT_CI_HASH}
+                    --pull_repository ${ROOT_CI_PR_ORIGIN_URL}
+                    --head_ref        refs/pull/${ROOT_CI_PR_DECIMAL}/head:${ROOT_CI_PR_HEAD_REF_BRANCH_NAME}
+                    --head_sha        ${ROOT_CI_HEAD_HASH}
+                    --repository      ${ROOT_CI_REPO_URL}
                     --overrides       ${GLOBAL_OVERRIDES} ${OVERRIDES}
               "
 
