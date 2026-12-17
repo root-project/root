@@ -71,21 +71,36 @@ sap.ui.define([], function() {
 
       /** Pass the size of a CSS pixel in screen space to every overlay element
        * with setPixelScale(), for its pixel floors: grip, frame line and font
-       * size. Only when it changes, i.e. on a resize or a display-scale
-       * change, because the elements rebuild their vertices. */
+       * size, when it changes, because the elements rebuild their vertices.
+       * Call ovlPlace() of the elements that have it whenever the canvas
+       * changes size, also when only its width does. */
       updatePixelScale() {
          const v = this.viewer;
          if (!v.canvas || !v.canvas.height) return;
-         const f = (v.canvas.pixelRatio || 1) / v.canvas.height;
-         if (f === this.px_to_screen) return;
+         const W = v.canvas.width, H = v.canvas.height;
+         const f = (v.canvas.pixelRatio || 1) / H;
+         const new_scale = f !== this.px_to_screen;
+         if (!new_scale && W === this.canvas_w && H === this.canvas_h) return;
          this.px_to_screen = f;
+         this.canvas_w = W;
+         this.canvas_h = H;
 
          if (v.overlay_scene) {
-            const W = v.canvas.width, H = v.canvas.height;
             v.overlay_scene.traverse(o => {
-               if (typeof o.setPixelScale === "function") o.setPixelScale(f, W, H);
+               if (new_scale && typeof o.setPixelScale === "function") o.setPixelScale(f, W, H);
+               if (typeof o.ovlPlace === "function") o.ovlPlace();
             });
          }
+      }
+
+      /** Give `obj`, new in the overlay scene, the CSS-pixel scale that
+       * updatePixelScale() gave the objects already there. Before the first
+       * render or resize there is none, and the first of them pushes the
+       * scale to every object. */
+      givePixelScale(obj) {
+         const v = this.viewer;
+         if (typeof obj.setPixelScale !== "function" || !(this.px_to_screen > 0)) return;
+         obj.setPixelScale(this.px_to_screen, v.canvas.width, v.canvas.height);
       }
 
       /** The topmost pickable overlay element whose screen rect contains the
@@ -96,7 +111,7 @@ sap.ui.define([], function() {
          const aspect = c.width / c.height;
          let hit = null;
          this.viewer.overlay_scene.traverse(o => {
-            if (!o.pickable || !o.visible || typeof o.getScreenRect !== "function") return;
+            if (!o.pickable || !Overlay.isShown(o) || typeof o.getScreenRect !== "function") return;
             const r = o.getScreenRect(aspect);
             if (!r) return;
             if (nx >= Math.min(r.x0, r.x1) && nx <= Math.max(r.x0, r.x1) &&
@@ -236,6 +251,14 @@ sap.ui.define([], function() {
             return;
          }
          mgr.SendMIR(el.fClickMir, tid, tgt._typename);
+      }
+
+      /** Whether `o` and every group above it are visible: a drawing inside a
+       * hidden group keeps its own `visible`. */
+      static isShown(o) {
+         for (; o; o = o.parent)
+            if (!o.visible) return false;
+         return true;
       }
 
       /** Click/drag threshold in overlay coordinates, about 3 px on a typical

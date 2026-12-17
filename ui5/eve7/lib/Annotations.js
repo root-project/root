@@ -253,17 +253,6 @@ sap.ui.define([], function() {
          );
       }
 
-      /** Give a new overlay object the viewer's CSS-pixel scale. ZText floors
-       * its frame line, grip and font size at that many pixels.
-       * Overlay.updatePixelScale() only pushes the scale when it changes, so an
-       * object added later keeps ZText.PX_TO_SCREEN_SPACE until told. */
-      _fixPixelScale(obj) {
-         const v = this.viewer;
-         if (typeof obj.setPixelScale !== "function") return;
-         if (!(v.overlay.px_to_screen > 0)) return;
-         obj.setPixelScale(v.overlay.px_to_screen, v.canvas.width, v.canvas.height);
-      }
-
       /** Synthetic bold for `font_size` (a fraction of viewport height), in
        * ZText `weight` units. The ramp is evaluated in CSS pixels, since
        * stroke thinness depends on pixel size, not on the viewport fraction. */
@@ -305,7 +294,8 @@ sap.ui.define([], function() {
             };
          }
 
-         this._fixPixelScale(obj);
+         // ZText floors its frame line, grip and font size in CSS pixels.
+         this.viewer.overlay.givePixelScale(obj);
          obj.fontWeight = this.weightFor(obj.fontSize);
       }
 
