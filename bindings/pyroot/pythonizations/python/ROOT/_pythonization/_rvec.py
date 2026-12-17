@@ -73,6 +73,12 @@ def _AsRVec(arr):
     Note that for arrays of strings and int8, the input data is copied into the RVec
     rather than adopted.
     """
+    # To adopt 64-bit integers as std::int64_t and std::uint64_t instead (#18390):
+    # return _as_rvec(arr, _get_cpp_type_from_numpy_type)
+    return _as_rvec(arr, _get_tree_type_from_numpy_type)
+
+
+def _as_rvec(arr, get_cpp_type):
     import math
 
     import numpy as np
@@ -121,7 +127,7 @@ def _AsRVec(arr):
         )
 
     # Construct an RVec of the correct data-type
-    cppdtype = _get_tree_type_from_numpy_type(dtype)
+    cppdtype = get_cpp_type(dtype)
     out = ROOT.VecOps.RVec[cppdtype](ROOT._cppyy.ll.reinterpret_cast[f"{cppdtype} *"](data), size)
 
     # Bind pyobject holding adopted memory to the RVec
