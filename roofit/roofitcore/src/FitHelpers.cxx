@@ -48,8 +48,10 @@
 #include "RooFit/MultiProcess/Config.h"
 #endif
 
+#include <optional>
 #include <sstream>
 #include <unordered_map>
+#include <vector>
 
 using RooFit::Detail::RooNLLVarNew;
 
@@ -506,6 +508,39 @@ private:
    std::string _oldNormRange;
 };
 
+/// RAII helper that sets the `__conditional__` attribute on the conditional
+/// observables in the normalization set. RooSimultaneous::compileForNormSet()
+/// reads this attribute to remove them from the normalization sets of its
+/// channels. These are the variables of the user, so the attribute is removed
+/// again on destruction: otherwise, they would still be conditional
+/// observables in likelihoods that are created later.
+class ConditionalObsScope {
+public:
+   ConditionalObsScope(RooArgSet const &normSet, RooArgSet const &conditionalObs)
+   {
+      // Also unset it on the other variables: the attribute is persistent, so
+      // it can come from a workspace that was written before this was fixed.
+      for (RooAbsArg *arg : normSet) {
+         const bool isConditional = conditionalObs.find(arg->GetName()) != nullptr;
+         arg->setAttribute("__conditional__", isConditional);
+         if (isConditional) {
+            _marked.push_back(arg);
+         }
+      }
+   }
+   ConditionalObsScope(ConditionalObsScope const &) = delete;
+   ConditionalObsScope &operator=(ConditionalObsScope const &) = delete;
+   ~ConditionalObsScope()
+   {
+      for (RooAbsArg *arg : _marked) {
+         arg->setAttribute("__conditional__", false);
+      }
+   }
+
+private:
+   std::vector<RooAbsArg *> _marked;
+};
+
 /// Shared `compileForNormSet` sequence used by both the NLL and chi2 CPU
 /// backends. Sets up the reduced normalization range via `NormRangeScope`,
 /// then runs the graph compilation. When `likelihoodMode` is true the
@@ -946,20 +981,18 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
    // below, but they are observables nevertheless.
    const RooArgSet observables{normSet};
 
+   std::optional<ConditionalObsScope> conditionalObsScope;
    auto *simPdfForProjDeps = dynamic_cast<RooSimultaneous const *>(&pdf);
    if (simPdfForProjDeps && simPdfForProjDeps->indexCatIsObservable(normSet)) {
-      for (auto i : projDeps) {
-         auto res = normSet.find(i->GetName());
-         if (res != nullptr) {
-            res->setAttribute("__conditional__");
-         }
-      }
+      conditionalObsScope.emplace(normSet, projDeps);
    } else {
       normSet.remove(projDeps);
    }
 
    std::unique_ptr<RooAbsPdf> pdfClone =
       compilePdfForFit(pdf, observables, normSet, rangeName, splitRange, addCoefRangeName, /*likelihoodMode=*/true);
+   // The attribute was only needed for the compilation.
+   conditionalObsScope.reset();
 
    if (addCoefRangeName) {
       oocxcoutI(&pdf, Fitting) << "RooAbsPdf::fitTo(" << pdf.GetName()
