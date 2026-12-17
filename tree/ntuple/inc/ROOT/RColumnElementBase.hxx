@@ -51,9 +51,6 @@ as appropriate.
 // clang-format on
 class RColumnElementBase {
 protected:
-   /// This is only meaningful for column elements that support it (e.g. Real32Quant)
-   std::optional<std::pair<double, double>> fValueRange = std::nullopt;
-
    RColumnElementBase() = default;
 
 public:
@@ -117,10 +114,11 @@ public:
    virtual std::size_t GetSize() const = 0;
    /// Size of a column element on disk
    virtual std::size_t GetBitsOnStorage() const = 0;
-   std::optional<std::pair<double, double>> GetValueRange() const { return fValueRange; }
-   std::size_t GetPackedSize(std::size_t nElements = 1U) const { return (nElements * GetBitsOnStorage() + 7) / 8; }
-
+   /// This is only meaningful for column elements that support it (e.g. Real32Quant)
+   virtual std::optional<std::pair<double, double>> GetValueRange() const { return std::nullopt; }
    virtual RIdentifier GetIdentifier() const = 0;
+
+   std::size_t GetPackedSize(std::size_t nElements = 1U) const { return (nElements * GetBitsOnStorage() + 7) / 8; }
 }; // class RColumnElementBase
 
 struct RTestFutureColumn {

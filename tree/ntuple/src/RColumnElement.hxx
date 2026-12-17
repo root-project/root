@@ -1081,6 +1081,7 @@ class RColumnElementQuantized : public RColumnElementBase {
 
 protected:
    std::size_t fBitsOnStorage = 0;
+   std::pair<double, double> fValueRange;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -1113,8 +1114,7 @@ public:
 
       // TODO(gparolini): see if we can avoid this allocation
       auto quantized = MakeUninitArray<Quantize::Quantized_t>(count);
-      assert(fValueRange);
-      const auto [min, max] = *fValueRange;
+      const auto [min, max] = fValueRange;
       const int nOutOfRange =
          Quantize::QuantizeReals(quantized.get(), reinterpret_cast<const T *>(src), count, min, max, fBitsOnStorage);
       if (nOutOfRange) {
@@ -1131,8 +1131,7 @@ public:
 
       // TODO(gparolini): see if we can avoid this allocation
       auto quantized = MakeUninitArray<Quantize::Quantized_t>(count);
-      assert(fValueRange);
-      const auto [min, max] = *fValueRange;
+      const auto [min, max] = fValueRange;
       BitPacking::UnpackBits(quantized.get(), src, count, sizeof(Quantize::Quantized_t), fBitsOnStorage);
       [[maybe_unused]] const int nOutOfRange =
          Quantize::UnquantizeReals(reinterpret_cast<T *>(dst), quantized.get(), count, min, max, fBitsOnStorage);
@@ -1142,6 +1141,7 @@ public:
       assert(nOutOfRange == 0);
    }
 
+   std::optional<std::pair<double, double>> GetValueRange() const final { return fValueRange; }
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(T), ENTupleColumnType::kReal32Quant}; }
 };
 
