@@ -51,16 +51,10 @@ as appropriate.
 // clang-format on
 class RColumnElementBase {
 protected:
-   /// Size of the C++ value that corresponds to the on-disk element
-   std::size_t fSize;
-   std::size_t fBitsOnStorage;
    /// This is only meaningful for column elements that support it (e.g. Real32Quant)
    std::optional<std::pair<double, double>> fValueRange = std::nullopt;
 
-   explicit RColumnElementBase(std::size_t size, std::size_t bitsOnStorage = 0)
-      : fSize(size), fBitsOnStorage(bitsOnStorage ? bitsOnStorage : 8 * size)
-   {
-   }
+   RColumnElementBase() = default;
 
 public:
    /// Every concrete RColumnElement type is identified by its on-disk type (column type) and the
@@ -96,7 +90,7 @@ public:
 
    virtual void SetBitsOnStorage(std::size_t bitsOnStorage)
    {
-      if (bitsOnStorage != fBitsOnStorage)
+      if (bitsOnStorage != GetBitsOnStorage())
          throw RException(R__FAIL("internal error: cannot change bit width of this column type"));
    }
 
@@ -119,10 +113,12 @@ public:
 
    /// Derived, typed classes tell whether the on-storage layout is bitwise identical to the memory layout
    virtual bool IsMappable() const = 0;
-   std::size_t GetSize() const { return fSize; }
-   std::size_t GetBitsOnStorage() const { return fBitsOnStorage; }
+   /// Size of the C++ value in memory
+   virtual std::size_t GetSize() const = 0;
+   /// Size of a column element on disk
+   virtual std::size_t GetBitsOnStorage() const = 0;
    std::optional<std::pair<double, double>> GetValueRange() const { return fValueRange; }
-   std::size_t GetPackedSize(std::size_t nElements = 1U) const { return (nElements * fBitsOnStorage + 7) / 8; }
+   std::size_t GetPackedSize(std::size_t nElements = 1U) const { return (nElements * GetBitsOnStorage() + 7) / 8; }
 
    virtual RIdentifier GetIdentifier() const = 0;
 }; // class RColumnElementBase

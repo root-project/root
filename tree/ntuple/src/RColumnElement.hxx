@@ -399,7 +399,7 @@ std::unique_ptr<RColumnElementBase> CreateColumnElementInternal(ENTupleColumnTyp
 template <typename CppT>
 class RColumnElementLE : public RColumnElementBase {
 protected:
-   explicit RColumnElementLE(std::size_t size, std::size_t bitsOnStorage) : RColumnElementBase(size, bitsOnStorage) {}
+   RColumnElementLE() = default;
 
 public:
    static constexpr bool kIsMappable = (R__LITTLE_ENDIAN == 1);
@@ -429,9 +429,7 @@ public:
 template <typename CppT, typename NarrowT>
 class RColumnElementCastLE : public RColumnElementBase {
 protected:
-   explicit RColumnElementCastLE(std::size_t size, std::size_t bitsOnStorage) : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementCastLE() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -451,9 +449,7 @@ public:
 template <typename CppT, typename NarrowT>
 class RColumnElementSplitLE : public RColumnElementBase {
 protected:
-   explicit RColumnElementSplitLE(std::size_t size, std::size_t bitsOnStorage) : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementSplitLE() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -476,10 +472,7 @@ public:
 template <typename CppT, typename NarrowT>
 class RColumnElementDeltaSplitLE : public RColumnElementBase {
 protected:
-   explicit RColumnElementDeltaSplitLE(std::size_t size, std::size_t bitsOnStorage)
-      : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementDeltaSplitLE() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -498,10 +491,7 @@ public:
 template <typename CppIntT>
 class RColumnElementBoolAsUnsplitInt : public RColumnElementBase {
 protected:
-   explicit RColumnElementBoolAsUnsplitInt(std::size_t size, std::size_t bitsOnStorage)
-      : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementBoolAsUnsplitInt() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -523,10 +513,7 @@ public:
 template <typename CppIntT>
 class RColumnElementBoolAsSplitInt : public RColumnElementBase {
 protected:
-   explicit RColumnElementBoolAsSplitInt(std::size_t size, std::size_t bitsOnStorage)
-      : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementBoolAsSplitInt() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -555,10 +542,7 @@ public:
 template <typename CppIntT>
 class RColumnElementIntAsBool : public RColumnElementBase {
 protected:
-   explicit RColumnElementIntAsBool(std::size_t size, std::size_t bitsOnStorage)
-      : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementIntAsBool() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -588,10 +572,7 @@ public:
 template <typename CppT, typename NarrowT>
 class RColumnElementZigzagSplitLE : public RColumnElementBase {
 protected:
-   explicit RColumnElementZigzagSplitLE(std::size_t size, std::size_t bitsOnStorage)
-      : RColumnElementBase(size, bitsOnStorage)
-   {
-   }
+   RColumnElementZigzagSplitLE() = default;
 
 public:
    static constexpr bool kIsMappable = false;
@@ -617,7 +598,7 @@ public:
 template <typename CppT, ENTupleColumnType ColumnT = ENTupleColumnType::kUnknown>
 class RColumnElement : public RColumnElementBase {
 public:
-   RColumnElement() : RColumnElementBase(sizeof(CppT))
+   RColumnElement()
    {
       throw ROOT::RException(R__FAIL(std::string("internal error: no column mapping for this C++ type: ") +
                                      typeid(CppT).name() + " --> " + GetColumnTypeName(ColumnT)));
@@ -625,147 +606,149 @@ public:
 
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(CppT), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(CppT); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<bool, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(bool);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(bool), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(bool); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::byte, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::byte);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::byte), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::byte); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<char, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(char);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(char), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(char); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::int8_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::int8_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int8_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::int8_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::uint8_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::uint8_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint8_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::uint8_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::int16_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::int16_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int16_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::int16_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::uint16_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::uint16_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint16_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::uint16_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::int32_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::int32_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int32_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::int32_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::uint32_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::uint32_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint32_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::uint32_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::int64_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::int64_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::int64_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::int64_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<std::uint64_t, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(std::uint64_t);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(std::uint64_t), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(std::uint64_t); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<float, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(float);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(float), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(float); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<double, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(double);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(double), ENTupleColumnType::kUnknown}; }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(double); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<ROOT::Internal::RColumnIndex, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(ROOT::Internal::RColumnIndex);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final
    {
       return RIdentifier{typeid(ROOT::Internal::RColumnIndex), ENTupleColumnType::kUnknown};
    }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(ROOT::Internal::RColumnIndex); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 template <>
 class RColumnElement<ROOT::Internal::RColumnSwitch, ENTupleColumnType::kUnknown> : public RColumnElementBase {
 public:
-   static constexpr std::size_t kSize = sizeof(ROOT::Internal::RColumnSwitch);
-   RColumnElement() : RColumnElementBase(kSize) {}
    RIdentifier GetIdentifier() const final
    {
       return RIdentifier{typeid(ROOT::Internal::RColumnSwitch), ENTupleColumnType::kUnknown};
    }
    bool IsMappable() const final { return false; }
+   std::size_t GetSize() const final { return sizeof(ROOT::Internal::RColumnSwitch); }
+   std::size_t GetBitsOnStorage() const final { return 0; }
 };
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -785,8 +768,10 @@ public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(ROOT::Internal::RColumnSwitch);
    static constexpr std::size_t kBitsOnStorage = 96;
-   RColumnElement() : RColumnElementBase(kSize, kBitsOnStorage) {}
+
    bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return kBitsOnStorage; }
 
    void Pack(void *dst, const void *src, std::size_t count) const final
    {
@@ -829,8 +814,10 @@ public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(bool);
    static constexpr std::size_t kBitsOnStorage = 1;
-   RColumnElement() : RColumnElementBase(kSize, kBitsOnStorage) {}
+
    bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return kBitsOnStorage; }
 
    void Pack(void *dst, const void *src, std::size_t count) const final;
    void Unpack(void *dst, const void *src, std::size_t count) const final;
@@ -844,8 +831,10 @@ public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(float);
    static constexpr std::size_t kBitsOnStorage = 16;
-   RColumnElement() : RColumnElementBase(kSize, kBitsOnStorage) {}
+
    bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return kBitsOnStorage; }
 
    void Pack(void *dst, const void *src, std::size_t count) const final
    {
@@ -879,8 +868,10 @@ public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(double);
    static constexpr std::size_t kBitsOnStorage = 16;
-   RColumnElement() : RColumnElementBase(kSize, kBitsOnStorage) {}
+
    bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return kBitsOnStorage; }
 
    void Pack(void *dst, const void *src, std::size_t count) const final
    {
@@ -910,15 +901,20 @@ public:
 
 template <typename T>
 class RColumnElementTrunc : public RColumnElementBase {
+protected:
+   // NOTE: setting bitsOnStorage == 0 by default. This is an invalid value that helps us
+   // catch misuses where RColumnElement is used without having explicitly set its bit width
+   // (which should never happen).
+   std::size_t fBitsOnStorage = 0;
+
 public:
    static_assert(std::is_floating_point_v<T>);
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(T);
 
-   // NOTE: setting bitsOnStorage == 0 by default. This is an invalid value that helps us
-   // catch misuses where RColumnElement is used without having explicitly set its bit width
-   // (which should never happen).
-   RColumnElementTrunc() : RColumnElementBase(kSize, 0) {}
+   bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return fBitsOnStorage; }
 
    void SetBitsOnStorage(std::size_t bitsOnStorage) final
    {
@@ -926,8 +922,6 @@ public:
       R__ASSERT(bitsOnStorage >= minBits && bitsOnStorage <= maxBits);
       fBitsOnStorage = bitsOnStorage;
    }
-
-   bool IsMappable() const final { return kIsMappable; }
 
    RIdentifier GetIdentifier() const final { return RIdentifier{typeid(T), ENTupleColumnType::kReal32Trunc}; }
 };
@@ -1085,11 +1079,16 @@ template <typename T>
 class RColumnElementQuantized : public RColumnElementBase {
    static_assert(std::is_floating_point_v<T>);
 
+protected:
+   std::size_t fBitsOnStorage = 0;
+
 public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(T);
 
-   RColumnElementQuantized() : RColumnElementBase(kSize, 0) {}
+   bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return fBitsOnStorage; }
 
    void SetBitsOnStorage(std::size_t bitsOnStorage) final
    {
@@ -1107,8 +1106,6 @@ public:
       R__ASSERT(std::isnormal(max) || max == 0.0);
       fValueRange = {min, max};
    }
-
-   bool IsMappable() const final { return kIsMappable; }
 
    void Pack(void *dst, const void *src, std::size_t count) const final
    {
@@ -1155,12 +1152,20 @@ template <>
 class RColumnElement<double, ENTupleColumnType::kReal32Quant> : public RColumnElementQuantized<double> {};
 
 #define __RCOLUMNELEMENT_SPEC_BODY(CppT, ColumnT, BaseT, BitsOnStorage) \
+   RColumnElement() = default;                                          \
    static constexpr std::size_t kSize = sizeof(CppT);                   \
    static constexpr std::size_t kBitsOnStorage = BitsOnStorage;         \
-   RColumnElement() : BaseT(kSize, kBitsOnStorage) {}                   \
    bool IsMappable() const final                                        \
    {                                                                    \
       return kIsMappable;                                               \
+   }                                                                    \
+   std::size_t GetSize() const final                                    \
+   {                                                                    \
+      return kSize;                                                     \
+   }                                                                    \
+   std::size_t GetBitsOnStorage() const final                           \
+   {                                                                    \
+      return BitsOnStorage;                                             \
    }                                                                    \
    RIdentifier GetIdentifier() const final                              \
    {                                                                    \
@@ -1489,9 +1494,11 @@ public:
    static constexpr bool kIsMappable = false;
    static constexpr std::size_t kSize = sizeof(ROOT::Internal::RTestFutureColumn);
    static constexpr std::size_t kBitsOnStorage = kSize * 8;
-   RColumnElement() : RColumnElementBase(kSize, kBitsOnStorage) {}
+   RColumnElement() : RColumnElementBase() {}
 
    bool IsMappable() const final { return kIsMappable; }
+   std::size_t GetSize() const final { return kSize; }
+   std::size_t GetBitsOnStorage() const final { return kBitsOnStorage; }
    void Pack(void *, const void *, std::size_t) const final {}
    void Unpack(void *, const void *, std::size_t) const final {}
 
