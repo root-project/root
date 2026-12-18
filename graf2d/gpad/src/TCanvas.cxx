@@ -2648,6 +2648,9 @@ void TCanvas::PerformUpdate()
 
    auto activePad = gPad;
 
+   // checked when painting pad border
+   fHilightPadBorder = IsEditable() ? activePad : nullptr;
+
    if (fUseDoubleBuffers && !UseGL()) {
       // draw modified pads
 
@@ -2661,7 +2664,7 @@ void TCanvas::PerformUpdate()
 
       Bool_t need_rebuild = kFALSE; // if canvas need to be rebuild from pads pixmaps
 
-      auto walk_paintpixmap = [this, useXor, &need_rebuild, activePad](auto &self, TPad *pad) -> void {
+      auto walk_paintpixmap = [this, useXor, &need_rebuild](auto &self, TPad *pad) -> void {
 
          Bool_t modified = pad->IsModified(), paint_objects = kFALSE;
 
@@ -2670,7 +2673,8 @@ void TCanvas::PerformUpdate()
             fPainter->OnPad(pad);
             fPainter->SelectDrawable(pad->GetPixmapID());
             fPainter->SetDrawMode(pad->GetPixmapID(), TVirtualX::kCopy);
-            pad->PaintBorder(pad->GetFillColor(), kTRUE);
+            fPainter->ClearDrawable();
+            pad->PaintPadFillArea();
             if (pad == this)
                pad->PaintDate(); // only need to
 
@@ -2715,7 +2719,7 @@ void TCanvas::PerformUpdate()
       // select canvas id
       fPainter->SelectDrawable(fCanvasID);
 
-      auto walk_copypixmap = [this, useXor, activePad](auto &self, TPad *pad) -> void {
+      auto walk_copypixmap = [this, useXor](auto &self, TPad *pad) -> void {
 
          // set gpad while gPad coordinates are used for border and operations
          gPad = pad;
@@ -2728,16 +2732,9 @@ void TCanvas::PerformUpdate()
 
          // after pixmap is copied - show on the top interactive operations
          if (!useXor)
-            pad->PaintOperations(kFALSE); // just paint operations
+            pad->PaintOperations(); // just paint operations
 
-         if ((pad == activePad) && IsEditable()) {
-            gROOT->SetSelectedPad(pad);
-            // todo - use of abs coordinates must be eliminated
-            pad->AbsCoordinates(kTRUE);
-            pad->PaintBorder(-pad->GetHighLightColor(), kFALSE);
-            pad->AbsCoordinates(kFALSE);
-            // pad->HighLight(pad->GetHighLightColor());
-         }
+         pad->PaintPadBorder();
 
          // copy all sub-pads
          TIter next(pad->GetListOfPrimitives());
@@ -2746,7 +2743,6 @@ void TCanvas::PerformUpdate()
                self(self, subpad);
          }
       };
-
 
       if (need_rebuild)
          walk_copypixmap(walk_copypixmap, this);
@@ -2780,13 +2776,10 @@ void TCanvas::PerformUpdate()
       // here - just for use of pad local coordinates
       fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
       fPainter->SelectDrawable(fCanvasID);
+      fPainter->ClearDrawable();
       fDoubleBuffer = kFALSE;
 
-      fHilightPadBorder = IsEditable() ? activePad : nullptr;
-
       TPad::PerformPadPaint();
-
-      fHilightPadBorder = nullptr;
 
       fPainter->LockPainter();
 
@@ -2798,6 +2791,8 @@ void TCanvas::PerformUpdate()
 
       gVirtualPS = tvps;
    }
+
+   fHilightPadBorder = nullptr;
 
    gPad = activePad;
 }

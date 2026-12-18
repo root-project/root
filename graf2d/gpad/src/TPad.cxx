@@ -3533,9 +3533,12 @@ void TPad::PerformPadPaint()
 
    // used by GL painter to recalculate coordiantes
    pp->OnPad(this);
+
    pp->SelectDrawable(GetCanvasID());
 
-   PaintBorder(GetFillColor(), kTRUE);
+   fPadPaint = 1;
+
+   PaintPadFillArea();
    PaintDate(); // only need for canvas
 
    // handling of 3D objects can be performed in separate loop
@@ -3543,7 +3546,7 @@ void TPad::PerformPadPaint()
 
    std::vector<TPad *> subpads;
 
-   fPadPaint = 1;
+   fDrawOperXor.clear();
 
    // iterate and paint all primitives - beside subpads
    TIter next(GetListOfPrimitives());
@@ -3556,16 +3559,7 @@ void TPad::PerformPadPaint()
 
    PaintOperations(); // paint operations only for the pad
 
-   if (fCanvas && (fCanvas->fHilightPadBorder == this)) {
-      auto color = GetHighLightColor();
-      if (color > 0) {
-         gROOT->SetSelectedPad(this);
-         // todo - use of abs coordinates can be eliminated
-         AbsCoordinates(kTRUE);
-         PaintBorder(-color, kFALSE);
-         AbsCoordinates(kFALSE);
-      }
-   }
+   PaintPadBorder(); // only when canvas select it
 
    fPadPaint = 0;
 
@@ -3652,6 +3646,56 @@ void TPad::Paint(Option_t * /* option */)
       fViewer3D->EndScene();
    }
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint pad fill area
+/// Draw first  a box as a normal filled box
+
+void TPad::PaintPadFillArea()
+{
+   auto pp = GetPainter();
+   if (!pp)
+      return;
+
+   auto style = GetFillStyle();
+   auto color = GetFillColor();
+   pp->SetAttFill({color, style});
+   pp->SetAttLine(*this);
+   PaintBox(fX1, fY1, fX2, fY2);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint pad border - when pad marked as highlighted pad
+/// paint only area around pad
+
+void TPad::PaintPadBorder()
+{
+   if (!fCanvas || fCanvas->fHilightPadBorder != this)
+      return;
+
+   gROOT->SetSelectedPad(this);
+
+   if (GetBorderMode() == 0)
+      return;
+
+   auto color = GetHighLightColor();
+   if (color <= 0)
+      return;
+
+   TWbox box;
+   box.SetFillColor(color);
+   box.SetFillStyle(GetFillStyle());
+   TAttLine::Copy(box);
+
+   AbsCoordinates(kTRUE);
+
+   box.PaintBorderOn(this, fX1, fY1, fX2, fY2,
+                     GetBorderSize(), GetBorderMode(),
+                     InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming());
+
+   AbsCoordinates(kFALSE);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint the pad border.
