@@ -15,6 +15,9 @@ endif()
 ROOT_ADD_PYUNITTEST(pyroot_root_module root_module.py)
 ROOT_ADD_PYUNITTEST(pyroot_root_no_implicit_cppyy root_no_implicit_cppyy.py)
 
+# TROOT pythonizations (leaving batch mode in the middle of a session)
+ROOT_ADD_PYUNITTEST(pyroot_pyz_troot_setbatch troot_setbatch.py)
+
 # General pythonizations
 ROOT_ADD_PYUNITTEST(pyroot_pyz_pretty_printing pretty_printing.py)
 ROOT_ADD_PYUNITTEST(pyroot_pyz_array_interface array_interface.py PYTHON_DEPS numpy)
