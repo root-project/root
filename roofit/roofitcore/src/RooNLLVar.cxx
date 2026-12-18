@@ -219,8 +219,10 @@ double RooNLLVar::evaluatePartition(std::size_t firstEvent, std::size_t lastEven
     std::tie(result, sumWeight) = computeScalar(stepSize, firstEvent, lastEvent);
 
     // include the extended maximum likelihood term, if requested
-    if(_extended && _setNum==_extSet) {
-      result += pdfClone->extendedTerm(*_dataClone, _weightSq, _doBinOffset);
+    if (_extended && _setNum == _extSet) {
+       // Use the same normalization set as the event terms, excluding conditional observables.
+       const double sumW2 = _weightSq ? _dataClone->sumEntriesW2() : 0.0;
+       result += pdfClone->extendedTerm(_dataClone->sumEntries(), _normSet, sumW2, _doBinOffset);
     }
   } //unbinned PDF
 
