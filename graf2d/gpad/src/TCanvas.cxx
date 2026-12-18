@@ -894,6 +894,9 @@ void TCanvas::Draw(Option_t *)
    if (old == this) {
       if (IsOldGraphics()) {
          Paint();
+      } else if (gVirtualPS) {
+         // support of old functionality when canvas can be drawn when TSVG is created
+         PerformPadPaintPS(gVirtualPS);
       } else {
          Modified();
          UpdateAsync();
@@ -2945,7 +2948,7 @@ TVirtualPadPainter *TCanvas::GetCanvasPainter()
 /// Replace canvas painter
 /// For internal use only - when creating PS images
 
-Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp)
+Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp, TVirtualPS *ps)
 {
    if (!create) {
       delete fPainter;
@@ -2953,9 +2956,17 @@ Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp)
       return kFALSE;
    }
 
-   if (!gVirtualPS /* || !IsBatch() */)
-      return kFALSE;
+   // it is new functionality when PS pad painter created for exact instance
+   if (ps) {
+      oldp = fPainter;
+      fPainter = new TPadPainterPS(ps);
+      return kTRUE;
+   }
 
+   // it is old functionality where TPad::Paint can be invoked at any level
+
+   if (!gVirtualPS)
+      return kFALSE;
 
    if (fPainter && fPainter->IsA() == TPadPainterPS::Class())
       return kFALSE;

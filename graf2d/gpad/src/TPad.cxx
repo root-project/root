@@ -3474,9 +3474,10 @@ Double_t TPad::YtoPad(Double_t y) const
 Bool_t TPad::Paint3DObjects(Bool_t useps)
 {
    if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
-      if (useps)
+      if (useps) {
+         gVirtualPS = GetPainter()->GetPS();
          fViewer3D->PrintObjects();
-      else
+      } else
          fViewer3D->PadPaint(this);
       // all primitives are painted by external viewer
       return kTRUE;
@@ -3567,8 +3568,29 @@ void TPad::PerformPadPaint()
    for (auto p : subpads)
       p->PerformPadPaint();
 
-   Modified(kFALSE);
+   // do not reset modified flag when creating PS
+   // it may run as intermediate operation and modified state should be preserved
+   if (!pp->GetPS())
+      Modified(kFALSE);
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint on TVirtualPS instance
+/// Existing painter - if any - replaced by PS-based painter
+
+void TPad::PerformPadPaintPS(TVirtualPS *ps)
+{
+   if (!ps && !fCanvas)
+      return;
+
+   TVirtualPadPainter *oldp = nullptr;
+
+   if (fCanvas->EnsurePSPainter(kTRUE, oldp, ps)) {
+      PerformPadPaint();
+      fCanvas->EnsurePSPainter(kFALSE, oldp);
+   }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint all primitives in pad.
