@@ -37,7 +37,9 @@ private:
   double _n;
   int _sgn1,_sgn2;
 
+  double azimuthalFactor(double phi) const;
   double evaluate() const override;
+  void doEval(RooFit::EvalContext &ctx) const override;
 
   ClassDefOverride(RooSpHarmonic,1) // SpHarmonic polynomial
 };
