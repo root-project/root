@@ -31,11 +31,13 @@ RVariationBase::RVariationBase(const std::vector<std::string> &colNames, std::st
      fVariationNames(variationTags),
      fVariationName(variationName),
      fType(type),
-     fLastCheckedEntry(lm.GetNSlots() * CacheLineStep<Long64_t>(), -1),
      fColumnRegister(colRegister),
      fLoopManager(&lm),
      fInputColumns(inputColNames),
-     fIsDefine(inputColNames.size())
+     fIsDefine(inputColNames.size()),
+     fMaskPerSlot(
+        lm.GetNSlots() * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+        ROOT::Internal::RDF::RMaskedEntryRange{lm.GetMaxBulkSize(), false, std::numeric_limits<std::uint64_t>::max()})
 {
    // prepend the variation name to each tag
    for (auto &tag : fVariationNames)
