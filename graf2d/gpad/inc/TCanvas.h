@@ -83,7 +83,7 @@ private:
 
    //Initialize PadPainter.
    void     CreatePainter();
-   Bool_t   EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp);
+   Bool_t   EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp, TVirtualPS *ps = nullptr);
 
    Bool_t   IsOldGraphics() const { return fUseOldGraphics; }
 

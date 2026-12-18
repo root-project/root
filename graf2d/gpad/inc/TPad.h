@@ -21,6 +21,7 @@
 
 class TVirtualViewer3D;
 class TVirtualPadPainter;
+class TVirtualPS;
 class TBrowser;
 class TBox;
 class TLegend;
@@ -144,6 +145,7 @@ protected:
    void          PaintPadBorder();
    Bool_t        Paint3DObjects(Bool_t useps = kFALSE);
    void          PerformPadPaint();
+   void          PerformPadPaintPS(TVirtualPS *ps);
 
    TInteractive *Interactive(TObject *obj = nullptr, TInteractive *init = nullptr) override;
 
