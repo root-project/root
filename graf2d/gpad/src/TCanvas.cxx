@@ -2642,6 +2642,7 @@ void TCanvas::PerformUpdate()
    if (!fPainter)
       return;
 
+
    // set gray scale
    TColor::SetGrayscale(IsGrayscale());
 
@@ -2662,9 +2663,9 @@ void TCanvas::PerformUpdate()
 
       auto walk_paint = [this, useXor, &need_rebuild, activePad](auto &self, TPad *pad) -> void {
 
-         Bool_t need_paint = pad->IsModified();
+         Bool_t modified = pad->IsModified(), paint_objects = kFALSE;
 
-         if (need_paint) {
+         if (modified) {
             fPainter->SelectDrawable(pad->GetPixmapID());
             fPainter->SetDrawMode(pad->GetPixmapID(), TVirtualX::kCopy);
             fPainter->OnPad(pad);
@@ -2672,7 +2673,13 @@ void TCanvas::PerformUpdate()
             pad->PaintBorder(pad->GetFillColor(), kTRUE);
             if (pad == this)
                pad->PaintDate(); // only need to
+
             need_rebuild = kTRUE;
+
+            // handling of 3D objects can be performed in separate loop
+            if (!pad->Paint3DObjects())
+               paint_objects = kTRUE;
+
          } else if ((!useXor && !pad->fDrawOper.empty()) || (pad->GetBorderMode() > 0 && IsEditable()))
             need_rebuild = kTRUE; // any draw operation performed directly to window
 
@@ -2683,11 +2690,11 @@ void TCanvas::PerformUpdate()
          while (auto obj = next()) {
             if (auto *subpad = dynamic_cast<TPad *>(obj))
                subpads.emplace_back(subpad);
-            else if (need_paint)
+            else if (paint_objects)
                obj->Paint(next.GetOption());
          }
 
-         if (need_paint)
+         if (modified)
             pad->Modified(kFALSE);
 
          // walk and paint all subpads
