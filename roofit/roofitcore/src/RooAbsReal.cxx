@@ -4133,10 +4133,23 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
     RooAbsArg::OperMode oldOperMode;
     bool oldValueDirty;
     bool oldShapeDirty;
+    bool invalidateClients;
+
+    // Integrals can evaluate cached subexpressions outside the batch graph.
+    // AClean suppresses dirty propagation, so notify value clients explicitly
+    // both when injecting a row and when restoring the original value.
+    void invalidateIntegralCaches() const
+    {
+       if (invalidateClients) {
+          for (auto *client : server->valueClients())
+             client->setValueDirty();
+       }
+    }
   };
   std::vector<ServerData> ourServers;
   ourServers.reserve(servers().size());
 
+  const bool isIntegral = dynamic_cast<const RooRealIntegral *>(this) != nullptr;
   for (auto server : servers()) {
     auto serverValues = ctx.at(server);
     if(serverValues.empty()) continue;
@@ -4149,12 +4162,11 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
     // the operation mode to "always clean" if there are no other value
     // clients.
     server->setOperMode(RooAbsArg::AClean);
-    ourServers.push_back({server,
-        serverValues,
-        server->isCategory() ? static_cast<RooAbsCategory const*>(server)->getCurrentIndex() : static_cast<RooAbsReal const*>(server)->_value,
-        oldOperMode,
-        server->_valueDirty,
-        server->_shapeDirty});
+    ourServers.push_back({server, serverValues,
+                          server->isCategory() ? static_cast<RooAbsCategory const *>(server)->getCurrentIndex()
+                                               : static_cast<RooAbsReal const *>(server)->_value,
+                          oldOperMode, server->_valueDirty, server->_shapeDirty,
+                          isIntegral && serverValues.size() > 1});
     // Prevent the server from evaluating; just return cached result, which we will side load:
   }
 
@@ -4167,6 +4179,7 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
     ~RestoreStateRAII() {
       for (auto& serverData : _servers) {
         serverData.server->setCachedValue(serverData.oldValue, true);
+        serverData.invalidateIntegralCaches();
         serverData.server->setOperMode(serverData.oldOperMode);
         serverData.server->_valueDirty = serverData.oldValueDirty;
         serverData.server->_shapeDirty = serverData.oldShapeDirty;
@@ -4196,6 +4209,7 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
   for (std::size_t i=0; i < output.size(); ++i) {
     for (auto& serv : ourServers) {
       serv.server->setCachedValue(serv.batch[std::min(i, serv.batch.size()-1)], false);
+      serv.invalidateIntegralCaches();
     }
 
     output[i] = evaluate();
