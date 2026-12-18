@@ -29,6 +29,7 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 **/
 
 #include <RooRealIntegral.h>
+#include <stdexcept>
 
 #include <RooAbsCategoryLValue.h>
 #include <RooAbsRealLValue.h>
@@ -981,6 +982,21 @@ double RooRealIntegral::integrate() const
   } else {
     return _numIntEngine->calculate()  ;
   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Re-register an analytical integral after renaming observables.
+
+void RooRealIntegral::refreshAnalyticalCode()
+{
+   if (!_mode)
+      return;
+   RooArgSet requested{_anaList};
+   RooArgSet accepted;
+   const int code = _function->getAnalyticalIntegralWN(requested, accepted, _funcNormSet.get(), intRange());
+   if (!code || !accepted.equals(requested))
+      throw std::runtime_error("Analytical integral changed after renaming observables");
+   _mode = code;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
