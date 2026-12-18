@@ -26,6 +26,7 @@
 #include <cassert>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 #include "TFormula.h"
 #include "TMethodCall.h"
@@ -61,18 +62,22 @@ public:
       for (int i = 0; i < npar; ++i) {
          fParNames[i] = std::string(TString::Format("p%d", i).Data());
       }
+     RebuildParNameIndex();
    }
    // copy constructor
    TF1Parameters(const TF1Parameters &rhs) :
       fParameters(rhs.fParameters),
       fParNames(rhs.fParNames)
-   {}
+   {
+     RebuildParNameIndex();
+   }
    // assignment
    TF1Parameters &operator=(const TF1Parameters &rhs)
    {
       if (&rhs == this) return *this;
       fParameters = rhs.fParameters;
       fParNames = rhs.fParNames;
+      RebuildParNameIndex();
       return *this;
    }
    virtual ~TF1Parameters() {}
@@ -124,6 +129,7 @@ public:
    {
       if (!CheckIndex(iparam)) return;
       fParNames[iparam] = std::string(name);
+      RebuildParNameIndex();
    }
    template <typename... Args>
    void   SetParNames(Args &&... args);
@@ -136,8 +142,17 @@ private:
       return (i >= 0 && i < int(fParameters.size()));
    }
 
+   void RebuildParNameIndex()
+   {
+      fParNameIndex.clear();
+      fParNameIndex.reserve(fParNames.size());
+      for (std::size_t i = 0; i < fParNames.size(); ++i)
+         fParNameIndex.emplace(fParNames[i], static_cast<Int_t>(i));
+   }
+
    std::vector<Double_t> fParameters;    // parameter values
    std::vector<std::string> fParNames;   // parameter names
+   std::unordered_map<std::string, Int_t> fParNameIndex; //! name-to-index cache
 };
 
 /// Set parameter values.
