@@ -5,3 +5,4 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
 ROOT_ADD_GTEST(testRooHypatia2 testRooHypatia2.cxx LIBRARIES RooFitMore)
+ROOT_ADD_GTEST(testRooSpHarmonic testRooSpHarmonic.cxx LIBRARIES RooFitMore RooFitCore)
