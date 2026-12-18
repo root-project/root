@@ -299,6 +299,8 @@ target_compile_options(Core PRIVATE -DLIB_CORE_NAME=${full_core_filename}
                                     -DINSTALL_LIB_TO_ROOTSYS="${install_lib_to_rootsys}"
                                     -DINSTALL_LIB_TO_TUTORIALS="${install_lib_to_tutorials}"
 )
+target_link_libraries(Core PRIVATE ROOTclib)
+
 add_dependencies(Core ensure_build_tree_marker)
 
 if(PCRE2_FOUND)

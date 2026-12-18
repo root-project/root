@@ -25,8 +25,7 @@
 
 #ifndef R__LESS_INCLUDES
 #include <cstdio>
-#include "strtok.h"     // provides R__STRTOK_R with <cstring> include
-#include "strlcpy.h"    // part of string.h on systems that have it
+#include <cstring> // was included via strtok.h
 #include <type_traits>
 #endif
 

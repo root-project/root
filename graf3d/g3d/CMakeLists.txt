@@ -37,6 +37,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Graf3d
     MathCore
   LIBRARIES
     ROOTX3dViewer
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${GRAF3D_HEADERS})

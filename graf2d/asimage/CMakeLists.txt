@@ -99,6 +99,7 @@ if(asimage)
       -writeEmptyRootPCM
     LIBRARIES
       libAfterImage
+      ROOTclib # strlcpy.h
     DEPENDENCIES
       Gui
       ASImage

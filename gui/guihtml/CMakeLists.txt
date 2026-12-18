@@ -34,6 +34,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(GuiHtml
     Gui
     Graf
     ASImageUtils
+  LIBRARIES
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${GUIHTML_HEADERS})

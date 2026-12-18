@@ -24,8 +24,7 @@ PRIVATE
     inc/TUnixSystem.h
     inc/LinkDef.h
 )
-target_include_directories(Core PRIVATE inc ../../builtins/clib/res)
-
+target_include_directories(Core PRIVATE inc)
 if (CMAKE_SYSTEM_NAME MATCHES FreeBSD)
   target_link_libraries(Core PRIVATE execinfo util)
 endif()

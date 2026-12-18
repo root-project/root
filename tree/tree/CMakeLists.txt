@@ -135,6 +135,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Tree
     ${TREE_EXTRA_LIBRARIES}
     Thread
     MathCore
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${TREE_HEADERS})

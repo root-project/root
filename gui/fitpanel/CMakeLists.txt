@@ -33,6 +33,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(FitPanel
     MathCore
     Tree
     TreePlayer
+  LIBRARIES
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${FITPANEL_HEADERS})

@@ -211,6 +211,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(Gui
     ASImageUtils
     ROOTPadPainter
     ROOTNTupleBrowse
+  LIBRARIES
+    ROOTclib # strlcpy.h
 )
 
 set(RELATIVE_INC_HEADERS ${GUI_HEADERS})

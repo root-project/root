@@ -40,4 +40,6 @@ PRIVATE
     inc/LinkDef.h
 )
 
+target_link_libraries(Rint PRIVATE ROOTclib)
+
 ROOT_ADD_TEST_SUBDIRECTORY(test)
