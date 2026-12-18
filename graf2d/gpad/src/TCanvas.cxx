@@ -2769,8 +2769,6 @@ void TCanvas::PerformUpdate()
 
       Bool_t use_gl = UseGL() && (fGLDevice != -1) && gGLManager;
 
-      TContext ctxt(this, kTRUE);
-
       TVirtualPS *tvps = gVirtualPS;
       gVirtualPS = nullptr;
 
@@ -2784,59 +2782,11 @@ void TCanvas::PerformUpdate()
       fPainter->SelectDrawable(fCanvasID);
       fDoubleBuffer = kFALSE;
 
-      auto walk_paint = [this, activePad](auto &self, TPad *pad) -> void {
-         gPad = pad;
+      fHilightPadBorder = IsEditable() ? activePad : nullptr;
 
-         // used by GL painter to recalculate coordiantes
-         fPainter->OnPad(pad);
-         fPainter->SelectDrawable(fCanvasID);
+      TPad::PerformPadPaint();
 
-         pad->PaintBorder(pad->GetFillColor(), kTRUE);
-         if (pad == this)
-            pad->PaintDate(); // only need for canvas
-
-         Bool_t paint_objects = kFALSE;
-
-         // handling of 3D objects can be performed in separate loop
-         if (!pad->Paint3DObjects())
-            paint_objects = kTRUE;
-
-         std::vector<TPad *> subpads;
-
-         pad->fPadPaint = 1;
-
-         // iterate and paint all primitives - beside subpads
-         TIter next(pad->GetListOfPrimitives());
-         while (auto obj = next()) {
-            if (auto *subpad = dynamic_cast<TPad *>(obj))
-               subpads.emplace_back(subpad);
-            else if (paint_objects)
-               obj->Paint(next.GetOption());
-         }
-
-         pad->fPadPaint = 0;
-
-         pad->PaintOperations(); // paint operations only for the pad
-
-         if ((pad == activePad) && IsEditable() && (pad->GetHighLightColor() > 0)) {
-            gPad = pad;
-            gROOT->SetSelectedPad(pad);
-            // todo - use of abs coordinates can be eliminated
-            pad->AbsCoordinates(kTRUE);
-            pad->PaintBorder(-pad->GetHighLightColor(), kFALSE);
-            pad->AbsCoordinates(kFALSE);
-         }
-
-         // walk and paint all subpads
-         for (auto p : subpads)
-            self(self, p);
-
-         pad->Modified(kFALSE);
-     };
-
-
-      // walk over all subpads and fill
-      walk_paint(walk_paint, this);
+      fHilightPadBorder = nullptr;
 
       fPainter->LockPainter();
 
