@@ -1400,17 +1400,19 @@ void TView3D::SetView(Double_t longitude, Double_t latitude, Double_t psi, Int_t
 ////////////////////////////////////////////////////////////////////////////////
 /// Recompute window for perspective view.
 
-void TView3D::ResizePad()
+void TView3D::PadResized(TVirtualPad &pad)
 {
-   if (!IsPerspective()) return;
+   if (!IsPerspective())
+      return;
    Double_t upix = fUpix;
    Double_t vpix = fVpix;
 
    // width in pixels
-   fUpix = gPad->GetWw()*gPad->GetAbsWNDC();
+   fUpix = pad.GetPadWidth();
 
    // height in pixels
-   fVpix = gPad->GetWh()*gPad->GetAbsHNDC();
+   fVpix = pad.GetPadHeight();
+
    Double_t u0 = fUVcoord[0]*fUpix/upix;
    Double_t v0 = fUVcoord[1]*fVpix/vpix;
    Double_t du = fUVcoord[2]*fUpix/upix;

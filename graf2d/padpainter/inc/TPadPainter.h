@@ -98,6 +98,8 @@ public:
    Bool_t   IsX11() const override;
    Bool_t   IsCocoa() const override;
    Bool_t   IsSupportAlpha() const override;
+   Bool_t   IsImplementDoubleBuffer() const override { return kTRUE; }
+
 
 private:
    //Let's make this clear:

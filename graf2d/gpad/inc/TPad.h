@@ -21,6 +21,7 @@
 
 class TVirtualViewer3D;
 class TVirtualPadPainter;
+class TVirtualPS;
 class TBrowser;
 class TBox;
 class TLegend;
@@ -32,6 +33,7 @@ class TPadDrawOperation;
 class TPad : public TVirtualPad, public TAttBBox2D {
 
 friend class TWebCanvas;
+friend class TCanvas;
 
 private:
    TObject      *fTip{nullptr};     ///<! tool tip associated with box
@@ -139,6 +141,11 @@ protected:
    void          SavePrimitive(std::ostream &out, Option_t *option = "") override;
    void          SetBatch(Bool_t batch=kTRUE) override;
    virtual Bool_t GetFraming() const { return kFALSE; }
+   void          PaintPadFillArea();
+   void          PaintPadBorder();
+   Bool_t        Paint3DObjects(Bool_t useps = kFALSE);
+   void          PerformPadPaint();
+   void          PerformPadPaintPS(TVirtualPS *ps);
 
    TInteractive *Interactive(TObject *obj = nullptr, TInteractive *init = nullptr) override;
 

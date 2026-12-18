@@ -113,7 +113,7 @@ public:
    void      NormalWCtoNDC(const Float_t *pw, Float_t *pn) override;
    void      NormalWCtoNDC(const Double_t *pw, Double_t *pn) override;
    void      PadRange(Int_t rback) override;
-   void      ResizePad() override;
+   void      PadResized(TVirtualPad &) override;
    void      SetAutoRange(Bool_t autorange=kTRUE) override {fAutoRange=autorange;}
    void      SetAxisNDC(const Double_t *x1, const Double_t *x2, const Double_t *y1, const Double_t *y2, const Double_t *z1, const Double_t *z2) override;
    void      SetDefaultWindow() override;

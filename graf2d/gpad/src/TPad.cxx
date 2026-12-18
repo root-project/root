@@ -3465,6 +3465,156 @@ Double_t TPad::YtoPad(Double_t y) const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Paint primitives inherited from TAtt3D
+/// There is very special handling of pad painting using TVirtualViewer3D
+/// Either it can completely independent loop over pad primitives and
+/// perform painting in external window
+/// Or with TViewer3DPad runs special loop over primitives to get dimensions
+
+Bool_t TPad::Paint3DObjects(Bool_t useps)
+{
+   if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
+      if (useps) {
+         gVirtualPS = GetPainter()->GetPS();
+         fViewer3D->PrintObjects();
+      } else
+         fViewer3D->PadPaint(this);
+      // all primitives are painted by external viewer
+      return kTRUE;
+   }
+
+   // primitives are not painted but ready to run in normal paint loop
+   if (fViewer3D && fView)
+      return kFALSE;
+
+   Bool_t startAutoRange = kFALSE;
+
+   // Do not use here fViewer3D->BeginScene() / fViewer3D->EndScene() while
+   // last method invokes TPad::Paint again making complex recursion.
+   // Instead run loop over primitives to get 3D dimentions in TView object.
+   // Then normal painting loop will be applied to provide output.
+   // Thus also alternative graphical backends can be used.
+
+   TIter next(GetListOfPrimitives());
+   while (auto obj = next()) {
+      if (!obj->InheritsFrom(TAtt3D::Class()))
+         continue;
+      if (!fViewer3D)
+         GetViewer3D("pad");
+      if (!fView)
+         SetView(TView::CreateView(1, nullptr, nullptr)); // Cartesian view by default
+
+      if (!startAutoRange) {
+         fView->SetAutoRange(kTRUE);
+         startAutoRange = kTRUE;
+      }
+      obj->Paint(next.GetOption());
+   }
+
+   // finish loop to calculate 3D renages
+   if (startAutoRange)
+      fView->SetAutoRange(kFALSE);
+
+   // 3D ranges are calculated but primitive has to painted anyway
+   return kFALSE;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Performs full paint of pads
+/// Only for internal use, can be used for
+
+void TPad::PerformPadPaint()
+{
+   auto pp = GetPainter();
+   if (!pp)
+      return;
+
+   // do not use cd(), do not store gPad
+   gPad = this;
+
+   // used by GL painter to recalculate coordiantes
+   pp->OnPad(this);
+
+   pp->SelectDrawable(GetCanvasID());
+
+   fPadPaint = 1;
+
+   PaintPadFillArea();
+   PaintDate(); // only need for canvas
+
+   // handling of 3D objects can be performed in separate loop
+   Bool_t paint_objects = !Paint3DObjects(pp->GetPS());
+
+   std::vector<TPad *> subpads;
+
+   fDrawOperXor.clear();
+
+   // iterate and paint all primitives - beside subpads
+   TIter next(GetListOfPrimitives());
+   while (auto obj = next()) {
+      if (auto *subpad = dynamic_cast<TPad *>(obj))
+         subpads.emplace_back(subpad);
+      else if (paint_objects)
+         obj->Paint(next.GetOption());
+   }
+
+   PaintOperations(); // paint operations only for the pad
+
+   PaintPadBorder(); // only when canvas select it
+
+   fPadPaint = 0;
+
+   // walk and paint all subpads
+   for (auto p : subpads)
+      p->PerformPadPaint();
+
+   // do not reset modified flag when creating PS
+   // it may run as intermediate operation and modified state should be preserved
+   if (!pp->GetPS())
+      Modified(kFALSE);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint on TVirtualPS instance
+/// Existing painter - if any - replaced by PS-based painter
+
+void TPad::PerformPadPaintPS(TVirtualPS *ps)
+{
+   if (!ps && !fCanvas)
+      return;
+
+   TVirtualPadPainter *oldp = nullptr;
+
+   if (fCanvas->EnsurePSPainter(kTRUE, oldp, ps)) {
+      if (fCanvas->IsOldGraphics()) {
+         // for old graphics need to check several flags
+
+         Bool_t noScreen = kFALSE, wasModified = IsModified();
+         if (!fCanvas->IsBatch() && fCanvas->GetCanvasID() == -1) {
+            noScreen = kTRUE;
+            fCanvas->SetBatch(kTRUE);
+         }
+
+         Paint();
+
+         if (noScreen)
+            fCanvas->SetBatch(kFALSE);
+
+         // restore modified flag, subpads are not handled
+         if (wasModified && !IsBatch())
+            Modified(kTRUE);
+
+      } else {
+         // for new graphics just run pad paint loop
+         PerformPadPaint();
+      }
+
+      fCanvas->EnsurePSPainter(kFALSE, oldp);
+   }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Paint all primitives in pad.
 
 void TPad::Paint(Option_t * /* option */)
@@ -3540,6 +3690,56 @@ void TPad::Paint(Option_t * /* option */)
       fViewer3D->EndScene();
    }
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint pad fill area
+/// Draw first  a box as a normal filled box
+
+void TPad::PaintPadFillArea()
+{
+   auto pp = GetPainter();
+   if (!pp)
+      return;
+
+   auto style = GetFillStyle();
+   auto color = GetFillColor();
+   pp->SetAttFill({color, style});
+   pp->SetAttLine(*this);
+   PaintBox(fX1, fY1, fX2, fY2);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint pad border - when pad marked as highlighted pad
+/// paint only area around pad
+
+void TPad::PaintPadBorder()
+{
+   if (!fCanvas || fCanvas->fHilightPadBorder != this)
+      return;
+
+   gROOT->SetSelectedPad(this);
+
+   if (GetBorderMode() == 0)
+      return;
+
+   auto color = GetHighLightColor();
+   if (color <= 0)
+      return;
+
+   TWbox box;
+   box.SetFillColor(color);
+   box.SetFillStyle(GetFillStyle());
+   TAttLine::Copy(box);
+
+   AbsCoordinates(kTRUE);
+
+   box.PaintBorderOn(this, fX1, fY1, fX2, fY2,
+                     GetBorderSize(), GetBorderMode(),
+                     InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming());
+
+   AbsCoordinates(kFALSE);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint the pad border.
@@ -5078,12 +5278,6 @@ void TPad::Print(const char *filename, Option_t *option)
    if (gtype == TImage::kSvg) {
       gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
 
-      Bool_t noScreen = kFALSE, wasModified = IsModified();
-      if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-         noScreen = kTRUE;
-         GetCanvas()->SetBatch(kTRUE);
-      }
-
       TContext ctxt(this, kTRUE);
 
       if (!gVirtualPS) {
@@ -5101,13 +5295,9 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS->Open(psname);
          gVirtualPS->SetBit(kPrintingPS);
          gVirtualPS->NewPage();
-      }
 
-      Paint();
-      if (noScreen)
-         GetCanvas()->SetBatch(kFALSE);
-      if (wasModified && !IsBatch())
-         Modified(kTRUE);
+         PerformPadPaintPS(gVirtualPS);
+      }
 
       if (!gSystem->AccessPathName(psname))
          Info("Print", "SVG file %s has been created", psname.Data());
@@ -5120,13 +5310,7 @@ void TPad::Print(const char *filename, Option_t *option)
 
    //==============Save pad/canvas as a TeX file================================
    if (!title && (opt.Contains("tex") || opt.Contains("Standalone"))) {
-      gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
-
-      Bool_t noScreen = kFALSE, wasModified = IsModified();
-      if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-         noScreen = kTRUE;
-         GetCanvas()->SetBatch(kTRUE);
-      }
+      gVirtualPS = dynamic_cast<TVirtualPS *> (gROOT->GetListOfSpecials()->FindObject(psname));
 
       TContext ctxt(this, kTRUE);
 
@@ -5139,8 +5323,7 @@ void TPad::Print(const char *filename, Option_t *option)
          }
       }
 
-      Bool_t standalone = kFALSE;
-      if (strstr(opt,"Standalone")) standalone = kTRUE;
+      Bool_t standalone = strstr(opt,"Standalone");
 
       // Create a new TeX file
       if (gVirtualPS) {
@@ -5149,20 +5332,12 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS->Open(psname);
          gVirtualPS->SetBit(kPrintingPS);
          gVirtualPS->NewPage();
-      }
-      Paint();
-      if (noScreen)
-         GetCanvas()->SetBatch(kFALSE);
-      if (wasModified && !IsBatch())
-         Modified(kTRUE);
 
-      if (!gSystem->AccessPathName(psname)) {
-         if (standalone) {
-            Info("Print", "Standalone TeX file %s has been created", psname.Data());
-         } else{
-            Info("Print", "TeX file %s has been created", psname.Data());
-         }
+         PerformPadPaintPS(gVirtualPS);
       }
+
+      if (!gSystem->AccessPathName(psname))
+          Info("Print", "%s file %s has been created", standalone ? "Standalone TeX" : "TeX", psname.Data());
 
       delete gVirtualPS;
       gVirtualPS = nullptr;
@@ -5184,16 +5359,14 @@ void TPad::Print(const char *filename, Option_t *option)
       copenb  = psname.EndsWith("["); if (copenb)  psname[psname.Length()-1] = 0;
       ccloseb = psname.EndsWith("]"); if (ccloseb) psname[psname.Length()-1] = 0;
    }
-   gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
-   if (gVirtualPS) mustOpen = mustClose = kFALSE;
-   if (copen  || copenb)  mustClose = kFALSE;
-   if (cclose || ccloseb) mustClose = kTRUE;
+   gVirtualPS = dynamic_cast<TVirtualPS *>(gROOT->GetListOfSpecials()->FindObject(psname));
+   if (gVirtualPS)
+      mustOpen = mustClose = kFALSE;
+   if (copen || copenb)
+      mustClose = kFALSE;
+   if (cclose || ccloseb)
+      mustClose = kTRUE;
 
-   Bool_t noScreen = kFALSE, wasModified = IsModified();
-   if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-      noScreen = kTRUE;
-      GetCanvas()->SetBatch(kTRUE);
-   }
    Int_t pstype = 111;
    Double_t xcanvas = GetCanvas()->XtoPixel(GetCanvas()->GetX2());
    Double_t ycanvas = GetCanvas()->YtoPixel(GetCanvas()->GetY1());
@@ -5238,9 +5411,9 @@ void TPad::Print(const char *filename, Option_t *option)
          if (!opt.Contains("pdf") || image) {
             if (gVirtualPS) gVirtualPS->NewPage();
          }
-         Paint();
+
+         PerformPadPaintPS(gVirtualPS);
       }
-      if (noScreen) GetCanvas()->SetBatch(kFALSE);
 
       if (mustClose) {
          gROOT->GetListOfSpecials()->Remove(gVirtualPS);
@@ -5259,7 +5432,7 @@ void TPad::Print(const char *filename, Option_t *option)
       // Append to existing Postscript, PDF or GIF file
       if (!ccloseb) {
          gVirtualPS->NewPage();
-         Paint();
+         PerformPadPaintPS(gVirtualPS);
       }
       const Ssiz_t titlePos = opt.Index("Title:");
       if (titlePos != kNPOS) {
@@ -5279,9 +5452,6 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS = nullptr;
       }
    }
-
-   if (wasModified && !IsBatch())
-      Modified(kTRUE);
 
    if (opt.Contains("Preview"))
       gSystem->Exec(TString::Format("epstool --quiet -t6p %s %s", psname.Data(), psname.Data()).Data());
@@ -5595,29 +5765,32 @@ void TPad::RedrawAxis(Option_t *option)
 
 void TPad::ResizePad(Option_t *option)
 {
+   // for old implementation gPad was required
+   Bool_t old_graphics = !fCanvas || fCanvas->IsOldGraphics();
 
-   if (!gPad) {
+   TVirtualPad *thePad = old_graphics ? gPad : this;
+
+   if (!thePad) {
       Error("ResizePad", "Cannot resize pad. No current pad available.");
       return;
    }
-   if (gPad->GetWw()==0.0||gPad->GetWh()==0.0) {
-      Warning("ResizePad", "gPad has at least one zero dimension.");
+   if (thePad->GetWw() == 0 || thePad->GetWh() == 0) {
+      Warning("ResizePad", "pad %s has at least one zero dimension.", thePad->GetName());
       return;
    }
-   if (fX1==fX2||fY1==fY2) {
+   if (fX1==fX2 || fY1==fY2) {
       Warning("ResizePad", "The pad has at least one zero dimension.");
       return;
    }
    // Recompute subpad positions in case pad has been moved/resized
    TPad *parent = fMother;
-   if (this == gPad->GetCanvas()) {
+   if (this == thePad->GetCanvas()) {
       fAbsXlowNDC  = fXlowNDC;
       fAbsYlowNDC  = fYlowNDC;
       fAbsWNDC     = fWNDC;
       fAbsHNDC     = fHNDC;
-   }
-   else {
-      if (parent->GetAbsHNDC()==0.0||parent->GetAbsWNDC()==0.0||fHNDC==0.0||fWNDC==0.0) {
+   } else {
+      if (parent->GetAbsHNDC() == 0.0 || parent->GetAbsWNDC()==0.0 || fHNDC==0.0 || fWNDC==0.0) {
          Warning("ResizePad", "The parent pad has at least one zero dimension.");
          return;
       }
@@ -5627,8 +5800,8 @@ void TPad::ResizePad(Option_t *option)
       fAbsHNDC     = fHNDC*parent->GetAbsHNDC();
    }
 
-   Double_t ww = (Double_t)gPad->GetWw();
-   Double_t wh = (Double_t)gPad->GetWh();
+   Double_t ww = (Double_t) thePad->GetWw();
+   Double_t wh = (Double_t) thePad->GetWh();
    Double_t pxlow   = fAbsXlowNDC*ww;
    Double_t pylow   = (1-fAbsYlowNDC)*wh;
    Double_t pxrange = fAbsWNDC*ww;
@@ -5668,15 +5841,21 @@ void TPad::ResizePad(Option_t *option)
       fPrimitives = new TList;
    TIter next(GetListOfPrimitives());
    while (auto obj = next()) {
-      if (obj->InheritsFrom(TPad::Class()))
-         ((TPad *)obj)->ResizePad(option);
+      if (auto subpad = dynamic_cast<TPad *>(obj))
+         subpad->ResizePad(option);
    }
 
+   auto pp = GetPainter();
+
+   Bool_t need_resize_pixmap = kFALSE;
+
    // Reset all current sizes
-   if (gPad->IsBatch())
-      fPixmapID = 0;
-   else if (auto pp = GetPainter()) {
-      if (pp->IsNative()) {
+   if (thePad->IsBatch()) {
+      // do not set 0 in new graphics, batch flag may be changed and pixmap need to be created
+      if (old_graphics)
+         fPixmapID = 0;
+   } else if (pp) {
+      if (pp->IsNative() && old_graphics) {
          // TODO: check if this is necessary
          auto attl = pp->GetAttLine();
          attl.SetLineColor(-1);
@@ -5686,41 +5865,41 @@ void TPad::ResizePad(Option_t *option)
          pp->OnPad(this);
          pp->SetAttText(attt);
          // create or re-create off-screen pixmap
-         if (fPixmapID) {
-            int w = TMath::Abs(XtoPixel(fX2) - XtoPixel(fX1));
-            int h = TMath::Abs(YtoPixel(fY2) - YtoPixel(fY1));
-            //protection in case of wrong pad parameters.
-            //without this protection, the OpenPixmap or ResizePixmap crashes with
-            //the message "Error in <RootX11ErrorHandler>: BadValue (integer parameter out of range for operation)"
-            //resulting in a frozen xterm
-            if (!TMath::Finite(fX1) || !TMath::Finite(fX2) || !TMath::Finite(fY1) || !TMath::Finite(fY2) ||
-                TMath::IsNaN(fX1) || TMath::IsNaN(fX2) || TMath::IsNaN(fY1) || TMath::IsNaN(fY2))
-               Warning("ResizePad", "Inf/NaN propagated to the pad. Check drawn objects.");
-            if (w <= 0 || w > 10000) {
-               Warning("ResizePad", "%s width changed from %d to %d\n",GetName(),w,10);
-               w = 10;
-            }
-            if (h <= 0 || h > 10000) {
-               Warning("ResizePad", "%s height changed from %d to %d\n",GetName(),h,10);
-               h = 10;
-            }
-            if (fPixmapID == -1)       // this case is handled via the ctor
-               fPixmapID = pp->CreateDrawable(w, h);
-            else if (pp->ResizeDrawable(fPixmapID, w, h)) {
-               Resized();
-               Modified(kTRUE);
-            }
-         }
+         need_resize_pixmap = fPixmapID != 0;
+      } else if (!old_graphics && fCanvas->fUseDoubleBuffers) {
+         // pixmap only necessary when double-buffers is really used
+         need_resize_pixmap = fPixmapID != 0;
       }
    }
-   if (fView) {
-      if (gPad == this) {
-         fView->ResizePad();
-      } else {
-         TContext ctxt(this, kTRUE);
-         fView->ResizePad();
+
+   if (need_resize_pixmap) {
+      int w = TMath::Abs(XtoPixel(fX2) - XtoPixel(fX1));
+      int h = TMath::Abs(YtoPixel(fY2) - YtoPixel(fY1));
+      //protection in case of wrong pad parameters.
+      //without this protection, the OpenPixmap or ResizePixmap crashes with
+      //the message "Error in <RootX11ErrorHandler>: BadValue (integer parameter out of range for operation)"
+      //resulting in a frozen xterm
+      if (!TMath::Finite(fX1) || !TMath::Finite(fX2) || !TMath::Finite(fY1) || !TMath::Finite(fY2) ||
+           TMath::IsNaN(fX1) || TMath::IsNaN(fX2) || TMath::IsNaN(fY1) || TMath::IsNaN(fY2))
+             Warning("ResizePad", "Inf/NaN propagated to the pad. Check drawn objects.");
+      if (w <= 0 || w > 10000) {
+         Warning("ResizePad", "%s width changed from %d to %d\n",GetName(),w,10);
+         w = 10;
+      }
+      if (h <= 0 || h > 10000) {
+         Warning("ResizePad", "%s height changed from %d to %d\n",GetName(),h,10);
+         h = 10;
+      }
+      if (fPixmapID == -1)       // this case is handled via the ctor
+         fPixmapID = pp->CreateDrawable(w, h);
+      else if (pp->ResizeDrawable(fPixmapID, w, h)) {
+         Resized();
+         Modified(kTRUE);
       }
    }
+
+   if (fView)
+      fView->PadResized(*this);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -21,6 +21,7 @@
 #include "TDatime.h"
 #include "TClass.h"
 #include "TStyle.h"
+#include "TButton.h"
 #include "TBox.h"
 #include "TCanvasImp.h"
 #include "TDialogCanvas.h"
@@ -606,6 +607,9 @@ void TCanvas::Init(Bool_t init_virtualx_graphics)
 
 void TCanvas::Build()
 {
+   fUseOldGraphics = fCanvasImp && fCanvasImp->IsUsesVirtualX() ? gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0 : kFALSE;
+   fUseDoubleBuffers = !fUseOldGraphics && fPainter ? fPainter->IsImplementDoubleBuffer() : kTRUE;
+
    // Get window identifier
    if (fCanvasID == -1 && fCanvasImp)
       fCanvasID = fCanvasImp->InitWindow();
@@ -888,9 +892,12 @@ void TCanvas::Draw(Option_t *)
    auto old = gROOT->GetListOfCanvases()->FindObject(GetName());
 
    if (old == this) {
-      if (IsOldGraphics()) {
+      if (gVirtualPS)
+         // support old API when canvas->Draw() creates image
+         PerformPadPaintPS(gVirtualPS);
+      else if (IsOldGraphics())
          Paint();
-      } else {
+      else {
          Modified();
          UpdateAsync();
       }
@@ -963,7 +970,11 @@ TObject *TCanvas::DrawClonePad()
       fCanvasImp = factory->CreateCanvasImp(this, GetName(), fWindowTopX, fWindowTopY,
                                              fWindowWidth, fWindowHeight);
       if (!fCanvasImp) return nullptr;
+      CreatePainter();
       fCanvasImp->ShowMenuBar(TestBit(kMenuBar));
+      fUseOldGraphics = fCanvasImp && fCanvasImp->IsUsesVirtualX() ? gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0 : kFALSE;
+      fUseDoubleBuffers = !fUseOldGraphics && fPainter ? fPainter->IsImplementDoubleBuffer() : kTRUE;
+      // should we call Init here??
       fCanvasID = fCanvasImp->InitWindow();
    }
    this->cd();
@@ -1532,21 +1543,6 @@ Bool_t TCanvas::IsFolder() const
 Bool_t TCanvas::IsWeb() const
 {
    return fCanvasImp ? fCanvasImp->IsWeb() : kFALSE;
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Is old graphics approach is used
-/// With old gVirtualX it was allowed to directly paint on canvas device
-/// All other kinds of backends and new paint mode for gVirtualX do not
-/// allow this and instead Modified()/Update() logic is used
-/// Old graphics mode kept here for backward compatibility, but will be removed in ROOT7
-
-Bool_t TCanvas::IsOldGraphics() const
-{
-   if (!fCanvasImp || !fCanvasImp->IsUsesVirtualX())
-      return kFALSE;
-
-   return gEnv->GetValue("Canvas.NewGraphics", (Int_t) 0) == 0;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2243,11 +2239,18 @@ void TCanvas::SetCanvasImp(TCanvasImp *imp)
    Bool_t was_web = IsWeb();
    Bool_t was_nox = fCanvasImp && !fCanvasImp->IsUsesVirtualX();
 
+   SafeDelete(fPainter);
+
    fCanvasImp = imp;
+
+   // set default values
+   fUseOldGraphics = kTRUE;
+   fUseDoubleBuffers = kTRUE;
 
    if (fCanvasImp) {
       if (fCanvasImp->IsWeb()) {
          // special handling for web canvas, need to be sync with possible apps
+         fUseOldGraphics = kFALSE;
          fCanvasID = fCanvasImp->InitWindow();
          fPixmapID = 0;
          fMother = this;
@@ -2255,6 +2258,7 @@ void TCanvas::SetCanvasImp(TCanvasImp *imp)
          if (!fCh) fCh = 600;
       } else {
          Init(fCanvasImp->IsUsesVirtualX());
+         CreatePainter();
          Build();
          ResizePad();
       }
@@ -2579,6 +2583,7 @@ extern "C" void ROOT_TCanvas_Update(void* TheCanvas) {
    static_cast<TCanvas*>(TheCanvas)->Update();
 }
 
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Update canvas pad buffers.
 
@@ -2586,9 +2591,11 @@ void TCanvas::Update()
 {
    fUpdated = kTRUE;
 
-   if (fUpdating) return;
+   if (fUpdating)
+      return;
 
-   if (fPixmapID == -1) return;
+   if (fPixmapID == -1)
+      return;
 
    static const union CastFromFuncToVoidPtr_t {
       CastFromFuncToVoidPtr_t(): fFuncPtr(ROOT_TCanvas_Update) {}
@@ -2603,7 +2610,8 @@ void TCanvas::Update()
       if ((*gThreadXAR)("CUPD", 3, arr, nullptr)) return;
    }
 
-   if (!fCanvasImp) return;
+   if (!fCanvasImp)
+      return;
 
    if (!gVirtualX->IsCmdThread()) {
       // Why do we have this (which uses the interpreter to funnel the Update()
@@ -2617,40 +2625,216 @@ void TCanvas::Update()
 
    fUpdating = kTRUE;
 
-   if (!fCanvasImp->PerformUpdate(kFALSE)) {
-
-      if (!IsBatch())
-         FeedbackMode(kFALSE); // Goto double buffer mode
-
-      Int_t need_rapaint = IsAnyNeedRepaint();
-
-      if (UseGL() && (fGLDevice != -1)) {
-         // TODO: try to reorganize GL part to follow normal painting rules
-
-         // Always flush GL canvas, eventually  if (need_rapaint & 5)
-         Flush();
-      } else {
-         Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
-         Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
-
-         // TODO: verify why transparency is used
-         if (need_rapaint & mask) {
-            PaintModified();
-            Flush();
-         }
-
-         // real XOR only when supported
-         if (useXor && (need_rapaint & 4)) {
-            FeedbackMode(kTRUE);
-            PaintOperations(kTRUE);
-            FeedbackMode(kFALSE);
-         }
-      }
-
-      SetCursor(kCross);
-   }
+   if (IsOldGraphics())
+      PerformUpdateOld();
+   else if (!fCanvasImp->PerformUpdate(kFALSE))
+      PerformUpdate();
 
    fUpdating = kFALSE;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+/// Performs graphical operation which are directly goes to output device
+/// Method can be used directly from canvas or invoked from
+/// appropriate thread / event loop by correspondent TCanvasImp class
+
+void TCanvas::PerformUpdate()
+{
+   // should never happen - painter must exists
+   if (!fPainter)
+      return;
+
+
+   // set gray scale
+   TColor::SetGrayscale(IsGrayscale());
+
+   auto activePad = gPad;
+
+   // checked when painting pad border
+   fHilightPadBorder = IsEditable() ? activePad : nullptr;
+
+   if (fUseDoubleBuffers && !UseGL()) {
+      // draw modified pads
+
+      Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
+
+      // here - just for use of pad local coordinates
+      fPainter->SetDoubleBuffer(fCanvasID, kTRUE);
+      fPainter->SelectDrawable(fCanvasID);
+
+      fDoubleBuffer = kTRUE;
+
+      Bool_t need_rebuild = kFALSE; // if canvas need to be rebuild from pads pixmaps
+
+      auto walk_paintpixmap = [this, useXor, &need_rebuild](auto &self, TPad *pad) -> void {
+
+         Bool_t modified = pad->IsModified(), paint_objects = kFALSE;
+
+         if (modified) {
+            gPad = pad;
+            fPainter->OnPad(pad);
+            fPainter->SelectDrawable(pad->GetPixmapID());
+            fPainter->SetDrawMode(pad->GetPixmapID(), TVirtualX::kCopy);
+            fPainter->ClearDrawable();
+            pad->PaintPadFillArea();
+            if (pad == this)
+               pad->PaintDate(); // only need to
+
+            need_rebuild = kTRUE;
+
+            // handling of 3D objects can be performed in separate loop
+            if (!pad->Paint3DObjects())
+               paint_objects = kTRUE;
+
+         } else if ((!useXor && !pad->fDrawOper.empty()) || (pad->GetBorderMode() > 0 && IsEditable()))
+            need_rebuild = kTRUE; // any draw operation performed directly to window
+
+         std::vector<TPad *> subpads;
+
+         // iterate and paint all primitives - beside subpads
+         TIter next(pad->GetListOfPrimitives());
+         while (auto obj = next()) {
+            if (auto *subpad = dynamic_cast<TPad *>(obj))
+               subpads.emplace_back(subpad);
+            else if (paint_objects)
+               obj->Paint(next.GetOption());
+         }
+
+         if (modified)
+            pad->Modified(kFALSE);
+
+         // walk and paint all subpads
+         for (auto p : subpads)
+            self(self, p);
+      };
+
+      // walk over all subpads and fill pixmaps
+      walk_paintpixmap(walk_paintpixmap, this);
+
+      // select normal drawing mode
+      // fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
+
+      // here - just for use absolute coordinates
+      // fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
+      // fDoubleBuffer = kFALSE;
+
+      // select canvas id
+      fPainter->SelectDrawable(fCanvasID);
+
+      auto walk_copypixmap = [this, useXor](auto &self, TPad *pad) -> void {
+
+         // set gpad while gPad coordinates are used for border and operations
+         gPad = pad;
+
+         fPainter->OnPad(pad);
+
+         // copy pixmap on canvas window
+         // it also clear previous xor operation if any
+         pad->CopyPixmap();
+
+         // after pixmap is copied - show on the top interactive operations
+         if (!useXor)
+            pad->PaintOperations(); // just paint operations
+
+         pad->PaintPadBorder();
+
+         // copy all sub-pads
+         TIter next(pad->GetListOfPrimitives());
+         while (auto obj = next()) {
+            if (auto *subpad = dynamic_cast<TPad *>(obj))
+               self(self, subpad);
+         }
+      };
+
+      if (need_rebuild)
+         walk_copypixmap(walk_copypixmap, this);
+
+      if (useXor) {
+         // select XOR mode
+         fPainter->SetDrawMode(fCanvasID, TVirtualX::kInvert);
+
+         // draw all operations in xor mode
+         PaintOperations(kTRUE);
+
+         fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
+      }
+
+      // important - sync display
+      fPainter->UpdateDrawable(1);
+
+   } else {
+      // performs complete painting of the canvas
+
+      Bool_t use_gl = UseGL() && (fGLDevice != -1) && gGLManager;
+
+      TVirtualPS *tvps = gVirtualPS;
+      gVirtualPS = nullptr;
+
+      if (use_gl)
+         gGLManager->MakeCurrent(fGLDevice);
+
+      fPainter->InitPainter();
+
+      // here - just for use of pad local coordinates
+      fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
+      fPainter->SelectDrawable(fCanvasID);
+      fPainter->ClearDrawable();
+      fDoubleBuffer = kFALSE;
+
+      TPad::PerformPadPaint();
+
+      fPainter->LockPainter();
+
+      // important - sync display
+      if (use_gl)
+         gGLManager->Flush(fGLDevice);
+      else
+         fPainter->UpdateDrawable(1);
+
+      gVirtualPS = tvps;
+   }
+
+   fHilightPadBorder = nullptr;
+
+   gPad = activePad;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Performs graphical operation which are directly goes to output device
+/// This is old implementation which based on gVirtualX features
+
+void TCanvas::PerformUpdateOld()
+{
+   if (!IsBatch())
+      FeedbackMode(kFALSE); // Goto double buffer mode
+
+   Int_t need_rapaint = IsAnyNeedRepaint();
+
+   if (UseGL() && (fGLDevice != -1)) {
+      // TODO: try to reorganize GL part to follow normal painting rules
+
+      // Always flush GL canvas, eventually  if (need_rapaint & 5)
+      Flush();
+   } else {
+      Bool_t useXor = fPainter && fPainter->IsNative() && !fPainter->IsCocoa();
+      Int_t mask = useXor ? 3 : 7; // if XOR not supported, pad repaint by any change
+
+      // TODO: verify why transparency is used
+      if (need_rapaint & mask) {
+         PaintModified();
+         Flush();
+      }
+
+      // real XOR only when supported
+      if (useXor && (need_rapaint & 4)) {
+         FeedbackMode(kTRUE);
+         PaintOperations(kTRUE);
+         FeedbackMode(kFALSE);
+      }
+   }
+
+   SetCursor(kCross);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -2764,7 +2948,7 @@ TVirtualPadPainter *TCanvas::GetCanvasPainter()
 /// Replace canvas painter
 /// For internal use only - when creating PS images
 
-Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp)
+Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp, TVirtualPS *ps)
 {
    if (!create) {
       delete fPainter;
@@ -2772,9 +2956,17 @@ Bool_t TCanvas::EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp)
       return kFALSE;
    }
 
-   if (!gVirtualPS /* || !IsBatch() */)
-      return kFALSE;
+   // it is new functionality when PS pad painter created for exact instance
+   if (ps) {
+      oldp = fPainter;
+      fPainter = new TPadPainterPS(ps);
+      return kTRUE;
+   }
 
+   // it is old functionality where TPad::Paint can be invoked at any level
+
+   if (!gVirtualPS)
+      return kFALSE;
 
    if (fPainter && fPainter->IsA() == TPadPainterPS::Class())
       return kFALSE;
