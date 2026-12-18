@@ -5869,14 +5869,8 @@ void TPad::ResizePad(Option_t *option)
          }
       }
    }
-   if (fView) {
-      if (gPad == this) {
-         fView->ResizePad();
-      } else {
-         TContext ctxt(this, kTRUE);
-         fView->ResizePad();
-      }
-   }
+   if (fView)
+      fView->PadResized(*this);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
