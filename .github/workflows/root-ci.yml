@@ -71,6 +71,14 @@ env:
   OS_IDENTITY_API_VERSION: 3
   OS_INTERFACE: 'public'
   OS_REGION_NAME: 'cern'
+  # Variables used by PR workflows
+  ROOT_CI_BASE_REF_BRANCH_NAME: ${{ github.base_ref }}
+  ROOT_CI_HASH: ${{ github.sha }}
+  ROOT_CI_PR_ORIGIN_URL: ${{ github.event.pull_request.head.repo.clone_url }}
+  ROOT_CI_PR_DECIMAL: ${{ github.event.pull_request.number }}
+  ROOT_CI_PR_HEAD_REF_BRANCH_NAME: ${{ github.event.pull_request.head.ref }}
+  ROOT_CI_HEAD_HASH: ${{ github.event.pull_request.head.sha }}
+  ROOT_CI_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
 
 concurrency:
   group: ${{ github.workflow }}-${{ inputs.base_ref }}-${{ github.event.pull_request.number || github.run_id }}
@@ -143,22 +151,23 @@ jobs:
       - name: Set up curl CA bundle for Davix to work with https
         run: 'echo SSL_CERT_FILE=/opt/local/share/curl/curl-ca-bundle.crt >> $GITHUB_ENV'
 
+      - name: "Check CI Environment Variables"
+        if: github.event_name == 'pull_request'
+        run: python3 .github/workflows/utilities/check_ci_env_variables.py
       - name: Pull Request Build
         shell: bash -leo pipefail {0}
         if: github.event_name == 'pull_request'
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
                     --incremental     ${INCREMENTAL}
-                    --base_ref        ${{ github.base_ref }}
-                    --sha             ${{ github.sha }}
-                    --pull_repository ${GITHUB_PR_ORIGIN}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
-                    --head_sha        ${{ github.event.pull_request.head.sha }}
-                    --repository      ${{ github.server_url }}/${{ github.repository }}
+                    --base_ref        ${ROOT_CI_BASE_REF_BRANCH_NAME}
+                    --sha             ${ROOT_CI_HASH}
+                    --pull_repository ${ROOT_CI_PR_ORIGIN_URL}
+                    --head_ref        refs/pull/${ROOT_CI_PR_DECIMAL}/head:${ROOT_CI_PR_HEAD_REF_BRANCH_NAME}
+                    --head_sha        ${ROOT_CI_HEAD_HASH}
+                    --repository      ${ROOT_CI_REPO_URL}
                     --platform        ${{ matrix.platform }}"
 
       - name: Workflow dispatch
@@ -312,24 +321,26 @@ jobs:
         with:
           build-directory: /github/home/ROOT-CI/src/
 
+      - name: "Check CI Environment Variables"
+        if: github.event_name == 'pull_request'
+        run: python3 .github/workflows/utilities/check_ci_env_variables.py
+
       - name: Pull Request Build
         if: github.event_name == 'pull_request'
         env:
           INCREMENTAL: ${{ !contains(github.event.pull_request.labels.*.name, 'clean build') }}
-          GITHUB_PR_ORIGIN: ${{ github.event.pull_request.head.repo.clone_url }}
-          GITHUB_PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: ".github/workflows/root-ci-config/build_root.py
                     --buildtype       RelWithDebInfo
                     --platform        ${{ matrix.image }}
                     --image           registry.cern.ch/root-ci/${{ matrix.image }}:buildready
                     --dockeropts      '--security-opt label=disable --rm'
                     --incremental     ${INCREMENTAL}
-                    --base_ref        ${{ github.base_ref }}
-                    --sha             ${{ github.sha }}
-                    --pull_repository ${GITHUB_PR_ORIGIN}
-                    --head_ref        refs/pull/${{ github.event.pull_request.number }}/head:${GITHUB_PR_HEAD_REF}
-                    --head_sha        ${{ github.event.pull_request.head.sha }}
-                    --repository      ${{ github.server_url }}/${{ github.repository }}
+                    --base_ref        ${ROOT_CI_BASE_REF_BRANCH_NAME}
+                    --sha             ${ROOT_CI_HASH}
+                    --pull_repository ${ROOT_CI_PR_ORIGIN_URL}
+                    --head_ref        refs/pull/${ROOT_CI_PR_DECIMAL}/head:${ROOT_CI_PR_HEAD_REF_BRANCH_NAME}
+                    --head_sha        ${ROOT_CI_HEAD_HASH}
+                    --repository      ${ROOT_CI_REPO_URL}
               "
 
       - name: Workflow dispatch
