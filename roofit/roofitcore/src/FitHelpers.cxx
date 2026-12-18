@@ -38,6 +38,7 @@
 
 #include <Math/CholeskyDecomp.h>
 #include <Math/Util.h>
+#include <ROOT/StringUtils.hxx>
 
 #include "ConstraintHelpers.h"
 #include "RooEvaluatorWrapper.h"
@@ -479,6 +480,19 @@ RooAbsPdf &applyIntegrateBinsWrapping(RooAbsPdf &pdf, RooAbsData const &data, do
    return pdf;
 }
 
+/// Whether IntegrateBins() with this precision changes the classic likelihood,
+/// i.e. whether applyIntegrateBinsWrapping() would wrap the pdf in a
+/// RooBinSamplingPdf. The wrapper created to find out is discarded. For a
+/// RooSimultaneous, only an explicit request (precision > 0) is counted.
+bool wouldIntegrateBins(RooAbsPdf &pdf, RooAbsData const &data, double precision)
+{
+   if (precision < 0.)
+      return false;
+   if (dynamic_cast<RooSimultaneous *>(&pdf))
+      return precision > 0.;
+   return RooBinSamplingPdf::create(pdf, data, precision) != nullptr;
+}
+
 /// RAII helper for the `setNormRange` + SplitRange/RangeName attribute setting
 /// that must be done around `compileForNormSet` so that the compiled pdf sees
 /// the restricted normalization range. All mutations are reverted on
@@ -888,6 +902,26 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
    }
 
    if (pc.getInt("ModularL")) {
+      // The NLLFactory has no way to pass on these options, and they would
+      // silently be ignored. Reject them instead.
+      std::vector<std::string> unsupported;
+      if (pc.hasProcessed("Range") || pc.getString("rangeName", nullptr, true))
+         unsupported.emplace_back("Range");
+      if (pc.getString("addCoefRange", nullptr, true))
+         unsupported.emplace_back("SumCoefRange");
+      if (auto projDeps = pc.getSet("projDepSet"); projDeps && !projDeps->empty())
+         unsupported.emplace_back("ProjectedObservables / ConditionalObservables");
+      if (wouldIntegrateBins(pdf, data, pc.getDouble("IntegrateBins")))
+         unsupported.emplace_back("IntegrateBins");
+      if (!unsupported.empty()) {
+         std::string errMsg = "RooAbsPdf::createNLL(" + std::string(pdf.GetName()) +
+                              "): the following options are not supported with ModularL(true), which is also used "
+                              "by fitTo() with Parallelize(), ParallelGradientOptions() or ParallelDescentOptions(): " +
+                              ROOT::Join(", ", unsupported) + ". Remove these options or disable the parallelization.";
+         oocoutE(&pdf, InputArguments) << errMsg << std::endl;
+         throw std::invalid_argument(errMsg);
+      }
+
       int lut[3] = {2, 1, 0};
       RooFit::TestStatistics::RooAbsL::Extended ext{
          static_cast<RooFit::TestStatistics::RooAbsL::Extended>(lut[pc.getInt("ext")])};
