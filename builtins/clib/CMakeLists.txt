@@ -51,8 +51,6 @@ endif()
 if (UNIX)
 target_compile_definitions(ROOTclib PRIVATE R__HAVE_UNISTD_H)
 endif()
-target_compile_definitions(ROOTclib PRIVATE R__HAVE_MMAP)
-target_compile_definitions(ROOTclib PRIVATE NO_SBRK_MALLOC)
 target_compile_definitions(ROOTclib PRIVATE $<$<PLATFORM_ID:LynxOS>:R__LYNXOS>)
 target_compile_definitions(ROOTclib PRIVATE $<$<PLATFORM_ID:GNU>:R__HURD>)
 
