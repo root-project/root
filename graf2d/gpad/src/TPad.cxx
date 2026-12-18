@@ -3586,7 +3586,29 @@ void TPad::PerformPadPaintPS(TVirtualPS *ps)
    TVirtualPadPainter *oldp = nullptr;
 
    if (fCanvas->EnsurePSPainter(kTRUE, oldp, ps)) {
-      PerformPadPaint();
+      if (fCanvas->IsOldGraphics()) {
+         // for old graphics need to check several flags
+
+         Bool_t noScreen = kFALSE, wasModified = IsModified();
+         if (!fCanvas->IsBatch() && fCanvas->GetCanvasID() == -1) {
+            noScreen = kTRUE;
+            fCanvas->SetBatch(kTRUE);
+         }
+
+         Paint();
+
+         if (noScreen)
+            fCanvas->SetBatch(kFALSE);
+
+         // restore modified flag, subpads are not handled
+         if (wasModified && !IsBatch())
+            Modified(kTRUE);
+
+      } else {
+         // for new graphics just run pad paint loop
+         PerformPadPaint();
+      }
+
       fCanvas->EnsurePSPainter(kFALSE, oldp);
    }
 }
@@ -5256,12 +5278,6 @@ void TPad::Print(const char *filename, Option_t *option)
    if (gtype == TImage::kSvg) {
       gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
 
-      Bool_t noScreen = kFALSE, wasModified = IsModified();
-      if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-         noScreen = kTRUE;
-         GetCanvas()->SetBatch(kTRUE);
-      }
-
       TContext ctxt(this, kTRUE);
 
       if (!gVirtualPS) {
@@ -5279,13 +5295,9 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS->Open(psname);
          gVirtualPS->SetBit(kPrintingPS);
          gVirtualPS->NewPage();
-      }
 
-      Paint();
-      if (noScreen)
-         GetCanvas()->SetBatch(kFALSE);
-      if (wasModified && !IsBatch())
-         Modified(kTRUE);
+         PerformPadPaintPS(gVirtualPS);
+      }
 
       if (!gSystem->AccessPathName(psname))
          Info("Print", "SVG file %s has been created", psname.Data());
@@ -5298,13 +5310,7 @@ void TPad::Print(const char *filename, Option_t *option)
 
    //==============Save pad/canvas as a TeX file================================
    if (!title && (opt.Contains("tex") || opt.Contains("Standalone"))) {
-      gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
-
-      Bool_t noScreen = kFALSE, wasModified = IsModified();
-      if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-         noScreen = kTRUE;
-         GetCanvas()->SetBatch(kTRUE);
-      }
+      gVirtualPS = dynamic_cast<TVirtualPS *> (gROOT->GetListOfSpecials()->FindObject(psname));
 
       TContext ctxt(this, kTRUE);
 
@@ -5317,8 +5323,7 @@ void TPad::Print(const char *filename, Option_t *option)
          }
       }
 
-      Bool_t standalone = kFALSE;
-      if (strstr(opt,"Standalone")) standalone = kTRUE;
+      Bool_t standalone = strstr(opt,"Standalone");
 
       // Create a new TeX file
       if (gVirtualPS) {
@@ -5327,20 +5332,12 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS->Open(psname);
          gVirtualPS->SetBit(kPrintingPS);
          gVirtualPS->NewPage();
-      }
-      Paint();
-      if (noScreen)
-         GetCanvas()->SetBatch(kFALSE);
-      if (wasModified && !IsBatch())
-         Modified(kTRUE);
 
-      if (!gSystem->AccessPathName(psname)) {
-         if (standalone) {
-            Info("Print", "Standalone TeX file %s has been created", psname.Data());
-         } else{
-            Info("Print", "TeX file %s has been created", psname.Data());
-         }
+         PerformPadPaintPS(gVirtualPS);
       }
+
+      if (!gSystem->AccessPathName(psname))
+          Info("Print", "%s file %s has been created", standalone ? "Standalone TeX" : "TeX", psname.Data());
 
       delete gVirtualPS;
       gVirtualPS = nullptr;
@@ -5362,16 +5359,14 @@ void TPad::Print(const char *filename, Option_t *option)
       copenb  = psname.EndsWith("["); if (copenb)  psname[psname.Length()-1] = 0;
       ccloseb = psname.EndsWith("]"); if (ccloseb) psname[psname.Length()-1] = 0;
    }
-   gVirtualPS = (TVirtualPS*)gROOT->GetListOfSpecials()->FindObject(psname);
-   if (gVirtualPS) mustOpen = mustClose = kFALSE;
-   if (copen  || copenb)  mustClose = kFALSE;
-   if (cclose || ccloseb) mustClose = kTRUE;
+   gVirtualPS = dynamic_cast<TVirtualPS *>(gROOT->GetListOfSpecials()->FindObject(psname));
+   if (gVirtualPS)
+      mustOpen = mustClose = kFALSE;
+   if (copen || copenb)
+      mustClose = kFALSE;
+   if (cclose || ccloseb)
+      mustClose = kTRUE;
 
-   Bool_t noScreen = kFALSE, wasModified = IsModified();
-   if (!GetCanvas()->IsBatch() && GetCanvas()->GetCanvasID() == -1) {
-      noScreen = kTRUE;
-      GetCanvas()->SetBatch(kTRUE);
-   }
    Int_t pstype = 111;
    Double_t xcanvas = GetCanvas()->XtoPixel(GetCanvas()->GetX2());
    Double_t ycanvas = GetCanvas()->YtoPixel(GetCanvas()->GetY1());
@@ -5416,9 +5411,9 @@ void TPad::Print(const char *filename, Option_t *option)
          if (!opt.Contains("pdf") || image) {
             if (gVirtualPS) gVirtualPS->NewPage();
          }
-         Paint();
+
+         PerformPadPaintPS(gVirtualPS);
       }
-      if (noScreen) GetCanvas()->SetBatch(kFALSE);
 
       if (mustClose) {
          gROOT->GetListOfSpecials()->Remove(gVirtualPS);
@@ -5437,7 +5432,7 @@ void TPad::Print(const char *filename, Option_t *option)
       // Append to existing Postscript, PDF or GIF file
       if (!ccloseb) {
          gVirtualPS->NewPage();
-         Paint();
+         PerformPadPaintPS(gVirtualPS);
       }
       const Ssiz_t titlePos = opt.Index("Title:");
       if (titlePos != kNPOS) {
@@ -5457,9 +5452,6 @@ void TPad::Print(const char *filename, Option_t *option)
          gVirtualPS = nullptr;
       }
    }
-
-   if (wasModified && !IsBatch())
-      Modified(kTRUE);
 
    if (opt.Contains("Preview"))
       gSystem->Exec(TString::Format("epstool --quiet -t6p %s %s", psname.Data(), psname.Data()).Data());
