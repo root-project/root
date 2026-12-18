@@ -63,6 +63,8 @@ from files still work.
 **/
 
 #include "RooSimultaneous.h"
+#include "RooRealIntegral.h"
+#include "RooAbsAnaConvPdf.h"
 
 #include "Roo1DTable.h"
 #include "RooAbsCategoryLValue.h"
@@ -1310,6 +1312,15 @@ RooSimultaneous::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::Com
       // them. An alternative would be to use recursive server re-direction,
       // but this has more performance overhead.
       prefixArgs(pdfFinal, prefix, normSet);
+
+      // Convolution integrals record variable names before the channel prefix is known.
+      RooArgSet nodes;
+      pdfFinal->branchNodeServerList(&nodes);
+      for (auto *node : nodes) {
+         auto *integral = dynamic_cast<RooRealIntegral *>(node);
+         if (integral && dynamic_cast<const RooAbsAnaConvPdf *>(&integral->integrand()))
+            integral->refreshAnalyticalCode();
+      }
 
       // This has to be done with the observables of the compiled graph, which
       // are prefixed at this point. Otherwise, the RooAddPdf components don't

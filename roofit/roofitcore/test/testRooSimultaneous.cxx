@@ -4,6 +4,7 @@
 #include <Roo1DTable.h>
 #include <RooAddPdf.h>
 #include <RooAddition.h>
+#include <RooBDecay.h>
 #include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
@@ -23,6 +24,7 @@
 #include <RooSimultaneous.h>
 #include <RooSuperCategory.h>
 #include <RooThresholdCategory.h>
+#include <RooTruthModel.h>
 #include <RooUniform.h>
 #include <RooWorkspace.h>
 
@@ -30,6 +32,47 @@
 
 #include <cmath>
 #include <memory>
+
+TEST(RooSimultaneous, ConvolutionNormalizationAfterChannelPrefix)
+{
+   RooRealVar t{"time", "", 0.4, 0.3, 15.};
+   RooRealVar tau{"tau", "", 1.5, 1., 2.};
+   RooConstVar zero{"zero", "", 0.};
+   RooConstVar one{"one", "", 1.};
+   RooTruthModel resolution{"resolution", "", t};
+   // Only the exponential survives, so the exact finite-range integral is known.
+   RooBDecay pdf{"decay", "", t, tau, zero, one, zero, zero, zero, one, resolution, RooBDecay::SingleSided};
+   RooCategory sample{"sample", ""};
+   RooSimultaneous sim{"sim", "", sample};
+   RooArgSet obs{t, sample};
+   for (auto label : {"A", "B"}) {
+      sample.defineType(label);
+      sim.addPdf(pdf, label);
+   }
+   RooDataSet data{"data", "", obs};
+   double sum = 0.;
+   for (auto label : {"A", "B"}) {
+      sample.setLabel(label);
+      for (double time : {0.4, 1.4, 2.4}) {
+         t.setVal(time);
+         data.add(obs);
+         sum += time;
+      }
+   }
+
+   auto integral = [&](double lifetime) {
+      return lifetime * (std::exp(-t.getMin() / lifetime) - std::exp(-t.getMax() / lifetime));
+   };
+   const double expected = sum * (1. / 1.3 - 1. / 1.5) + data.numEntries() * std::log(integral(1.3) / integral(1.5));
+   for (double initial : {0.4, 2.4}) {
+      t.setVal(initial);
+      tau.setVal(1.5);
+      std::unique_ptr<RooAbsReal> nll{sim.createNLL(data)};
+      const double start = nll->getVal();
+      tau.setVal(1.3);
+      EXPECT_NEAR(nll->getVal() - start, expected, 1.e-10) << "initial time = " << initial;
+   }
+}
 
 /// Forum issue
 /// https://root-forum.cern.ch/t/roofit-failed-to-create-nll-for-simultaneous-pdfs-with-multiple-range-names/49363.
