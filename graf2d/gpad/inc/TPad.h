@@ -140,7 +140,8 @@ protected:
    void          SavePrimitive(std::ostream &out, Option_t *option = "") override;
    void          SetBatch(Bool_t batch=kTRUE) override;
    virtual Bool_t GetFraming() const { return kFALSE; }
-   Bool_t        Paint3DObjects();
+   Bool_t        Paint3DObjects(Bool_t useps = kFALSE);
+   void          PerformPadPaint();
 
    TInteractive *Interactive(TObject *obj = nullptr, TInteractive *init = nullptr) override;
 

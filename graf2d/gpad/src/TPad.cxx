@@ -3471,10 +3471,13 @@ Double_t TPad::YtoPad(Double_t y) const
 /// perform painting in external window
 /// Or with TViewer3DPad runs special loop over primitives to get dimensions
 
-Bool_t TPad::Paint3DObjects()
+Bool_t TPad::Paint3DObjects(Bool_t useps)
 {
    if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
-      fViewer3D->PadPaint(this);
+      if (useps)
+         fViewer3D->PrintObjects();
+      else
+         fViewer3D->PadPaint(this);
       // all primitives are painted by external viewer
       return kTRUE;
    }
@@ -3515,6 +3518,63 @@ Bool_t TPad::Paint3DObjects()
    return kFALSE;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Performs full paint of pads
+/// Only for internal use, can be used for
+
+void TPad::PerformPadPaint()
+{
+   auto pp = GetPainter();
+   if (!pp)
+      return;
+
+   // do not use cd(), do not store gPad
+   gPad = this;
+
+   // used by GL painter to recalculate coordiantes
+   pp->OnPad(this);
+   pp->SelectDrawable(GetCanvasID());
+
+   PaintBorder(GetFillColor(), kTRUE);
+   PaintDate(); // only need for canvas
+
+   // handling of 3D objects can be performed in separate loop
+   Bool_t paint_objects = !Paint3DObjects(pp->GetPS());
+
+   std::vector<TPad *> subpads;
+
+   fPadPaint = 1;
+
+   // iterate and paint all primitives - beside subpads
+   TIter next(GetListOfPrimitives());
+   while (auto obj = next()) {
+      if (auto *subpad = dynamic_cast<TPad *>(obj))
+         subpads.emplace_back(subpad);
+      else if (paint_objects)
+         obj->Paint(next.GetOption());
+   }
+
+   PaintOperations(); // paint operations only for the pad
+
+   if (fCanvas && (fCanvas->fHilightPadBorder == this)) {
+      auto color = GetHighLightColor();
+      if (color > 0) {
+         gROOT->SetSelectedPad(this);
+         // todo - use of abs coordinates can be eliminated
+         AbsCoordinates(kTRUE);
+         PaintBorder(-color, kFALSE);
+         AbsCoordinates(kFALSE);
+      }
+   }
+
+   fPadPaint = 0;
+
+   // walk and paint all subpads
+   for (auto p : subpads)
+      p->PerformPadPaint();
+
+   Modified(kFALSE);
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint all primitives in pad.
