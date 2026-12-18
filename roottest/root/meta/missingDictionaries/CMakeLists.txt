@@ -93,6 +93,6 @@ foreach(_mask IN LISTS _masks)
   ROOTTEST_ADD_TEST(missingDictionaries${_mask}
                     MACRO checkMissingDictionaries.C
                     MACROARG
-                      "${_mask},\"$<TARGET_FILE:${targetname_libgen}>\""
+                      "${_mask},\"${CMAKE_CURRENT_BINARY_DIR}/${libprefix}missingDictionaries${_mask}_dictrflx${libsuffix}\""
                     FIXTURES_REQUIRED ${_fixture})
 endforeach()

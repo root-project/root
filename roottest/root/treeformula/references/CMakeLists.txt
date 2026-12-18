@@ -8,7 +8,7 @@ ROOTTEST_GENERATE_DICTIONARY(libTreeFormulaReferencesGeneration
 
 ROOTTEST_GENERATE_EXECUTABLE(TreeFormulaReferencesGenerator
                              TreeFormulaReferencesGenerator.cxx
-                             LIBRARIES ROOT::Core ROOT::RIO ROOT::Net ROOT::Tree ROOT::Hist ROOT::MathCore libTreeFormulaReferencesGenerationlibgen
+                             LIBRARIES ROOT::Core ROOT::RIO ROOT::Net ROOT::Tree ROOT::Hist ROOT::MathCore libTreeFormulaReferencesGeneration
                              FIXTURES_REQUIRED root-treeformula-references-dict-fixture
                              FIXTURES_SETUP root-treeformula-references-generator-fixture)
 

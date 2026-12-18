@@ -8,7 +8,7 @@ ROOTTEST_GENERATE_DICTIONARY(libTestIoEvent
 
 ROOTTEST_GENERATE_EXECUTABLE(TestIoEvent
                              MainEvent.cxx
-                             LIBRARIES Core RIO libTestIoEventlibgen
+                             LIBRARIES Core RIO Tree Hist MathCore libTestIoEvent
                              FIXTURES_REQUIRED root-io-event-libTestIoEvent-fixture
                              FIXTURES_SETUP root-io-event-TestIoEvent-fixture)
 

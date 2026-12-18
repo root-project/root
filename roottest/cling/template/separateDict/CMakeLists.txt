@@ -2,16 +2,19 @@ ROOTTEST_GENERATE_DICTIONARY(libmasterSeparate
                              MyClass.hh
                              SOURCES MyClass.C
                              LINKDEF MasterLinkDef.hh
+                             NO_CXXMODULE
                              FIXTURES_SETUP cling-template-separateDict-master-fixture)
 
 ROOTTEST_GENERATE_DICTIONARY(libslave1Separate
                              MyClass.hh
                              LINKDEF Slave1LinkDef.hh
+                             NO_CXXMODULE
                              FIXTURES_SETUP cling-template-separateDict-slave1-fixture)
 
 ROOTTEST_GENERATE_DICTIONARY(libslave2Separate
                              MyClass.hh
                              LINKDEF Slave2LinkDef.hh
+                             NO_CXXMODULE
                              FIXTURES_SETUP cling-template-separateDict-slave2-fixture)
 
 ROOTTEST_ADD_TEST(run

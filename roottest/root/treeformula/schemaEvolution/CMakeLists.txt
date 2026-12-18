@@ -16,7 +16,7 @@ ROOTTEST_GENERATE_DICTIONARY(libTreeFormulaScemaEvolution2
 
 ROOTTEST_GENERATE_EXECUTABLE(ScemaEvolutionMainEvent
                              MainEvent.cxx
-                             LIBRARIES Core RIO libTreeFormulaScemaEvolutionlibgen
+                             LIBRARIES Core RIO Tree Hist MathCore libTreeFormulaScemaEvolution
                              FIXTURES_REQUIRED root-treeformula-schemaEvolution-lib1-fixture
                              FIXTURES_SETUP root-treeformula-schemaEvolution-exec-fixture)
 

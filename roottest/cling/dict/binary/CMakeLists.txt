@@ -2,19 +2,19 @@
 
 file(MAKE_DIRECTORY  ${CMAKE_CURRENT_BINARY_DIR}/libsubdir)
 
+ROOTTEST_ADD_TEST(bindict-dictgen
+                  COMMAND ${ROOT_genreflex_CMD} ${CMAKE_CURRENT_SOURCE_DIR}/classes.h -s ${CMAKE_CURRENT_SOURCE_DIR}/selection.xml -o bindict_dict.cxx
+                  WORKING_DIR ${CMAKE_CURRENT_BINARY_DIR}/libsubdir
+                  FIXTURES_SETUP clingDictInBinary-dictgen)
+
+# Next to the dictionary payload
 ROOTTEST_GENERATE_EXECUTABLE(clingDictInBinary
                              main.cxx
                              ${CMAKE_CURRENT_BINARY_DIR}/libsubdir/bindict_dict.cxx
                              LIBRARIES Core
+                             OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/libsubdir
+                             FIXTURES_REQUIRED clingDictInBinary-dictgen
                              FIXTURES_SETUP clingDictInBinary-createExe)
-# Next to the dictionary payload
-set_target_properties(clingDictInBinary PROPERTIES
-                      RUNTIME_OUTPUT_DIRECTORY $<1:${CMAKE_CURRENT_BINARY_DIR}/libsubdir>)
-
-add_custom_command(OUTPUT libsubdir/bindict_dict.cxx
-                   WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/libsubdir
-                   COMMAND ${ROOT_genreflex_CMD} ${CMAKE_CURRENT_SOURCE_DIR}/classes.h -s ${CMAKE_CURRENT_SOURCE_DIR}/selection.xml -o bindict_dict.cxx
-                   )
 
 if(NOT MSVC OR win_broken_tests)
     ROOTTEST_ADD_TEST(clingDictInBinary

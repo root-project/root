@@ -169,9 +169,13 @@ ROOTTEST_GENERATE_REFLEX_DICTIONARY() macros, e.g.
     2. ROOTTEST_GENERATE_DICTIONARY(scopeDict scopeProblem.C
                                     LINKDEF linkdef.h)
 
+The dictionaries are generated and compiled when the tests run: a first
+test runs rootcling or genreflex, and a second one builds the shared
+library in a CMake project of its own.
+
 Invoking these macros also sets the variables GENERATE_REFLEX_TEST and
-GENERATE_DICTIONARY_TEST to the internal CTest test name. They can be
-used to manage dependencies on dictionaries:
+GENERATE_DICTIONARY_TEST to the CTest name of the second test. They can
+be used to manage dependencies on dictionaries:
 
     1. ROOTTEST_GENERATE_DICTIONARY(TTestClass_h LINKDEF TTestClass.h)
 

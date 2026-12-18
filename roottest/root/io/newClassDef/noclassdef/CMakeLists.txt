@@ -9,7 +9,7 @@ ROOTTEST_GENERATE_DICTIONARY(libIoNewClassDefNoClassDef
 
 ROOTTEST_GENERATE_EXECUTABLE(driver
                              main.cc
-                             LIBRARIES Core RIO libIoNewClassDefNoClassDeflibgen
+                             LIBRARIES Core RIO libIoNewClassDefNoClassDef
                              FIXTURES_REQUIRED root-io-newClassDef-noclassdef-dict-fixture
                              FIXTURES_SETUP root-io-newClassDef-noclassdef-driver-fixture)
 

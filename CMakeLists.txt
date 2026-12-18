@@ -5,6 +5,8 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.
 
 cmake_minimum_required(VERSION 3.26 FATAL_ERROR)
+# Included modules call cmake_minimum_required() again, which changes CMAKE_MINIMUM_REQUIRED_VERSION
+set(ROOT_CMAKE_MINIMUM_REQUIRED_VERSION ${CMAKE_MINIMUM_REQUIRED_VERSION})
 if("${CMAKE_VERSION}" VERSION_LESS "3.31.0")
   message(STATUS
     "Your CMake version is ${CMAKE_VERSION}. After ROOT 6.44, the "

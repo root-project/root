@@ -22,7 +22,7 @@ ROOTTEST_ADD_TEST(ptrconst
                   OUTREF ptrconst.ref
                   LABELS roottest regression cling)
 
-ROOTTEST_GENERATE_DICTIONARY(TTestClass_h TTestClass.h)
+ROOTTEST_GENERATE_DICTIONARY(TTestClass_h TTestClass.h NO_CXXMODULE)
 
 ROOTTEST_ADD_TEST(runTTestClass
                   MACRO runTTestClass.C
