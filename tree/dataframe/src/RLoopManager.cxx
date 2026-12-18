@@ -553,9 +553,13 @@ void RLoopManager::RunEmptySourceMT()
       R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing({"an empty source", range.first, range.second, slot});
       try {
          UpdateSampleInfo(slot, range);
-         for (auto currEntry = range.first; currEntry < range.second; ++currEntry) {
-            fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = currEntry;
-            RunAndCheckFilters(slot, currEntry);
+         auto bulkBeginEntry = range.first;
+         std::size_t bulkSize = std::min(GetMaxBulkSize(), static_cast<std::size_t>(range.second - bulkBeginEntry));
+         while (bulkBeginEntry < range.second) {
+            fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = bulkBeginEntry;
+            RunAndCheckFilters(slot, bulkBeginEntry, bulkSize);
+            bulkBeginEntry += bulkSize;
+            bulkSize = std::min(GetMaxBulkSize(), static_cast<std::size_t>(range.second - bulkBeginEntry));
          }
       } catch (...) {
          // Error might throw in experiment frameworks like CMSSW
@@ -579,10 +583,14 @@ void RLoopManager::RunEmptySource()
    RCallCleanUpTask cleanup(*this);
    try {
       UpdateSampleInfo(/*slot*/ 0, fEmptyEntryRange);
-      for (ULong64_t currEntry = fEmptyEntryRange.first;
-           currEntry < fEmptyEntryRange.second && fNStopsReceived < fNChildren; ++currEntry) {
-         fUniqueRDFEntry[0] = currEntry;
-         RunAndCheckFilters(0, currEntry);
+      auto bulkBeginEntry = fEmptyEntryRange.first;
+      std::size_t bulkSize =
+         std::min(GetMaxBulkSize(), static_cast<std::size_t>(fEmptyEntryRange.second - bulkBeginEntry));
+      while (bulkBeginEntry < fEmptyEntryRange.second) {
+         fUniqueRDFEntry[0] = bulkBeginEntry;
+         RunAndCheckFilters(0, bulkBeginEntry, bulkSize);
+         bulkBeginEntry += bulkSize;
+         bulkSize = std::min(GetMaxBulkSize(), static_cast<std::size_t>(fEmptyEntryRange.second - bulkBeginEntry));
       }
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
@@ -606,7 +614,6 @@ namespace {
 /// accordingly.
 bool validTTreeReaderRead(TTreeReader &treeReader)
 {
-   treeReader.Next();
    switch (treeReader.GetEntryStatus()) {
    case TTreeReader::kEntryValid: return true;
    case TTreeReader::kIndexedFriendNoMatch: return true;
@@ -675,16 +682,26 @@ void RLoopManager::RunDataSource()
 
       try {
          for (const auto &range : ranges) {
-            const auto start = range.first;
-            const auto end = range.second;
-            R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing({fDataSource->GetLabel(), start, end, 0u});
-            for (auto entry = start; entry < end && fNStopsReceived < fNChildren; ++entry) {
-               fUniqueRDFEntry[0] = entry;
-               if (fDataSource->SetEntry(0u, entry)) {
-                  RunAndCheckFilters(0u, entry);
+            std::uint64_t bulkBegin = range.first;
+            std::uint64_t rangeEnd = range.second;
+            R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing({fDataSource->GetLabel(), bulkBegin, rangeEnd, 0u});
+            do {
+               std::size_t bulkSize =
+                  ROOT::Internal::RDF::PickBulkSize(*fDataSource, GetMaxBulkSize(), bulkBegin, rangeEnd, nullptr);
+               if (fDataSource->SetEntry(0u, bulkBegin)) {
+                  fUniqueRDFEntry[0] = bulkBegin;
+                  RunAndCheckFilters(0u, bulkBegin, bulkSize);
                }
-               processedEntries++;
-            }
+               bulkBegin += bulkSize;
+               processedEntries += bulkSize;
+               // Needed to prepare for the following call to PickBulkSize, e.g. to move cursors of data sources
+               // supporting more than one file being read to the next file
+               if (bulkBegin < rangeEnd)
+                  fDataSource->SetEntry(0, bulkBegin);
+            } while (bulkBegin < rangeEnd && fNStopsReceived < fNChildren);
+
+            // Move to end of the range, ensuring the data source can detect it.
+            fDataSource->SetEntry(0u, (rangeEnd == 0) ? rangeEnd : rangeEnd - 1);
          }
       } catch (...) {
          std::cerr << "RDataFrame::Run: event loop was interrupted\n";
@@ -732,7 +749,7 @@ void RLoopManager::RunDataSourceMT()
 
 /// Execute actions and make sure named filters are called for each event.
 /// Named filters must be called even if the analysis logic would not require it, lest they report confusing results.
-void RLoopManager::RunAndCheckFilters(unsigned int slot, Long64_t entry)
+void RLoopManager::RunAndCheckFilters(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize)
 {
    // data-block callbacks run before the rest of the graph
    if (fNewSampleNotifier.CheckFlag(slot)) {
@@ -742,9 +759,9 @@ void RLoopManager::RunAndCheckFilters(unsigned int slot, Long64_t entry)
    }
 
    for (auto *actionPtr : fBookedActions)
-      actionPtr->Run(slot, entry, /*bulkSize*/ 1);
+      actionPtr->Run(slot, bulkBeginEntry, bulkSize);
    for (auto *namedFilterPtr : fBookedNamedFilters)
-      namedFilterPtr->CheckFilters(slot, entry, /*bulkSize*/ 1);
+      namedFilterPtr->CheckFilters(slot, bulkBeginEntry, bulkSize);
 }
 
 /// Build TTreeReaderValues for all nodes
@@ -1227,7 +1244,7 @@ RColumnReaderBase *RLoopManager::AddDataSourceColumnReader(unsigned int slot, st
    assert(readers.find(key) == readers.end() || readers[key] == nullptr);
    assert(fDataSource && "Missing RDataSource to add column reader.");
 
-   readers[key] = ROOT::Internal::RDF::CreateColumnReader(*fDataSource, slot, col, ti, treeReader);
+   readers[key] = ROOT::Internal::RDF::CreateColumnReader(*fDataSource, slot, col, ti, treeReader, GetMaxBulkSize());
 
    return readers[key].get();
 }
@@ -1368,9 +1385,10 @@ void ROOT::Detail::RDF::RLoopManager::SetDataSource(std::unique_ptr<ROOT::RDF::R
    }
 }
 
-void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(const std::pair<ULong64_t, ULong64_t> &entryRange,
-                                                           ROOT::Internal::RSlotStack &slotStack,
-                                                           std::atomic<ULong64_t> &entryCount)
+void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(
+   const std::pair<ULong64_t, ULong64_t> &entryRange, ROOT::Internal::RSlotStack &slotStack,
+   std::atomic<ULong64_t> &entryCount,
+   std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn)
 {
 #ifdef R__USE_IMT
    ROOT::Internal::RSlotStackRAII slotRAII(slotStack);
@@ -1388,11 +1406,16 @@ void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(const std::pair<ULong
    R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing({fDataSource->GetLabel(), start, end, slot});
 
    try {
-      for (auto entry = start; entry < end; ++entry) {
-         if (fDataSource->SetEntry(slot, entry)) {
-            RunAndCheckFilters(slot, entry);
+      std::uint64_t bulkBeginEntry = start;
+      std::uint64_t rangeEnd = end;
+      std::size_t bulkSize = pickBulkSizeFn(GetMaxBulkSize(), bulkBeginEntry, rangeEnd, nullptr);
+      while (bulkBeginEntry < rangeEnd) {
+         if (fDataSource->SetEntry(slot, bulkBeginEntry)) {
+            RunAndCheckFilters(slot, bulkBeginEntry, bulkSize);
          }
-         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
+         bulkBeginEntry += bulkSize;
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += bulkSize;
+         bulkSize = pickBulkSizeFn(GetMaxBulkSize(), bulkBeginEntry, rangeEnd, nullptr);
       }
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
@@ -1402,11 +1425,13 @@ void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(const std::pair<ULong
    (void)entryRange;
    (void)slotStack;
    (void)entryCount;
+   (void)pickBulkSizeFn;
 #endif
 }
 
-void ROOT::Detail::RDF::RLoopManager::RNTupleThreadTask(const std::pair<ULong64_t, ULong64_t> &entryRange,
-                                                        unsigned int slot, std::uint64_t columnReaderOffset)
+void ROOT::Detail::RDF::RLoopManager::RNTupleThreadTask(
+   const std::pair<ULong64_t, ULong64_t> &entryRange, unsigned int slot, std::uint64_t columnReaderOffset,
+   std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn)
 {
 #ifdef R__USE_IMT
    // These are begin and end entries of the current cluster in the file currently opened by the thread who owns the
@@ -1422,14 +1447,20 @@ void ROOT::Detail::RDF::RLoopManager::RNTupleThreadTask(const std::pair<ULong64_
    R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing(
       {fDataSource->GetLabel(), begin - columnReaderOffset, end - columnReaderOffset, slot});
 
-   fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = begin;
+   std::uint64_t bulkBeginEntry = begin;
+   std::uint64_t rangeEnd = end;
+   fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = bulkBeginEntry;
    try {
-      for (auto entry = begin; entry < end; ++entry) {
-         if (fDataSource->SetEntry(slot, entry)) {
-            RunAndCheckFilters(slot, entry);
-         }
-         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
-      }
+
+      do {
+         fDataSource->SetEntry(slot, bulkBeginEntry);
+         std::size_t bulkSize = pickBulkSizeFn(GetMaxBulkSize(), bulkBeginEntry, rangeEnd, nullptr);
+
+         RunAndCheckFilters(slot, bulkBeginEntry, bulkSize);
+         bulkBeginEntry += bulkSize;
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += bulkSize;
+      } while (bulkBeginEntry < rangeEnd);
+
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
       throw;
@@ -1438,11 +1469,13 @@ void ROOT::Detail::RDF::RLoopManager::RNTupleThreadTask(const std::pair<ULong64_
    (void)entryRange;
    (void)slot;
    (void)columnReaderOffset;
+   (void)pickBulkSizeFn;
 #endif
 }
 
-void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(TTreeReader &treeReader, ROOT::Internal::RSlotStack &slotStack,
-                                                      std::atomic<ULong64_t> &entryCount)
+void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(
+   TTreeReader &treeReader, ROOT::Internal::RSlotStack &slotStack, std::atomic<ULong64_t> &entryCount,
+   std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn)
 {
 #ifdef R__USE_IMT
    ROOT::Internal::RSlotStackRAII slotRAII(slotStack);
@@ -1458,22 +1491,30 @@ void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(TTreeReader &treeReader, R
 
    R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing(
       {fDataSource->GetLabel(), static_cast<ULong64_t>(start), static_cast<ULong64_t>(end), slot});
+   std::uint64_t bulkBegin = start;
+   std::uint64_t rangeEnd = end;
    try {
-      // recursive call to check filters and conditionally execute actions
-      while (validTTreeReaderRead(treeReader)) {
+      do {
+         treeReader.SetEntry(bulkBegin);
+         std::size_t bulkSize =
+            pickBulkSizeFn(GetMaxBulkSize(), bulkBegin, rangeEnd, reinterpret_cast<void *>(&treeReader));
+
          if (fNewSampleNotifier.CheckFlag(slot)) {
             UpdateSampleInfo(slot, treeReader);
          }
-         RunAndCheckFilters(slot, fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()]);
-         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
-      }
+         RunAndCheckFilters(slot, bulkBegin, bulkSize);
+         bulkBegin += bulkSize;
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += bulkSize;
+      } while (bulkBegin < rangeEnd && validTTreeReaderRead(treeReader));
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
       throw;
    }
-   // fNStopsReceived < fNChildren is always true at the moment as we don't support event loop early quitting in
+   // fNStopsReceived == fNChildren is always false at the moment as we don't support event loop early quitting in
    // multi-thread runs, but it costs nothing to be safe and future-proof in case we add support for that later.
-   if (treeReader.GetEntryStatus() != TTreeReader::kEntryBeyondEnd && fNStopsReceived < fNChildren) {
+   bool successfulEnd = (bulkBegin == rangeEnd || treeReader.GetEntryStatus() == TTreeReader::kEntryBeyondEnd ||
+                         fNStopsReceived == fNChildren);
+   if (!successfulEnd) {
       // something went wrong in the TTreeReader event loop
       throw std::runtime_error("An error was encountered while processing the data. TTreeReader status code is: " +
                                std::to_string(treeReader.GetEntryStatus()));
@@ -1482,6 +1523,7 @@ void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(TTreeReader &treeReader, R
    (void)treeReader;
    (void)slotStack;
    (void)entryCount;
+   (void)pickBulkSizeFn;
 #endif
 }
 

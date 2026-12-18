@@ -45,11 +45,12 @@ template <typename T>
 class R__CLING_PTRCHECK(off) RDefaultValueFor final : public RDefineBase {
    using ColumnTypes_t = ROOT::TypeTraits::TypeList<T>;
    using TypeInd_t = std::make_index_sequence<ColumnTypes_t::list_size>;
-   // Avoid instantiating vector<bool> as `operator[]` returns temporaries in that case. Use std::deque instead.
-   using ValuesPerSlot_t = std::conditional_t<std::is_same<T, bool>::value, std::deque<T>, std::vector<T>>;
+
+   using ValuesPerSlot_t = std::vector<ROOT::RVec<T>>;
 
    T fDefaultValue;
-   ValuesPerSlot_t fLastResults;
+   // Each slot accesses a cache of values for the current bulk
+   ValuesPerSlot_t fCachedResultsPerSlot;
    // One column reader per slot
    std::vector<RColumnReaderBase *> fValues;
 
@@ -71,12 +72,15 @@ public:
                     RLoopManager &lm, const std::string &variationName = "nominal")
       : RDefineBase(name, type, colRegister, lm, columns, variationName),
         fDefaultValue(defaultValue),
-        fLastResults(lm.GetNSlots() * RDFInternal::CacheLineStep<T>()),
+        fCachedResultsPerSlot(lm.GetNSlots() * RDFInternal::CacheLineStep<ROOT::RVec<T>>()),
         fValues(lm.GetNSlots())
    {
       fLoopManager->Register(this);
       // We suppress errors that TTreeReader prints regarding the missing branch
       fLoopManager->InsertSuppressErrorsForMissingBranch(fColumnNames[0]);
+      for (decltype(lm.GetNSlots()) i = 0; i < lm.GetNSlots(); ++i) {
+         fCachedResultsPerSlot[i * RDFInternal::CacheLineStep<ROOT::RVec<T>>()].resize(lm.GetMaxBulkSize());
+      }
    }
 
    RDefaultValueFor(const RDefaultValueFor &) = delete;
@@ -98,13 +102,19 @@ public:
          ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
-   /// Return the (type-erased) address of the Define'd value for the given processing slot.
-   void *GetValuePtr(unsigned int slot) final
+   /// Return the (type-erased) address of the beginning of the bulk of defined values, as well as the size of each
+   /// value. The pointer can be safely cast back to a T*, and using the size readers can move to the correct location
+   /// of the type-erased array, i.e. static_cast<T *>(ret.first + N * ret.second) will give a pointer of the correct
+   /// type to the value at position N in the bulk
+   std::pair<void *, std::size_t> GetBulkBeginPtrAndContentSize(unsigned int slot) final
    {
-      return static_cast<void *>(&fLastResults[slot * RDFInternal::CacheLineStep<T>()]);
+      return std::make_pair(
+         static_cast<void *>(fCachedResultsPerSlot[slot * RDFInternal::CacheLineStep<ROOT::RVec<T>>()].data()),
+         sizeof(T));
    }
 
-   /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
+   /// Update the value at the address returned by GetBulkBeginPtrAndContentSize with the content corresponding to the
+   /// given entry
    void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
       auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
@@ -121,9 +131,10 @@ public:
 
       auto bulkSize = mask.GetBulkSize();
       fValues[slot]->Load(mask);
+      auto &result = fCachedResultsPerSlot[slot * RDFInternal::CacheLineStep<ROOT::RVec<T>>()];
       for (decltype(bulkSize) i = 0; i < bulkSize; ++i)
          if (mask[i] && !thisNodeMask[i])
-            fLastResults[slot * RDFInternal::CacheLineStep<T>()] = GetValueOrDefault(slot, i);
+            result[i] = GetValueOrDefault(slot, i);
       thisNodeMask.Union(mask);
    }
 

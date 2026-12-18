@@ -103,13 +103,12 @@ TEST(RCsvDS, ColumnReaders)
    std::vector<Long64_t> ages = {60, 50, 40, 30, 1, -1};
    // Mimicking the bulk processing internals called by the RDataSource
    for (auto &&range : ranges) {
+      const std::size_t maskSize = range.second - range.first;
+      ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, range.first};
       tds.InitSlot(slot, range.first);
+      vals[slot]->Load(mask);
       for (auto i : ROOT::TSeq<int>(range.first, range.second)) {
-         tds.SetEntry(slot, i);
-         const std::size_t maskSize = 1;
-         ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, static_cast<std::uint64_t>(i)};
-         vals[slot]->Load(mask);
-         auto val = *vals[slot]->TryGet<Long64_t>(0);
+         auto val = *vals[slot]->TryGet<Long64_t>(i - range.first);
          EXPECT_EQ(ages[i], val);
       }
       slot++;
@@ -159,13 +158,12 @@ TEST(RCsvDS, ColumnReadersString)
    std::vector<std::string> names = {"Harry", "Bob,Bob", "\"Joe\"", "Tom", " John  ", " Mary Ann "};
    // Mimicking the bulk processing internals called by the RDataSource
    for (auto &&range : ranges) {
+      const std::size_t maskSize = range.second - range.first;
+      ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, range.first};
       tds.InitSlot(slot, range.first);
+      vals[slot]->Load(mask);
       for (auto i : ROOT::TSeq<int>(range.first, range.second)) {
-         tds.SetEntry(slot, i);
-         const std::size_t maskSize = 1;
-         ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, static_cast<std::uint64_t>(i)};
-         vals[slot]->Load(mask);
-         auto val = *vals[slot]->TryGet<std::string>(0);
+         auto val = *vals[slot]->TryGet<std::string>(i - range.first);
          EXPECT_EQ(names[i], val);
       }
       slot++;
@@ -194,13 +192,12 @@ TEST(RCsvDS, ProgressiveReadingEntryRanges)
 
       auto slot = 0U;
       for (auto &&range : ranges) {
+         const std::size_t maskSize = range.second - range.first;
+         ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, range.first};
          tds.InitSlot(slot, range.first);
+         vals[slot]->Load(mask);
          for (auto i : ROOT::TSeq<int>(range.first, range.second)) {
-            tds.SetEntry(slot, i);
-            const std::size_t maskSize = 1;
-            ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, static_cast<std::uint64_t>(i)};
-            vals[slot]->Load(mask);
-            auto val = *vals[slot]->TryGet<std::string>(0);
+            auto val = *vals[slot]->TryGet<std::string>(i - range.first);
             EXPECT_EQ(names[i], val);
          }
          slot++;

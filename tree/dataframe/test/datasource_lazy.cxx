@@ -55,15 +55,14 @@ TEST(RLazyDS, Constructor)
    std::vector<float> col1Vals = {2.f, 3.f, 4.f, 5.f, 6.f, 7.f, 8.f, 9.f, 10.f, 11.f, 12.f, 13.f, 14.f};
    // Mimicking the bulk processing internals called by the RDataSource
    for (auto &&range : ranges) {
+      const std::size_t maskSize = range.second - range.first;
+      ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, range.first};
       tds.InitSlot(slot, range.first);
+      col0Readers[slot]->Load(mask);
+      col1Readers[slot]->Load(mask);
       for (auto i : ROOT::TSeqI(range.first, range.second)) {
-         tds.SetEntry(slot, i);
-         const std::size_t maskSize = 1;
-         ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, static_cast<std::uint64_t>(i)};
-         col0Readers[slot]->Load(mask);
-         col1Readers[slot]->Load(mask);
-         auto val0 = *col0Readers[slot]->TryGet<double>(0);
-         auto val1 = *col1Readers[slot]->TryGet<float>(0);
+         auto val0 = *col0Readers[slot]->TryGet<double>(i - range.first);
+         auto val1 = *col1Readers[slot]->TryGet<float>(i - range.first);
          EXPECT_EQ(col0Vals[i], val0);
          EXPECT_EQ(col1Vals[i], val1);
       }

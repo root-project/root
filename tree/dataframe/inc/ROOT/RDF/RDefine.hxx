@@ -56,12 +56,11 @@ class R__CLING_PTRCHECK(off) RDefine final : public RDefineBase {
       RDFInternal::RemoveFirstTwoParametersIf_t<std::is_same<ExtraArgsTag, SlotAndEntryTag>::value, ColumnTypesTmp_t>;
    using TypeInd_t = std::make_index_sequence<ColumnTypes_t::list_size>;
    using ret_type = typename CallableTraits<F>::ret_type;
-   // Avoid instantiating vector<bool> as `operator[]` returns temporaries in that case. Use std::deque instead.
-   using ValuesPerSlot_t =
-      std::conditional_t<std::is_same<ret_type, bool>::value, std::deque<ret_type>, std::vector<ret_type>>;
+   using ValuesPerSlot_t = std::vector<ROOT::RVec<ret_type>>;
 
    F fExpression;
-   ValuesPerSlot_t fLastResults;
+   // Each slot accesses a cache of values for the current bulk
+   ValuesPerSlot_t fCachedResultsPerSlot;
 
    /// Column readers per slot and per input column
    std::vector<std::array<RColumnReaderBase *, ColumnTypes_t::list_size>> fValues;
@@ -113,10 +112,16 @@ public:
    RDefine(std::string_view name, std::string_view type, F expression, const ROOT::RDF::ColumnNames_t &columns,
            const RDFInternal::RColumnRegister &colRegister, RLoopManager &lm,
            const std::string &variationName = "nominal")
-      : RDefineBase(name, type, colRegister, lm, columns, variationName), fExpression(std::move(expression)),
-        fLastResults(lm.GetNSlots() * RDFInternal::CacheLineStep<ret_type>()), fValues(lm.GetNSlots())
+      : RDefineBase(name, type, colRegister, lm, columns, variationName),
+        fExpression(std::move(expression)),
+        fCachedResultsPerSlot(lm.GetNSlots() * RDFInternal::CacheLineStep<ROOT::RVec<ret_type>>()),
+        fValues(lm.GetNSlots())
    {
       fLoopManager->Register(this);
+      // Cannot use constructor because would require ret_type to be copyable, resize the bulks here
+      for (decltype(lm.GetNSlots()) i = 0; i < lm.GetNSlots(); ++i) {
+         fCachedResultsPerSlot[i * RDFInternal::CacheLineStep<ROOT::RVec<ret_type>>()].resize(lm.GetMaxBulkSize());
+      }
    }
 
    RDefine(const RDefine &) = delete;
@@ -131,13 +136,19 @@ public:
          ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
-   /// Return the (type-erased) address of the Define'd value for the given processing slot.
-   void *GetValuePtr(unsigned int slot) final
+   /// Return the (type-erased) address of the beginning of the bulk of defined values, as well as the size of each
+   /// value. The pointer can be safely cast back to a T*, and using the size readers can move to the correct location
+   /// of the type-erased array, i.e. static_cast<T *>(ret.first + N * ret.second) will give a pointer of the correct
+   /// type to the value at position N in the bulk
+   std::pair<void *, std::size_t> GetBulkBeginPtrAndContentSize(unsigned int slot) final
    {
-      return static_cast<void *>(&fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()]);
+      return std::make_pair(
+         static_cast<void *>(fCachedResultsPerSlot[slot * RDFInternal::CacheLineStep<ROOT::RVec<ret_type>>()].data()),
+         sizeof(ret_type));
    }
 
-   /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
+   /// Update the values of the bulk returned by GetBulkBeginPtrAndContentSize with the content corresponding to the
+   /// given mask
    void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
       auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
@@ -153,11 +164,12 @@ public:
 
       auto bulkSize = mask.GetBulkSize();
       std::for_each(fValues[slot].begin(), fValues[slot].end(), [&mask](auto *v) { v->Load(mask); });
+
       const auto rdfEntry = fLoopManager->GetUniqueRDFEntry(slot);
+      auto &result = fCachedResultsPerSlot[slot * RDFInternal::CacheLineStep<ROOT::RVec<ret_type>>()];
       for (std::size_t i = 0; i < bulkSize; ++i)
          if (mask[i] && !thisNodeMask[i])
-            fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()] =
-               UpdateHelper(slot, i, rdfEntry + i, ColumnTypes_t{}, TypeInd_t{}, ExtraArgsTag{});
+            result[i] = UpdateHelper(slot, i, rdfEntry + i, ColumnTypes_t{}, TypeInd_t{}, ExtraArgsTag{});
       thisNodeMask.Union(mask);
    }
 

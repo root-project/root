@@ -59,8 +59,11 @@ public:
    RDefineBase &operator=(RDefineBase &&) = delete;
    virtual ~RDefineBase();
    virtual void InitSlot(TTreeReader *r, unsigned int slot) = 0;
-   /// Return the (type-erased) address of the Define'd value for the given processing slot.
-   virtual void *GetValuePtr(unsigned int slot) = 0;
+   /// Return the (type-erased) address of the beginning of the bulk of defined values, as well as the size of each
+   /// value. The pointer can be safely cast back to a T*, and using the size readers can move to the correct location
+   /// of the type-erased array, i.e. static_cast<T *>(ret.first + N * ret.second) will give a pointer of the correct
+   /// type to the value at position N in the bulk
+   virtual std::pair<void *, std::size_t> GetBulkBeginPtrAndContentSize(unsigned int slot) = 0;
    virtual const std::type_info &GetTypeId() const = 0;
    std::string GetName() const;
    std::string GetTypeName() const;

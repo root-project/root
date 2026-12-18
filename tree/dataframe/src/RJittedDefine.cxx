@@ -22,10 +22,10 @@ void RJittedDefine::InitSlot(TTreeReader *r, unsigned int slot)
    fConcreteDefine->InitSlot(r, slot);
 }
 
-void *RJittedDefine::GetValuePtr(unsigned int slot)
+std::pair<void *, std::size_t> RJittedDefine::GetBulkBeginPtrAndContentSize(unsigned int slot)
 {
    assert(fConcreteDefine != nullptr);
-   return fConcreteDefine->GetValuePtr(slot);
+   return fConcreteDefine->GetBulkBeginPtrAndContentSize(slot);
 }
 
 const std::type_info &RJittedDefine::GetTypeId() const

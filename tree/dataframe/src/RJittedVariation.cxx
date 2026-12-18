@@ -22,10 +22,12 @@ void RJittedVariation::InitSlot(TTreeReader *r, unsigned int slot)
    fConcreteVariation->InitSlot(r, slot);
 }
 
-void *RJittedVariation::GetValuePtr(unsigned int slot, const std::string &column, const std::string &variation)
+std::pair<void *, std::size_t> RJittedVariation::GetBulkBeginPtrAndContentSize(unsigned int slot,
+                                                                               const std::string &column,
+                                                                               const std::string &variation)
 {
    assert(fConcreteVariation != nullptr);
-   return fConcreteVariation->GetValuePtr(slot, column, variation);
+   return fConcreteVariation->GetBulkBeginPtrAndContentSize(slot, column, variation);
 }
 
 const std::type_info &RJittedVariation::GetTypeId() const

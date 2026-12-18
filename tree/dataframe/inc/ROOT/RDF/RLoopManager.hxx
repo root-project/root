@@ -174,7 +174,7 @@ class RLoopManager : public RNodeBase {
    void RunEmptySource();
    void RunDataSourceMT();
    void RunDataSource();
-   void RunAndCheckFilters(unsigned int slot, Long64_t entry);
+   void RunAndCheckFilters(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize);
    void InitNodeSlots(TTreeReader *r, unsigned int slot);
    void InitNodes();
    void CleanUpNodes();
@@ -218,7 +218,10 @@ class RLoopManager : public RNodeBase {
    std::hash<std::string> fStringHasher{};
 
    // Maximum size of a bulk during a computation graph run. Currently fixed and only modifiable via internal functions.
-   std::size_t fMaxBulkSizeInThisRun{1};
+   // For lack of a better number, an arbitrary one is chosen as the default maximum bulk size. Knowledge of the dataset
+   // layout (e.g. the cluster boundaries in a TTree or RNTuple) may provide a better default, but that knowledge is
+   // unobtainable a priori for all RLoopManager objects.
+   std::size_t fMaxBulkSizeInThisRun{57};
 
    // A unique entry number per processing slot.
    std::vector<std::uint64_t> fUniqueRDFEntry;
@@ -336,14 +339,19 @@ public:
    // of the data source public.
 
    /// The task run by every thread on the input entry range, for the generic RDataSource.
-   void DataSourceThreadTask(const std::pair<ULong64_t, ULong64_t> &entryRange, ROOT::Internal::RSlotStack &slotStack,
-                             std::atomic<ULong64_t> &entryCount);
+   void DataSourceThreadTask(
+      const std::pair<ULong64_t, ULong64_t> &entryRange, ROOT::Internal::RSlotStack &slotStack,
+      std::atomic<ULong64_t> &entryCount,
+      std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn);
    /// The task run by every thread on an entry range (known by the input TTreeReader), for the TTree data source.
    void
-   TTreeThreadTask(TTreeReader &treeReader, ROOT::Internal::RSlotStack &slotStack, std::atomic<ULong64_t> &entryCount);
+   TTreeThreadTask(TTreeReader &treeReader, ROOT::Internal::RSlotStack &slotStack, std::atomic<ULong64_t> &entryCount,
+                   std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn);
    /// The task run by every thread on the input entry range, for the RNTuple data source.
-   void RNTupleThreadTask(const std::pair<ULong64_t, ULong64_t> &entryRange, unsigned int slot,
-                          std::uint64_t columnReaderOffset);
+   void
+   RNTupleThreadTask(const std::pair<ULong64_t, ULong64_t> &entryRange, unsigned int slot,
+                     std::uint64_t columnReaderOffset,
+                     std::function<std::size_t(std::size_t, std::uint64_t &, std::uint64_t &, void *)> pickBulkSizeFn);
 
    std::size_t GetMaxBulkSize() const { return fMaxBulkSizeInThisRun; }
    void SetMaxBulkSize(std::size_t maxBulkSize) { fMaxBulkSizeInThisRun = maxBulkSize; }

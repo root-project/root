@@ -56,7 +56,11 @@ public:
    void SetDefine(std::unique_ptr<RDefineBase> c) { fConcreteDefine = std::move(c); }
 
    void InitSlot(TTreeReader *r, unsigned int slot) final;
-   void *GetValuePtr(unsigned int slot) final;
+   /// Return the (type-erased) address of the beginning of the bulk of defined values, as well as the size of each
+   /// value. The pointer can be safely cast back to a T*, and using the size readers can move to the correct location
+   /// of the type-erased array, i.e. static_cast<T *>(ret.first + N * ret.second) will give a pointer of the correct
+   /// type to the value at position N in the bulk
+   std::pair<void *, std::size_t> GetBulkBeginPtrAndContentSize(unsigned int slot) final;
    const std::type_info &GetTypeId() const final;
    void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final;
    void Update(unsigned int slot, const ROOT::RDF::RSampleInfo &id) final;
