@@ -5751,29 +5751,32 @@ void TPad::RedrawAxis(Option_t *option)
 
 void TPad::ResizePad(Option_t *option)
 {
+   // for old implementation gPad was required
+   Bool_t old_graphics = !fCanvas || fCanvas->IsOldGraphics();
 
-   if (!gPad) {
+   TVirtualPad *thePad = old_graphics ? gPad : this;
+
+   if (!thePad) {
       Error("ResizePad", "Cannot resize pad. No current pad available.");
       return;
    }
-   if (gPad->GetWw()==0.0||gPad->GetWh()==0.0) {
-      Warning("ResizePad", "gPad has at least one zero dimension.");
+   if (thePad->GetWw() == 0 || thePad->GetWh() == 0) {
+      Warning("ResizePad", "pad %s has at least one zero dimension.", thePad->GetName());
       return;
    }
-   if (fX1==fX2||fY1==fY2) {
+   if (fX1==fX2 || fY1==fY2) {
       Warning("ResizePad", "The pad has at least one zero dimension.");
       return;
    }
    // Recompute subpad positions in case pad has been moved/resized
    TPad *parent = fMother;
-   if (this == gPad->GetCanvas()) {
+   if (this == thePad->GetCanvas()) {
       fAbsXlowNDC  = fXlowNDC;
       fAbsYlowNDC  = fYlowNDC;
       fAbsWNDC     = fWNDC;
       fAbsHNDC     = fHNDC;
-   }
-   else {
-      if (parent->GetAbsHNDC()==0.0||parent->GetAbsWNDC()==0.0||fHNDC==0.0||fWNDC==0.0) {
+   } else {
+      if (parent->GetAbsHNDC() == 0.0 || parent->GetAbsWNDC()==0.0 || fHNDC==0.0 || fWNDC==0.0) {
          Warning("ResizePad", "The parent pad has at least one zero dimension.");
          return;
       }
@@ -5783,8 +5786,8 @@ void TPad::ResizePad(Option_t *option)
       fAbsHNDC     = fHNDC*parent->GetAbsHNDC();
    }
 
-   Double_t ww = (Double_t)gPad->GetWw();
-   Double_t wh = (Double_t)gPad->GetWh();
+   Double_t ww = (Double_t) thePad->GetWw();
+   Double_t wh = (Double_t) thePad->GetWh();
    Double_t pxlow   = fAbsXlowNDC*ww;
    Double_t pylow   = (1-fAbsYlowNDC)*wh;
    Double_t pxrange = fAbsWNDC*ww;
@@ -5824,15 +5827,21 @@ void TPad::ResizePad(Option_t *option)
       fPrimitives = new TList;
    TIter next(GetListOfPrimitives());
    while (auto obj = next()) {
-      if (obj->InheritsFrom(TPad::Class()))
-         ((TPad *)obj)->ResizePad(option);
+      if (auto subpad = dynamic_cast<TPad *>(obj))
+         subpad->ResizePad(option);
    }
 
+   auto pp = GetPainter();
+
+   Bool_t need_resize_pixmap = kFALSE;
+
    // Reset all current sizes
-   if (gPad->IsBatch())
-      fPixmapID = 0;
-   else if (auto pp = GetPainter()) {
-      if (pp->IsNative()) {
+   if (thePad->IsBatch()) {
+      // do not set 0 in new graphics, batch flag may be changed and pixmap need to be created
+      if (old_graphics)
+         fPixmapID = 0;
+   } else if (pp) {
+      if (pp->IsNative() && old_graphics) {
          // TODO: check if this is necessary
          auto attl = pp->GetAttLine();
          attl.SetLineColor(-1);
@@ -5842,33 +5851,40 @@ void TPad::ResizePad(Option_t *option)
          pp->OnPad(this);
          pp->SetAttText(attt);
          // create or re-create off-screen pixmap
-         if (fPixmapID) {
-            int w = TMath::Abs(XtoPixel(fX2) - XtoPixel(fX1));
-            int h = TMath::Abs(YtoPixel(fY2) - YtoPixel(fY1));
-            //protection in case of wrong pad parameters.
-            //without this protection, the OpenPixmap or ResizePixmap crashes with
-            //the message "Error in <RootX11ErrorHandler>: BadValue (integer parameter out of range for operation)"
-            //resulting in a frozen xterm
-            if (!TMath::Finite(fX1) || !TMath::Finite(fX2) || !TMath::Finite(fY1) || !TMath::Finite(fY2) ||
-                TMath::IsNaN(fX1) || TMath::IsNaN(fX2) || TMath::IsNaN(fY1) || TMath::IsNaN(fY2))
-               Warning("ResizePad", "Inf/NaN propagated to the pad. Check drawn objects.");
-            if (w <= 0 || w > 10000) {
-               Warning("ResizePad", "%s width changed from %d to %d\n",GetName(),w,10);
-               w = 10;
-            }
-            if (h <= 0 || h > 10000) {
-               Warning("ResizePad", "%s height changed from %d to %d\n",GetName(),h,10);
-               h = 10;
-            }
-            if (fPixmapID == -1)       // this case is handled via the ctor
-               fPixmapID = pp->CreateDrawable(w, h);
-            else if (pp->ResizeDrawable(fPixmapID, w, h)) {
-               Resized();
-               Modified(kTRUE);
-            }
-         }
+         need_resize_pixmap = fPixmapID != 0;
+      } else if (!old_graphics && fCanvas->fUseDoubleBuffers) {
+         // pixmap only necessary when double-buffers is really used
+         need_resize_pixmap = fPixmapID != 0;
       }
    }
+
+   if (need_resize_pixmap) {
+      int w = TMath::Abs(XtoPixel(fX2) - XtoPixel(fX1));
+      int h = TMath::Abs(YtoPixel(fY2) - YtoPixel(fY1));
+      //protection in case of wrong pad parameters.
+      //without this protection, the OpenPixmap or ResizePixmap crashes with
+      //the message "Error in <RootX11ErrorHandler>: BadValue (integer parameter out of range for operation)"
+      //resulting in a frozen xterm
+      if (!TMath::Finite(fX1) || !TMath::Finite(fX2) || !TMath::Finite(fY1) || !TMath::Finite(fY2) ||
+           TMath::IsNaN(fX1) || TMath::IsNaN(fX2) || TMath::IsNaN(fY1) || TMath::IsNaN(fY2))
+             Warning("ResizePad", "Inf/NaN propagated to the pad. Check drawn objects.");
+      if (w <= 0 || w > 10000) {
+         Warning("ResizePad", "%s width changed from %d to %d\n",GetName(),w,10);
+         w = 10;
+      }
+      if (h <= 0 || h > 10000) {
+         Warning("ResizePad", "%s height changed from %d to %d\n",GetName(),h,10);
+         h = 10;
+      }
+      if (fPixmapID == -1)       // this case is handled via the ctor
+         fPixmapID = pp->CreateDrawable(w, h);
+      else if (pp->ResizeDrawable(fPixmapID, w, h)) {
+         Resized();
+         Modified(kTRUE);
+      }
+   } else if (fPixmapID == -1)
+      fPixmapID = 0; // this value used TCanvas::Update to check if pad/canvas size was applied at least once
+
    if (fView)
       fView->PadResized(*this);
 }
