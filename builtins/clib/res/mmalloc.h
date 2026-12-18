@@ -12,6 +12,10 @@
 #ifndef MMALLOC_H
 #define MMALLOC_H 1
 
+/* Configuration, was in mmconfig.h: also needed by the users of this header */
+#define R__HAVE_MMAP
+#define NO_SBRK_MALLOC
+
 #ifdef _WIN32
 #  include <windows.h>
 #endif

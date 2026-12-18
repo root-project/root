@@ -40,16 +40,8 @@ PUBLIC
     res/mmalloc.h # New requires those publicly
 )
 
-include(CheckSourceCompiles)
-check_source_compiles(C
-    "#include <string.h>
-     int main() {
-         char dst[10];
-         strlcpy(dst, \"a\", 10);
-         return 0;
-     }"
-    HAS_STRLCPY
-)
+include(CheckSymbolExists)
+check_symbol_exists(strlcpy "string.h" HAS_STRLCPY)
 
 
 target_compile_definitions(ROOTclib PUBLIC $<$<BOOL:${HAS_STRLCPY}>:HAS_STRLCPY>)
