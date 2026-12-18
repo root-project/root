@@ -5,14 +5,21 @@ on:
     branches:
       - '**'
     paths:
-      - '.github/workflows/*.yml'
+      - '.github/workflows/**'
+  push:
+    branches:
+      - '**'
+
+permissions: {}
 
 jobs:
   lint-action-files:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: actionlint
         uses: raven-actions/actionlint@v2
@@ -20,3 +27,17 @@ jobs:
           files: '.github/workflows/*.yml'
           fail-on-error: false
           flags: '-ignore SC2046 -ignore SC2086' # Variable quoting error in shellcheck
+
+  zizmor:
+    name: Run zizmor
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write # Required for upload-sarif (used by zizmor-action) to upload SARIF files.
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
