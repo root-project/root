@@ -54,6 +54,10 @@ public:
 public:
    virtual FunctionMinimum Minimize(const MnFcn &, const GradientCalculator &, const MinimumSeed &, const MnStrategy &,
                                     unsigned int, double) const;
+
+protected:
+   /// Return a copy of the state in which parameters very close to a two-sided limit start slightly inside it.
+   static MnUserParameterState StartAwayFromLimits(const MnUserParameterState &);
 };
 
 } // namespace Minuit2

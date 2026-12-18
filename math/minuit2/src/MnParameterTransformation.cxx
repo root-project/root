@@ -38,7 +38,13 @@ long double InternalDistanceSquared(long double distance)
 long double SinParameterTransformation::Int2ext(long double Value, long double Upper, long double Lower) const
 {
    // transformation from  to internal (unlimited) to external values (limited by Lower/Upper )
-   return Lower + 0.5 * (Upper - Lower) * (std::sin(Value) + 1.);
+   const long double sine = std::sin(Value);
+   if (std::fabs(sine) < 0.5)
+      return Lower + 0.5 * (Upper - Lower) * (sine + 1.);
+   // Use 1 - |sin(x)| = cos^2(x) / (1 + |sin(x)|) to keep small distances to the nearer limit.
+   const long double cosine = std::cos(Value);
+   const long double distance = 0.5 * (Upper - Lower) * cosine * cosine / (1. + std::fabs(sine));
+   return sine < 0. ? Lower + distance : Upper - distance;
 }
 
 long double SinParameterTransformation::Ext2int(long double Value, long double Upper, long double Lower,
@@ -52,21 +58,19 @@ long double SinParameterTransformation::Ext2int(long double Value, long double U
    long double vlimhi = piby2 - distnn;
    long double vlimlo = -piby2 + distnn;
 
-   long double yy = 2. * (Value - Lower) / (Upper - Lower) - 1.;
-   long double yy2 = yy * yy;
-   if (yy2 > (1. - prec.Eps2())) {
-      if (yy < 0.) {
-         // Lower limit
-         //       std::cout<<"SinParameterTransformation warning: is at its Lower allowed limit. "<<Value<<std::endl;
-         return vlimlo;
-      } else {
-         // Upper limit
-         //       std::cout<<"SinParameterTransformation warning: is at its Upper allowed limit."<<std::endl;
-         return vlimhi;
-      }
-   } else {
+   // The derivative of the transformation vanishes at the limits. Only there, return a point slightly inside.
+   if (Value <= Lower)
+      return vlimlo;
+   if (Value >= Upper)
+      return vlimhi;
+
+   const long double range = Upper - Lower;
+   const long double yy = 2. * (Value - Lower) / range - 1.;
+   if (std::fabs(yy) < 0.5)
       return std::asin(yy);
-   }
+   // Use asin(1 - 2 d) = pi/2 - 2 asin(sqrt(d)) to keep small distances d to the limit.
+   return yy < 0. ? 2. * std::asin(std::sqrt((Value - Lower) / range)) - piby2
+                  : piby2 - 2. * std::asin(std::sqrt((Upper - Value) / range));
 }
 
 long double SinParameterTransformation::DInt2Ext(long double Value, long double Upper, long double Lower) const
