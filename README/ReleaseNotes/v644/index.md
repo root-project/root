@@ -16,6 +16,7 @@ The following people have contributed to this new version:
 
 * `TClassEdit::ESTLType`, `TDictionary::ESTLType`, `TStreamerElement::ESTLType` were redundant enums and have been removed. Please use `ROOT::ESTLType` instead.
 * The `ROOT.SetHeuristicMemoryPolicy` method has been removed. This was introduced in 6.40 as a temporary debugging tool to aid users in addressing the changes in memory ownership heuristics.
+* `strlcpy.h` and `strtok.h`, that were deprecated in ROOT 6.42, are no longer part of ROOT installed headers in ROOT 6.44.
 * A `RooArgSet` cannot be constructed with an implicit conversion from Python `set` anymore. The problem is that Python sets are unordered while RooArgSets are ordered, and this mismatch can lead to subtle problems later on. Prefer conversion from Python lists or tuples, which are ordered too.
 * The `RooFit::BatchMode` command argument has been removed, use `RooFit::EvalBackend` instead.
 * The legacy evaluation backend of RooFit was deprecated in ROOT 6.42 and is now removed. See the RooFit section below for details.
