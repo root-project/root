@@ -52,6 +52,15 @@ subtracts the reflected events, which is appropriate when the true density is
 expected to vanish at the boundary. See the RooKeysPdf::Mirror enum for the list
 of options.
 
+The input dataset can be weighted, and the weights can be negative, as it is
+the case for sWeights or for simulated samples with negative event weights.
+Each event then contributes a kernel scaled by its weight, so the events with
+negative weights subtract from the estimate. The kernel width depends on the
+weight only through its magnitude. If the estimate becomes negative somewhere,
+the pdf is zero there, and the normalization takes this into account. The sum
+of weights must be positive, and so must the weighted variance of the data,
+which is not guaranteed if the weights fluctuate strongly.
+
 For a multi-dimensional version of this pdf, see RooNDKeysPdf.
 **/
 
@@ -60,6 +69,7 @@ For a multi-dimensional version of this pdf, see RooNDKeysPdf.
 #include "RooRealVar.h"
 #include "RooRandom.h"
 #include "RooDataSet.h"
+#include "RooMsgService.h"
 
 #include "TError.h"
 
@@ -68,7 +78,8 @@ For a multi-dimensional version of this pdf, see RooNDKeysPdf.
 #include <cstdio>
 #include <iostream>
 #include <limits>
-
+#include <sstream>
+#include <stdexcept>
 
 const double RooKeysPdf::_nSigma = std::sqrt(-2. *
     std::log(std::numeric_limits<double>::epsilon()));
@@ -190,16 +201,13 @@ namespace {
   };
 }
 void RooKeysPdf::LoadDataSet( RooDataSet& data) {
-  delete[] _dataPts;
-  delete[] _dataWgts;
-  delete[] _weights;
-
   std::vector<Data> tmp;
   tmp.reserve((1 + _mirrorLeft + _mirrorRight) * data.numEntries());
   double x0 = 0.;
   double x1 = 0.;
   double x2 = 0.;
-  _sumWgt = 0.;
+  double sumWgt = 0.;
+  double sumAbsWgt = 0.;
   // read the data set into tmp and accumulate some statistics
   RooRealVar& real = static_cast<RooRealVar&>(data.get()->operator[](_varName));
   for (Int_t i = 0; i < data.numEntries(); ++i) {
@@ -209,7 +217,8 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
     x0 += w;
     x1 += w * x;
     x2 += w * x * x;
-    _sumWgt += double(1 + _mirrorLeft + _mirrorRight) * w;
+    sumWgt += double(1 + _mirrorLeft + _mirrorRight) * w;
+    sumAbsWgt += double(1 + _mirrorLeft + _mirrorRight) * std::abs(w);
 
     Data p{};
     p.x = x, p.w = w;
@@ -223,6 +232,36 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
       tmp.push_back(p);
     }
   }
+
+  // Negative event weights are supported (e.g. sWeights, or simulated samples
+  // with negative weights), but the weights must describe a non-empty
+  // distribution with a positive width, otherwise no density can be estimated.
+  // The checks are done before the current data are released, so that the pdf
+  // stays valid if they fail.
+  if (!(sumWgt > 0.)) {
+     std::stringstream ss;
+     ss << "RooKeysPdf::LoadDataSet(" << GetName() << ") : the sum of event weights is " << sumWgt
+        << ", but it must be positive.";
+     coutE(InputArguments) << ss.str() << std::endl;
+     throw std::invalid_argument(ss.str());
+  }
+  double meanv = x1 / x0;
+  const double variance = x2 / x0 - meanv * meanv;
+  if (!(variance > 0.)) {
+     std::stringstream ss;
+     ss << "RooKeysPdf::LoadDataSet(" << GetName() << ") : the weighted variance of the data is " << variance
+        << ", but it must be positive. With negative event weights, this can happen if the weights fluctuate "
+        << "strongly.";
+     coutE(InputArguments) << ss.str() << std::endl;
+     throw std::invalid_argument(ss.str());
+  }
+  double sigmav = std::sqrt(variance);
+  _sumWgt = sumWgt;
+
+  delete[] _dataPts;
+  delete[] _dataWgts;
+  delete[] _weights;
+
   // sort the entire data set so that values of x are increasing
   std::sort(tmp.begin(), tmp.end(), cmp());
 
@@ -240,8 +279,6 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
     tmp2.swap(tmp);
   }
 
-  double meanv=x1/x0;
-  double sigmav=std::sqrt(x2/x0-meanv*meanv);
   double h=std::pow(double(4)/double(3),0.2)*std::pow(_sumWgt,-0.2)*_rho;
   double hmin=h*sigmav*std::sqrt(2.)/10;
   // Dividing by 2*sqrt(3) = sqrt(12) turns a width into the standard deviation
@@ -254,12 +291,18 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
   // not map onto the code as it stands: what remains is an extra factor of
   // sqrt(12) with respect to hep-ex/0011057, kept for backwards compatibility.
   // The same factor appears in RooNDKeysPdf::calculateBandWidth().
-  double norm=h*std::sqrt(sigmav * _sumWgt)/(2.0*std::sqrt(3.0));
+  //
+  // The sum of the magnitudes of the weights enters here, because the kernel
+  // width depends on the event weight only through its magnitude: a negative
+  // weight subtracts its kernel, but it must not make the width undefined. For
+  // non-negative weights, this is the sum of weights.
+  double norm=h*std::sqrt(sigmav * sumAbsWgt)/(2.0*std::sqrt(3.0));
 
   _weights=new double[_nEvents];
   for(Int_t j=0;j<_nEvents;++j) {
-    _weights[j] = norm / std::sqrt(_dataWgts[j] * g(_dataPts[j],h*sigmav));
-    if (_weights[j]<hmin) _weights[j]=hmin;
+     _weights[j] = norm / std::sqrt(std::abs(_dataWgts[j]) * g(_dataPts[j], h * sigmav));
+     if (_weights[j] < hmin)
+        _weights[j] = hmin;
   }
 
   // The idea below is that beyond nSigma sigma, the value of the exponential
@@ -323,8 +366,11 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
       }
   }
   static const double sqrt2pi(std::sqrt(2*TMath::Pi()));
+  // With negative event weights, the estimate can be negative in places. It is
+  // clipped to zero in the lookup table itself, so that evaluate(),
+  // analyticalIntegral() and maxVal() all describe the same function.
   for (Int_t i=0;i<_nPoints+1;++i)
-    _lookupTable[i] /= sqrt2pi * _sumWgt;
+    _lookupTable[i] = std::max(_lookupTable[i] / (sqrt2pi * _sumWgt), 0.);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
