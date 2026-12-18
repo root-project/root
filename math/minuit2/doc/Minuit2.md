@@ -273,8 +273,9 @@ of non-linearity and numerical roundoff both become more important as
 the external value gets closer to one of the limits (expressed as the
 distance to nearest limit divided by distance between limits). The user
 must therefore be aware of the fact that, for example, if they put limits
-of $(0,10^{10})$ on a parameter, then the values $0.0$ and $1.0$ will be
-indistinguishable to the accuracy of most machines.
+of $(0,10^{10})$ on a parameter, then the value $1.0$ is represented with
+only about eleven significant digits, and a minimization that starts there
+begins at about $10^{4}$ instead.
 
 For this purpose single sided limits on parameters are provided by M ,
 with their transformation being:

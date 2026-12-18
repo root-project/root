@@ -31,10 +31,12 @@ namespace Minuit2 {
 
 // for Fumili implement Minimize here because need downcast
 
-FunctionMinimum FumiliMinimizer::Minimize(const FCNBase &fcn, const MnUserParameterState &st,
+FunctionMinimum FumiliMinimizer::Minimize(const FCNBase &fcn, const MnUserParameterState &start,
                                           const MnStrategy &strategy, unsigned int maxfcn, double toler) const
 {
    MnPrint print("FumiliMinimizer::Minimize");
+
+   const MnUserParameterState st = StartAwayFromLimits(start);
 
    // Minimize using Fumili. Create seed and Fumili gradient calculator.
    // The FCNBase passed must be a FumiliFCNBase type otherwise method will fail !
