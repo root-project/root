@@ -1764,17 +1764,18 @@ namespace cling {
                    &log);
   }
 
-  void Interpreter::forwardDeclare(Transaction& T, Preprocessor& P,
-                                   clang::ASTContext& Ctx,
-                                   llvm::raw_ostream& out,
-                                   bool enableMacros /*=false*/,
-                                   llvm::raw_ostream* logs /*=0*/,
-                                   IgnoreFilesFunc_t ignoreFiles /*= return always false*/) const {
+  void Interpreter::forwardDeclare(
+      Transaction& T, Preprocessor& P, clang::ASTContext& Ctx,
+      llvm::raw_ostream& out, bool enableMacros /*=false*/,
+      llvm::raw_ostream* logs /*=0*/,
+      IgnoreFilesFunc_t ignoreFiles /*= return always false*/,
+      llvm::ArrayRef<std::string> topLevelHeaders /*= {}*/) const {
     llvm::raw_null_ostream null;
     if (!logs)
       logs = &null;
 
-    ForwardDeclPrinter visitor(out, *logs, P, Ctx, T, 0, false, ignoreFiles);
+    ForwardDeclPrinter visitor(out, *logs, P, Ctx, T, 0, false, ignoreFiles,
+                               topLevelHeaders);
     visitor.printStats();
 
     // Avoid assertion in the ~IncrementalParser.

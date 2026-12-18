@@ -22,18 +22,14 @@ namespace cling {
 
   using namespace clang;
 
-
-  ForwardDeclPrinter::ForwardDeclPrinter(llvm::raw_ostream& OutS,
-                                         llvm::raw_ostream& LogS,
-                                         Preprocessor& P,
-                                         ASTContext& Ctx,
-                                         const Transaction& T,
-                                         unsigned Indentation,
-                                         bool printMacros,
-                                         IgnoreFilesFunc_t ignoreFiles)
-    : m_Policy(clang::PrintingPolicy(clang::LangOptions())), m_Log(LogS),
-      m_Indentation(Indentation), m_PP(P), m_SMgr(P.getSourceManager()),
-      m_Ctx(Ctx), m_SkipFlag(false), m_IgnoreFile(ignoreFiles) {
+  ForwardDeclPrinter::ForwardDeclPrinter(
+      llvm::raw_ostream& OutS, llvm::raw_ostream& LogS, Preprocessor& P,
+      ASTContext& Ctx, const Transaction& T, unsigned Indentation,
+      bool printMacros, IgnoreFilesFunc_t ignoreFiles,
+      llvm::ArrayRef<std::string> topLevelHeaders)
+      : m_Policy(clang::PrintingPolicy(clang::LangOptions())), m_Log(LogS),
+        m_Indentation(Indentation), m_PP(P), m_SMgr(P.getSourceManager()),
+        m_Ctx(Ctx), m_SkipFlag(false), m_IgnoreFile(ignoreFiles) {
     m_PrintInstantiation = false;
     m_Policy.SuppressTagKeyword = true;
     m_Policy.SuppressTagKeywordInAnonNames = true; // Skip printing tags for anonymous entities
@@ -51,6 +47,27 @@ namespace cling {
       for (const auto& BuiltinInfo : Shard.Infos) {
         m_BuiltinNames.insert(BuiltinInfo.getName(Shard));
       }
+    }
+
+    for (const std::string& Header : topLevelHeaders) {
+      SourceLocation fileNameLoc;
+      bool isAngled = false;
+      ConstSearchDirIterator FromDir = nullptr;
+      const FileEntry* FromFile = nullptr;
+      ConstSearchDirIterator* CurDir = nullptr;
+      OptionalFileEntryRef FE =
+          m_PP.LookupFile(fileNameLoc, Header, isAngled, FromDir, FromFile,
+                          CurDir, /*SearchPath*/ nullptr,
+                          /*RelativePath*/ nullptr, /*suggestedModule*/ nullptr,
+                          /*IsMapped*/ nullptr, /*IsFramework*/ nullptr,
+                          /*SkipCache*/ false,
+                          /*OpenFile*/ false, /*CacheFail*/ true);
+      // The header can also be relative to the current directory.
+      if (!FE)
+        FE = m_SMgr.getFileManager().getOptionalFileRef(Header,
+                                                        /*OpenFile*/ false);
+      if (FE)
+        m_TopLevelHeaders.try_emplace(&FE->getFileEntry(), Header);
     }
 
     // Suppress some unfixable warnings.
@@ -241,6 +258,20 @@ namespace cling {
      while (!m_IgnoreFile(PLoc)) {
        if (!m_SMgr.getPresumedLoc(PLoc.getIncludeLoc()).isValid()) break;
        PLocs.push_back(PLoc);
+
+       // A top level header is to be #included as it was requested, even if
+       // it was first #included by another header, possibly relative to the
+       // directory of that header (issue #24552). If it was first #included
+       // by an ignored file (e.g. a LinkDef file), keep the name used there,
+       // as rootcling does in the dictionary.
+       auto TopLevel =
+           m_TopLevelHeaders.find(m_SMgr.getFileEntryForID(PLoc.getFileID()));
+       if (TopLevel != m_TopLevelHeaders.end() &&
+           !m_IgnoreFile(m_SMgr.getPresumedLoc(PLoc.getIncludeLoc()))) {
+         PLocNames.push_back(TopLevel->second);
+         break;
+       }
+
        StringRef name(getIncludeFileName(PLoc));
 
        // We record in PLocNames only the include file names that can be
