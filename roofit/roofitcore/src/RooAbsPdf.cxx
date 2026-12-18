@@ -890,8 +890,9 @@ double RooAbsPdf::extendedTerm(RooAbsData const& data, bool weightSquared, bool 
  *                                                 - precision < 0: Deactivate.
  *                                                 \see RooBinSamplingPdf
  * <tr><td> `ModularL(bool flag)`           <td>  Enables usage of a modular likelihood class in the back-end that is required for the **experimental** parallel minimization of likelihoods.
- *                                                Note that it is currently *not recommended* to use Modular likelihoods without any parallelization enabled in the minimization,
- *                                                since many features do not work (for example some ranged fits, offsetting, external constraints, or conditional pdfs).
+ *                                                Note that it is currently *not recommended* to use modular likelihoods without parallelization in the minimization.
+ *                                                `Range`, `SumCoefRange`, `ConditionalObservables` and `IntegrateBins` are not supported and cause an error;
+ *                                                offsetting must be configured on the minimizer.
  * </table>
  */
 
@@ -1008,6 +1009,8 @@ std::unique_ptr<RooAbsReal> RooAbsPdf::createNLLImpl(RooAbsData &data, const Roo
  *                                                RooFit's parallel minimization backend, and sets the number of workers to the number of available processes.
  *                                                0 disables this feature.
  *                                                In case parallelization is requested, this option implies `ModularL(true)` in the internal call to the NLL creation method.
+ *                                                Therefore, it can't be combined with `Range`, `SumCoefRange`,
+ *                                                `ConditionalObservables` or `IntegrateBins`.
  * <tr><td> `ParallelGradientOptions(bool enable=true, int orderStrategy=0, int chainFactor=1)`   <td>  **Experimental** - Control gradient parallelization settings. The first argument
  *                                                                                                      only disables or enables gradient parallelization, this is on by default.
  *                                                                                                      The second argument determines the internal partial derivative calculation
