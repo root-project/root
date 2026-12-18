@@ -281,23 +281,19 @@ def upload_file(connection, container: str, dest_object: str, src_file: str) -> 
 
     max_attempts = 5
     sleep_time_unit = 4
-    success = False
     for attempt in range(1, max_attempts+1):
         try:
             create_object_local()
-            success = True
+            break
         except Exception:
-            success = False
             sleep_time = sleep_time_unit * attempt
             print_warning(
                 f"""Attempt {attempt} to upload {src_file} to {dest_object} failed. Retrying in {sleep_time} seconds..."""
             )
             time.sleep(sleep_time)
-        if success:
-            break
-
-    # We try one last time
-    create_object_local()
+    else:
+        # We try one last time
+        create_object_local()
 
     print(f"Successfully uploaded to {dest_object}")
 
