@@ -111,7 +111,7 @@ RTaskArenaWrapper::RTaskArenaWrapper(unsigned maxConcurrency) : fTBBArena(new RO
 /// * Can't be reinitialized
 ////////////////////////////////////////////////////////////////////////////////
 RTaskArenaWrapper::RTaskArenaWrapper(RTaskArenaWrapper::Attach)
-   : fTBBArena(new ROpaqueTaskArena{tbb::task_arena::attach{}})
+   : fTBBArena(new ROpaqueTaskArena{})
 {
    fTBBArena->initialize(tbb::task_arena::attach{});
    fNWorkers = fTBBArena->max_concurrency();
