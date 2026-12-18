@@ -12,6 +12,8 @@ r"""
 \pythondoc TROOT
 
 Pythonizations for TROOT class, enabling dynamic batch mode toggling.
+
+\endpythondoc
 """
 
 from . import pythonization
