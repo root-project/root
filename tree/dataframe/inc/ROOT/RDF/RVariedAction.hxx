@@ -141,31 +141,36 @@ public:
    }
 
    template <typename ColType>
-   auto GetValueChecked(unsigned int slot, unsigned int varIdx, std::size_t readerIdx, Long64_t entry) -> ColType &
+   auto GetValueChecked(unsigned int slot, unsigned int varIdx, std::size_t readerIdx, Long64_t bulkBeginEntry,
+                        std::size_t entryInBulk) -> ColType &
    {
-      if (auto *val = fInputValues[slot][varIdx][readerIdx]->template TryGet<ColType>(entry))
+      if (auto *val = fInputValues[slot][varIdx][readerIdx]->template TryGet<ColType>(entryInBulk))
          return *val;
 
-      throw std::out_of_range{"RDataFrame: Varied action (" + fHelpers[0].GetActionName() +
-                              ") could not retrieve value for column '" + fColumnNames[readerIdx] + "' for entry " +
-                              std::to_string(entry) +
-                              ". You can use the DefaultValueFor operation to provide a default value, or "
-                              "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+      ROOT::Internal::RDF::ThrowMissingValueError("Varied action (" + fHelpers[0].GetActionName() + ")",
+                                                  fColumnNames[readerIdx],
+                                                  std::to_string(bulkBeginEntry + entryInBulk));
    }
 
    template <typename... ColTypes, std::size_t... ReaderIdxs>
-   void CallExec(unsigned int slot, unsigned int varIdx, Long64_t entry, TypeList<ColTypes...>,
-                 std::index_sequence<ReaderIdxs...>)
+   void CallExec(unsigned int slot, unsigned int varIdx, Long64_t bulkBeginEntry, std::size_t entryInBulk,
+                 TypeList<ColTypes...>, std::index_sequence<ReaderIdxs...>)
    {
-      fHelpers[varIdx].Exec(slot, GetValueChecked<ColTypes>(slot, varIdx, ReaderIdxs, entry)...);
-      (void)entry;
+      fHelpers[varIdx].Exec(slot, GetValueChecked<ColTypes>(slot, varIdx, ReaderIdxs, bulkBeginEntry, entryInBulk)...);
+      (void)entryInBulk;
+      (void)bulkBeginEntry;
    }
 
-   void Run(unsigned int slot, Long64_t entry) final
+   void Run(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize) final
    {
       for (auto varIdx = 0u; varIdx < GetVariations().size(); ++varIdx) {
-         if (fPrevNodes[varIdx]->CheckFilters(slot, entry))
-            CallExec(slot, varIdx, entry, ColumnTypes_t{}, TypeInd_t{});
+         const auto mask = fPrevNodes[varIdx]->CheckFilters(slot, bulkBeginEntry, bulkSize);
+         std::for_each(fInputValues[slot][varIdx].begin(), fInputValues[slot][varIdx].end(),
+                       [&mask](auto *v) { v->Load(mask); });
+
+         for (decltype(bulkSize) i = 0; i < bulkSize; i++)
+            if (mask[i])
+               CallExec(slot, varIdx, bulkBeginEntry, i, ColumnTypes_t{}, TypeInd_t{});
       }
    }
 
