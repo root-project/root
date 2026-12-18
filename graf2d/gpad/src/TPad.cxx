@@ -3465,6 +3465,58 @@ Double_t TPad::YtoPad(Double_t y) const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Paint primitives inherited from TAtt3D
+/// There is very special handling of pad painting using TVirtualViewer3D
+/// Either it can completely independent loop over pad primitives and
+/// perform painting in external window
+/// Or with TViewer3DPad runs special loop over primitives to get dimensions
+
+Bool_t TPad::Paint3DObjects()
+{
+   if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
+      fViewer3D->PadPaint(this);
+      // all primitives are painted by external viewer
+      return kTRUE;
+   }
+
+   // primitives are not painted but ready to run in normal paint loop
+   if (fViewer3D && fView)
+      return kFALSE;
+
+   Bool_t startAutoRange = kFALSE;
+
+   // Do not use here fViewer3D->BeginScene() / fViewer3D->EndScene() while
+   // last method invokes TPad::Paint again making complex recursion.
+   // Instead run loop over primitives to get 3D dimentions in TView object.
+   // Then normal painting loop will be applied to provide output.
+   // Thus also alternative graphical backends can be used.
+
+   TIter next(GetListOfPrimitives());
+   while (auto obj = next()) {
+      if (!obj->InheritsFrom(TAtt3D::Class()))
+         continue;
+      if (!fViewer3D)
+         GetViewer3D("pad");
+      if (!fView)
+         SetView(TView::CreateView(1, nullptr, nullptr)); // Cartesian view by default
+
+      if (!startAutoRange) {
+         fView->SetAutoRange(kTRUE);
+         startAutoRange = kTRUE;
+      }
+      obj->Paint(next.GetOption());
+   }
+
+   // finish loop to calculate 3D renages
+   if (startAutoRange)
+      fView->SetAutoRange(kFALSE);
+
+   // 3D ranges are calculated but primitive has to painted anyway
+   return kFALSE;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Paint all primitives in pad.
 
 void TPad::Paint(Option_t * /* option */)
