@@ -22,6 +22,13 @@
 
 #include "RtypesCore.h"
 // #include "DllImport.h" // included via RtypesCore.h, not used here
+
+#ifndef R__LESS_INCLUDES
+#include <cstdio>
+#include <cstring> // was included via strtok.h
+#include <type_traits>
+#endif
+
 #include <typeinfo>
 #include <atomic>
 
