@@ -1,3 +1,12 @@
+# Fallback find module for TBB installations that do not provide
+# TBBConfig.cmake. ROOT uses it only after find_package(TBB CONFIG) failed
+# (see SearchInstalledSoftware.cmake). It lives outside cmake/modules on
+# purpose, so that it is not picked up by find_package(TBB) calls of other
+# projects built together with ROOT or using ROOT's build tree.
+#
+# Note: TBB::tbb is created as an UNKNOWN imported target, so CMake cannot
+# record it as a link dependency of the exported ROOT libraries.
+#
 # Module for locating Intel's Threading Building Blocks (TBB).
 #
 # Customizable variables:
@@ -304,8 +313,4 @@ if(TBB_FOUND)
   set_target_properties(TBB::tbb PROPERTIES
     IMPORTED_LOCATION ${TBB_LIBRARY}
     INTERFACE_INCLUDE_DIRECTORIES ${TBB_INCLUDE_DIR})
-  target_compile_definitions(TBB::tbb INTERFACE TBB_SUPPRESS_DEPRECATED_MESSAGES=1)
-  if(MSVC)
-    target_compile_definitions(TBB::tbb INTERFACE __TBB_NO_IMPLICIT_LINKAGE=1)
-  endif()
 endif()
