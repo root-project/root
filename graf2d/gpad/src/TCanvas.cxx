@@ -892,12 +892,12 @@ void TCanvas::Draw(Option_t *)
    auto old = gROOT->GetListOfCanvases()->FindObject(GetName());
 
    if (old == this) {
-      if (IsOldGraphics()) {
-         Paint();
-      } else if (gVirtualPS) {
-         // support of old functionality when canvas can be drawn when TSVG is created
+      if (gVirtualPS)
+         // support old API when canvas->Draw() creates image
          PerformPadPaintPS(gVirtualPS);
-      } else {
+      else if (IsOldGraphics())
+         Paint();
+      else {
          Modified();
          UpdateAsync();
       }
