@@ -292,7 +292,7 @@ endfunction(ROOT_REPLACE_BUILD_INTERFACE)
 #---ROOT_GENERATE_TARGET_DICTIONARY( target OPTIONS opt1 opt2 ...)
 #
 # Creates the dictionary of a predefined CMake target defined following FILE_SET naming conventions:
-# linkDef for the Linkdef*.h file, HEADERS for public headers, not4dict_header_files for public
+# linkDef for the Linkdef*.h file, HEADERS for public headers, not_for_dict_headers for public
 # headers that should be excluded from the rootcling call.
 # <target> is the CMake target on which header file sets and link libraries have been defined
 # The output dictionary will be another CMake target called G__<target>, ie with G__ prepended.;
@@ -315,7 +315,7 @@ function(ROOT_GENERATE_TARGET_DICTIONARY target options)
     list(TRANSFORM SrcList PREPEND ${SrcDir}/)
   endif()
   get_target_property(HeaderList ${target} HEADER_SET)
-  get_target_property(NoDictList ${target} HEADER_SET_not4dict_header_files)
+  get_target_property(NoDictList ${target} HEADER_SET_not_for_dict_headers)
   if(HeaderList AND NoDictList)
     list(REMOVE_ITEM HeaderList ${NoDictList})
   endif()
@@ -371,7 +371,7 @@ function(ROOT_GENERATE_TARGET_DICTIONARY target options)
 
   if(_copied_headers)
     # TODO: this is a workaround that copies include files to build directory (unideal). Note: it only copies the header files used for dict generation, ie those from public default file_set
-    # not the other public headers such as not4dict and linkDef. The there sets are only copied to the install tree when make install.
+    # not the other public headers such as not_for_dict_headers and linkDef. The there sets are only copied to the install tree when make install.
     # The proper way to solve this would be to generate two ROOT modulemaps, one for the buildtree with absolute paths and one for the install tree
     # with relative ones. Alternatively, to modify ROOT to accept relative paths for headers not in the same folder as build/ROOT.modulemap
     # Namely to modify core/dictgen/src/rootcling_impl.cxx and core/metacling/src/TCling.cxx to register a Clang llvm::vfs::RedirectingFileSystem (VFS overlay) that maps
@@ -1465,7 +1465,7 @@ endfunction()
 # for FILE_SETS:
 # - linkDef for the LinkDef*.h file
 # - HEADERS for public headers
-# - not4dict_header_files for public headers purposely excluded from dictionaries
+# - not_for_dict_headers for public headers purposely excluded from dictionaries
 #---------------------------------------------------------------------------------------------------
 function(ROOT_INSTALL_TARGET target)
   install(TARGETS ${target}
@@ -1478,7 +1478,7 @@ function(ROOT_INSTALL_TARGET target)
     FILE_SET HEADERS
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
-    FILE_SET not4dict_header_files
+    FILE_SET not_for_dict_headers
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR} # add /ROOT to make Debian happy
 
     FILE_SET linkDef

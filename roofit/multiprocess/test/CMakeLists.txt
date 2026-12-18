@@ -2,7 +2,7 @@
 
 # workaround to include privately headers that are not public, from a "friend" target
 add_library(RooFit_multiprocess_friend_utils INTERFACE)
-get_target_property(RooFitMultiProcess_Friend_Dirs RooFitMultiProcess HEADER_DIRS_friend_header_files)
+get_target_property(RooFitMultiProcess_Friend_Dirs RooFitMultiProcess HEADER_DIRS_friend_headers)
 if(RooFitMultiProcess_Friend_Dirs)
   target_include_directories(RooFit_multiprocess_friend_utils INTERFACE ${RooFitMultiProcess_Friend_Dirs})
 endif()
