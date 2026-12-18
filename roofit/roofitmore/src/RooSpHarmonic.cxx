@@ -47,6 +47,7 @@ integrals, using the orthogonality properties of \f$Y_l^m\f$...
 **/
 
 #include "RooSpHarmonic.h"
+#include "RooFit/EvalContext.h"
 #include "Math/SpecFunc.h"
 #include "TMath.h"
 
@@ -105,12 +106,32 @@ RooSpHarmonic::RooSpHarmonic(const RooSpHarmonic& other, const char* name)
 
 ////////////////////////////////////////////////////////////////////////////////
 
+void RooSpHarmonic::doEval(RooFit::EvalContext &ctx) const
+{
+   const auto x = ctx.at(_ctheta);
+   const auto phi = ctx.at(_phi);
+   auto out = ctx.output();
+   const double scale = _n * N(_l1, _m1) * N(_l2, _m2);
+   for (std::size_t i = 0; i < out.size(); ++i) {
+      const double c = x[x.size() == 1 ? 0 : i];
+      const double p = phi[phi.size() == 1 ? 0 : i];
+      out[i] = scale * evaluateAt(c) * azimuthalFactor(p);
+   }
+}
+
 double RooSpHarmonic::evaluate() const
 {
-    double n = _n*N(_l1,_m1)*N(_l2,_m2)*RooLegendre::evaluate();
-    if (_sgn1!=0) n *= (_sgn1<0 ? sin(_m1*_phi) : cos(_m1*_phi) );
-    if (_sgn2!=0) n *= (_sgn2<0 ? sin(_m2*_phi) : cos(_m2*_phi) );
-    return n;
+   return _n * N(_l1, _m1) * N(_l2, _m2) * RooLegendre::evaluate() * azimuthalFactor(_phi);
+}
+
+double RooSpHarmonic::azimuthalFactor(double phi) const
+{
+   double value = 1.;
+   if (_sgn1)
+      value *= _sgn1 < 0 ? sin(_m1 * phi) : cos(_m1 * phi);
+   if (_sgn2)
+      value *= _sgn2 < 0 ? sin(_m2 * phi) : cos(_m2 * phi);
+   return value;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
