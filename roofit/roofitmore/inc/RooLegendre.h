@@ -40,6 +40,7 @@ protected: // allow RooSpHarmonic access...
   int _l1,_m1;
   int _l2,_m2;
 
+  double evaluateAt(double x) const;
   double evaluate() const override;
   void doEval(RooFit::EvalContext &) const override;
 

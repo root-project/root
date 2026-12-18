@@ -94,8 +94,13 @@ RooLegendre::RooLegendre(const RooLegendre& other, const char* name)
 
 double RooLegendre::evaluate() const
 {
+   return evaluateAt(_ctheta);
+}
+
+double RooLegendre::evaluateAt(double x) const
+{
   double r = 1;
-  double ctheta = std::max(-1., std::min((double)_ctheta, +1.));
+  double ctheta = std::max(-1., std::min(x, +1.));
   if (_l1!=0||_m1!=0) r *= ROOT::Math::assoc_legendre(_l1,_m1,ctheta);
   if (_l2!=0||_m2!=0) r *= ROOT::Math::assoc_legendre(_l2,_m2,ctheta);
   if ((_m1+_m2)%2==1) r = -r;
