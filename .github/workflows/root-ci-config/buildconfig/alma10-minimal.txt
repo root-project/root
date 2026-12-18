@@ -1,6 +1,7 @@
 builtin_civetweb=ON
 builtin_vdt=ON
-fail-on-missing=ON
+daos_mock=ON
 minimal=ON
 roottest=ON
 testing=ON
+vdt=ON
