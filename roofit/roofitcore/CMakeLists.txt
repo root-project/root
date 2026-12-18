@@ -541,7 +541,7 @@ target_sources(
 
 if (NOT WIN32)
   # workaround to include privately headers that are not public, from a "friend" target
-  get_target_property(RooFitMultiProcess_Friend_Dirs RooFitMultiProcess HEADER_DIRS_friend_header_files)
+  get_target_property(RooFitMultiProcess_Friend_Dirs RooFitMultiProcess HEADER_DIRS_friend_headers)
   if(RooFitMultiProcess_Friend_Dirs)
     target_include_directories(RooFitCore PRIVATE ${RooFitMultiProcess_Friend_Dirs})
   endif()

@@ -19,10 +19,10 @@ PRIVATE
   src/Config.cxx
   src/ProcessTimer.cxx
 PRIVATE
-  FILE_SET private_header_files TYPE HEADERS BASE_DIRS src/ FILES
+  FILE_SET private_headers TYPE HEADERS BASE_DIRS src/ FILES
     src/FIFOQueue.h
     src/PriorityQueue.h
-  FILE_SET friend_header_files TYPE HEADERS BASE_DIRS res/ FILES # they are private, but we allow calling them from .cxx files within other RF targets
+  FILE_SET friend_headers TYPE HEADERS BASE_DIRS res/ FILES # they are private, but we allow calling them from .cxx files within other RF targets
     res/RooFit/MultiProcess/Channel.h
     res/RooFit/MultiProcess/JobManager.h
     res/RooFit/MultiProcess/Job.h

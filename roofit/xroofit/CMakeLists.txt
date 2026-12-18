@@ -10,7 +10,7 @@ PRIVATE
   src/xRooNode_interactive.cxx
   src/PythonInterface.cxx
 PRIVATE
-  FILE_SET privateHEADERS TYPE HEADERS BASE_DIRS src/ FILES
+  FILE_SET private_headers TYPE HEADERS BASE_DIRS src/ FILES
     src/PythonInterface.h
     src/coutCapture.h
     src/xRooFitVersion.h

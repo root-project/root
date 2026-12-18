@@ -510,7 +510,7 @@ else()
     if(TARGET ${_lib_target})
       get_target_property(_dep_header_sets ${_lib_target} HEADER_SETS)
       if(_dep_header_sets) # With modern workflow of header file sets, we did not populate global indcirs property, do it here instead more cleanly (locally)
-        get_target_property(_dep_header_dirs ${_lib_target} HEADER_DIRS) # only from default file_set; not4dict, and private / friend file sets are excluded
+        get_target_property(_dep_header_dirs ${_lib_target} HEADER_DIRS) # only from default file_set; not_for_dict, and private / friend file sets are excluded
         if(_dep_header_dirs)
           list(APPEND incdirs ${_dep_header_dirs})
         endif()
