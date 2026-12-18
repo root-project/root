@@ -1169,44 +1169,6 @@ void RooRealVar::attachToTree(TTree& t, Int_t bufSize)
 
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Overload RooAbsReal::fillTreeBranch to also
-/// fill tree branches with (asymmetric) errors
-/// if requested.
-
-void RooRealVar::fillTreeBranch(TTree& t)
-{
-  // First determine if branch is taken
-  TString cleanName(cleanBranchName()) ;
-  TBranch* valBranch = t.GetBranch(cleanName) ;
-  if (!valBranch) {
-    coutE(Eval) << "RooAbsReal::fillTreeBranch(" << GetName() << ") ERROR: not attached to tree" << std::endl ;
-    assert(0) ;
-  }
-  valBranch->Fill() ;
-
-  if (getAttribute("StoreError")) {
-    TString errName(GetName()) ;
-    errName.Append("_err") ;
-    TBranch* errBranch = t.GetBranch(errName) ;
-    if (errBranch) errBranch->Fill() ;
-  }
-
-  if (getAttribute("StoreAsymError")) {
-    TString loName(GetName()) ;
-    loName.Append("_aerr_lo") ;
-    TBranch* loBranch = t.GetBranch(loName) ;
-    if (loBranch) loBranch->Fill() ;
-
-    TString hiName(GetName()) ;
-    hiName.Append("_aerr_hi") ;
-    TBranch* hiBranch = t.GetBranch(hiName) ;
-    if (hiBranch) hiBranch->Fill() ;
-  }
-}
-
-
-
-////////////////////////////////////////////////////////////////////////////////
 /// Copy the cached value of another RooAbsArg to our cache
 /// Warning: This function copies the cached values of source,
 ///          it is the callers responsibility to make sure the cache is clean

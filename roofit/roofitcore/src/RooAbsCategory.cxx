@@ -510,24 +510,6 @@ void RooAbsCategory::attachToTree(TTree& tree, Int_t bufSize)
 
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Fill tree branches associated with current object with current value
-
-void RooAbsCategory::fillTreeBranch(TTree& t)
-{
-  // First determine if branch is taken
-  TBranch* idxBranch = t.GetBranch((std::string(GetName()) + "_idx").c_str()) ;
-  if (!idxBranch) {
-    coutF(DataHandling) << "RooAbsCategory::fillTreeBranch(" << GetName() << ") ERROR: not attached to tree" << std::endl;
-    throw std::runtime_error("RooAbsCategory::fillTreeBranch(): Category is not attached to a tree.");
-  }
-
-  idxBranch->Fill() ;
-}
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
 /// Explicitly synchronize RooAbsCategory internal cache
 
 void RooAbsCategory::syncCache(const RooArgSet*)

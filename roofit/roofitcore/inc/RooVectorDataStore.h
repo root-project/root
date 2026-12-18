@@ -34,7 +34,6 @@ class RooArgList ;
 class TTree ;
 class RooFormulaVar ;
 class RooArgSet ;
-class RooTreeDataStore ;
 
 #define VECTOR_BUFFER_SIZE 1024
 
@@ -54,7 +53,6 @@ public:
                           std::size_t nStart, std::size_t nStop) override;
 
   RooVectorDataStore(const RooVectorDataStore& other, const char* newname=nullptr) ;
-  RooVectorDataStore(const RooTreeDataStore& other, const RooArgSet& vars, const char* newname=nullptr) ;
   RooVectorDataStore(const RooVectorDataStore& other, const RooArgSet& vars, const char* newname=nullptr) ;
 
 

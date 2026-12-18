@@ -78,6 +78,8 @@ public:
 
   RooCategory* index() { return _indexCat ; }
 
+  void convertTreeStores(std::map<std::string, RooAbsData *> const &ownedComponents);
+
   // Add rows
   void append(RooAbsDataStore& other) override ;
 

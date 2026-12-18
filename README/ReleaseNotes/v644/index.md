@@ -20,6 +20,7 @@ The following people have contributed to this new version:
 * A `RooArgSet` cannot be constructed with an implicit conversion from Python `set` anymore. The problem is that Python sets are unordered while RooArgSets are ordered, and this mismatch can lead to subtle problems later on. Prefer conversion from Python lists or tuples, which are ordered too.
 * The `RooFit::BatchMode` command argument has been removed, use `RooFit::EvalBackend` instead.
 * The legacy evaluation backend of RooFit was deprecated in ROOT 6.42 and is now removed. See the RooFit section below for details.
+* The TTree-based **RooTreeDataStore** of RooFit is removed without deprecation period, together with the `RooAbsData` functions to choose the storage type of a dataset. See the RooFit section below for details.
 * The `RooTrace` class was untested and is now removed. For memory debugging, please use general-purpose tools such as AddressSanitizer or Valgrind instead.
 * The `RooLinkedListElem` class is removed. It was an implementation detail of `RooLinkedList`, which now stores its elements in a `std::vector`.
 * The `RooFit::MultiProcess::HeatmapAnalyzer` class is removed without deprecation period. It visualized the output of the experimental `RooFit::TimingAnalysis()` fit option for one use case and required the nlohmann-json library. The new timing output is described in the RooFit section below.
@@ -110,6 +111,33 @@ Concretely, this means:
     did this for the legacy backend, so minimizing such a `RooFormulaVar` with
     the `cpu` backend overestimated the parameter uncertainties by a factor
     of sqrt(2).
+
+### Removal of the TTree-based data storage
+
+The **RooTreeDataStore**, the legacy storage backend of datasets that kept the
+data in a `TTree`, is removed without deprecation period. Every dataset now
+uses the **RooVectorDataStore**, which is the default since ROOT 5.32.
+
+  * Datasets with a `RooTreeDataStore` in existing files can still be read,
+    also as part of a `RooWorkspace`: their data store is converted while
+    reading.
+  * `RooAbsData::tree()`, `convertToTreeStore()`, `convertToVectorStore()`,
+    `setDefaultStorageType()`, `getDefaultStorageType()` and the
+    `RooAbsData::StorageType` enum are removed, as is the protected
+    `RooAbsArg::fillTreeBranch()`. To get the content of a dataset as a
+    `TTree`, use `RooAbsData::GetClonedTree()`, which now also writes the
+    weight variable of a `RooDataSet`.
+  * A `RooStringVar` can't be a variable of a dataset anymore, because only the
+    `RooTreeDataStore` stored strings: the `RooDataSet` constructor throws an
+    exception. Such a variable is dropped from a dataset that is read from a
+    file, where its values were lost already.
+  * Writing a dataset with more than 1 GB of data is a fatal error. This is
+    the size limit of one object in ROOT I/O, which the `RooTreeDataStore`
+    avoided. Before, a dataset between 1 and 2 GB with a `RooVectorDataStore`
+    was written with an error message only and could not be read back. Until
+    ROOT I/O supports larger objects, write the `TTree` from
+    `GetClonedTree()` instead and create the dataset from it with the
+    `RooFit::Import()` argument.
 
 ### Timing output of `RooFit::MultiProcess`
 

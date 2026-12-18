@@ -34,6 +34,7 @@ When iterated from start to finish, datasets will be traversed in the order of t
 #include "RooFormulaVar.h"
 #include "RooRealVar.h"
 #include "RooCategory.h"
+#include "RooFitLegacy/RooTreeDataStore.h"
 
 #include <algorithm>
 #include <iostream>
@@ -111,6 +112,25 @@ RooCompositeDataStore::~RooCompositeDataStore()
   }
 }
 
+
+////////////////////////////////////////////////////////////////////////////////
+/// Replace the TTree-based data stores that old files can contain by vector-based
+/// ones. To be called after reading from a file.
+/// \param[in] ownedComponents The datasets that own a component, by index label.
+///            They have replaced their store already, so it is taken from them.
+
+void RooCompositeDataStore::convertTreeStores(std::map<std::string, RooAbsData *> const &ownedComponents)
+{
+   for (auto &item : _dataMap) {
+      auto owner = ownedComponents.find(_indexCat->lookupName(item.first));
+      if (owner != ownedComponents.end()) {
+         item.second = owner->second->store();
+      } else if (auto treeStore = dynamic_cast<RooTreeDataStore *>(item.second)) {
+         item.second = treeStore->convertToVectorStore().release();
+         delete treeStore;
+      }
+   }
+}
 
 std::unique_ptr<RooAbsDataStore> RooCompositeDataStore::reduce(
         RooStringView name, RooStringView title, const RooArgSet& vars, const RooFormulaVar* cutVar,

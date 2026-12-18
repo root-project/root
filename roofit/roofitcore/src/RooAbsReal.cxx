@@ -3097,24 +3097,6 @@ void RooAbsReal::attachToTree(TTree& t, Int_t bufSize)
 
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Fill the tree branch that associated with this object with its current value
-
-void RooAbsReal::fillTreeBranch(TTree& t)
-{
-  // First determine if branch is taken
-  TBranch* branch = t.GetBranch(cleanBranchName()) ;
-  if (!branch) {
-    coutE(Eval) << "RooAbsReal::fillTreeBranch(" << GetName() << ") ERROR: not attached to tree: " << cleanBranchName() << std::endl ;
-    assert(0) ;
-  }
-  branch->Fill() ;
-
-}
-
-
-
-
-////////////////////////////////////////////////////////////////////////////////
 /// Create a RooRealVar fundamental object with our properties. The new
 /// object will be created without any fit limits.
 

@@ -4,6 +4,7 @@
 
 #include <RooAbsPdf.h>
 #include <RooCategory.h>
+#include <RooCompositeDataStore.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooFormulaVar.h>
@@ -13,6 +14,9 @@
 #include <RooVectorDataStore.h>
 #include <RooWorkspace.h>
 
+#include <ROOT/TestSupport.hxx>
+
+#include <TBufferFile.h>
 #include <TChain.h>
 #include <TCut.h>
 #include <TFile.h>
@@ -24,6 +28,9 @@
 #include <cmath>
 #include <fstream>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
 
 #include "gtest/gtest.h"
 
@@ -469,26 +476,12 @@ TEST(RooDataSet, ReadDataSetWithErrors626)
    EXPECT_DOUBLE_EQ(y.getAsymErrorHi(), 1.0);
 }
 
-TEST(RooDataSet, RooStringVarStorage)
+// Strings could only be stored with the TTree-based data store, which was removed.
+TEST(RooDataSet, RooStringVarNotSupported)
 {
-   /* RooDataSet should be able to store strings
-    * although this currently will only work for tree storage
-    * */
-
+   RooRealVar x("x", "x", 0, 10);
    RooStringVar str("str", "test string", "");
-   RooDataSet data("data", "data", str);
-   data.convertToTreeStore(); // necessary until VectorStore supports strings
-   data.add(str = "str1");
-   data.add(str = "str2");
-
-   ASSERT_STREQ(data.get(0)->getStringValue("str"), "str1");
-   ASSERT_STREQ(data.get(1)->getStringValue("str"), "str2");
-
-   // ensure dataset is cloneable
-   RooDataSet dataClone(data);
-
-   ASSERT_STREQ(dataClone.get(0)->getStringValue("str"), "str1");
-   ASSERT_STREQ(dataClone.get(1)->getStringValue("str"), "str2");
+   EXPECT_THROW(RooDataSet("data", "data", {x, str}), std::invalid_argument);
 }
 
 // root-project/root#15744: Test that reducing a RooCompositeDataStore with a cut that depends on its index category
@@ -612,4 +605,334 @@ TEST(RooDataSet, ReduceMergeAppend)
    std::unique_ptr<RooAbsData> dh2{dh.reduce(SelectVars(y), Cut("x>0"))};
    EXPECT_EQ(dh2->numEntries(), 10);
    EXPECT_DOUBLE_EQ(dh2->sumEntries(), nXBinCut);
+}
+
+namespace {
+
+// Check a copy of the dataset "data" in treeDataStore_classV2.root (see below).
+void checkTreeDataStoreFixture(RooAbsData &data, bool checkErrors)
+{
+   ASSERT_TRUE(dynamic_cast<RooVectorDataStore const *>(data.store()));
+   ASSERT_EQ(data.numEntries(), 10);
+   EXPECT_TRUE(data.isWeighted());
+   EXPECT_DOUBLE_EQ(data.sumEntries(), 32.5);
+
+   for (int i = 0; i < 10; ++i) {
+      const RooArgSet &row = *data.get(i);
+      auto &x = static_cast<RooRealVar &>(row["x"]);
+      auto &y = static_cast<RooRealVar &>(row["y"]);
+      auto &c = static_cast<RooCategory &>(row["c"]);
+      EXPECT_DOUBLE_EQ(x.getVal(), i);
+      EXPECT_DOUBLE_EQ(y.getVal(), i - 5);
+      EXPECT_STREQ(c.getCurrentLabel(), i % 2 ? "B" : "A");
+      EXPECT_DOUBLE_EQ(data.weight(), 1. + 0.5 * i);
+      if (checkErrors) {
+         EXPECT_DOUBLE_EQ(x.getError(), 0.1 * i);
+         EXPECT_DOUBLE_EQ(y.getAsymErrorLo(), -0.2 * i);
+         EXPECT_DOUBLE_EQ(y.getAsymErrorHi(), 0.3 * i);
+      }
+   }
+}
+
+} // namespace
+
+// The TTree-based RooTreeDataStore was removed in ROOT 6.44. Datasets that used
+// it are converted to the RooVectorDataStore when they are read from a file.
+//
+// The file treeDataStore_classV2.root was written by ROOT 6.42 with this code:
+//
+// ```c++
+// RooAbsData::setDefaultStorageType(RooAbsData::Tree);
+//
+// RooRealVar x("x", "x", 0, 100);
+// RooRealVar y("y", "y", -10, 10);
+// RooRealVar w("w", "w", 0, 100);
+// RooCategory c("c", "c", {{"A", 0}, {"B", 1}});
+//
+// RooDataSet data("data", "data title", {x, y, c, w}, WeightVar(w), StoreError(x), StoreAsymError(y));
+// for (int i = 0; i < 10; ++i) {
+//    x.setVal(i);
+//    x.setError(0.1 * i);
+//    y.setVal(i - 5);
+//    y.setAsymError(-0.2 * i, 0.3 * i);
+//    c.setIndex(i % 2);
+//    data.add({x, y, c}, 1. + 0.5 * i);
+// }
+//
+// x.setBins(10);
+// RooDataHist hist("hist", "hist", x);
+// for (int i = 0; i < 10; ++i) {
+//    x.setVal(10. * i + 5.);
+//    hist.add(x, 2. * i);
+// }
+//
+// auto makeComponent = [&](std::string const &name, double offset, double weight) {
+//    auto comp = std::make_unique<RooDataSet>(name, name, RooArgSet{x, w}, WeightVar(w));
+//    for (int i = 0; i < 5; ++i) {
+//       x.setVal(offset + i);
+//       comp->add(x, weight + i);
+//    }
+//    return comp;
+// };
+// auto a1 = makeComponent("a1", 0., 1.);
+// auto b1 = makeComponent("b1", 50., 2.);
+// RooDataSet linked("linked", "linked", {x, w}, Index(c), Link({{"A", a1.get()}, {"B", b1.get()}}), WeightVar(w));
+// auto a2 = makeComponent("a2", 0., 1.);
+// auto b2 = makeComponent("b2", 50., 2.);
+// RooDataSet owned("owned", "owned", {x, w}, Index(c), Link({{"A", a2.release()}, {"B", b2.release()}}),
+//                  OwnLinked(), WeightVar(w));
+// auto a3 = makeComponent("a3", 0., 1.);
+// auto b3 = makeComponent("b3", 50., 2.);
+// RooDataSet wsLinked("wsLinked", "wsLinked", {x, w}, Index(c), Link({{"A", a3.get()}, {"B", b3.get()}}),
+//                     WeightVar(w));
+//
+// RooStringVar str("str", "str", "");
+// RooDataSet strings("strings", "strings", {x, str});
+// for (int i = 0; i < 3; ++i) {
+//    x.setVal(i);
+//    str.setVal(("str" + std::to_string(i)).c_str());
+//    strings.add({x, str});
+// }
+//
+// // The import clones the dataset, and the clone of a RooTreeDataStore had the errors of the last row in all rows.
+// RooWorkspace ws("ws");
+// ws.import(data, Rename("wsData"));
+// ws.import(hist);
+// ws.import(wsLinked);
+//
+// // Without a file, the TTree is part of the streamed RooTreeDataStore, like in files written before ROOT 6.20.
+// TBufferFile buffer{TBuffer::kWrite};
+// buffer.WriteObjectAny(&data, RooDataSet::Class());
+// std::vector<char> embedded(buffer.Buffer(), buffer.Buffer() + buffer.Length());
+//
+// std::unique_ptr<TFile> file{TFile::Open("treeDataStore_classV2.root", "RECREATE")};
+// ws.Write();
+// data.Write();
+// linked.Write();
+// owned.Write();
+// strings.Write();
+// file->WriteObject(&embedded, "embedded");
+// ```
+TEST(RooDataSet, ReadTreeDataStore)
+{
+   std::unique_ptr<TFile> file{TFile::Open("treeDataStore_classV2.root", "READ")};
+   ASSERT_TRUE(file && !file->IsZombie());
+
+   // The TTree is a separate object in the file
+   std::unique_ptr<RooDataSet> data{file->Get<RooDataSet>("data")};
+   ASSERT_TRUE(data);
+   checkTreeDataStoreFixture(*data, true);
+
+   // The TTree is part of the data store
+   std::unique_ptr<std::vector<char>> bytes{file->Get<std::vector<char>>("embedded")};
+   ASSERT_TRUE(bytes);
+   TBufferFile buffer{TBuffer::kRead, static_cast<Int_t>(bytes->size()), bytes->data(), false};
+   std::unique_ptr<RooDataSet> embedded{static_cast<RooDataSet *>(buffer.ReadObjectAny(RooDataSet::Class()))};
+   ASSERT_TRUE(embedded);
+   checkTreeDataStoreFixture(*embedded, true);
+
+   // Datasets in a workspace
+   std::unique_ptr<RooWorkspace> ws{file->Get<RooWorkspace>("ws")};
+   ASSERT_TRUE(ws);
+   ASSERT_TRUE(ws->data("wsData"));
+   checkTreeDataStoreFixture(*ws->data("wsData"), false);
+
+   auto hist = dynamic_cast<RooDataHist *>(ws->data("hist"));
+   ASSERT_TRUE(hist);
+   EXPECT_TRUE(dynamic_cast<RooVectorDataStore const *>(hist->store()));
+   ASSERT_EQ(hist->numEntries(), 10);
+   for (int i = 0; i < 10; ++i) {
+      EXPECT_DOUBLE_EQ(hist->get(i)->getRealValue("x"), 10. * i + 5.);
+      EXPECT_DOUBLE_EQ(hist->weight(i), 2. * i);
+   }
+}
+
+// The components of a composite dataset must be converted too, whether they
+// are owned by the dataset or not.
+TEST(RooDataSet, ReadTreeDataStoreComposite)
+{
+   std::unique_ptr<TFile> file{TFile::Open("treeDataStore_classV2.root", "READ")};
+   ASSERT_TRUE(file && !file->IsZombie());
+   std::unique_ptr<RooWorkspace> ws{file->Get<RooWorkspace>("ws")};
+   ASSERT_TRUE(ws);
+
+   std::unique_ptr<RooDataSet> linked{file->Get<RooDataSet>("linked")};
+   std::unique_ptr<RooDataSet> owned{file->Get<RooDataSet>("owned")};
+
+   for (RooAbsData *data :
+        {static_cast<RooAbsData *>(linked.get()), static_cast<RooAbsData *>(owned.get()), ws->data("wsLinked")}) {
+      ASSERT_TRUE(data);
+      SCOPED_TRACE(data->GetName());
+      EXPECT_TRUE(dynamic_cast<RooCompositeDataStore const *>(data->store()));
+      ASSERT_EQ(data->numEntries(), 10);
+      EXPECT_DOUBLE_EQ(data->sumEntries(), 35.);
+
+      for (int i = 0; i < 10; ++i) {
+         const RooArgSet &row = *data->get(i);
+         EXPECT_DOUBLE_EQ(row.getRealValue("x"), i < 5 ? i : 45 + i);
+         EXPECT_STREQ(row.getCatLabel("c"), i < 5 ? "A" : "B");
+         EXPECT_DOUBLE_EQ(data->weight(), i < 5 ? 1 + i : i - 3);
+      }
+
+      // The stores must be functional for more than reading
+      std::unique_ptr<RooAbsData> reduced{data->reduce("x > 2.5")};
+      EXPECT_EQ(reduced->numEntries(), 7);
+      EXPECT_DOUBLE_EQ(reduced->sumEntries(), 29.);
+   }
+}
+
+// A string column is dropped: its content could never be read back from a file anyway.
+TEST(RooDataSet, ReadTreeDataStoreWithStringColumn)
+{
+   std::unique_ptr<TFile> file{TFile::Open("treeDataStore_classV2.root", "READ")};
+   ASSERT_TRUE(file && !file->IsZombie());
+
+   RooHelpers::HijackMessageStream hijack(RooFit::WARNING, RooFit::DataHandling);
+   std::unique_ptr<RooDataSet> data{file->Get<RooDataSet>("strings")};
+   ASSERT_TRUE(data);
+   EXPECT_NE(hijack.str().find("dropping the variables str:"), std::string::npos) << hijack.str();
+
+   EXPECT_EQ(data->get()->size(), 1u);
+   ASSERT_EQ(data->numEntries(), 3);
+   for (int i = 0; i < 3; ++i) {
+      EXPECT_DOUBLE_EQ(data->get(i)->getRealValue("x"), i);
+   }
+
+   std::unique_ptr<RooAbsData> reduced{data->reduce("x > 0.5")};
+   EXPECT_EQ(reduced->numEntries(), 2);
+}
+
+// If the TTree of a RooTreeDataStore is not in the file, there must be an error message.
+TEST(RooDataSet, ReadTreeDataStoreWithoutTree)
+{
+   const char *filename = "treeDataStore_classV2_noTree.root";
+   ASSERT_EQ(gSystem->CopyFile("treeDataStore_classV2.root", filename, true), 0);
+
+   std::unique_ptr<TFile> file{TFile::Open(filename, "UPDATE")};
+   ASSERT_TRUE(file && !file->IsZombie());
+   ASSERT_TRUE(file->GetKey("RooTreeDataStore_data_data_title"));
+   file->Delete("RooTreeDataStore_data_data_title;*");
+
+   RooHelpers::HijackMessageStream hijack(RooFit::ERROR, RooFit::DataHandling);
+   std::unique_ptr<RooDataSet> data{file->Get<RooDataSet>("data")};
+   ASSERT_TRUE(data);
+   EXPECT_NE(hijack.str().find("the TTree with the data was not found"), std::string::npos) << hijack.str();
+   EXPECT_EQ(data->numEntries(), 0);
+
+   file.reset();
+   gSystem->Unlink(filename);
+}
+
+// The export to a TTree must contain the weights and the errors.
+TEST(RooDataSet, GetClonedTree)
+{
+   RooRealVar x("x", "x", 0, 10);
+   RooRealVar y("y", "y", -10, 10);
+   RooRealVar w("w", "w", 0, 10);
+   RooCategory c("c", "c", {{"A", 0}, {"B", 1}});
+
+   using namespace RooFit;
+
+   RooDataSet data("data", "my data-set", {x, y, c, w}, WeightVar(w), StoreError(x), StoreAsymError(y));
+   for (int i = 0; i < 5; ++i) {
+      x.setVal(i);
+      x.setError(0.1 * i);
+      y.setVal(i - 2);
+      y.setAsymError(-0.2 * i, 0.3 * i);
+      c.setIndex(i % 2);
+      data.add({x, y, c}, 1. + i);
+   }
+
+   std::unique_ptr<TTree> tree{data.GetClonedTree()};
+   ASSERT_TRUE(tree);
+   EXPECT_STREQ(tree->GetName(), "RooTreeDataStore_data_my_data_set");
+   ASSERT_EQ(tree->GetEntries(), 5);
+
+   double xVal = 0.;
+   double xErr = 0.;
+   double yVal = 0.;
+   double yErrLo = 0.;
+   double yErrHi = 0.;
+   double wVal = 0.;
+   int cIdx = 0;
+   tree->SetBranchAddress("x", &xVal);
+   tree->SetBranchAddress("x_err", &xErr);
+   tree->SetBranchAddress("y", &yVal);
+   tree->SetBranchAddress("y_aerr_lo", &yErrLo);
+   tree->SetBranchAddress("y_aerr_hi", &yErrHi);
+   tree->SetBranchAddress("w", &wVal);
+   tree->SetBranchAddress("c_idx", &cIdx);
+   for (int i = 0; i < 5; ++i) {
+      tree->GetEntry(i);
+      EXPECT_DOUBLE_EQ(xVal, i);
+      EXPECT_DOUBLE_EQ(xErr, 0.1 * i);
+      EXPECT_DOUBLE_EQ(yVal, i - 2);
+      EXPECT_DOUBLE_EQ(yErrLo, -0.2 * i);
+      EXPECT_DOUBLE_EQ(yErrHi, 0.3 * i);
+      EXPECT_DOUBLE_EQ(wVal, 1. + i);
+      EXPECT_EQ(cIdx, i % 2);
+   }
+   tree->ResetBranchAddresses();
+
+   // The dataset can be created again from the tree
+   RooDataSet imported("imported", "imported", {x, y, c, w}, Import(*tree), WeightVar(w), StoreError(x),
+                       StoreAsymError(y));
+   ASSERT_EQ(imported.numEntries(), 5);
+   for (int i = 0; i < 5; ++i) {
+      const RooArgSet &row = *imported.get(i);
+      auto &xRow = static_cast<RooRealVar &>(row["x"]);
+      auto &yRow = static_cast<RooRealVar &>(row["y"]);
+      EXPECT_DOUBLE_EQ(xRow.getVal(), i);
+      EXPECT_DOUBLE_EQ(xRow.getError(), 0.1 * i);
+      EXPECT_DOUBLE_EQ(yRow.getVal(), i - 2);
+      EXPECT_DOUBLE_EQ(yRow.getAsymErrorLo(), -0.2 * i);
+      EXPECT_DOUBLE_EQ(yRow.getAsymErrorHi(), 0.3 * i);
+      EXPECT_EQ(row.getCatIndex("c"), i % 2);
+      EXPECT_DOUBLE_EQ(imported.weight(), 1. + i);
+   }
+
+   // The tree must be independent of the dataset
+   tree.reset();
+   EXPECT_DOUBLE_EQ(data.get(3)->getRealValue("x"), 3.);
+}
+
+// ROOT I/O can't read back an object that is larger than 1 GB, so writing such a dataset is a fatal error.
+TEST(RooDataSet, WriteLargerThan1GB)
+{
+   if (sizeof(void *) < 8) {
+      GTEST_SKIP() << "Not enough address space for the 1 GB buffer that this test needs.";
+   }
+
+   RooRealVar x("x", "x", 0, 1000);
+   RooDataSet data("data", "data", x);
+   for (int i = 0; i < 1000; ++i) {
+      x.setVal(i);
+      data.add(x);
+   }
+
+   // Count the diagnostics instead of aborting on the fatal error
+   static int nFatal = 0;
+   static int nOther = 0;
+   ROOT::TestSupport::FilterDiagsRAII filter{[](int level, Bool_t, const char *location, const char *) {
+      if (level == kFatal && std::string(location) == "RooVectorDataStore::Streamer") {
+         ++nFatal;
+      } else if (level >= kWarning) {
+         ++nOther;
+      }
+   }};
+
+   // The dataset is small, but there is not enough space left for it in the buffer. Only the memory that is
+   // written to is actually used.
+   const Int_t limit = 0x3FFFFFFE;
+   TBufferFile buffer{TBuffer::kWrite, limit + 1024};
+
+   buffer.SetBufferOffset(limit - 64 * 1024);
+   buffer.WriteObjectAny(&data, RooDataSet::Class());
+   EXPECT_EQ(nFatal, 0);
+
+   buffer.ResetMap();
+   buffer.SetBufferOffset(limit - 4 * 1024);
+   buffer.WriteObjectAny(&data, RooDataSet::Class());
+   EXPECT_EQ(nFatal, 1);
+   EXPECT_EQ(nOther, 0);
 }
