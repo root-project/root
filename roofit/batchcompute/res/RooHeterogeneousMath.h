@@ -593,6 +593,32 @@ __roohost__ __roodevice__ inline STD::complex<double> evalCerf(double swt, doubl
    return (z.imag() > -4.0) ? (STD::exp(-u * u) * faddeeva_fast(z)) : evalCerfApprox(swt, u, c);
 }
 
+/// Log of the unnormalised Bukin shape. The two tails meet the core at half height.
+__roohost__ __roodevice__ inline double
+bukinExponent(double x, double peak, double width, double xi, double rhoL, double rhoR)
+{
+   const double ln2 = STD::log(2.);
+   const double z = (x - peak) / (width * STD::sqrt(2. * ln2));
+   const double r = STD::sqrt(1. + xi * xi);
+   const double shift = xi / r;
+   const double a = STD::asinh(xi);
+
+   if (z >= shift - 1. && z < shift + 1.) {
+      // log(1 + 2 xi (xi - r)) = -2 asinh(xi). Use the Gaussian limit
+      // only at zero, since the joins move even for very small asymmetries.
+      const double q = xi == 0. ? z : STD::log1p(2. * xi * r * z) / (2. * a);
+      return -ln2 * q * q;
+   }
+
+   const bool left = z < shift - 1.;
+   const double sign = left ? -1. : 1.;
+   const double join = shift + sign;
+   const double t = (z - join) / join;
+   const double scale = r + sign * xi;
+   const double ratio = xi == 0. ? 1. : xi / a;
+   return (left ? rhoL : rhoR) * t * t - ln2 * (1. + 2. * t * ratio / scale);
+}
+
 } // namespace RooHeterogeneousMath
 
 #endif
