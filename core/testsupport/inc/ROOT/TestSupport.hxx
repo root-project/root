@@ -175,6 +175,7 @@ public:
          std::remove(fPath.c_str());
    }
    std::string GetPath() const { return fPath; }
+   const char *GetPathAsCStr() const { return fPath.c_str(); }
 
    // Useful if you want to keep a test file after the test has finished running
    // for debugging purposes. Should only be used locally and never pushed.

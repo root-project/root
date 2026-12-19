@@ -5169,10 +5169,14 @@ char *TTreeFormula::PrintValue(Int_t mode, Int_t instance, const char *decform) 
             }
             if (expo) {
                // If there is an exponent we may be longer than planned.
-               // so let's trim off the excess precision!
+               // so let's trim off the excess precision, if possible.
                UInt_t declen = atoi(decform);
-               if (strlen(value)>declen) {
-                  UInt_t off = strlen(value)-declen;
+               // Only trim digits that exist between the buffer start and the
+               // exponent: with a column narrower than the exponent itself
+               // (e.g. "%2.2g" of 300 -> "3e+02"), `expo - off` would point
+               // before `value` and the copy below would write out of bounds.
+               if (strlen(value) >= declen && strlen(value)-declen <= (UInt_t)(expo - value)) {
+                  const UInt_t off = strlen(value)-declen;
                   char *start = expo - off;
                   UInt_t vlen = strlen(expo);
                   for(UInt_t z=0;z<=vlen;++z) {
