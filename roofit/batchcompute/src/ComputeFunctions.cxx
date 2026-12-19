@@ -189,43 +189,9 @@ __rooglobal__ void computeBukin(Batches &batches)
    Batch XI = batches.args[3];
    Batch R1 = batches.args[4];
    Batch R2 = batches.args[5];
-   const double r3 = log(2.0);
-   const double r6 = exp(-6.0);
-   const double r7 = 2 * sqrt(2 * log(2.0));
+   for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
+      batches.output[i] = RooHeterogeneousMath::bukinExponent(X[i], XP[i], SP[i], XI[i], R1[i], R2[i]);
 
-   for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-      const double r1 = XI[i] * fast_isqrt(XI[i] * XI[i] + 1);
-      const double r4 = 1 / fast_isqrt(XI[i] * XI[i] + 1);
-      const double hp = 1 / (SP[i] * r7);
-      const double x1 = XP[i] + 0.5 * SP[i] * r7 * (r1 - 1);
-      const double x2 = XP[i] + 0.5 * SP[i] * r7 * (r1 + 1);
-
-      double r5 = 1.0;
-      if (XI[i] > r6 || XI[i] < -r6)
-         r5 = XI[i] / fast_log(r4 + XI[i]);
-
-      double factor = 1;
-      double y = X[i] - x1;
-      double Yp = XP[i] - x1;
-      double yi = r4 - XI[i];
-      double rho = R1[i];
-      if (X[i] >= x2) {
-         factor = -1;
-         y = X[i] - x2;
-         Yp = XP[i] - x2;
-         yi = r4 + XI[i];
-         rho = R2[i];
-      }
-
-      batches.output[i] = rho * y * y / Yp / Yp - r3 + factor * 4 * r3 * y * hp * r5 * r4 / yi / yi;
-      if (X[i] >= x1 && X[i] < x2) {
-         batches.output[i] =
-            fast_log(1 + 4 * XI[i] * r4 * (X[i] - XP[i]) * hp) / fast_log(1 + 2 * XI[i] * (XI[i] - r4));
-         batches.output[i] *= -batches.output[i] * r3;
-      }
-      if (X[i] >= x1 && X[i] < x2 && XI[i] < r6 && XI[i] > -r6)
-         batches.output[i] = -4 * r3 * (X[i] - XP[i]) * (X[i] - XP[i]) * hp * hp;
-   }
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
       batches.output[i] = fast_exp(batches.output[i]);
 }

@@ -31,6 +31,7 @@ http://www.slac.stanford.edu/BFROOT/www/Organization/CollabMtgs/2003/detJuly2003
 #include "RooRealVar.h"
 #include "RooHelpers.h"
 #include "RooBatchCompute.h"
+#include "RooHeterogeneousMath.h"
 
 #include <cmath>
 
@@ -84,63 +85,8 @@ RooBukinPdf::RooBukinPdf(const RooBukinPdf& other, const char *name):
 
 double RooBukinPdf::evaluate() const
 {
-  const double consts = 2*sqrt(2*log(2.0));
-  double r1 = 0;
-  double r2 = 0;
-  double r3 = 0;
-  double r4 = 0;
-  double r5 = 0;
-  double hp = 0;
-  double x1 = 0;
-  double x2 = 0;
-  double fit_result = 0;
-
-  hp=sigp*consts;
-  r3=log(2.);
-  r4=sqrt(xi*xi+1);
-  r1=xi/r4;
-
-  if(std::abs(xi) > exp(-6.)){
-    r5=xi/log(r4+xi);
-  } else {
-     r5 = 1;
-  }
-
-  x1 = Xp + (hp / 2) * (r1-1);
-  x2 = Xp + (hp / 2) * (r1+1);
-
-  //--- Left Side
-  if(x < x1){
-    r2=rho1*(x-x1)*(x-x1)/(Xp-x1)/(Xp-x1)-r3 + 4 * r3 * (x-x1)/hp * r5 * r4/(r4-xi)/(r4-xi);
-  }
-
-
-  //--- Center
-  else if(x < x2) {
-    if(std::abs(xi) > exp(-6.)) {
-      r2=log(1 + 4 * xi * r4 * (x-Xp)/hp)/log(1+2*xi*(xi-r4));
-      r2=-r3*r2*r2;
-    }
-    else{
-      r2=-4*r3*(x-Xp)*(x-Xp)/hp/hp;
-    }
-  }
-
-
-  //--- Right Side
-  else {
-    r2=rho2*(x-x2)*(x-x2)/(Xp-x2)/(Xp-x2)-r3 - 4 * r3 * (x-x2)/hp * r5 * r4/(r4+xi)/(r4+xi);
-  }
-
-  if(std::abs(r2) > 100){
-    fit_result = 0;
-  }
-  else{
-    //---- Normalize the result
-    fit_result = exp(r2);
-  }
-
-  return fit_result;
+   const double exponent = RooHeterogeneousMath::bukinExponent(x, Xp, sigp, xi, rho1, rho2);
+   return std::abs(exponent) > 100. ? 0. : std::exp(exponent);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
