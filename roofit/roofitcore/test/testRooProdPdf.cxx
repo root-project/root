@@ -367,6 +367,36 @@ INSTANTIATE_TEST_SUITE_P(RooProdPdf, ManyFactorsGradientTest,
                          });
 #endif
 
+TEST(RooProdPdf, MultiRangeProductNormalization)
+{
+   RooWorkspace ws;
+   ws.factory("PROD::flat(Uniform({x[0,4]}), Uniform({y[0,4]}))");
+   ws.factory("PROD::linear(Polynomial(x, {1.0}), Polynomial(y, {1.0}))");
+   auto &x = *ws.var("x");
+   auto &y = *ws.var("y");
+   RooArgSet obs{x, y};
+   for (auto *var : {&x, &y}) {
+      var->setRange("low", 0., 1.);
+      var->setRange("high", 2., 4.);
+   }
+
+   auto &flat = *ws.pdf("flat");
+   auto &linear = *ws.pdf("linear");
+   flat.setNormRange("low,high");
+   linear.setNormRange("low,high");
+
+   // Sum the integrals over the two squares, not the product of the marginal sums.
+   // The integral of 1 + x is 1.5 on [0, 1] and 8 on [2, 4].
+   constexpr double area = 1. * 1. + 2. * 2.;
+   constexpr double norm = 1.5 * 1.5 + 8. * 8.;
+   for (double offset : {0., 2.}) {
+      x.setVal(offset + 0.25);
+      y.setVal(offset + 0.75);
+      EXPECT_DOUBLE_EQ(flat.getVal(obs), 1. / area);
+      EXPECT_DOUBLE_EQ(linear.getVal(obs), (1. + x.getVal()) * (1. + y.getVal()) / norm);
+   }
+}
+
 /// This test covers a potential problem with the custom normalization ranges
 /// of PDFs: the value of a RooProdPdf should not depend on the normalization
 /// ranges of its clients. TODO: this is still a problem! It needs to be fixed,
