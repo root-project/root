@@ -1073,7 +1073,7 @@ std::string codegenIntegralImpl(RooHistFunc &arg, int code, const char *, Codege
 
 std::string codegenIntegralImpl(RooHistPdf &arg, int code, const char *, CodegenContext &)
 {
-   return rooHistIntegralTranslateImpl(code, arg, arg.dataHist(), arg.variables(), false);
+   return rooHistIntegralTranslateImpl(code, arg, arg.dataHist(), arg.variables(), arg.haveUnitNorm());
 }
 
 std::string codegenIntegralImpl(RooLandau &arg, int, const char *rangeName, CodegenContext &ctx)
