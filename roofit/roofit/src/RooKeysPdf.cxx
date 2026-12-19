@@ -267,60 +267,31 @@ void RooKeysPdf::LoadDataSet( RooDataSet& data) {
   // does not contribute any more. That way, we can limit how many bins of the
   // binned approximation in _lookupTable we have to touch when filling it.
   for (Int_t i=0;i<_nPoints+1;++i) _lookupTable[i] = 0.;
-  for(Int_t j=0;j<_nEvents;++j) {
-      const double xlo = std::min(_hi,
-         std::max(_lo, _dataPts[j] - _nSigma * _weights[j]));
-      const double xhi = std::max(_lo,
-         std::min(_hi, _dataPts[j] + _nSigma * _weights[j]));
-      if (xlo >= xhi) continue;
-      const double chi2incr = _binWidth / _weights[j] / std::sqrt(2.);
-      const double weightratio = _dataWgts[j] / _weights[j];
-      const Int_t binlo = static_cast<Int_t>(std::floor((xlo - _lo) / _binWidth));
-      const Int_t binhi = static_cast<Int_t>(_nPoints - std::floor((_hi - xhi) / _binWidth));
-      const double x = (double(_nPoints - binlo) * _lo +
-         double(binlo) * _hi) / double(_nPoints);
-      double chi = (x - _dataPts[j]) / _weights[j] / std::sqrt(2.);
-      for (Int_t k = binlo; k <= binhi; ++k, chi += chi2incr) {
-     _lookupTable[k] += weightratio * std::exp(- chi * chi);
+  auto addKernels = [&](auto centerFn, double sign) {
+      for (Int_t j = 0; j < _nEvents; ++j) {
+          const double center = centerFn(j);
+          const double xlo = std::min(_hi,
+             std::max(_lo, center - _nSigma * _weights[j]));
+          const double xhi = std::max(_lo,
+             std::min(_hi, center + _nSigma * _weights[j]));
+          if (xlo >= xhi) continue;
+          const double chi2incr = _binWidth / _weights[j] / std::sqrt(2.);
+          const double weightratio = sign * _dataWgts[j] / _weights[j];
+          const Int_t binlo = static_cast<Int_t>(std::floor((xlo - _lo) / _binWidth));
+          const Int_t binhi = static_cast<Int_t>(_nPoints - std::floor((_hi - xhi) / _binWidth));
+          const double x = _lo + binlo * _binWidth;
+          double chi = (x - center) / _weights[j] / std::sqrt(2.);
+          for (Int_t k = binlo; k <= binhi; ++k, chi += chi2incr) {
+             _lookupTable[k] += weightratio * std::exp(- chi * chi);
+          }
       }
-  }
+  };
+  addKernels([&](Int_t j) { return _dataPts[j]; }, 1.);
   if (_asymLeft) {
-      for(Int_t j=0;j<_nEvents;++j) {
-     const double xlo = std::min(_hi,
-        std::max(_lo, 2. * _lo - _dataPts[j] + _nSigma * _weights[j]));
-     const double xhi = std::max(_lo,
-        std::min(_hi, 2. * _lo - _dataPts[j] - _nSigma * _weights[j]));
-     if (xlo >= xhi) continue;
-     const double chi2incr = _binWidth / _weights[j] / std::sqrt(2.);
-     const double weightratio = _dataWgts[j] / _weights[j];
-     const Int_t binlo = static_cast<Int_t>(std::floor((xlo - _lo) / _binWidth));
-     const Int_t binhi = static_cast<Int_t>(_nPoints - std::floor((_hi - xhi) / _binWidth));
-     const double x = (double(_nPoints - binlo) * _lo +
-        double(binlo) * _hi) / double(_nPoints);
-     double chi = (x - (2. * _lo - _dataPts[j])) / _weights[j] / std::sqrt(2.);
-     for (Int_t k = binlo; k <= binhi; ++k, chi += chi2incr) {
-         _lookupTable[k] -= weightratio * std::exp(- chi * chi);
-     }
-      }
+      addKernels([&](Int_t j) { return 2. * _lo - _dataPts[j]; }, -1.);
   }
   if (_asymRight) {
-      for(Int_t j=0;j<_nEvents;++j) {
-     const double xlo = std::min(_hi,
-        std::max(_lo, 2. * _hi - _dataPts[j] + _nSigma * _weights[j]));
-     const double xhi = std::max(_lo,
-        std::min(_hi, 2. * _hi - _dataPts[j] - _nSigma * _weights[j]));
-     if (xlo >= xhi) continue;
-     const double chi2incr = _binWidth / _weights[j] / std::sqrt(2.);
-     const double weightratio = _dataWgts[j] / _weights[j];
-     const Int_t binlo = static_cast<Int_t>(std::floor((xlo - _lo) / _binWidth));
-     const Int_t binhi = static_cast<Int_t>(_nPoints - std::floor((_hi - xhi) / _binWidth));
-     const double x = (double(_nPoints - binlo) * _lo +
-        double(binlo) * _hi) / double(_nPoints);
-     double chi = (x - (2. * _hi - _dataPts[j])) / _weights[j] / std::sqrt(2.);
-     for (Int_t k = binlo; k <= binhi; ++k, chi += chi2incr) {
-         _lookupTable[k] -= weightratio * std::exp(- chi * chi);
-     }
-      }
+      addKernels([&](Int_t j) { return 2. * _hi - _dataPts[j]; }, -1.);
   }
   static const double sqrt2pi(std::sqrt(2*TMath::Pi()));
   for (Int_t i=0;i<_nPoints+1;++i)
