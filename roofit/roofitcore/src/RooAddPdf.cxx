@@ -1068,10 +1068,11 @@ RooAddPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileCo
    // all observables (x, y) and the normSet doesn't contain the conditional
    // observables (so it only contains x in this example).
 
-   // If the _refCoefNorm is empty or it's equal to normSet anyway, this is not
-   // a conditional pdf and we don't need to do any transformation.
-   if (_refCoefNorm.empty() || normSet.equals(_refCoefNorm)) {
-      ctx.compileServers(*newArg, normSet);
+   // Like getNormAndCache(), use the coefficient reference set when no
+   // normalisation is requested. Conditioning on every observable would
+   // instead divide the joint density by itself.
+   if (normSet.empty() || _refCoefNorm.empty() || normSet.equals(_refCoefNorm)) {
+      ctx.compileServers(*newArg, normSet.empty() ? _refCoefNorm : normSet);
       return newArg;
    }
 
