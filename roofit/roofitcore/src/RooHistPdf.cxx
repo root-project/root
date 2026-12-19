@@ -239,7 +239,7 @@ void RooHistPdf::doEval(RooFit::EvalContext &ctx) const
    }
 
    auto xVals = ctx.at(_pdfObsList[0]);
-   _dataHist->weights(output.data(), xVals, _intOrder, true, _cdfBoundaries);
+   _dataHist->weights(output.data(), xVals, _intOrder, !_unitNorm, _cdfBoundaries);
    for (auto &ret : output) {
       ret = std::max(ret, 0.0);
    }
@@ -443,7 +443,7 @@ Int_t RooHistPdf::getAnalyticalIntegral(RooArgSet& allVars, RooArgSet& analVars,
 
 double RooHistPdf::analyticalIntegral(Int_t code, const char* rangeName) const
 {
-    return analyticalIntegral(code, rangeName, _histObsList, _pdfObsList, *_dataHist, false);
+   return analyticalIntegral(code, rangeName, _histObsList, _pdfObsList, *_dataHist, _unitNorm);
 }
 
 
