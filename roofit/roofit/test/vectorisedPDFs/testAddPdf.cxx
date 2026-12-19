@@ -141,7 +141,7 @@ FIT_TEST_BATCH(TestGaussPlusGaussPlusExp_MP, DISABLED_Batch) // Fitted yield rat
 FIT_TEST_BATCH_CONVERGES(TestGaussPlusGaussPlusExp_MP, BatchConverges)
 #endif // !defined(_MSC_VER)
 
-TEST(RooAddPdf, ReferenceNormalisation)
+TEST(RooAddPdf, ReferenceAndConditionalNormalisation)
 {
    RooRealVar x{"x", "x", -5., 5.};
    RooRealVar y{"y", "y", -5., 5.};
@@ -161,6 +161,7 @@ TEST(RooAddPdf, ReferenceNormalisation)
 
    RooDataSet data{"data", "data", xy};
    std::vector<double> joint;
+   std::vector<double> conditional;
    for (double value : {-1., 0., 2.}) {
       x.setVal(value);
       y.setVal(1. - value);
@@ -168,12 +169,16 @@ TEST(RooAddPdf, ReferenceNormalisation)
       const double w1 = fraction.getVal() * y1.getVal(normY);
       const double w2 = (1. - fraction.getVal()) * y2.getVal(normY);
       joint.push_back(w1 * x1.getVal(normX) + w2 * x2.getVal(normX));
+      conditional.push_back(joint.back() / (w1 + w2));
       EXPECT_NEAR(model.getVal(), joint.back(), 1.e-12);
    }
 
    const auto raw = getValues(model, data, &empty);
+   const auto givenY = getValues(model, data, &normX);
    ASSERT_EQ(raw.size(), joint.size());
+   ASSERT_EQ(givenY.size(), conditional.size());
    for (std::size_t i = 0; i < raw.size(); ++i) {
       EXPECT_NEAR(raw[i], joint[i], 1.e-12);
+      EXPECT_NEAR(givenY[i], conditional[i], 1.e-12);
    }
 }
