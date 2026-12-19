@@ -278,21 +278,24 @@ TEST(RNTupleEvolution, ArrayAsRVec)
    FileRaii fileGuard("test_ntuple_evolution_array_as_rvec.root");
    {
       auto model = ROOT::RNTupleModel::Create();
-      auto a = model->MakeField<std::array<int, 2>>("a");
+      auto a = model->MakeField<std::array<std::array<int, 2>, 1>>("a");
       auto writer = ROOT::RNTupleWriter::Recreate(std::move(model), "ntpl", fileGuard.GetPath());
 
-      *a = {1, 2};
+      *a = {{1, 2}};
       writer->Fill();
    }
 
    auto reader = RNTupleReader::Open("ntpl", fileGuard.GetPath());
 
-   auto a = reader->GetView<ROOT::RVec<short>>("a");
+   auto a = reader->GetView<std::array<ROOT::RVec<short>, 1>>("a");
    const auto &f = a.GetField(); // necessary to silence clang warning
-   EXPECT_EQ(typeid(f), typeid(ROOT::RArrayAsRVecField));
-   EXPECT_EQ(2u, a(0).size());
-   EXPECT_EQ(1, a(0)[0]);
-   EXPECT_EQ(2, a(0)[1]);
+   EXPECT_NE(nullptr, dynamic_cast<const ROOT::RArrayField *>(&f));
+   EXPECT_EQ(typeid(*f.GetConstSubfields()[0]), typeid(ROOT::RArrayAsRVecField));
+   EXPECT_EQ(&f, f.GetConstSubfields()[0]->GetParent());
+   EXPECT_EQ(1u, a(0).size());
+   EXPECT_EQ(2u, a(0)[0].size());
+   EXPECT_EQ(1, a(0)[0][0]);
+   EXPECT_EQ(2, a(0)[0][1]);
 }
 
 TEST(RNTupleEvolution, ArrayAsVector)
