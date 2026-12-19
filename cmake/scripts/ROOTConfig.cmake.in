@@ -112,7 +112,7 @@ endif()
 # recorded in the exported targets, and the linker must find libtbb by other means,
 # e.g. a default library directory or RPATH.
 set(_root_tbb_from_config @ROOT_TBB_FROM_CONFIG@)
-if(ROOT_imt_FOUND AND NOT ROOT_builtin_tbb_FOUND AND _root_tbb_from_config)
+if(ROOT_imt_FOUND AND NOT ROOT_builtin_tbb_FOUND AND _root_tbb_from_config AND NOT TARGET TBB::tbb)
   find_package(TBB CONFIG)
 endif()
 unset(_root_tbb_from_config)
