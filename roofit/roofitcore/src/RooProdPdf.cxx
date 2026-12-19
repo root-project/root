@@ -888,9 +888,7 @@ void RooProdPdf::rearrangeProduct(RooProdPdf::CacheElem& cache) const
 
     RooAbsReal *part = static_cast<RooAbsReal*>(cache._partList.at(i));
     RooAbsReal *num = static_cast<RooAbsReal*>(cache._numList.at(i));
-    RooAbsReal *den = static_cast<RooAbsReal*>(cache._denList.at(i));
-    i++;
-
+    RooAbsReal *den = static_cast<RooAbsReal *>(cache._denList.at(i));
 
     RooFormulaVar* ratio(nullptr) ;
     RooArgSet origNumTerm ;
