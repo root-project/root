@@ -271,11 +271,8 @@ ROOT::RFieldBase::CreateObject<void>() const
 
 thread_local std::shared_ptr<ROOT::Internal::RStringPool> ROOT::RFieldBase::fgSharedStringPool;
 
-ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure,
-                             bool isSimple)
-   : fStructure(structure),
-     fIsSimple(isSimple),
-     fTraits(isSimple ? kTraitMappable : 0)
+ROOT::RFieldBase::RFieldBase(std::string_view name, std::string_view type, bool isSimple)
+   : fIsSimple(isSimple), fTraits(isSimple ? kTraitMappable : 0)
 {
    ROOT::Internal::EnsureValidNameForRNTuple(name, "Field");
    fStringPool = fgSharedStringPool ? fgSharedStringPool : std::make_shared<Internal::RStringPool>();
@@ -752,7 +749,7 @@ void ROOT::RFieldBase::Attach(std::unique_ptr<ROOT::RFieldBase> child, std::stri
    }
 
    child->fParent = this;
-   fSubfields.emplace_back(std::move(child));
+   AddSubfield(std::move(child));
 }
 
 ROOT::NTupleSize_t ROOT::RFieldBase::EntryToColumnElementIndex(ROOT::NTupleSize_t globalIndex) const
@@ -772,9 +769,9 @@ ROOT::NTupleSize_t ROOT::RFieldBase::EntryToColumnElementIndex(ROOT::NTupleSize_
 std::vector<ROOT::RFieldBase *> ROOT::RFieldBase::GetMutableSubfields()
 {
    std::vector<RFieldBase *> result;
-   result.reserve(fSubfields.size());
-   for (const auto &f : fSubfields) {
-      result.emplace_back(f.get());
+   result.reserve(GetNSubfields());
+   for (std::size_t i = 0; i < GetNSubfields(); ++i) {
+      result.emplace_back(GetSubfieldAt(i));
    }
    return result;
 }
@@ -782,9 +779,9 @@ std::vector<ROOT::RFieldBase *> ROOT::RFieldBase::GetMutableSubfields()
 std::vector<const ROOT::RFieldBase *> ROOT::RFieldBase::GetConstSubfields() const
 {
    std::vector<const RFieldBase *> result;
-   result.reserve(fSubfields.size());
-   for (const auto &f : fSubfields) {
-      result.emplace_back(f.get());
+   result.reserve(GetNSubfields());
+   for (std::size_t i = 0; i < GetNSubfields(); ++i) {
+      result.emplace_back(GetSubfieldAt(i));
    }
    return result;
 }
@@ -877,7 +874,7 @@ std::size_t ROOT::RFieldBase::ReadBulk(const RBulkSpec &bulkSpec)
 
 ROOT::RFieldBase::RSchemaIterator ROOT::RFieldBase::begin()
 {
-   return fSubfields.empty() ? RSchemaIterator(this, -1) : RSchemaIterator(fSubfields[0].get(), 0);
+   return (GetNSubfields() == 0) ? RSchemaIterator(this, -1) : RSchemaIterator(GetSubfieldAt(0), 0);
 }
 
 ROOT::RFieldBase::RSchemaIterator ROOT::RFieldBase::end()
@@ -887,7 +884,7 @@ ROOT::RFieldBase::RSchemaIterator ROOT::RFieldBase::end()
 
 ROOT::RFieldBase::RConstSchemaIterator ROOT::RFieldBase::begin() const
 {
-   return fSubfields.empty() ? RConstSchemaIterator(this, -1) : RConstSchemaIterator(fSubfields[0].get(), 0);
+   return (GetNSubfields() == 0) ? RConstSchemaIterator(this, -1) : RConstSchemaIterator(GetSubfieldAt(0), 0);
 }
 
 ROOT::RFieldBase::RConstSchemaIterator ROOT::RFieldBase::end() const
@@ -897,7 +894,7 @@ ROOT::RFieldBase::RConstSchemaIterator ROOT::RFieldBase::end() const
 
 ROOT::RFieldBase::RConstSchemaIterator ROOT::RFieldBase::cbegin() const
 {
-   return fSubfields.empty() ? RConstSchemaIterator(this, -1) : RConstSchemaIterator(fSubfields[0].get(), 0);
+   return (GetNSubfields() == 0) ? RConstSchemaIterator(this, -1) : RConstSchemaIterator(GetSubfieldAt(0), 0);
 }
 
 ROOT::RFieldBase::RConstSchemaIterator ROOT::RFieldBase::cend() const
@@ -1063,8 +1060,8 @@ void ROOT::RFieldBase::ConnectPageSink(ROOT::Internal::RPageSink &pageSink, ROOT
 void ROOT::RFieldBase::ConnectPageSource(ROOT::Internal::RPageSource &pageSource)
 {
    if (dynamic_cast<ROOT::RFieldZero *>(this)) {
-      for (auto &f : fSubfields)
-         f->ConnectPageSource(pageSource);
+      for (std::size_t i = 0; i < GetNSubfields(); ++i)
+         GetSubfieldAt(i)->ConnectPageSource(pageSource);
       return;
    }
 
@@ -1096,11 +1093,12 @@ void ROOT::RFieldBase::ConnectPageSource(ROOT::Internal::RPageSource &pageSource
          itr = itr->GetParent();
       }
       if (typeid(*itr) == typeid(RFieldZero) && static_cast<const RFieldZero *>(itr)->GetAllowFieldSubstitutions()) {
-         for (auto &f : fParent->fSubfields) {
-            if (f.get() != this)
+         for (std::size_t i = 0; i < fParent->GetNSubfields(); ++i) {
+            if (fParent->GetSubfieldAt(i) != this)
                continue;
 
-            f = std::move(substitute);
+            auto f = substitute.get();
+            fParent->SetSubfieldAt(i, std::move(substitute));
             f->ConnectPageSource(pageSource);
             return;
          }
@@ -1115,7 +1113,8 @@ void ROOT::RFieldBase::ConnectPageSource(ROOT::Internal::RPageSource &pageSource
       ReconcileOnDiskField(descGuard.GetConstRef());
    }
 
-   for (auto &f : fSubfields) {
+   for (std::size_t i = 0; i < GetNSubfields(); ++i) {
+      auto f = GetSubfieldAt(i);
       if (f->GetOnDiskId() == ROOT::kInvalidDescriptorId) {
          f->SetOnDiskId(pageSource.GetSharedDescriptorGuard()->FindFieldId(f->GetFieldName(), GetOnDiskId()));
       }
@@ -1226,4 +1225,34 @@ std::uint32_t ROOT::RFieldBase::CompareOnDiskField(const RFieldDescriptor &field
 void ROOT::RFieldBase::AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const
 {
    visitor.VisitField(*this);
+}
+
+std::size_t ROOT::RUnaryField::GetNSubfields() const
+{
+   R__ASSERT(fSubfield);
+   return 1;
+}
+
+void ROOT::RUnaryField::AddSubfield(std::unique_ptr<RFieldBase> child)
+{
+   R__ASSERT(!fSubfield);
+   fSubfield = std::move(child);
+}
+
+void ROOT::RUnaryField::SetSubfieldAt(std::size_t idx, std::unique_ptr<RFieldBase> child)
+{
+   R__ASSERT(idx == 0 && fSubfield);
+   fSubfield = std::move(child);
+}
+
+ROOT::RFieldBase *ROOT::RUnaryField::GetSubfieldAt(std::size_t idx)
+{
+   R__ASSERT(idx == 0 && fSubfield);
+   return fSubfield.get();
+}
+
+const ROOT::RFieldBase *ROOT::RUnaryField::GetSubfieldAt(std::size_t idx) const
+{
+   R__ASSERT(idx == 0 && fSubfield);
+   return fSubfield.get();
 }

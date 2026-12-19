@@ -270,8 +270,9 @@ private:
    /// When the columns are connected to a page source or page sink, the field represents a field id in the
    /// corresponding RNTuple descriptor. This on-disk ID is set when conneting to a page sink or source.
    ROOT::DescriptorId_t fOnDiskId = ROOT::kInvalidDescriptorId;
-   /// The role of this field in the data model structure
-   ROOT::ENTupleStructure fStructure = ROOT::ENTupleStructure::kUnknown;
+   /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
+   /// for classes with dictionaries.
+   std::uint32_t fOnDiskTypeChecksum = 0;
    /// A field qualifies as simple if it is mappable (which implies it has a single principal column),
    /// and it is not an artificial field
    bool fIsSimple = false;
@@ -314,8 +315,8 @@ private:
    {
       fIsSimple = false;
       fIsArtificial = true;
-      for (auto &field : fSubfields) {
-         field->SetArtificial();
+      for (std::size_t i = 0; i < GetNSubfields(); ++i) {
+         GetSubfieldAt(i)->SetArtificial();
       }
    }
 
@@ -338,8 +339,6 @@ protected:
       kDiffNRepetitions = 0x10
    };
 
-   /// Collections and classes own subfields
-   std::vector<std::unique_ptr<RFieldBase>> fSubfields;
    /// Subfields point to their mother field
    RFieldBase *fParent = nullptr;
    /// All fields that have columns have a distinct main column. E.g., for simple fields (`float`, `int`, ...), the
@@ -358,9 +357,6 @@ protected:
    std::vector<std::reference_wrapper<const ColumnRepresentation_t>> fColumnRepresentatives;
    /// C++ type version cached from the descriptor after a call to ConnectPageSource()
    std::uint32_t fOnDiskTypeVersion = kInvalidTypeVersion;
-   /// TClass checksum cached from the descriptor after a call to ConnectPageSource(). Only set
-   /// for classes with dictionaries.
-   std::uint32_t fOnDiskTypeChecksum = 0;
    /// Properties of the type that allow for optimizations of collections of that type
    std::uint32_t fTraits = 0;
 
@@ -557,6 +553,19 @@ protected:
    /// Add a new subfield to the list of nested fields. Throws an exception if childName is non-empty and the passed
    /// field has a different name.
    void Attach(std::unique_ptr<RFieldBase> child, std::string_view expectedChildName = "");
+   virtual std::size_t GetNSubfields() const { return 0; }
+   virtual void SetSubfieldAt(std::size_t /* idx */, std::unique_ptr<RFieldBase> /* child */) { R__ASSERT(false); }
+   virtual void AddSubfield(std::unique_ptr<RFieldBase> /* child */) { R__ASSERT(false); }
+   virtual RFieldBase *GetSubfieldAt(std::size_t /* idx */)
+   {
+      R__ASSERT(false);
+      return nullptr;
+   }
+   virtual const RFieldBase *GetSubfieldAt(std::size_t /* idx */) const
+   {
+      R__ASSERT(false);
+      return nullptr;
+   }
 
    /// Called by ConnectPageSource() before connecting; derived classes may override this as appropriate, e.g.
    /// for the application of I/O rules. In the process, the field at hand or its subfields may be marked as
@@ -618,7 +627,7 @@ public:
 
    /// The constructor creates the underlying column objects and connects them to either a sink or a source.
    /// If `isSimple` is `true`, the trait `kTraitMappable` is automatically set on construction.
-   RFieldBase(std::string_view name, std::string_view type, ROOT::ENTupleStructure structure, bool isSimple);
+   RFieldBase(std::string_view name, std::string_view type, bool isSimple);
    RFieldBase(const RFieldBase &) = delete;
    RFieldBase(RFieldBase &&) = default;
    RFieldBase &operator=(const RFieldBase &) = delete;
@@ -679,13 +688,13 @@ public:
 
    /// Fixed-size arrays return a non-zero value (the array length)
    virtual std::size_t GetNRepetitions() const { return 0; }
+   virtual ROOT::ENTupleStructure GetStructure() const { return ROOT::ENTupleStructure::kPlain; }
 
    const std::string &GetFieldName() const { return *fFieldName; }
    /// Returns the field name and parent field names separated by dots (`grandparent.parent.child`)
    std::string GetQualifiedFieldName() const;
    const std::string &GetTypeName() const { return *fTypeName; }
    const std::string &GetTypeAlias() const { return *fTypeAlias; }
-   ROOT::ENTupleStructure GetStructure() const { return fStructure; }
    const RFieldBase *GetParent() const { return fParent; }
    std::vector<RFieldBase *> GetMutableSubfields();
    std::vector<const RFieldBase *> GetConstSubfields() const;
@@ -731,6 +740,37 @@ public:
    virtual void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const;
 }; // class RFieldBase
 
+/// Base class for fields with exactly one subfield (such as enum, atomic, collections). We don't support/expect an
+/// empty fSubfield because all descendants set the subfield in their constructor.
+class RUnaryField : public RFieldBase {
+protected:
+   std::unique_ptr<RFieldBase> fSubfield;
+
+   std::size_t GetNSubfields() const final;
+   void AddSubfield(std::unique_ptr<RFieldBase> child) final;
+   void SetSubfieldAt(std::size_t idx, std::unique_ptr<RFieldBase> child);
+   RFieldBase *GetSubfieldAt(std::size_t idx) final;
+   const RFieldBase *GetSubfieldAt(std::size_t idx) const final;
+
+   RUnaryField(std::string_view name, std::string_view type) : RFieldBase(name, type, false /* isSimple */) {}
+};
+
+/// Base class for fields with a variable number of subfields (0..n), such as record and class.
+/// Note that the RSoAField descendant, in princple, could inherit from RUnaryField, but due to the RRuleField middle
+/// class ends up inheriting from RNAryField, a minor inefficiency.
+class RNAryField : public RFieldBase {
+protected:
+   std::vector<std::unique_ptr<RFieldBase>> fSubfields;
+
+   std::size_t GetNSubfields() const final { return fSubfields.size(); }
+   void AddSubfield(std::unique_ptr<RFieldBase> child) final { fSubfields.emplace_back(std::move(child)); }
+   void SetSubfieldAt(std::size_t idx, std::unique_ptr<RFieldBase> child) { fSubfields.at(idx) = std::move(child); }
+   RFieldBase *GetSubfieldAt(std::size_t idx) final { return fSubfields.at(idx).get(); };
+   const RFieldBase *GetSubfieldAt(std::size_t idx) const final { return fSubfields.at(idx).get(); }
+
+   RNAryField(std::string_view name, std::string_view type) : RFieldBase(name, type, false /* isSimple */) {}
+};
+
 /// Iterates over the subtree of fields in depth-first search order
 template <bool IsConstT>
 class RFieldBase::RSchemaIteratorTemplate {
@@ -761,13 +801,13 @@ public:
    void Advance()
    {
       auto itr = fStack.rbegin();
-      if (!itr->fFieldPtr->fSubfields.empty()) {
-         fStack.emplace_back(Position(itr->fFieldPtr->fSubfields[0].get(), 0));
+      if (itr->fFieldPtr->GetNSubfields() > 0) {
+         fStack.emplace_back(Position(itr->fFieldPtr->GetSubfieldAt(0), 0));
          return;
       }
 
       unsigned int nextIdxInParent = ++(itr->fIdxInParent);
-      while (nextIdxInParent >= itr->fFieldPtr->fParent->fSubfields.size()) {
+      while (nextIdxInParent >= itr->fFieldPtr->fParent->GetNSubfields()) {
          if (fStack.size() == 1) {
             itr->fFieldPtr = itr->fFieldPtr->fParent;
             itr->fIdxInParent = -1;
@@ -777,7 +817,7 @@ public:
          itr = fStack.rbegin();
          nextIdxInParent = ++(itr->fIdxInParent);
       }
-      itr->fFieldPtr = itr->fFieldPtr->fParent->fSubfields[nextIdxInParent].get();
+      itr->fFieldPtr = itr->fFieldPtr->fParent->GetSubfieldAt(nextIdxInParent);
    }
 
    iterator operator++(int) /* postfix */
