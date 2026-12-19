@@ -98,14 +98,12 @@ void REveCompound::SetMainTransparency(Char_t t)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Call base-class implementation.
 /// If compound is open and compound of the new element is not set,
 /// the el's compound is set to this.
 /// You might also want to call RecheckImpliedSelections().
 
-void REveCompound::AddElement(REveElement* el)
+void REveCompound::OnAddElement(REveElement *el)
 {
-   REveElement::AddElement(el);
    if (IsCompoundOpen() && el->GetCompound() == nullptr)
       el->SetCompound(this);
 }
@@ -113,25 +111,25 @@ void REveCompound::AddElement(REveElement* el)
 ////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy el, call base-class version.
 
-void REveCompound::RemoveElementLocal(REveElement* el)
+void REveCompound::OnRemoveElement(REveElement *el)
 {
    if (el->GetCompound() == this)
       el->SetCompound(nullptr);
 
-   REveElement::RemoveElementLocal(el);
+   REveElement::OnRemoveElement(el);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy children, call base-class version.
 
-void REveCompound::RemoveElementsLocal()
+void REveCompound::OnRemoveElements()
 {
    for (auto &c: fChildren) {
       if (c->GetCompound() == this)
          c->SetCompound(nullptr);
    }
 
-   REveElement::RemoveElementsLocal();
+   REveElement::OnRemoveElements();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

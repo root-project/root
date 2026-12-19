@@ -16,8 +16,9 @@
 
 #include "TClass.h"
 
-#include <vector>
 #include <memory>
+#include <set>
+#include <vector>
 
 namespace ROOT {
 namespace Experimental {
@@ -33,10 +34,13 @@ class REveManager;
 class REveScene : public REveElement
 {
    friend class REveManager;
+   friend class REveSceneList;
 
 private:
    REveScene(const REveScene &) = delete;
    REveScene &operator=(const REveScene &) = delete;
+
+   void StampAddedIn(REveScene *world);
 
 protected:
    struct SceneCommand
@@ -68,6 +72,7 @@ protected:
    // So this has to be done right on both sides (on eve element and here).
    // I might need a set, so i can easily check if parent is in the removed / added list already.
    std::vector<ElementId_t> fRemovedElements; ///<!
+   std::set<ElementId_t> fOrderChanged;       ///<! Mothers with a child inserted at a position, see InsertElement().
 
    std::vector<std::unique_ptr<REveClient>> fSubscribers; ///<!
 
@@ -99,6 +104,7 @@ public:
    void BeginAcceptingChanges();
    void SceneElementChanged(REveElement *element);
    void SceneElementRemoved(REveElement *element);
+   void SceneChildOrderChanged(ElementId_t motherId);
    void EndAcceptingChanges();
 
    void StreamElements();
@@ -115,6 +121,7 @@ public:
    const std::vector<char> &GetOutputBinary() const { return fOutputBinary; }
 
    Bool_t HasSubscribers() const { return !fSubscribers.empty(); }
+   bool HasSubscriber(unsigned int id) const;
    void AddSubscriber(std::unique_ptr<REveClient> &&sub);
    void RemoveSubscriber(unsigned int);
 
@@ -139,7 +146,13 @@ private:
    REveSceneList(const REveSceneList &) = delete;
    REveSceneList &operator=(const REveSceneList &) = delete;
 
+   std::vector<ElementId_t> fAddedScenes; ///<! Scenes added in this change cycle, see AnnounceAddedScenes().
+
 protected:
+   void OnAddElement(REveElement *el) override;
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveSceneList(const std::string &n = "REveSceneList", const std::string &t = "");
    ~REveSceneList() override {}
@@ -149,6 +162,8 @@ public:
    void BeginAcceptingChanges();
    void EndAcceptingChanges();
    bool AnyChanges() const;
+
+   std::vector<REveScene *> AnnounceAddedScenes(REveScene *world);
 };
 
 } // namespace Experimental

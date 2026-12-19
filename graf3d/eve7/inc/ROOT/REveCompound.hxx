@@ -35,6 +35,10 @@ protected:
    Bool_t  fDoColor{kFALSE};
    Bool_t  fDoTransparency{kFALSE};
 
+   void OnAddElement(REveElement *el) override;
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveCompound(const std::string& n = "REveCompound", const std::string& t = "",
                 Bool_t doColor = kTRUE, Bool_t doTransparency = kFALSE);
@@ -46,10 +50,6 @@ public:
 
    void SetMainColor(Color_t color) override;
    void SetMainTransparency(Char_t t) override;
-
-   void AddElement(REveElement *el) override;
-   void RemoveElementLocal(REveElement *el) override;
-   void RemoveElementsLocal() override;
 
    void FillImpliedSelectedSet(Set_t &impSelSet, const std::set<int>&) override;
 

@@ -37,7 +37,7 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          this.global_highlight_id = null;
 
          this.EChangeBits = { "kCBCoreJson": 1, "kCBTrans": 2, "kCBObjProps": 4, "kCBVisibility": 8,  "kCBAdded": 16,
-                              "kCBRenderEntries": 32 };
+                              "kCBRenderEntries": 32, "kCBSwap": 64 };
 
          this.controllers = [];
          this.gl_controllers = [];
@@ -402,7 +402,22 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             if (elem.render_data)
                ElementMaker.forRenderData(elem.render_data).release(elem.render_data);
             delete this.map[elId];
+            // Descendants still here go too: the server reports a removed
+            // scene alone, its contents came in the scene's own stream.
+            this.dropDescendants(elem);
          }
+      }
+
+      /** Remove the descendants of `elem` from the element map and release their render data */
+      dropDescendants(elem)
+      {
+         for (let c of elem.childs || []) {
+            this.dropDescendants(c);
+            if (c.render_data)
+               ElementMaker.forRenderData(c.render_data).release(c.render_data);
+            delete this.map[c.fElementId];
+         }
+         elem.childs = [];
       }
 
       recursiveDestroy(el) {
@@ -540,6 +555,15 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             this.callSceneElementChange(scene, em);
          }
 
+         // Container rays, after the additions and removals: "order" sorts the children as the server has them
+         for (let ray of header.containerRays || []) {
+            let mother = this.map[ray.mother];
+            if (ray.op !== "order" || !mother?.childs) continue;
+            let pos = new Map(ray.ids.map((id, i) => [id, i]));
+            let at = c => pos.get(c.fElementId) ?? ray.ids.length;
+            mother.childs.sort((a, b) => at(a) - at(b));
+         }
+
          this.listScenesToRedraw.push(scene);
          this.scene_changes = null;
       }
@@ -616,8 +640,24 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
       }
 
 
+      /** A scene was imported whole. The initial load, the world and the mandatory scenes streamed at connect, ends
+       *  with the last mandatory scene and calls onEveManagerInit() of the controllers. A scene streamed later, a
+       *  new scene or the contents of a scene a viewer subscribes to, calls their onSceneArrived(scene). */
       sceneImportComplete(msg)
       {
+         // the world comes first in a load, also after a reconnect
+         if (msg.fSceneId == 1)
+            this.initialLoadDone = false;
+
+         if (this.initialLoadDone) {
+            let scene = this.GetElement(msg.fSceneId);
+            this.controllers.forEach(ctrl => {
+               if (ctrl.onSceneArrived)
+                  ctrl.onSceneArrived(scene);
+            });
+            return;
+         }
+
          // call controllers when all the last scene is imported
          let world     = this.map[1];
          let scenes    = world.childs[2];
@@ -628,11 +668,13 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
          }
 
          // AMT:: TODO rename nEveManagerInit in the controllers
-         if (scenes.childs[lastChild].fElementId == msg.fSceneId)
+         if (scenes.childs[lastChild].fElementId == msg.fSceneId) {
+            this.initialLoadDone = true;
             this.controllers.forEach(ctrl => {
                if (ctrl.onEveManagerInit)
                   ctrl.onEveManagerInit();
             });
+         }
       }
 
       //------------------------------------------------------------------------------
@@ -942,7 +984,9 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             return;
 
          for (const evl of this.controllers) {
-            if (typeof evl.eveViewerId !== 'undefined' && evl.eveViewerId == el.fElementId)
+            // Controllers of views without viewer attributes, such as the Lego, do not define the method.
+            if (typeof evl.eveViewerId !== 'undefined' && evl.eveViewerId == el.fElementId &&
+                typeof evl.updateViewerAttributes === 'function')
             {
                evl.updateViewerAttributes();
             }

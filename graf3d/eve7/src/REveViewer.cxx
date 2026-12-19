@@ -81,7 +81,7 @@ void REveViewer::AddScene(REveScene *scene)
 /// appropriate GLScene from GLViewer's list of scenes.
 /// Virtual from REveElement.
 
-void REveViewer::RemoveElementLocal(REveElement* /*el*/)
+void REveViewer::OnRemoveElement(REveElement * /*el*/)
 {
    // fGLViewer->RemoveScene(((REveSceneInfo*)el)->GetGLScene());
 
@@ -92,7 +92,7 @@ void REveViewer::RemoveElementLocal(REveElement* /*el*/)
 /// Remove all children, forwarded to GLViewer.
 /// Virtual from REveElement.
 
-void REveViewer::RemoveElementsLocal()
+void REveViewer::OnRemoveElements()
 {
    // fGLViewer->RemoveAllScenes();
 
@@ -204,6 +204,17 @@ void REveViewer::SetAxesFontSize(Float_t s)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Colour of the 3D axis: lines, ticks and labels. A negative value restores
+/// the default, grey lines with labels in the viewer's foreground colour. The
+/// grid on the box axis panels keeps its own lighter grey.
+
+void REveViewer::SetAxesColor(Color_t c)
+{
+   fAxesColor = c < 0 ? -1 : c;
+   StampObjProps();
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Label size for the hover tooltip, as a fraction of viewport height. Same
 /// range as the axis labels; see SetAxesFontSize.
 
@@ -292,6 +303,7 @@ int REveViewer::WriteCoreJson(REveJson &j, Int_t rnr_offset)
    // clang-format on
    j["AxesAtten"] = fAxesAtten;
    j["AxesFontSize"] = fAxesFontSize;
+   j["AxesColor"] = fAxesColor;
    j["TooltipFontSize"] = fTooltipFontSize;
    j["TooltipAlpha"] = fTooltipAlpha;
    j["BlackBg"] = fBlackBackground;
@@ -367,30 +379,20 @@ REveViewerList::~REveViewerList()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Call base-class implementation.
-/// If compound is open and compound of the new element is not set,
-/// the el's compound is set to this.
-
-void REveViewerList::AddElement(REveElement* el)
-{
-   REveElement::AddElement(el);
-}
-
-////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy el, call base-class version.
 
-void REveViewerList::RemoveElementLocal(REveElement* el)
+void REveViewerList::OnRemoveElement(REveElement *el)
 {
    // This was needed as viewer was in EveWindowManager hierarchy, too.
    // el->DecParentIgnoreCnt();
 
-   REveElement::RemoveElementLocal(el);
+   REveElement::OnRemoveElement(el);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Decompoundofy children, call base-class version.
 
-void REveViewerList::RemoveElementsLocal()
+void REveViewerList::OnRemoveElements()
 {
    // This was needed as viewer was in EveWindowManager hierarchy, too.
    // el->DecParentIgnoreCnt();
@@ -399,7 +401,7 @@ void REveViewerList::RemoveElementsLocal()
    //    c->DecParentIgnoreCnt();
    // }
 
-   REveElement::RemoveElementsLocal();
+   REveElement::OnRemoveElements();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -12,6 +12,7 @@
 #include <ROOT/REveLogo.hxx>
 #include <ROOT/REveManager.hxx>
 #include <ROOT/REveRenderData.hxx>
+#include <ROOT/RLogger.hxx>
 
 #include "REveAssetDir.hxx"
 
@@ -27,10 +28,12 @@ using ROOT::Experimental::Internal::REveAssetDir;
 A screen-space image for an overlay scene, such as an experiment logo or a
 watermark.
 
-The client draws it as a RenderCore ZLogo, a screen-space ZSprite. The size is
-in CSS pixels and does not change with the camera, and the outline comes from
-the image alpha. The logo can be moved, and resized from its corner grip, in
-the client only. Nothing is sent back, so each client places its own copy.
+The client draws it as a RenderCore ZLogo, a screen-space ZSprite, whose
+outline comes from the image alpha. SetUnits() selects the units of the
+position and the size: fractions of the view, so that the logo scales with it,
+or CSS pixels from an edge of the view, so that it keeps its size and margin.
+The logo can be moved, and resized from its corner grip, in the client only.
+Nothing is sent back, so each client places its own copy.
 
 Images are served from the directories registered with SetImageDir() and
 AddImageDir(), mapped under "eve-images/", as REveText maps its SDF fonts. An
@@ -136,8 +139,33 @@ Int_t REveLogo::WriteCoreJson(REveJson &j, Int_t rnr_offset)
    j["fSize"] = fSize;
    j["fOpacity"] = fOpacity;
    j["fResizable"] = fResizable;
+   j["fUnits"] = (int)fUnits;
 
    return ret;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// The units of the position and the size.
+///
+/// - kViewport, the default: the position is in the (0,1) overlay box and the
+///   image is centred on it; the size is a fraction of the view's height.
+/// - kPixels: the position is the distance in CSS pixels from an edge of the
+///   view to the near edge of the image, x >= 0 from the left, x < 0 from the
+///   right, y >= 0 from the bottom, y < 0 from the top; an offset in (-1, 0)
+///   puts the image flush with the right or the top edge. The size is in CSS
+///   pixels.
+///
+/// The position and the size are read in the units the logo has when it is
+/// drawn, so the order of the setters does not matter.
+
+void REveLogo::SetUnits(EUnits u)
+{
+   if (u != kViewport && u != kPixels) {
+      R__LOG_ERROR(REveLog()) << "REveLogo::SetUnits(): no units " << (int)u;
+      return;
+   }
+   fUnits = u;
+   StampObjProps();
 }
 
 ////////////////////////////////////////////////////////////////////////////////

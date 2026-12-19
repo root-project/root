@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 
 #include <ROOT/REveManager.hxx>
+#include <ROOT/REveLogo.hxx>
 #include <ROOT/REveClient.hxx>
 #include <ROOT/REveScene.hxx>
 #include <ROOT/REvePointSet.hxx>
@@ -721,6 +722,7 @@ const char *kAutomaticSetters[] = {
    "REveLogo::SetResizable(Bool_t)",
    "REveLogo::SetSize(Float_t)",
    "REveLogo::SetSource(ROOT::Experimental::REveLogo::EImageSource_e)",
+   "REveLogo::SetUnits(ROOT::Experimental::REveLogo::EUnits)",
    "REvePointSet::SetMarkerColor(Color_t)",
    "REvePointSet::SetMarkerSize(Size_t)",
    "REvePointSet::SetMarkerStyle(Style_t)",
@@ -848,6 +850,7 @@ const char *kAutomaticSetters[] = {
    "REveTrackSet::SetStrokeVisible(int, bool)",
    "REveViewer::SetAxesAtten(Float_t) range=0:4",
    "REveViewer::SetAxesBBox(Float_t, Float_t, Float_t, Float_t, Float_t, Float_t)",
+   "REveViewer::SetAxesColor(Color_t)",
    "REveViewer::SetAxesFontSize(Float_t) range=0.004:0.05",
    "REveViewer::SetAxesType(int)",
    "REveViewer::SetAxesUpAxis(int)",
@@ -1000,6 +1003,12 @@ TEST_F(MIRArgs, IndexOutOfRange)
    auto viewer = fEve->GetDefaultViewer();
    EXPECT_TRUE(Rejected("SetCameraType(99)", viewer));
    EXPECT_NE(viewer->GetCamera(), nullptr);
+
+   auto logo = Add(new REX::REveLogo("logo.png"));
+   EXPECT_TRUE(Rejected("SetUnits(2)", logo));
+   EXPECT_EQ(logo->GetUnits(), REX::REveLogo::kViewport);
+   EXPECT_FALSE(Rejected("SetUnits(1)", logo));
+   EXPECT_EQ(logo->GetUnits(), REX::REveLogo::kPixels);
 
    // The colour array of a palette stays bounded, and a value outside the
    // fixed colour range gets the colour at the nearer end.

@@ -59,7 +59,7 @@ REveScene::~REveScene()
    if (fDestructing != kAnnihilate)
       fDestructing = kStandard;
 
-   RemoveElementsInternal();
+   release_children();
 
    REX::gEve->GetViewers()->SceneDestructing(this);
 }
@@ -84,6 +84,11 @@ void REveScene::AddSubscriber(std::unique_ptr<REveClient> &&sub)
    // XXX Here should send out the package to the new subscriber,
    // In principle can expect a new one in short time?
    // Keep streamed data until next begin change, maybe.
+}
+
+bool REveScene::HasSubscriber(unsigned id) const
+{
+   return std::any_of(fSubscribers.begin(), fSubscribers.end(), [id](auto &client) { return client->fId == id; });
 }
 
 void REveScene::RemoveSubscriber(unsigned id)
@@ -155,6 +160,28 @@ void REveScene::SceneElementRemoved(REveElement *element)
       if (i != fChangedElements.end())
          fChangedElements.erase(i);
    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Stamp this scene, just added to the scene list, as an added element of the
+/// scene `world`, whose changes then carry its core JSON. A scene is its own
+/// scene, so InsertElement() stamps nothing in the world.
+
+void REveScene::StampAddedIn(REveScene *world)
+{
+   auto &changed = world->fChangedElements;
+   if (std::find(changed.begin(), changed.end(), this) == changed.end())
+      world->SceneElementChanged(this);
+   fChangeBits |= kCBElementAdded;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Element `motherId` got a child at a position: the next scene changes send
+/// the order of its children. The mother is looked up when they are streamed.
+
+void REveScene::SceneChildOrderChanged(ElementId_t motherId)
+{
+   fOrderChanged.insert(motherId);
 }
 
 void REveScene::EndAcceptingChanges()
@@ -310,6 +337,22 @@ void REveScene::StreamRepresentationChanges()
    jhdr["removedElements"] = REveJson::array();
    for (auto &re : fRemovedElements)
       jhdr["removedElements"].push_back(re);
+
+   // Container rays: "order" gives the child ids of a mother in the server's
+   // order. A mother destroyed in this change cycle is skipped.
+   REveJson rays = REveJson::array();
+   for (auto id : fOrderChanged) {
+      if (auto m = REX::gEve->FindElementById(id)) {
+         std::vector<ElementId_t> ids;
+         for (auto c : m->fChildren)
+            if (c->fMother == m)
+               ids.push_back(c->fElementId);
+         rays.push_back({{"op", "order"}, {"mother", id}, {"ids", ids}});
+      }
+   }
+   if (!rays.empty())
+      jhdr["containerRays"] = std::move(rays);
+   fOrderChanged.clear();
 
    jhdr["numRepresentationChanged"] = fChangedElements.size();
 
@@ -500,7 +543,7 @@ Bool_t REveScene::IsChanged() const
      ::Info("REveScene::IsChanged","%s (changed_or_added=%d, removed=%d)", GetCName(),
           (int) fChangedElements.size(), (int) fRemovedElements.size());
 
-   return ! (fChangedElements.empty() && fRemovedElements.empty());
+   return !(fChangedElements.empty() && fRemovedElements.empty() && fOrderChanged.empty());
 }
 
 
@@ -560,4 +603,76 @@ bool REveSceneList::AnyChanges() const
       return true;
    }
    return false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Remember a scene added while the world accepts changes, that is while
+/// clients are connected. The connections learn of it at the end of the change
+/// cycle, see AnnounceAddedScenes(). Virtual from REveElement.
+
+void REveSceneList::OnAddElement(REveElement *el)
+{
+   if (REX::gEve && REX::gEve->GetWorld() && REX::gEve->GetWorld()->IsAcceptingChanges())
+      fAddedScenes.push_back(el->GetElementId());
+   REveElement::OnAddElement(el);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Report the removal of scene `el` to the world, so that the connected clients
+/// drop the scene element and, with it, the scene's contents. A scene added in
+/// the same change cycle was not announced yet and is only forgotten. When the
+/// world accepts no changes, the scene is only taken off the world's changed
+/// elements, where held changes can keep it. Called before the scene is
+/// detached, also from its destructor. Virtual from REveElement.
+
+void REveSceneList::OnRemoveElement(REveElement *el)
+{
+   auto pending = std::find(fAddedScenes.begin(), fAddedScenes.end(), el->GetElementId());
+   if (pending != fAddedScenes.end()) {
+      fAddedScenes.erase(pending);
+   } else if (auto world = REX::gEve ? REX::gEve->GetWorld() : nullptr) {
+      if (world->IsAcceptingChanges() && el->GetElementId()) {
+         world->SceneElementRemoved(el);
+      } else {
+         auto &changed = world->fChangedElements;
+         changed.erase(std::remove(changed.begin(), changed.end(), el), changed.end());
+      }
+   }
+   REveElement::OnRemoveElement(el);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Report the removal of all scenes, see OnRemoveElement(). Virtual from
+/// REveElement.
+
+void REveSceneList::OnRemoveElements()
+{
+   for (auto &c : fChildren)
+      OnRemoveElement(c);
+   REveElement::OnRemoveElements();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// At the end of a change cycle, while `world` still accepts changes: announce
+/// the scenes added in the cycle that are still in this list. A scene that is
+/// not mandatory is stamped as added in the world, and its contents follow when
+/// a client shows it, see REveManager::ConnectEveViewer(). The mandatory scenes
+/// are returned: REveManager subscribes every connection to them and streams
+/// them whole, as to a new connection, and that stream carries the scene
+/// element too.
+
+std::vector<REveScene *> REveSceneList::AnnounceAddedScenes(REveScene *world)
+{
+   std::vector<REveScene *> mandatory;
+   for (auto id : fAddedScenes) {
+      auto scene = dynamic_cast<REveScene *>(REX::gEve->FindElementById(id));
+      if (!scene || scene->GetMother() != this)
+         continue;
+      if (scene->GetMandatory())
+         mandatory.push_back(scene);
+      else if (world->IsAcceptingChanges())
+         scene->StampAddedIn(world);
+   }
+   fAddedScenes.clear();
+   return mandatory;
 }

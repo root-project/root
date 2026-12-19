@@ -151,8 +151,9 @@ void overlay_drag()
    REveLogo::SetImageDir(TROOT::GetIconPath().Data());
 
    auto logo = new REveLogo("Root6Icon.png", "Logo");
-   logo->SetPosition(0.88, 0.86); // (0,1) overlay box; the image is centred here
-   logo->SetSize(110);            // height in CSS pixels; width follows the image
+   logo->SetUnits(REveLogo::kPixels); // keeps its size and margin when the view is resized
+   logo->SetPosition(-24, -24);       // 24 px from the right and the top edge
+   logo->SetSize(110);                // height in CSS pixels; width follows the image
    logo->SetOpacity(0.75);        // a watermark: it brightens when hovered
    os->AddElement(logo);
 

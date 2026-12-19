@@ -98,6 +98,10 @@ private:
    /// glyph geometry, so a change costs a rebuild on the client.
    Float_t   fAxesFontSize{0.015f};
 
+   /// Colour of the 3D axis lines, ticks and labels; -1 keeps the client's
+   /// defaults (grey lines, labels in the foreground colour).
+   Color_t   fAxesColor{-1};
+
    /// Tooltip text size, same units as fAxesFontSize.
    Float_t   fTooltipFontSize{0.012f};
 
@@ -121,6 +125,10 @@ private:
    ROOT::Experimental::REveCamera* CreateCamera(ECameraType type);
 
    bool fSyncCamera{true};
+
+protected:
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
 
 public:
    REveViewer(const std::string &n="REveViewer", const std::string &t="");
@@ -175,6 +183,9 @@ public:
    Float_t GetAxesFontSize() const { return fAxesFontSize; }
    void SetAxesFontSize(Float_t s); // MIR{range=0.004:0.05}
 
+   Color_t GetAxesColor() const { return fAxesColor; }
+   void SetAxesColor(Color_t c);
+
    Float_t GetTooltipFontSize() const { return fTooltipFontSize; }
    void SetTooltipFontSize(Float_t s); // MIR{range=0.004:0.05}
 
@@ -198,8 +209,6 @@ public:
    void SetMandatory(bool x); // MIR{refuse}
    bool GetMandatory() { return fMandatory; }
 
-   void RemoveElementLocal(REveElement *el) override;
-   void RemoveElementsLocal() override;
    Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };
 
@@ -221,13 +230,12 @@ protected:
    Float_t       fBrightness;
    Bool_t        fUseLightColorSet;
 
+   void OnRemoveElement(REveElement *el) override;
+   void OnRemoveElements() override;
+
 public:
    REveViewerList(const std::string &n="REveViewerList", const std::string &t="");
    ~REveViewerList() override;
-
-   void AddElement(REveElement* el) override;
-   void RemoveElementLocal(REveElement* el) override;
-   void RemoveElementsLocal() override;
 
    // --------------------------------
 

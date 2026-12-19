@@ -26,6 +26,9 @@ public:
    /// browser. The constructor selects kRemote for a URL; SetFile() does not.
    // clang-format off
    enum EImageSource_e { kImageDir = 0, kTextures, kRemote };
+
+   /// The units of the position and the size, see SetUnits().
+   enum EUnits { kViewport = 0, kPixels };
    // clang-format on
 
 private:
@@ -36,13 +39,14 @@ protected:
    // clang-format off
    std::string fFile;         ///< file name or URL, interpreted according to fSource
 
-   Float_t fPosX{0.06};       ///< position in the (0,1) overlay box; the image is centred on it
+   Float_t fPosX{0.06};       ///< position, in fUnits
    Float_t fPosY{0.92};
-   Float_t fSize{96};         ///< height in CSS pixels; width follows the image aspect
+   Float_t fSize{0.1};        ///< height, in fUnits; width follows the image aspect
    Float_t fOpacity{0.8};     ///< resting opacity; the client brightens it on hover
 
    Bool_t fResizable{true};
    EImageSource_e fSource{kImageDir};
+   EUnits fUnits{kViewport};
    // clang-format on
 
    static std::string sImageDir;
@@ -76,6 +80,9 @@ public:
 
    EImageSource_e GetSource() const { return fSource; }
    void SetSource(EImageSource_e s) { fSource = s; StampObjProps(); }
+
+   EUnits GetUnits() const { return fUnits; }
+   void SetUnits(EUnits u);
 
    Bool_t GetResizable() const { return fResizable; }
    void SetResizable(Bool_t r) { fResizable = r; StampObjProps(); }

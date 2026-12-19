@@ -10,14 +10,12 @@
 .eveSummaryItem .sapMCb {
 	height: 1.2rem;
 	line-height: 1.2rem;
-	padding-left: 1rem;
+	padding-left: 1.6rem;
 }
 
 .eveSummaryItem .sapMCbBg {
 	left: 0.3rem;
 	top: 0.1rem;
-	width: 0.6rem;
-	height: 0.6rem;
 }
 
 .eveSummaryItem .sapMLIBSelectM {
