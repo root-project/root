@@ -5,6 +5,7 @@
 #include <RooBDecay.h>
 #include <RooConstVar.h>
 #include <RooDecay.h>
+#include <RooFit/Evaluator.h>
 #include <RooRealVar.h>
 #include <RooTruthModel.h>
 #include <RooWorkspace.h>
@@ -15,6 +16,35 @@
 
 #include <iostream>
 #include <memory>
+#include <vector>
+
+/// The batched evaluation of a basis-less RooTruthModel must match its scalar evaluation.
+TEST(RooTruthModel, BatchedDeltaFunction)
+{
+   RooRealVar dt{"dt", "dt", 0., -1., 1.};
+   RooTruthModel truth{"truth", "truth", dt};
+
+   const std::vector<double> dtValues{-1., 0., 1.};
+   std::vector<double> scalarValues;
+   scalarValues.reserve(dtValues.size());
+
+   for (double dtValue : dtValues) {
+      dt.setVal(dtValue);
+      scalarValues.push_back(truth.getVal());
+   }
+
+   RooFit::Evaluator evaluator{truth};
+   evaluator.setInput("dt", dtValues, false);
+   const auto batchValues = evaluator.run();
+
+   ASSERT_EQ(batchValues.size(), scalarValues.size());
+
+   for (std::size_t i = 0; i < dtValues.size(); ++i) {
+      const double expected = dtValues[i] == 0. ? 1. : 0.;
+      EXPECT_DOUBLE_EQ(scalarValues[i], expected) << "dt = " << dtValues[i];
+      EXPECT_DOUBLE_EQ(batchValues[i], scalarValues[i]) << "dt = " << dtValues[i];
+   }
+}
 
 /// Check that the integration over a subrange works when using an analytical
 /// convolution with the RooTruthModel.

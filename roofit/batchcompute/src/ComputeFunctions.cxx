@@ -315,7 +315,7 @@ __rooglobal__ void computeChiSquare(Batches &batches)
 __rooglobal__ void computeDeltaFunction(Batches &batches)
 {
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-      batches.output[i] = 0.0 + (batches.args[0][i] == 1.0);
+      batches.output[i] = 0.0 + (batches.args[0][i] == 0.0);
    }
 }
 
