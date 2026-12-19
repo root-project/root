@@ -17,7 +17,7 @@ endif()
 add_subdirectory(roostats)
 add_subdirectory(histfactory)
 add_subdirectory(hs3)
-if(NOT MSVC)
+if(NOT MSVC AND TARGET Gui)
   add_subdirectory(xroofit)
 endif()
 
