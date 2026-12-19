@@ -215,6 +215,7 @@ void PDFTest::kickParameters()
 void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool compareLogs, bool runTimer,
                                  unsigned int nChunks)
 {
+   maximalError = 0.0;
    if (!_dataUniform)
       makeUniformData();
 
@@ -222,7 +223,7 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
       nChunks = 1;
    }
 
-   const RooArgSet *normSet = nullptr;
+   const RooArgSet *normSet = normalise ? &_variables : nullptr;
    std::string timerSuffix = normalise ? " norm " : " unnorm ";
    if (compareLogs)
       timerSuffix = " (logs)" + timerSuffix;
@@ -232,8 +233,6 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
    std::unique_ptr<RooArgSet> observables{_pdf->getObservables(*_dataUniform)};
    std::unique_ptr<RooArgSet> parameters{_pdf->getParameters(*_dataUniform)};
 
-   auto callBatchFunc = [this](const RooAbsPdf &pdf) { return getValues(pdf, *_dataUniform); };
-
    auto callScalarFunc = [compareLogs](const RooAbsPdf &pdf, const RooArgSet *theNormSet) {
       if (compareLogs) {
          return pdf.getLogVal(theNormSet);
@@ -242,17 +241,17 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
       }
    };
 
-   if (normalise) {
-      normSet = &_variables;
-   }
-
+   // Unlike getVal(nullptr), getValues defaults to normalising over the dataset.
+   const RooArgSet noNormSet;
    std::vector<std::span<const double>> batchResults;
    std::vector<std::vector<double>> resultData;
    MyTimer batchTimer("Evaluate batch" + timerSuffix + _name);
    __itt_resume();
    const std::size_t chunkSize = _dataUniform->numEntries() / nChunks + (_dataUniform->numEntries() % nChunks != 0);
    for (unsigned int chunk = 0; chunk < nChunks; ++chunk) {
-      auto outputsBatch = callBatchFunc(*_pdf);
+      auto outputsBatch = getValues(*_pdf, *_dataUniform, normalise ? &_variables : &noNormSet);
+      if (compareLogs)
+         _pdf->getLogProbabilities(outputsBatch, outputsBatch.data());
       const std::size_t begin = chunkSize * chunk;
       const std::size_t len = chunk + 1 < nChunks ? chunkSize : _dataUniform->numEntries() / nChunks;
       batchResults.emplace_back(&(outputsBatch[0]) + begin, &(outputsBatch[0]) + begin + len);
@@ -279,10 +278,6 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
 
    // Scalar run
    std::vector<double> outputsScalar(_dataUniform->numEntries(), -1.);
-   if (normalise) {
-      //      normSet = new RooArgSet(*observables);
-      normSet = &_variables;
-   }
    *parameters = _parameters;
 
    {
@@ -311,7 +306,6 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
    unsigned int nFarOff = 0;
    constexpr double thresholdFarOff = 1.E-9;
 
-   maximalError = 0.0;
    ROOT::Math::KahanSum<> sumDiffs;
    ROOT::Math::KahanSum<> sumVars;
    auto currentBatch = batchResults.begin();
