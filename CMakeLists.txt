@@ -585,6 +585,7 @@ if(NOT CMAKE_CROSSCOMPILING)
                     COMMAND
                       ${CMAKE_COMMAND} -E env
                       ROOT_INCLUDE_PATH=${DEFAULT_ROOT_INCLUDE_PATH}
+                      ROOT_LIBRARY_PATH=$<TARGET_FILE_DIR:Core>
                       ROOT_HIST=0
                       $<TARGET_FILE:root.exe> -q -b -n
                         -e ".L ${CMAKE_SOURCE_DIR}/tutorials/hsimple.C"
