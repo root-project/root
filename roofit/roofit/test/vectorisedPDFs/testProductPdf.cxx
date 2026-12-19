@@ -57,3 +57,39 @@ COMPARE_FIXED_VALUES_NORM_LOG(TestProdPdf, CompareFixedValuesNormLog)
 
 FIT_TEST_BATCH(TestProdPdf, FitBatch)
 
+TEST(RooProdPdf, NestedConditionalProduct)
+{
+   RooRealVar x{"x", "x", -3., 3.};
+   RooRealVar y{"y", "y", -3., 3.};
+   RooRealVar z{"z", "z", -3., 3.};
+   RooGaussian gx{"gx", "gx", x, y, 1.};
+   RooGaussian gy{"gy", "gy", y, 0., 1.};
+   RooGaussian gz{"gz", "gz", z, 0., 2.};
+   RooProdPdf inner{"inner", "inner", RooArgSet{gy, gz}};
+   RooProdPdf model{"model", "model", RooArgSet{inner}, RooFit::Conditional(gx, x)};
+   const RooArgSet xyz{x, y, z};
+   const RooArgSet normX{x};
+   const RooArgSet empty;
+   RooDataSet data{"data", "data", xyz};
+   std::vector<double> raw;
+   std::vector<double> conditional;
+   for (double value : {-1., 0., 2.}) {
+      x.setVal(value);
+      y.setVal(1. - value);
+      z.setVal(0.5 * value);
+      data.add(xyz);
+      raw.push_back(gx.getVal() * gy.getVal() * gz.getVal());
+      conditional.push_back(gx.getVal(normX));
+      EXPECT_NEAR(model.getVal(), raw.back(), 1.e-12);
+   }
+
+   // An empty set keeps every factor. Normalising over x drops the y,z marginal.
+   const auto unnormalised = getValues(model, data, &empty);
+   const auto givenY = getValues(model, data, &normX);
+   ASSERT_EQ(unnormalised.size(), raw.size());
+   ASSERT_EQ(givenY.size(), conditional.size());
+   for (std::size_t i = 0; i < raw.size(); ++i) {
+      EXPECT_NEAR(unnormalised[i], raw[i], 1.e-12);
+      EXPECT_NEAR(givenY[i], conditional[i], 1.e-12);
+   }
+}

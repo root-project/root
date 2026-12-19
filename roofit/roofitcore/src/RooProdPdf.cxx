@@ -2139,6 +2139,14 @@ RooFixedProdPdf::RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSe
      _servers("!servers", "List of servers", this),
      _prodPdf{std::move(prodPdf)}
 {
+   // With no normalisation, keep the raw product. Passing a non-null
+   // empty set to the cache would discard every factor as independent
+   // of the normalisation observables.
+   if (_normSet.empty()) {
+      _servers.add(_prodPdf->pdfList());
+      return;
+   }
+
    auto cache = (cacheProdPdf ? cacheProdPdf : _prodPdf.get())->createCacheElem(&_normSet, nullptr);
    _isRearranged = cache->_isRearranged;
 
