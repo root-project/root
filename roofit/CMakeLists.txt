@@ -19,7 +19,7 @@ endif()
 add_subdirectory(roostats)
 add_subdirectory(histfactory)
 add_subdirectory(hs3)
-if(roofit_legacy_eval_backend AND NOT MSVC)
+if(roofit_legacy_eval_backend AND NOT MSVC AND TARGET Gui)
   add_subdirectory(xroofit)
 endif()
 
