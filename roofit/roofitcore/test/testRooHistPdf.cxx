@@ -1,8 +1,10 @@
 // Tests for the RooHistPdf
 // Authors: Jonas Rembser, CERN 03/2023
 
+#include <RooBinning.h>
 #include <RooCategory.h>
 #include <RooDataHist.h>
+#include <RooDataSet.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
 #include <RooHelpers.h>
@@ -445,4 +447,40 @@ TEST(RooHistPdf, NonLinearBinBoundariesWarn)
    EXPECT_FALSE(boundaries->empty());
    EXPECT_TRUE(msg.find("non-linear") != std::string::npos)
       << "Expected a non-linearity warning, but got: '" << msg << "'";
+}
+
+// A RooHistPdf with setUnitNorm(true) takes the bin contents as the pdf
+// values. The vectorized evaluation divided them by the bin width anyway, and
+// the integral was the sum of the bin contents instead of their integral, so
+// the likelihood was different from the one of getVal().
+TEST(RooHistPdf, UnitNormInLikelihood)
+{
+   RooRealVar x{"x", "x", 0, 4};
+   RooBinning binning{0, 4};
+   binning.addBoundary(1);
+   binning.addBoundary(3); // bin widths 1, 2, 1
+   x.setBinning(binning);
+
+   RooDataHist dataHist{"dataHist", "dataHist", x};
+   const double densities[]{0.2, 0.25, 0.3}; // integral is one
+   for (int i = 0; i < 3; ++i) {
+      dataHist.set(i, densities[i], 0.0);
+   }
+   RooHistPdf pdf{"pdf", "pdf", x, dataHist};
+   pdf.setUnitNorm(true);
+
+   std::unique_ptr<RooAbsReal> integral{pdf.createIntegral(x)};
+   EXPECT_NEAR(integral->getVal(), 1.0, 1e-12);
+
+   RooDataSet data{"data", "data", x};
+   const RooArgSet normSet{x};
+   double expectedNll = 0.;
+   for (double val : {0.5, 2.0, 3.5}) {
+      x.setVal(val);
+      data.add(x);
+      expectedNll -= std::log(pdf.getVal(normSet));
+   }
+
+   std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data)};
+   EXPECT_NEAR(nll->getVal(), expectedNll, 1e-10 * std::abs(expectedNll));
 }
