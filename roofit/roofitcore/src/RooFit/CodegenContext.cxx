@@ -18,6 +18,7 @@
 
 #include <TInterpreter.h>
 
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -424,7 +425,10 @@ Func getDispatchedFunc(std::string const &funcName, RooAbsArg const &arg)
    // Can probably done with CppInterop in the future to avoid string manipulation.
    std::stringstream cmd;
    cmd << "&RooFit::Experimental::Caller_" << funcName << "<" << tclass->GetName() << ">::call;";
-   auto func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str()));
+   TInterpreter::EErrorCode error = TInterpreter::kNoError;
+   auto func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str(), &error));
+   if (error != TInterpreter::kNoError || !func)
+      throw std::runtime_error("Failed to resolve " + funcName + " for " + tclass->GetName());
    dispatchMap[tclass] = func;
    return func;
 }

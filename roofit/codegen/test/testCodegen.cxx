@@ -22,9 +22,48 @@
 #include <memory>
 #include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 
+// ROOT knows the class name, but Cling has no declaration for this test-only type.
+class CodegenUnknownGaussian : public RooGaussian {
+public:
+   using RooGaussian::RooGaussian;
+   ClassDefInlineOverride(CodegenUnknownGaussian, 0)
+};
+
 namespace {
+
+void checkMissingDispatcher(RooAbsReal &arg, const char *dispatcher)
+{
+   // A failed lookup must not leave a null function in the dispatch cache.
+   for (int attempt = 0; attempt < 2; ++attempt) {
+      RooFit::Experimental::CodegenContext ctx;
+      try {
+         ctx.buildFunction(arg);
+         FAIL() << "Expected dispatch to fail for " << dispatcher;
+      } catch (const std::runtime_error &error) {
+         const std::string message = error.what();
+         EXPECT_NE(message.find(dispatcher), std::string::npos) << message;
+         EXPECT_NE(message.find("CodegenUnknownGaussian"), std::string::npos) << message;
+      }
+   }
+}
+
+TEST(RooFitCodegen, MissingValueDispatcher)
+{
+   RooRealVar x{"x", "x", -5., 5.};
+   CodegenUnknownGaussian pdf{"pdf", "pdf", x, 0., 1.};
+   checkMissingDispatcher(pdf, "codegenImpl");
+}
+
+TEST(RooFitCodegen, MissingIntegralDispatcher)
+{
+   RooRealVar x{"x", "x", -5., 5.};
+   CodegenUnknownGaussian pdf{"pdf", "pdf", x, 0., 1.};
+   std::unique_ptr<RooAbsReal> integral{pdf.createIntegral(x)};
+   checkMissingDispatcher(*integral, "codegenIntegralImpl");
+}
 
 /// Formats decimal points as ',' like a German locale does. Such a locale is
 /// not installed on every test machine, so it is built from a custom facet
