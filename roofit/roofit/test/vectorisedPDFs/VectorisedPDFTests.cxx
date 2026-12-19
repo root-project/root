@@ -247,14 +247,16 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
    std::vector<std::vector<double>> resultData;
    MyTimer batchTimer("Evaluate batch" + timerSuffix + _name);
    __itt_resume();
-   const std::size_t chunkSize = _dataUniform->numEntries() / nChunks + (_dataUniform->numEntries() % nChunks != 0);
+   const std::size_t nEntries = _dataUniform->numEntries();
+   ASSERT_LE(nChunks, nEntries);
    for (unsigned int chunk = 0; chunk < nChunks; ++chunk) {
       auto outputsBatch = getValues(*_pdf, *_dataUniform, normalise ? &_variables : &noNormSet);
+      ASSERT_EQ(outputsBatch.size(), nEntries);
       if (compareLogs)
          _pdf->getLogProbabilities(outputsBatch, outputsBatch.data());
-      const std::size_t begin = chunkSize * chunk;
-      const std::size_t len = chunk + 1 < nChunks ? chunkSize : _dataUniform->numEntries() / nChunks;
-      batchResults.emplace_back(&(outputsBatch[0]) + begin, &(outputsBatch[0]) + begin + len);
+      const std::size_t begin = nEntries * chunk / nChunks;
+      const std::size_t end = nEntries * (chunk + 1) / nChunks;
+      batchResults.emplace_back(outputsBatch.data() + begin, end - begin);
       resultData.push_back(std::move(outputsBatch));
    }
    __itt_pause();
@@ -270,8 +272,7 @@ void PDFTest::compareFixedValues(double &maximalError, bool normalise, bool comp
       const double front = outputsBatch[0];
       const bool allEqual =
          std::all_of(outputsBatch.begin(), outputsBatch.end(), [front](double val) { return val == front; });
-      ASSERT_FALSE(allEqual) << "All return values of batch run equal. " << outputsBatch[0] << " " << outputsBatch[1]
-                             << " " << outputsBatch[2];
+      ASSERT_FALSE(allEqual) << "All return values of batch run equal " << front;
    }
 
    _dataUniform->resetBuffers();
