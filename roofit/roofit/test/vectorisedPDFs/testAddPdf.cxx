@@ -117,13 +117,33 @@ protected:
       _toleranceParameter = 5.E-5;
       _toleranceCorrelation = 5.E-4;
    }
+
+   void checkAsimovFit()
+   {
+      // Yield fractions in a random sample can fluctuate by more than one
+      // percentage point. Keep the random samples for BatchConverges.
+      const auto nEvents = static_cast<int>(_nEvents);
+      static_cast<RooRealVar &>(*_variables.first()).setBins(nEvents);
+      _dataFit = std::unique_ptr<RooDataSet>{_pdf->generate(_variables, nEvents, RooFit::Asimov())};
+      ASSERT_NE(_dataFit, nullptr);
+      ASSERT_EQ(_dataFit->numEntries(), nEvents);
+
+      auto result = runBatchFit(_pdf.get());
+      ASSERT_NE(result, nullptr);
+      EXPECT_EQ(result->covQual(), 3);
+      checkParameters();
+   }
 };
 
 COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp, CompareFixedValuesNormLog)
 
-FIT_TEST_BATCH(TestGaussPlusGaussPlusExp, DISABLED_Batch) // Fitted yield ratios miss the 1 % tolerance
+TEST_F(TestGaussPlusGaussPlusExp, Batch)
+{
+   checkAsimovFit();
+}
+
 FIT_TEST_BATCH_CONVERGES(TestGaussPlusGaussPlusExp, BatchConverges)
 #if !defined(_MSC_VER) // RooFit multiprocessing doesn't work on Windows
 
@@ -136,6 +156,10 @@ COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesUnno
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNormLog)
 
-FIT_TEST_BATCH(TestGaussPlusGaussPlusExp_MP, DISABLED_Batch) // Fitted yield ratios miss the 1 % tolerance
+TEST_F(TestGaussPlusGaussPlusExp_MP, Batch)
+{
+   checkAsimovFit();
+}
+
 FIT_TEST_BATCH_CONVERGES(TestGaussPlusGaussPlusExp_MP, BatchConverges)
 #endif // !defined(_MSC_VER)
