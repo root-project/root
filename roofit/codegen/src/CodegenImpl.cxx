@@ -846,8 +846,10 @@ std::string codegenIntegral(RooAbsReal &arg, int code, const char *rangeName, Co
       cmd << "&RooFit::Experimental::CodegenIntegralImplCaller<" << tclass->GetName() << ">::call;";
       TInterpreter::EErrorCode error = TInterpreter::kNoError;
       func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str(), &error));
-      if (error != TInterpreter::kNoError || !func)
-         throw std::runtime_error(std::string{"Failed to resolve codegenIntegralImpl for "} + tclass->GetName());
+      if (error != TInterpreter::kNoError || !func) {
+         ctx.reportDispatchError(std::string{"Failed to resolve codegenIntegralImpl for "} + tclass->GetName());
+         return "0.0";
+      }
       dispatchMap[tclass] = func;
    }
 

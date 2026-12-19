@@ -120,7 +120,10 @@ public:
    std::string
    buildFunction(RooAbsArg const &arg, std::unordered_set<RooFit::Detail::DataKey> const &dependsOnData = {});
 
+   void reportDispatchError(std::string const &message);
+
 private:
+   std::string *_dispatchError = nullptr; ///< First error, owned by the outermost buildFunction call.
    void pushScope();
    void popScope();
    template <class T>
