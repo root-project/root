@@ -1099,7 +1099,12 @@ RooAddPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileCo
    std::string finalName = std::string(GetName()) + "_conditional";
    std::unique_ptr<RooAbsReal> denom{newArg->createIntegral(normSet, _refCoefNorm)};
    auto finalArg = std::make_unique<RooGenericPdf>(finalName.c_str(), "@0/@1", RooArgList{*newArg, *denom});
-   ctx.compileServers(*denom, _refCoefNorm);
+   // The denominator is the marginal p(y). Compiling its servers over
+   // (x,y) can reintroduce x as a dummy integration variable and shadow
+   // the data input of the same name in the numerator.
+   RooArgSet marginalNormSet{_refCoefNorm};
+   marginalNormSet.remove(normSet, /*silent=*/true, /*matchByNameOnly=*/true);
+   ctx.compileServers(*denom, marginalNormSet);
    ctx.markAsCompiled(*denom);
    ctx.markAsCompiled(*finalArg);
    ctx.compileServers(*newArg, _refCoefNorm);
