@@ -552,6 +552,16 @@ TEST(RHistEngine, Scale)
    EXPECT_FLOAT_EQ(engine.GetBinContent(RBinIndex::Overflow()), Factor * 0.75);
 }
 
+TEST(RHistEngine, GetPtr)
+{
+   static constexpr std::size_t Bins = 20;
+   RHistEngine<int> engine(Bins, {0, Bins});
+
+   auto *ptr = ROOT::Experimental::Internal::GetPtr(engine, false);
+   ASSERT_TRUE(ptr != nullptr);
+   EXPECT_EQ(*ptr, 0);
+}
+
 TEST(RHistEngine_RBinWithError, Add)
 {
    static constexpr std::size_t Bins = 20;

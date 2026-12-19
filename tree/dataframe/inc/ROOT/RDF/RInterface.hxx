@@ -2197,7 +2197,7 @@ public:
    /// This action is *lazy*: upon invocation of this method the calculation is
    /// booked but not executed. Also see RResultPtr.
    ///
-   /// This overload is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This overload is not available for integral bin content types (see \ref RHist::SupportsWeightedFilling).
    ///
    /// ### Example usage:
    /// ~~~{.cpp}
@@ -2209,7 +2209,7 @@ public:
    RResultPtr<ROOT::Experimental::RHist<BinContentType>>
    Hist(std::vector<ROOT::Experimental::RAxisVariant> axes, const ColumnNames_t &columnList, std::string_view wName)
    {
-      static_assert(ROOT::Experimental::RHistEngine<BinContentType>::SupportsWeightedFilling,
+      static_assert(ROOT::Experimental::RHist<BinContentType>::SupportsWeightedFilling,
                     "weighted filling is not supported for integral bin content types");
 
       if (axes.size() != columnList.size()) {
@@ -2238,7 +2238,7 @@ public:
    /// This action is *lazy*: upon invocation of this method the calculation is
    /// booked but not executed. Also see RResultPtr.
    ///
-   /// This overload is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This overload is not available for integral bin content types (see \ref RHist::SupportsWeightedFilling).
    ///
    /// During execution of the computation graph, the passed histogram must only be accessed with methods that are
    /// allowed during concurrent filling.
@@ -2253,7 +2253,7 @@ public:
    Hist(std::shared_ptr<ROOT::Experimental::RHist<BinContentType>> h, const ColumnNames_t &columnList,
         std::string_view wName)
    {
-      static_assert(ROOT::Experimental::RHistEngine<BinContentType>::SupportsWeightedFilling,
+      static_assert(ROOT::Experimental::RHist<BinContentType>::SupportsWeightedFilling,
                     "weighted filling is not supported for integral bin content types");
 
       RDFInternal::WarnHist();
@@ -2325,7 +2325,7 @@ public:
    /// This action is *lazy*: upon invocation of this method the calculation is
    /// booked but not executed. Also see RResultPtr.
    ///
-   /// This overload is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This overload is not available for integral bin content types (see \ref RHist::SupportsWeightedFilling).
    ///
    /// During execution of the computation graph, the passed histogram must only be accessed with methods that are
    /// allowed during concurrent filling.
@@ -2340,7 +2340,7 @@ public:
    Hist(std::shared_ptr<ROOT::Experimental::RHistEngine<BinContentType>> h, const ColumnNames_t &columnList,
         std::string_view wName)
    {
-      static_assert(ROOT::Experimental::RHistEngine<BinContentType>::SupportsWeightedFilling,
+      static_assert(ROOT::Experimental::RHist<BinContentType>::SupportsWeightedFilling,
                     "weighted filling is not supported for integral bin content types");
 
       RDFInternal::WarnHist();

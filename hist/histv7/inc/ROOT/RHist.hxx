@@ -30,8 +30,15 @@ namespace ROOT {
 namespace Experimental {
 
 // forward declaration for friend declaration
+template <typename T>
+class RHist;
 template <typename BinContentType>
 class RHistFillContext;
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHist<BinContentType> &hist, bool writable);
+} // namespace Internal
 
 /**
 A histogram for aggregation of data along multiple dimensions.
@@ -67,6 +74,8 @@ class RHist final {
    // For conversion, all other template instantiations must be a friend.
    template <typename U>
    friend class RHist;
+
+   friend BinContentType *Internal::GetPtr<>(RHist<BinContentType> &hist, bool writable);
 
    friend class RHistFillContext<BinContentType>;
 
@@ -338,6 +347,12 @@ public:
    }
 
    /// \}
+
+   /// Whether this histogram type supports weighted filling.
+   static constexpr bool SupportsWeightedFilling = RHistEngine<BinContentType>::SupportsWeightedFilling;
+
+   // SupportsWeightedFilling is not included because it is static, which would mess up the subgrouping below "Public
+   // Member Functions".
    /// \name Filling
    /// \{
 
@@ -368,7 +383,7 @@ public:
 
    /// Fill an entry into the histogram with a weight.
    ///
-   /// This overload is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This overload is not available for integral bin content types (see \ref SupportsWeightedFilling).
    ///
    /// \code
    /// ROOT::Experimental::RHist<float> hist({/* two dimensions */});
@@ -406,7 +421,7 @@ public:
    /// ROOT::Experimental::RHist<float> hist({/* two dimensions */});
    /// hist.Fill(8.5, 10.5, ROOT::Experimental::RWeight(0.8));
    /// \endcode
-   /// This is not available for integral bin content types (see \ref RHistEngine::SupportsWeightedFilling).
+   /// This is not available for integral bin content types (see \ref SupportsWeightedFilling).
    ///
    /// If one of the arguments is outside the corresponding axis and flow bins are disabled, the entry will be silently
    /// discarded.
@@ -614,6 +629,17 @@ public:
    /// %ROOT Streamer function to throw when trying to store an object of this class.
    void Streamer(TBuffer &) { throw std::runtime_error("unable to store RHist"); }
 };
+
+namespace Internal {
+template <typename BinContentType>
+BinContentType *GetPtr(RHist<BinContentType> &hist, bool writable)
+{
+   if (writable) {
+      hist.fStats.Taint();
+   }
+   return GetPtr(hist.fEngine, writable);
+}
+} // namespace Internal
 
 } // namespace Experimental
 } // namespace ROOT

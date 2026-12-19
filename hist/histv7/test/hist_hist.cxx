@@ -405,3 +405,19 @@ TEST(RHist, Scale)
    EXPECT_FLOAT_EQ(hist.ComputeMean(), 9.0294118);
    EXPECT_FLOAT_EQ(hist.ComputeStdDev(), 0.49913420);
 }
+
+TEST(RHist, GetPtr)
+{
+   static constexpr std::size_t Bins = 20;
+   RHist<int> hist(Bins, {0, Bins});
+
+   auto *ptr = ROOT::Experimental::Internal::GetPtr(hist, false);
+   ASSERT_TRUE(ptr != nullptr);
+   EXPECT_EQ(*ptr, 0);
+   EXPECT_FALSE(hist.GetStats().IsTainted());
+
+   ptr = ROOT::Experimental::Internal::GetPtr(hist, true);
+   // By modifying the bin contents, the statistics are tainted.
+   EXPECT_TRUE(hist.GetStats().IsTainted());
+   EXPECT_THROW(hist.GetNEntries(), std::logic_error);
+}
