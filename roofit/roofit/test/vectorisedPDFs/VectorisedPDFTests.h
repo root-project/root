@@ -90,7 +90,7 @@ protected:
 
 /// Test batch against scalar code for fixed values of observable. Don't run normalisation.
 #define COMPARE_FIXED_VALUES_UNNORM(TEST_CLASS, TEST_NAME)                                              \
-   TEST_F(TEST_CLASS, DISABLED_##TEST_NAME)                                                             \
+   TEST_F(TEST_CLASS, TEST_NAME)                                                                        \
    {                                                                                                    \
       resetParameters();                                                                                \
       double relativeError;                                                                             \
@@ -140,7 +140,7 @@ protected:
 
 /// Test batch against scalar code for fixed values of observable. Compute log probabilities.
 #define COMPARE_FIXED_VALUES_NORM_LOG(TEST_CLASS, TEST_NAME)                                            \
-   TEST_F(TEST_CLASS, DISABLED_##TEST_NAME)                                                             \
+   TEST_F(TEST_CLASS, TEST_NAME)                                                                        \
    {                                                                                                    \
       resetParameters();                                                                                \
       double relativeError;                                                                             \

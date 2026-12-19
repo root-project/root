@@ -1068,10 +1068,11 @@ RooAddPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileCo
    // all observables (x, y) and the normSet doesn't contain the conditional
    // observables (so it only contains x in this example).
 
-   // If the _refCoefNorm is empty or it's equal to normSet anyway, this is not
-   // a conditional pdf and we don't need to do any transformation.
-   if (_refCoefNorm.empty() || normSet.equals(_refCoefNorm)) {
-      ctx.compileServers(*newArg, normSet);
+   // Like getNormAndCache(), use the coefficient reference set when no
+   // normalisation is requested. Conditioning on every observable would
+   // instead divide the joint density by itself.
+   if (normSet.empty() || _refCoefNorm.empty() || normSet.equals(_refCoefNorm)) {
+      ctx.compileServers(*newArg, normSet.empty() ? _refCoefNorm : normSet);
       return newArg;
    }
 
@@ -1098,7 +1099,12 @@ RooAddPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileCo
    std::string finalName = std::string(GetName()) + "_conditional";
    std::unique_ptr<RooAbsReal> denom{newArg->createIntegral(normSet, _refCoefNorm)};
    auto finalArg = std::make_unique<RooGenericPdf>(finalName.c_str(), "@0/@1", RooArgList{*newArg, *denom});
-   ctx.compileServers(*denom, _refCoefNorm);
+   // The denominator is the marginal p(y). Compiling its servers over
+   // (x,y) can reintroduce x as a dummy integration variable and shadow
+   // the data input of the same name in the numerator.
+   RooArgSet marginalNormSet{_refCoefNorm};
+   marginalNormSet.remove(normSet, /*silent=*/true, /*matchByNameOnly=*/true);
+   ctx.compileServers(*denom, marginalNormSet);
    ctx.markAsCompiled(*denom);
    ctx.markAsCompiled(*finalArg);
    ctx.compileServers(*newArg, _refCoefNorm);
