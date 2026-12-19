@@ -38,11 +38,9 @@ public:
       else if (x == n)
          fLRatio = pow(rho, n);
       else {
-         // Impose this criterion: if any if the two terms is zero, the product is
-         // zero and not NaN.
-         const double term1 = pow(rho/fRho_hat, x);
-         const double term2 = pow((1 - rho)/(1 - fRho_hat), n - x);
-         fLRatio = (term1 == 0. || term2 == 0.) ? 0. : term1 * term2;
+         // Sum the logarithms instead of multiplying two powers, which for large n gives
+         // inf times a nonzero denormal. rho = 0 or 1 gives exp(-inf) = 0, not NaN.
+         fLRatio = std::exp(x * std::log(rho / fRho_hat) + (n - x) * std::log((1 - rho) / (1 - fRho_hat)));
          }
    }
 
