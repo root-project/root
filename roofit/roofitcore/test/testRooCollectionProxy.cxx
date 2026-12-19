@@ -7,6 +7,7 @@
 #include <RooRealVar.h>
 
 #include <TFile.h>
+#include <TInterpreter.h>
 
 #include <gtest/gtest.h>
 
@@ -37,4 +38,15 @@ TEST(RooCollectionProxy, BackwardsCompatibilityv626)
    EXPECT_TRUE(w->var("var1"));
    EXPECT_TRUE(w->var("var2"));
    EXPECT_TRUE(w->var("var3"));
+}
+
+// The proxies are instantiated only in RooFitCore, so interpreted code relies on the library to export also their
+// inline members. With -fvisibility-inlines-hidden, it didn't (GitHub issue #24720).
+TEST(RooCollectionProxy, InlineMembersInInterpreter)
+{
+   TInterpreter::EErrorCode err = TInterpreter::kNoError;
+   const bool isA = gInterpreter->ProcessLine(
+      "RooListProxy{}.IsA() == RooListProxy::Class() && RooSetProxy{}.IsA() == RooSetProxy::Class();", &err);
+   EXPECT_EQ(err, TInterpreter::kNoError);
+   EXPECT_TRUE(isA);
 }

@@ -32,6 +32,7 @@ the serverRedirect changes.
 
 #include <RooAbsArg.h>
 #include <RooAbsProxy.h>
+#include <RooArgList.h>
 #include <RooArgSet.h>
 #include <RooMsgService.h>
 
@@ -365,11 +366,37 @@ void RooCollectionProxy<RooCollection_t>::print(std::ostream &os, bool addConten
    }
 }
 
-using RooSetProxy = RooCollectionProxy<RooArgSet>;
-// Instantiated in RooAbsProxy.cxx, so client code doesn't emit its own copy. Not in dictionaries: they
-// specialize the ClassDef members, which can't follow this declaration.
-#ifndef G__DICTIONARY
-extern template class RooCollectionProxy<RooArgSet>;
+/// \cond ROOFIT_INTERNAL
+
+// Both proxies are instantiated in RooAbsProxy.cxx, so that no other translation unit emits its own copy. The
+// dictionary specializes the ClassDef members, which is only valid if they are declared as specialized before the
+// explicit instantiation declaration. MSVC doesn't need the declarations, and without /permissive- it takes the
+// one for fgIsA as a definition.
+// clang-format off
+#ifdef _MSC_VER
+#define ROOFIT_DECLARE_FGISA(Collection_t)
+#else
+#define ROOFIT_DECLARE_FGISA(Collection_t) template <> atomic_TClass_ptr RooCollectionProxy<Collection_t>::fgIsA;
 #endif
+#define ROOFIT_EXTERN_COLLECTION_PROXY(Collection_t)                         \
+   ROOFIT_DECLARE_FGISA(Collection_t)                                        \
+   template <> int RooCollectionProxy<Collection_t>::ImplFileLine();         \
+   template <> const char *RooCollectionProxy<Collection_t>::ImplFileName(); \
+   template <> const char *RooCollectionProxy<Collection_t>::Class_Name();   \
+   template <> TClass *RooCollectionProxy<Collection_t>::Dictionary();       \
+   template <> TClass *RooCollectionProxy<Collection_t>::Class();            \
+   template <> void RooCollectionProxy<Collection_t>::Streamer(TBuffer &);   \
+   extern template class RooCollectionProxy<Collection_t>
+// clang-format on
+
+ROOFIT_EXTERN_COLLECTION_PROXY(RooArgSet);
+ROOFIT_EXTERN_COLLECTION_PROXY(RooArgList);
+
+#undef ROOFIT_EXTERN_COLLECTION_PROXY
+#undef ROOFIT_DECLARE_FGISA
+
+/// \endcond
+
+using RooSetProxy = RooCollectionProxy<RooArgSet>;
 
 #endif
