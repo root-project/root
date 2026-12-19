@@ -212,7 +212,7 @@ namespace RooFit::Detail {
 class RooFixedProdPdf : public RooAbsPdf {
 public:
    RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSet const &normSet,
-                   RooProdPdf const *cacheProdPdf = nullptr);
+                   RooProdPdf const *cacheProdPdf = nullptr, bool keepAllFactors = false);
    RooFixedProdPdf(const RooFixedProdPdf &other, const char *name = nullptr);
 
    inline TObject *clone(const char *newname) const override { return new RooFixedProdPdf(*this, newname); }

@@ -2111,6 +2111,11 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       cacheProdPdf->redirectServers(unwrapped);
    }
 
+   // A product used as a function (e.g. in RooRealSumPdf) needs all its factors.
+   // But if a likelihood has no observables in this product, the events contribute
+   // nothing: the extended term and constraints are already accounted for separately.
+   const bool keepAllFactors = normSet.empty() && (!ctx.likelihoodMode() || dependsOn(ctx.topLevelNormSet()));
+
    // The RooFixedProdPdf keeps the normalization set around to create its
    // cache elements and to evaluate the expected number of events. It must
    // refer to the observables in the compiled computation graph, because the
@@ -2118,7 +2123,7 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
    // observable names of each channel after compilation, and the stale
    // observables would then not be found anymore by name.
    auto fixedProdPdf = std::make_unique<RooFit::Detail::RooFixedProdPdf>(
-      std::move(prodPdfClone), ctx.mapToCompiled(normSet), cacheProdPdf.get());
+      std::move(prodPdfClone), ctx.mapToCompiled(normSet), cacheProdPdf.get(), keepAllFactors);
    ctx.markAsCompiled(*fixedProdPdf);
 
    return fixedProdPdf;
@@ -2132,13 +2137,19 @@ namespace RooFit::Detail {
 ///            computation graph are created from this product instead of
 ///            `prodPdf`. It must have the same observables and the same pdfs,
 ///            but they may be normalized differently.
+/// \param[in] keepAllFactors Evaluate the product as a function without normalization.
 RooFixedProdPdf::RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSet const &normSet,
-                                 RooProdPdf const *cacheProdPdf)
+                                 RooProdPdf const *cacheProdPdf, bool keepAllFactors)
    : RooAbsPdf(prodPdf->GetName(), prodPdf->GetTitle()),
      _normSet{normSet},
      _servers("!servers", "List of servers", this),
      _prodPdf{std::move(prodPdf)}
 {
+   if (keepAllFactors) {
+      _servers.add(_prodPdf->pdfList());
+      return;
+   }
+
    auto cache = (cacheProdPdf ? cacheProdPdf : _prodPdf.get())->createCacheElem(&_normSet, nullptr);
    _isRearranged = cache->_isRearranged;
 
