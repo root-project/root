@@ -13,6 +13,9 @@
 #include "TSystem.h"
 #include "TTree.h"
 
+#include "BaseOffset.h"
+
+#include "ROOT/TestSupport.hxx"
 #include "gtest/gtest.h"
 
 #include <array>
@@ -832,4 +835,48 @@ TEST(TTreeRegressions, TRefArrayReadsCurrentEntry)
    EXPECT_STREQ(refs->At(0)->GetName(), "ev1_hit0");
    ASSERT_NE(refs->At(1), nullptr);
    EXPECT_STREQ(refs->At(1)->GetName(), "ev1_hit1");
+}
+
+// https://github.com/root-project/root/issues/24638
+// The branch reads into the address it is given as if it were the start of the object, so a pointer to a base that
+// does not start there must be refused instead of reading garbage or writing past the object.
+TEST(TTreeRegressions, SetBranchAddressBaseNotAtStart)
+{
+   TMemFile f("tree_setbranchaddressbasenotatstart.root", "recreate");
+   {
+      TTree t("t", "t");
+      OffsetDerived derived;
+      OffsetBoth both;
+      t.Branch("derived", &derived);
+      t.Branch("both", &both);
+      t.Fill();
+      t.Write();
+   }
+   auto &t = *f.Get<TTree>("t");
+
+   OffsetBase *base = nullptr;
+   OffsetSecond *second = nullptr;
+   {
+      ROOT::TestSupport::CheckDiagsRAII diags;
+      diags.requiredDiag(kError, "TTree::SetBranchAddress",
+                         "The pointer type given (OffsetBase) is a base class of the class needed (OffsetDerived)",
+                         /*matchFullMessage=*/false);
+      diags.requiredDiag(kError, "TTree::SetBranchAddress",
+                         "The pointer type given (OffsetSecond) is a base class of the class needed (OffsetBoth)",
+                         /*matchFullMessage=*/false);
+      EXPECT_EQ(t.SetBranchAddress("derived", &base), TTree::kClassMismatch);
+      EXPECT_EQ(t.SetBranchAddress("both", &second), TTree::kClassMismatch);
+   }
+   t.GetEntry(0);
+   EXPECT_EQ(base, nullptr);
+   EXPECT_EQ(second, nullptr);
+
+   // A base that starts at the start of the object can still be read through.
+   OffsetFirst *first = nullptr;
+   EXPECT_EQ(t.SetBranchAddress("both", &first), TTree::kMatch);
+   t.GetEntry(0);
+   ASSERT_NE(first, nullptr);
+   EXPECT_EQ(first->a, 11);
+   t.ResetBranchAddresses();
+   delete static_cast<OffsetBoth *>(first);
 }

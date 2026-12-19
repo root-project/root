@@ -2959,6 +2959,20 @@ Int_t TTree::CheckBranchAddressType(TBranch* branch, TClass* ptrClass, EDataType
       datatype = kDouble_t;
    }
 
+   // The branch reads into the address it is given as if it were the start of the object.
+   if (expectedClass && ptrClass && expectedClass != ptrClass && expectedClass->InheritsFrom(ptrClass) &&
+       expectedClass->GetBaseClassOffset(ptrClass) != 0) {
+      Error("SetBranchAddress",
+            "The pointer type given (%s) is a base class of the class needed (%s) by the branch: %s, but the base is "
+            "not at the start of the object. Use a pointer to %s instead.",
+            ptrClass->GetName(), expectedClass->GetName(), branch->GetName(), expectedClass->GetName());
+      if (isBranchElement) {
+         TBranchElement *bEl = (TBranchElement *)branch;
+         bEl->SetTargetClass(expectedClass->GetName());
+      }
+      return kClassMismatch;
+   }
+
    /////////////////////////////////////////////////////////////////////////////
    // Deal with the class renaming
    /////////////////////////////////////////////////////////////////////////////
