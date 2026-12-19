@@ -6,7 +6,9 @@
 #include "RooFitResult.h"
 #include "RooHelpers.h"
 #include "RooPlot.h"
+#include "RooPolyVar.h"
 #include "RooProduct.h"
+#include "RooRealIntegral.h"
 #include "RooRealSumFunc.h"
 #include "RooRealVar.h"
 #include "RooWrapperPdf.h"
@@ -14,6 +16,8 @@
 #include "TCanvas.h"
 
 #include "gtest/gtest.h"
+
+#include <memory>
 
 TEST(RooWrapperPdf, Basics)
 {
@@ -82,47 +86,39 @@ TEST(RooWrapperPdf, GenerateAndFit)
 //  canv.SaveAs("/tmp/testWrapperPdf2.png");
 }
 
+TEST(RooWrapperPdf, FullAnalyticInt)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
 
-TEST(RooWrapperPdf, DISABLED_FullAnalyticInt) {
-  RooRealVar x("x", "x", 4., 0., 10.);
-  RooRealVar y("y", "y", -0.5, -5., 5.);
+   RooRealVar x("x", "x", 4., 0., 10.);
+   RooRealVar slope("slope", "slope", 2., 0.1, 5.);
+   RooPolyVar linear("linear", "slope * x", x, RooArgList{slope}, 1);
+   RooWrapperPdf pdf("pdf", "", linear);
+   RooArgSet obs{x};
+   RooArgSet integrated;
+   const int code = pdf.getAnalyticalIntegral(obs, integrated, nullptr);
+   ASSERT_NE(code, 0);
+   EXPECT_TRUE(integrated.contains(x));
 
-  RooProduct xy("xy", "x*y", RooArgList(x, y));
-  RooWrapperPdf prodPdf("prodPdf", "PDF(x*y)", xy);
+   x.setRange("sub", 2., 6.);
 
-  RooArgSet intSet(x);
-  RooArgSet numSet;
+   // The integrals that RooFit itself creates, e.g. to normalize the pdf, have
+   // to be analytical too. This also relies on forceAnalyticalInt().
+   std::unique_ptr<RooAbsReal> full{pdf.createIntegral(obs)};
+   std::unique_ptr<RooAbsReal> sub{pdf.createIntegral(obs, "sub")};
+   for (RooAbsReal *integral : {full.get(), sub.get()}) {
+      auto &realIntegral = dynamic_cast<RooRealIntegral &>(*integral);
+      EXPECT_TRUE(realIntegral.anaIntVars().contains(x));
+      EXPECT_TRUE(realIntegral.numIntRealVars().empty());
+   }
 
-  EXPECT_NE(prodPdf.getAnalyticalIntegral(intSet, numSet, nullptr), 0)
-      << "Test that PDF claims to have analytic integral.";
-
-  EXPECT_FLOAT_EQ(xy.getVal(), -1.5);
-  std::cout << "The following error is expected:\n----" << std::endl;
-  EXPECT_FLOAT_EQ(prodPdf.getVal(), 0.);
-  std::cout << "----" << std::endl;
-
-  constexpr double newY = 2.;
-  y.setVal(newY);
-  EXPECT_NEAR(prodPdf.getVal(), 3.*newY, 0.001);
-  EXPECT_NEAR(prodPdf.getVal(x), 0.3, 0.001);
-
-//  auto cdf = prodPdf.createCdf(x);
-//  for (unsigned int i=0; i<10; ++i) {
-//    x.setVal(i);
-//    std::cout << i << " " << std::setprecision(4)
-//        << std::setw(7) << xy.getVal(x)
-//        << std::setw(7) << prodPdf.getVal(x)
-//        << std::setw(7) << cdf->getVal() << std::endl;
-//    EXPECT_NEAR(xy.getVal(x), newY*i, 1.E-5);
-//    EXPECT_NEAR(prodPdf.getVal(x), newY*i/10., 1.E-5);
-//    EXPECT_NEAR(cdf->getVal(), newY*i, 1.E-5);
-//  }
-
-//  auto frame = x.frame();
-//  prodPdf.plotOn(frame);
-//  cdf->plotOn(frame, RooFit::LineColor(kRed));
-//  TCanvas canv;
-//  frame->Draw();
-//  canv.SaveAs("/tmp/testWrapperPdf3.png");
+   for (double a : {2., 3.}) {
+      slope.setVal(a);
+      EXPECT_DOUBLE_EQ(pdf.getVal(), 4. * a);
+      EXPECT_DOUBLE_EQ(pdf.analyticalIntegral(code), 50. * a);
+      EXPECT_DOUBLE_EQ(pdf.analyticalIntegral(code, "sub"), 16. * a);
+      EXPECT_DOUBLE_EQ(full->getVal(), 50. * a);
+      EXPECT_DOUBLE_EQ(sub->getVal(), 16. * a);
+      EXPECT_DOUBLE_EQ(pdf.getVal(obs), 4. / 50.);
+   }
 }
-
