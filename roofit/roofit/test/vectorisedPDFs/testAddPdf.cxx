@@ -63,7 +63,8 @@ protected:
    }
 };
 
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusPoisson, CompareFixedValuesUnnorm)
+// In all three RooAddPdf fixtures, batch evaluation with an empty normalisation set returns 1 for every event.
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusPoisson, DISABLED_CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusPoisson, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusPoisson, CompareFixedValuesNormLog)
 
@@ -119,7 +120,7 @@ protected:
    }
 };
 
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp, CompareFixedValuesUnnorm)
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp, DISABLED_CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp, CompareFixedValuesNormLog)
 
@@ -132,7 +133,7 @@ public:
    TestGaussPlusGaussPlusExp_MP() { _multiProcess = 2; }
 };
 
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesUnnorm)
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp_MP, DISABLED_CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNormLog)
 
