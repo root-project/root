@@ -64,42 +64,27 @@ MnCross MnFunctionCross::operator()(std::span<const unsigned int> par, std::span
 
    // find the largest allowed aulim
 
-   double aulim = 100.;
+   constexpr double maxRange = 100.;
+   double aulim = maxRange;
    for (unsigned int i = 0; i < par.size(); i++) {
-      unsigned int kex = par[i];
-      if (fState.Parameter(kex).HasLimits()) {
-         double zmid = pmid[i];
-         double zdir = pdir[i];
-         //       double zlim = 0.;
-         if (zdir > 0. && fState.Parameter(kex).HasUpperLimit()) {
-            double zlim = fState.Parameter(kex).UpperLimit();
-            if (std::fabs(zdir) < fState.Precision().Eps()) {
-               // we have a limit
-               if (std::fabs(zlim - zmid) < fState.Precision().Eps())
-                  limset = true;
-               continue;
-            }
-            aulim = std::min(aulim, (zlim - zmid) / zdir);
-         } else if (zdir < 0. && fState.Parameter(kex).HasLowerLimit()) {
-            double zlim = fState.Parameter(kex).LowerLimit();
-            if (std::fabs(zdir) < fState.Precision().Eps()) {
-               // we have a limit
-               if (std::fabs(zlim - zmid) < fState.Precision().Eps())
-                  limset = true;
-               continue;
-            }
-            aulim = std::min(aulim, (zlim - zmid) / zdir);
-         }
-      }
+      const auto &parameter = fState.Parameter(par[i]);
+      const double step = pdir[i];
+      double distance;
+      if (step > 0. && parameter.HasUpperLimit())
+         distance = parameter.UpperLimit() - pmid[i];
+      else if (step < 0. && parameter.HasLowerLimit())
+         distance = pmid[i] - parameter.LowerLimit();
+      else
+         continue;
+
+      // The direction and the distance carry the same units. Only their
+      // ratio matters. Skip limits beyond the search range before dividing
+      // by a potentially very small step.
+      if (distance / maxRange < std::abs(step))
+         aulim = std::min(aulim, distance / std::abs(step));
    }
 
    print.Debug("Largest allowed aulim", aulim);
-
-   // case of a single parameter and we are at limit
-   if (limset && npar == 1) {
-      print.Warn("Parameter is at limit", pmid[0], "delta", pdir[0]);
-      return MnCross(fState, nfcn, MnCross::CrossParLimit());
-   }
 
    if (aulim < aopt + tla)
       limset = true;
