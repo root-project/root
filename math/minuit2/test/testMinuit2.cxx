@@ -646,6 +646,34 @@ TEST(Minuit2, SecondDerivativeAlwaysVanishes)
    EXPECT_LT(nCallsSparse, nCallsDense);
 }
 
+TEST(Minuit2, HessianStepWithFixedLimitedParameter)
+{
+   using namespace ROOT::Minuit2;
+
+   // Rounding masks the curvature at the initial step. HESSE needs to
+   // expand the step beyond the cap used for limited variables.
+   struct Bowl : FCNBase {
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         const double x = p[0] + p[1];
+         return 1.e6 + 1.e-10 * x * x;
+      }
+   } fcn;
+   for (bool fixedFirst : {false, true}) {
+      MnUserParameterState state;
+      if (fixedFirst)
+         state.Add("fixed", 0., 0.1, -1., 1.);
+      state.Add("x", 0., 0.01);
+      if (!fixedFirst)
+         state.Add("fixed", 0., 0.1, -1., 1.);
+      state.Fix("fixed");
+      const auto result = MnHesse{}(fcn, state);
+      EXPECT_EQ(result.CovarianceStatus(), 3);
+      EXPECT_NEAR(result.Error("x"), 1.e5, 10.);
+   }
+}
+
 // With parameter "a" fixed, Minuit's internal parameter indices no longer
 // coincide with the external ones that the FCN advertises the vanishing
 // second derivative in. If MnHesse did not translate the indices via
