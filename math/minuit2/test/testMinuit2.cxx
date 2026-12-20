@@ -490,6 +490,41 @@ private:
 
 } // namespace
 
+TEST(Minuit2, MinosInSmallUnits)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl final : FCNBase {
+      double unit = 1.;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         const double dx = (p[0] / unit - 1.5) / 0.1;
+         return dx * dx + p[1] * p[1];
+      }
+   } fcn;
+
+   for (double unit : {1., 1.e-16, 1.e-24}) {
+      SCOPED_TRACE(unit);
+      fcn.unit = unit;
+      for (double upper : {4., 1.55}) {
+         SCOPED_TRACE(upper);
+         MnUserParameterState state;
+         state.Add("x", 1.5 * unit, 0.1 * unit, 0., upper * unit);
+         state.Add("y", 0., 0.1);
+         const auto minimum = MnMigrad(fcn, state)();
+         ASSERT_TRUE(minimum.IsValid());
+         ASSERT_NEAR(minimum.UserState().Value(0) / unit, 1.5, 1.e-6);
+         const auto error = MnMinos(fcn, minimum).Minos(0);
+         ASSERT_TRUE(error.IsValid());
+         EXPECT_GT(error.NFcn(), 0u);
+         EXPECT_FALSE(error.AtLowerLimit());
+         EXPECT_EQ(error.AtUpperLimit(), upper < 1.6);
+         EXPECT_NEAR(error.Lower() / unit, -0.1, 1.e-4);
+         EXPECT_NEAR(error.Upper() / unit, std::min(upper, 1.6) - 1.5, 1.e-4);
+      }
+   }
+}
+
 TEST(Minuit2, MinosAtExactLimit)
 {
    using namespace ROOT::Minuit2;
