@@ -54,6 +54,14 @@ body:
     validations:
       required: true
   - type: textarea
+    id: stack-trace
+    attributes:
+      label: Stack trace (if ROOT crashed)
+      description: Paste the full output printed after the crash.
+      render: shell
+    validations:
+      required: false
+  - type: textarea
     id: additional-context
     attributes:
       label: Additional context
