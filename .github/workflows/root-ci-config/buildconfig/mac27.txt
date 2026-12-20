@@ -2,5 +2,6 @@ CMAKE_CXX_STANDARD=23
 ccache=ON
 cocoa=ON
 davix=OFF
+libcxx=ON
 x11=OFF
 
