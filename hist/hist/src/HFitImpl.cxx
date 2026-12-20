@@ -711,7 +711,7 @@ void ROOT::Fit::FitOptionsMake(EFitObjectType type, const char *option, Foption_
       opt.ReplaceAll("MULTITHREAD", "");
    }
 
-   // parse firt the specific options
+   // parse first the specific options
    if (type == EFitObjectType::kHistogram) {
 
       if (opt.Contains("WIDTH")) {
@@ -865,7 +865,7 @@ TFitResultPtr ROOT::Fit::UnBinFit(ROOT::Fit::UnBinData * data, TF1 * fitfunc, Fo
    else
       fitter->SetFunction(static_cast<const ROOT::Math::IParamMultiFunction &>(ROOT::Math::WrappedMultiTF1(*fitfunc, dim) ) );
 
-   // parameter setting is done automaticaly in the Fitter class
+   // parameter setting is done automatically in the Fitter class
    // need only to set limits
    int npar = fitfunc->GetNpar();
    for (int i = 0; i < npar; ++i) {
@@ -911,7 +911,7 @@ TFitResultPtr ROOT::Fit::UnBinFit(ROOT::Fit::UnBinData * data, TF1 * fitfunc, Fo
    // more
    if (fitOption.More)   fitConfig.SetMinimizer("Minuit","MigradImproved");
 
-   // chech if Minos or more options
+   // check if Minos or more options
    if (fitOption.Errors) {
       // run Hesse and Minos
       fitConfig.SetParabErrors(true);
