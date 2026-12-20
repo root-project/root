@@ -19,6 +19,10 @@ namespace Minuit2 {
 
 namespace {
 
+// In the outer 1% of the interval, forming 1 - |sin(u)| can lose
+// more than two decimal digits. Use the same switch in both directions.
+constexpr double kSinSwitch = 0.98;
+
 long double ExternalDistanceFromLimit(long double internal)
 {
    // Rationalize sqrt(internal^2 + 1) - 1 to keep small distances to the limit.
@@ -39,7 +43,7 @@ long double SinParameterTransformation::Int2ext(long double Value, long double U
 {
    // transformation from  to internal (unlimited) to external values (limited by Lower/Upper )
    const long double sine = std::sin(Value);
-   if (std::fabs(sine) < 0.5)
+   if (std::fabs(sine) < kSinSwitch)
       return Lower + 0.5 * (Upper - Lower) * (sine + 1.);
    // Use 1 - |sin(x)| = cos^2(x) / (1 + |sin(x)|) to keep small distances to the nearer limit.
    const long double cosine = std::cos(Value);
@@ -66,7 +70,7 @@ long double SinParameterTransformation::Ext2int(long double Value, long double U
 
    const long double range = Upper - Lower;
    const long double yy = 2. * (Value - Lower) / range - 1.;
-   if (std::fabs(yy) < 0.5)
+   if (std::fabs(yy) < kSinSwitch)
       return std::asin(yy);
    // Use asin(1 - 2 d) = pi/2 - 2 asin(sqrt(d)) to keep small distances d to the limit.
    return yy < 0. ? 2. * std::asin(std::sqrt((Value - Lower) / range)) - piby2

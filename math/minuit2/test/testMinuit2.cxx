@@ -557,6 +557,15 @@ TEST(Minuit2, TwoSidedTransformationNearLimit)
       EXPECT_NEAR(trafo.DInt2Ext(upInternal, 0., -range) / derivative, 1., tolerance);
    }
 
+   // Use the double precision angle stored by MnUserParameterState.
+   // At this distance the old guard did not trigger, but 1 - |sin(u)|
+   // can already lose about six digits in double precision.
+   constexpr double d = 1.e-6;
+   const double low = trafo.Ext2int(d, 1., 0., prec);
+   const double high = trafo.Ext2int(-d, 0., -1., prec);
+   EXPECT_NEAR(trafo.Int2ext(low, 1., 0.) / d, 1., 1.e-12);
+   EXPECT_NEAR(trafo.Int2ext(high, 0., -1.) / d, -1., 1.e-12);
+
    // The derivative vanishes at the limits, so values on or outside them map to a point slightly inside.
    const long double inside = 2. * std::atan(1.) - 8. * std::sqrt(prec.Eps2());
    for (double value : {0., -1.})
@@ -564,9 +573,12 @@ TEST(Minuit2, TwoSidedTransformationNearLimit)
    for (double value : {range, 2. * range})
       EXPECT_NEAR(trafo.Ext2int(value, range, 0., prec), inside, 1e-15);
 
-   // Any internal value is valid. Away from the limits the plain formula is accurate.
-   for (double internal : {-2e9, -7., -1.2, 0.3, 1.2, 4., 1e8, 1e12})
+   // Compare with the plain formula away from the limits. Use the same sine
+   // overload as Int2ext since argument reduction can differ for large angles.
+   for (long double internal : {-2e9, -7., -1.2, 0.3, 1.2, 4., 1e8, 1e12}) {
+      SCOPED_TRACE(internal);
       EXPECT_NEAR(trafo.Int2ext(internal, 3., -1.), 1. + 2. * std::sin(internal), 1e-14);
+   }
 }
 
 namespace {
