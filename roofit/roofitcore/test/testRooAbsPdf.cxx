@@ -71,6 +71,36 @@ TEST_P(FitTest, AsymptoticallyCorrectErrors)
       << "Asymptotically correct errors should be significantly larger.";
 }
 
+// AsymptoticError() must not add the extended term for a non-extended
+// RooAddPdf, even if its expectedEvents() returns the sum of the coefficients.
+TEST_P(FitTest, AsymptoticErrorsNonExtendedAddPdf)
+{
+   using namespace RooFit;
+
+   RooRealVar x("x", "x", 0, 10);
+   RooRealVar f("f", "f", 0.5, 0, 1);
+   RooGenericPdf lin("lin", "x", {x});
+   RooGenericPdf flat("flat", "1.0", {x});
+   RooAddPdf addPdf("addPdf", "addPdf", {lin, flat}, {f});
+   // The same model as a single pdf, for which expectedEvents() is zero
+   RooGenericPdf genPdf("genPdf", "f * x / 50. + (1. - f) / 10.", {x, f});
+
+   std::unique_ptr<RooDataSet> data{addPdf.generate(x, 2000)};
+   RooFormulaVar formula("w", "0.5 + 0.1 * x", {x});
+   data->addColumn(formula);
+   RooRealVar w("w", "weight", 1, 0, 20);
+   RooDataSet weightedData("weightedData", "weightedData", {x, w}, Import(*data), WeightVar(w));
+
+   auto asymptoticError = [&](RooAbsPdf &pdf) {
+      f.setVal(0.5);
+      pdf.fitTo(weightedData, AsymptoticError(true), PrintLevel(-1), _evalBackend);
+      return f.getError();
+   };
+   const double errAddPdf = asymptoticError(addPdf);
+   const double errGenPdf = asymptoticError(genPdf);
+   EXPECT_NEAR(errAddPdf, errGenPdf, 1e-3 * errGenPdf);
+}
+
 // Test a conditional fit with batch mode
 //
 // In a conditional fit, it happens that the value normalization integrals can
