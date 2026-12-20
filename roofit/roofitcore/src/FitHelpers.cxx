@@ -155,7 +155,7 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, 
    // Calculate derivatives for number of expected events, needed for extended ML fit
    RooAbsPdf *extended_pdf = dynamic_cast<RooAbsPdf *>(&pdf);
    std::vector<double> diffs_expected(floated.size(), 0.0);
-   if (extended_pdf && extended_pdf->expectedEvents(obs) != 0.0) {
+   if (extended_pdf && extended_pdf->canBeExtended() && extended_pdf->expectedEvents(obs) != 0.0) {
       for (std::size_t k = 0; k < floated.size(); k++) {
          const auto paramresult = static_cast<RooRealVar *>(floated.at(k));
          auto paraminternal = static_cast<RooRealVar *>(floatingparams->find(*paramresult));
