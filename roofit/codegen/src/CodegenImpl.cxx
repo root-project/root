@@ -67,6 +67,7 @@
 #include <TInterpreter.h>
 
 #include <locale>
+#include <stdexcept>
 #include <unordered_set>
 
 namespace RooFit::Experimental {
@@ -843,7 +844,12 @@ std::string codegenIntegral(RooAbsReal &arg, int code, const char *rangeName, Co
       // Can probably done with CppInterop in the future to avoid string manipulation.
       std::stringstream cmd;
       cmd << "&RooFit::Experimental::CodegenIntegralImplCaller<" << tclass->GetName() << ">::call;";
-      func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str()));
+      TInterpreter::EErrorCode error = TInterpreter::kNoError;
+      func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str(), &error));
+      if (error != TInterpreter::kNoError || !func) {
+         ctx.reportDispatchError(std::string{"Failed to resolve codegenIntegralImpl for "} + tclass->GetName());
+         return "0.0";
+      }
       dispatchMap[tclass] = func;
    }
 

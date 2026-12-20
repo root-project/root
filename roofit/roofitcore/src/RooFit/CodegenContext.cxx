@@ -18,6 +18,7 @@
 
 #include <TInterpreter.h>
 
+#include <stdexcept>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -330,6 +331,8 @@ std::string
 CodegenContext::buildFunction(RooAbsArg const &arg, std::unordered_set<RooFit::Detail::DataKey> const &dependsOnData)
 {
    CodegenContext ctx;
+   std::string dispatchError;
+   ctx._dispatchError = _dispatchError ? _dispatchError : &dispatchError;
    ctx.pushScope(); // push our global scope.
    ctx._dependsOnData = dependsOnData;
    ctx._vecObsIndices = _vecObsIndices;
@@ -348,6 +351,8 @@ CodegenContext::buildFunction(RooAbsArg const &arg, std::unordered_set<RooFit::D
 
    ctx.pushScope();
    std::string funcBody = ctx.getResult(arg);
+   if (!dispatchError.empty())
+      throw std::runtime_error(dispatchError);
    ctx.popScope();
    funcBody = ctx._code[0] + "\n return " + funcBody + ";\n";
 
@@ -399,6 +404,16 @@ struct Caller_FUNC_NAME {
    gInterpreter->Declare(dispatcherCode.c_str());
 }
 
+// On Windows, exceptions cannot reliably unwind through Cling-generated callers.
+// Discard the temporary code and throw once the outermost dispatch has returned.
+void CodegenContext::reportDispatchError(std::string const &message)
+{
+   if (!_dispatchError)
+      throw std::runtime_error(message);
+   if (_dispatchError->empty())
+      *_dispatchError = message;
+}
+
 namespace {
 
 /// Get the overload of the function `funcName` for the class of the given
@@ -424,7 +439,10 @@ Func getDispatchedFunc(std::string const &funcName, RooAbsArg const &arg)
    // Can probably done with CppInterop in the future to avoid string manipulation.
    std::stringstream cmd;
    cmd << "&RooFit::Experimental::Caller_" << funcName << "<" << tclass->GetName() << ">::call;";
-   auto func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str()));
+   TInterpreter::EErrorCode error = TInterpreter::kNoError;
+   auto func = reinterpret_cast<Func>(gInterpreter->ProcessLine(cmd.str().c_str(), &error));
+   if (error != TInterpreter::kNoError || !func)
+      return nullptr;
    dispatchMap[tclass] = func;
    return func;
 }
@@ -433,7 +451,13 @@ Func getDispatchedFunc(std::string const &funcName, RooAbsArg const &arg)
 
 void codegen(RooAbsArg &arg, CodegenContext &ctx)
 {
-   getDispatchedFunc<void (*)(RooAbsArg &, CodegenContext &)>("codegenImpl", arg)(arg, ctx);
+   auto func = getDispatchedFunc<void (*)(RooAbsArg &, CodegenContext &)>("codegenImpl", arg);
+   if (!func) {
+      ctx.reportDispatchError(std::string{"Failed to resolve codegenImpl for "} + arg.IsA()->GetName());
+      ctx.addResult(&arg, "0.0");
+      return;
+   }
+   func(arg, ctx);
 }
 
 std::string const &CodegenContext::getLogResult(RooAbsArg const &arg)
@@ -443,7 +467,12 @@ std::string const &CodegenContext::getLogResult(RooAbsArg const &arg)
       return found->second;
 
    using Func = std::string (*)(RooAbsArg &, CodegenContext &);
-   const std::string logValue = getDispatchedFunc<Func>("codegenLogImpl", arg)(const_cast<RooAbsArg &>(arg), *this);
+   auto func = getDispatchedFunc<Func>("codegenLogImpl", arg);
+   if (!func) {
+      reportDispatchError(std::string{"Failed to resolve codegenLogImpl for "} + arg.IsA()->GetName());
+      return _logNodeNames[arg.namePtr()] = "0.0";
+   }
+   const std::string logValue = func(const_cast<RooAbsArg &>(arg), *this);
    return _logNodeNames[arg.namePtr()] = saveResult(&arg, logValue);
 }
 
