@@ -10,6 +10,8 @@
 #include <Minuit2/MnUserParameters.h>
 #include <Minuit2/MnUserParameterState.h>
 #include <Minuit2/MnUserTransformation.h>
+#include <Minuit2/MnMinos.h>
+#include <Minuit2/MinosError.h>
 #include <Minuit2/AnalyticalGradientCalculator.h>
 #include <Minuit2/MinimumParameters.h>
 #include <Minuit2/FunctionGradient.h>
@@ -493,6 +495,51 @@ private:
 };
 
 } // namespace
+
+TEST(Minuit2, MinosAtExactLimit)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl final : FCNBase {
+      mutable unsigned int calls = 0;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0] + p[1] * p[1];
+      }
+   } fcn;
+
+   for (double limit : {1., -1.}) {
+      SCOPED_TRACE(limit);
+      MnUserParameterState state;
+      state.Add("x", limit, 0.1);
+      state.Add("y", 0., 0.1);
+      if (limit > 0.)
+         state.SetLowerLimit(0, limit);
+      else
+         state.SetUpperLimit(0, limit);
+
+      const auto minimum = MnMigrad(fcn, state)();
+      ASSERT_TRUE(minimum.IsValid());
+      ASSERT_EQ(minimum.UserState().Value(0), limit);
+
+      const MnMinos minos(fcn, minimum);
+      const auto before = fcn.calls;
+      const auto edge = limit > 0. ? minos.Loval(0) : minos.Upval(0);
+      EXPECT_TRUE(edge.IsValid());
+      EXPECT_TRUE(edge.AtLimit());
+      EXPECT_TRUE(edge.State().Parameter(0).IsFixed());
+      EXPECT_EQ(edge.NFcn(), 0u);
+      EXPECT_EQ(fcn.calls, before);
+
+      const auto error = minos.Minos(0);
+      EXPECT_TRUE(error.IsValid());
+      EXPECT_EQ(error.AtLowerLimit(), limit > 0.);
+      EXPECT_EQ(error.AtUpperLimit(), limit < 0.);
+      EXPECT_EQ(limit > 0. ? error.Lower() : error.Upper(), 0.);
+      EXPECT_NEAR(limit > 0. ? error.Upper() : -error.Lower(), std::sqrt(2.) - 1., 1.e-3);
+   }
+}
 
 TEST(Minuit2, MigradNearOneSidedLimit)
 {
