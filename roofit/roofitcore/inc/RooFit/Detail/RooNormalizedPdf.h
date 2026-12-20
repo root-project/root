@@ -34,6 +34,12 @@ public:
       SetName(name.c_str());
       SetTitle(name.c_str());
       _normRange = pdf.normRange(); // so that e.g. RooAddPdf can query over what we are normalized
+
+      // Use the pdf's own observables where available. They follow channel
+      // renaming in RooSimultaneous, so overrideNormSet() still sees a match.
+      RooArgSet ownObs;
+      pdf.getObservables(&normSet, ownObs);
+      _normSet.replace(ownObs);
    }
 
    RooNormalizedPdf(const RooNormalizedPdf &other, const char *name)
@@ -55,19 +61,16 @@ public:
    Int_t getAnalyticalIntegralWN(RooArgSet &allVars, RooArgSet &analVars, const RooArgSet *normSet,
                                  const char *rangeName = nullptr) const override
    {
-      return _pdf->getAnalyticalIntegralWN(allVars, analVars, hasNormSet(normSet) ? normSet : nullptr, rangeName);
+      return _pdf->getAnalyticalIntegralWN(allVars, analVars, overrideNormSet(normSet), rangeName);
    }
    /// Forward calculation of analytical integrals to input p.d.f
    double analyticalIntegralWN(Int_t code, const RooArgSet *normSet, const char *rangeName = nullptr) const override
    {
-      if (hasNormSet(normSet)) {
+      if (overrideNormSet(normSet)) {
          return _pdf->analyticalIntegralWN(code, normSet, rangeName);
       }
-      // Without normalization set (e.g. in a RooGenProdProj), integrate the
-      // normalized value as it is. This assumes that the normalization integral
-      // doesn't depend on the integrated observables. It is taken from this
-      // wrapper and not from the input pdf, whose cached normalization integral
-      // goes stale in the RooFit::Evaluator.
+      // Use the denominator in the evaluator graph, not the wrapped PDF's
+      // stale cache. It must be independent of the integration variables.
       return _pdf->analyticalIntegralWN(code, nullptr, rangeName) / _normIntegral;
    }
 
@@ -101,7 +104,11 @@ protected:
    double getValV(const RooArgSet * normSet) const override;
 
 private:
-   static bool hasNormSet(const RooArgSet *normSet) { return normSet && !normSet->empty(); }
+   // A mixture can explicitly request the normalization we already provide.
+   const RooArgSet *overrideNormSet(const RooArgSet *normSet) const
+   {
+      return normSet && !normSet->empty() && !_normSet.equals(*normSet) ? normSet : nullptr;
+   }
    void logEvalErrorCounts() const;
 
    RooTemplateProxy<RooAbsPdf> _pdf;
