@@ -33,7 +33,7 @@ For unweighted counts, the following conventions matter.
   \f$\mu - N\log\mu\f$ to the shape term. It omits \f$\log(N!)\f$.
 - The dedicated binned Poisson likelihood includes the factorial term
   in each bin, giving \f$\mu_i - n_i\log\mu_i + \log\Gamma(n_i+1)\f$.
-  Passing a `RooDataHist` alone does not select this calculation.
+  The Poisson path requires the model's `BinnedLikelihood` attribute and data with one entry per model bin; a `RooDataHist` alone uses the ordinary weighted-event likelihood.
 - `RooConstraintSum` subtracts the log of each constraint PDF evaluated
   with its normalization set. Keep the corresponding normalization
   factors when comparing with a hand-written likelihood.
