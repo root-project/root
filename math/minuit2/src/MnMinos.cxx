@@ -117,6 +117,15 @@ MnCross MnMinos::FindCrossValue(int direction, unsigned int par, unsigned int ma
    std::vector<unsigned int> para(1, par);
 
    MnUserParameterState upar = fMinimum.UserState();
+   // An outward scan from the exact limit has no feasible step. The
+   // truncated direction would be zero, losing which limit we reached.
+   const auto &parameter = upar.Parameter(par);
+   if ((direction > 0 && parameter.HasUpperLimit() && parameter.Value() == parameter.UpperLimit()) ||
+       (direction < 0 && parameter.HasLowerLimit() && parameter.Value() == parameter.LowerLimit())) {
+      upar.Fix(par);
+      return MnCross(upar, 0, MnCross::CrossParLimit());
+   }
+
    double err = direction * upar.Error(par);
    double val = upar.Value(par) + err;
    // check if we do not cross limits
