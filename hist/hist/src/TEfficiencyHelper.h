@@ -23,7 +23,7 @@
 #include "Math/PdfFuncMathCore.h"
 
 
-/// Helper class impelementing the
+/// Helper class implementing the
 /// binomial probability and the likelihood ratio
 /// used for ordering the interval in the FeldmanCousins interval class
 class BinomialProbHelper {

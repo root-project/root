@@ -61,7 +61,7 @@ bool AdjustError(const DataOptions & option, double & error, double value = 1) {
    // When point error = 0, the point is kept if the option UseEmpty is set or if
    // fErrors1 is set and the point value is not zero.
    // The value should be used only for points representing counts (histograms), not for the graph.
-   // In the graph points with zero errors are by default skipped indepentently of the value.
+   // In the graph points with zero errors are by default skipped independently of the value.
    // If one wants to keep the points, the option fUseEmpty must be set
 
    if (error <= 0) {
@@ -88,7 +88,7 @@ void ExamineRange(const TAxis * axis, std::pair<double,double> range,int &hxfirs
    if (ilow > hxlast || ihigh < hxfirst) {
       Warning("ROOT::Fit::FillData","fit range is outside histogram range, no fit data for %s",axis->GetName());
    }
-   // consider only range defined with-in histogram not oustide. Always exclude underflow/overflow
+   // consider only range defined with-in histogram not outside. Always exclude underflow/overflow
    hxfirst =  std::min( std::max( ilow, hxfirst), hxlast+1) ;
    hxlast  =  std::max( std::min( ihigh, hxlast), hxfirst-1) ;
    // exclude bins where range coverage is less than half bin width
@@ -342,7 +342,7 @@ void InitGaus(const ROOT::Fit::BinData & data, TF1 * f1)
    double allcha = 0;
    double valmax = 0;
    double rangex = data.Coords(n-1)[0] - data.Coords(0)[0];
-   // to avoid binwidth = 0 set arbitrarly to 1
+   // to avoid binwidth = 0 set arbitrarily to 1
    double binwidth = 1;
    if ( rangex > 0) binwidth = rangex;
    double x0 = 0;
@@ -425,7 +425,7 @@ void Init2DGaus(const ROOT::Fit::BinData & data, TF1 * f1)
    double valmax = 0;
    double rangex = data.Coords(n-1)[0] - data.Coords(0)[0];
    double rangey = data.Coords(n-1)[1] - data.Coords(0)[1];
-   // to avoid binwidthx = 0 set arbitrarly to 1
+   // to avoid binwidthx = 0 set arbitrarily to 1
    double binwidthx = 1, binwidthy = 1;
    if ( rangex > 0) binwidthx = rangex;
    if ( rangey > 0) binwidthy = rangey;
@@ -661,7 +661,7 @@ void DoFillData ( BinData  & dv,  const TGraph * gr,  BinData::ErrorType type, T
       else if (type == BinData::kValueError)  {
          double errorY =  gr->GetErrorY(i);
          // should consider error = 0 as 1 ? Decide to skip points with zero errors
-         // in case want to keep points with error = 0 as errrors=1 need to set the option UseEmpty
+         // in case want to keep points with error = 0 as errors=1 need to set the option UseEmpty
          if (!HFitInterface::AdjustError(fitOpt,errorY) ) continue;
          dv.Add( gx[i], gy[i], errorY );
 

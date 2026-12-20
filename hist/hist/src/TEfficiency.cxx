@@ -2408,7 +2408,7 @@ Int_t TEfficiency::DistancetoPrimitive(Int_t px, Int_t py)
 ///  - 1-dimensional case: same options as TGraphAsymmErrors::Draw()
 ///     but as default "AP" is used
 ///  - 2-dimensional case: by default use an histogram and in this case same options as TH2::Draw()
-///                        if using instad option "GRAPH" a TGraph2DAsymmErrors is used and
+///                        if using instead option "GRAPH" a TGraph2DAsymmErrors is used and
 ///                        the same options as for TGraph2D applies
 ///  - 3-dimensional case: not yet supported
 ///
@@ -3078,7 +3078,7 @@ TEfficiency& TEfficiency::operator=(const TEfficiency& rhs)
 /// In 1D the TEfficiency uses a TGraphAsymmErrors for drawing
 /// The TGraph is created only the first time Paint is used. The user can manipulate the
 /// TGraph via the method TEfficiency::GetPaintedGraph()
-/// The TGraph creates behing an histogram for the axis. The histogram is created also only the first time.
+/// The TGraph creates behind an histogram for the axis. The histogram is created also only the first time.
 /// If the axis needs to be updated because in the meantime the class changed use this trick
 /// which will trigger a re-calculation of the axis of the graph
 /// TEfficiency::GetPaintedGraph()->Set(0)

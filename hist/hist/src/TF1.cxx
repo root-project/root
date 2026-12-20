@@ -1601,7 +1601,7 @@ void TF1::ExecuteEvent(Int_t event, Int_t px, Int_t py)
 /// The specified value will be used in the fit and
 /// the parameter will be constant (nor varying) during fitting
 /// Note that when using pre-defined functions (e.g gaus),
-/// one needs to use the fit option 'B' to have the fix of the paramter
+/// one needs to use the fit option 'B' to have the fix of the parameter
 /// effective. See TH1::Fit(TF1*, Option_t *, Option_t *, Double_t, Double_t) for
 /// the fitting documentation and the fitting options.
 
@@ -1629,7 +1629,7 @@ TF1 *TF1::GetCurrent()
 /// Note that this histogram is managed by the function and
 /// in same case it is automatically deleted when some TF1 functions are called
 ///  such as TF1::SetParameters, TF1::SetNpx, TF1::SetRange
-/// It is then reccomended either to clone the return object or calling again teh GetHistogram
+/// It is then recommended either to clone the return object or calling again the GetHistogram
 /// function whenever is needed
 
 TH1 *TF1::GetHistogram() const
@@ -2231,8 +2231,8 @@ Bool_t TF1::ComputeCdfTable(Option_t * option) {
 /// By default gRandom is used
 ///
 /// If the ratio fXmax/fXmin > fNpx the integral is tabulated in log scale in x
-/// A log scale for the intergral is also always used if a user specifies the "LOG" option
-/// Instead if a user requestes a "LIN" option the integral binning is never done in log scale
+/// A log scale for the integral is also always used if a user specifies the "LOG" option
+/// Instead if a user requests a "LIN" option the integral binning is never done in log scale
 /// whatever the fXmax/fXmin ratio is
 ///
 /// Note that the parabolic approximation is very good as soon as the number of bins is greater than 50.
@@ -2587,7 +2587,7 @@ Double_t TF1::Integral(Double_t a, Double_t b,  Double_t epsrel)
          Info("computing analytical integral for function %s with number %d", GetName(), GetNumber());
       }
       result = AnalyticalIntegral(this, a, b);
-      // if it is a formula that havent been implemented in analytical integral a NaN is return
+      // if it is a formula that hasn't been implemented in analytical integral a NaN is return
       if (!TMath::IsNaN(result)) return result;
       if (gDebug)
          Warning("analytical integral not available for %s - with number %d  compute numerical integral", GetName(), GetNumber());
@@ -2722,7 +2722,7 @@ Double_t TF1::IntegralOneDim(Double_t a, Double_t b,  Double_t epsrel, Double_t 
 /// In addition to the integral limits, this method takes as input a pointer to the fitted parameter values
 /// and a pointer the covariance matrix from the fit. These pointers should be retrieved from the
 /// previously performed fit using the TFitResult class.
-/// Note that to get the TFitResult, te fit should be done using the fit option `S`.
+/// Note that to get the TFitResult, the fit should be done using the fit option `S`.
 /// Example:
 /// ~~~~{.cpp}
 /// TFitResultPtr r = histo->Fit(func, "S");
@@ -2736,7 +2736,7 @@ Double_t TF1::IntegralOneDim(Double_t a, Double_t b,  Double_t epsrel, Double_t 
 /// TF1 function object are used in the integral error computation.
 /// When the poassed pointer to the covariance matrix is null, a covariance matrix from the last fit is retrieved
 /// from a global fitter instance when it exists. Note that the global fitter instance
-/// esists only when ROOT is not running with multi-threading enabled (ROOT::IsImplicitMTEnabled() == True).
+/// exists only when ROOT is not running with multi-threading enabled (ROOT::IsImplicitMTEnabled() == True).
 /// When the ovariance matrix from the last fit cannot be retrieved, an error message is printed and a zero value is
 /// returned.
 ///
@@ -2772,7 +2772,7 @@ Double_t TF1::IntegralError(Double_t a, Double_t b, const Double_t *params, cons
 /// In addition to the integral limits, this method takes as input a pointer to the fitted parameter values
 /// and a pointer the covariance matrix from the fit. These pointers should be retrieved from the
 /// previously performed fit using the TFitResult class.
-/// Note that to get the TFitResult, te fit should be done using the fit option `S`.
+/// Note that to get the TFitResult, the fit should be done using the fit option `S`.
 /// Example:
 /// ~~~~{.cpp}
 /// TFitResultPtr r = histo2d->Fit(func2, "S");
@@ -2786,7 +2786,7 @@ Double_t TF1::IntegralError(Double_t a, Double_t b, const Double_t *params, cons
 /// TF1 function object are used in the integral error computation.
 /// When the poassed pointer to the covariance matrix is null, a covariance matrix from the last fit is retrieved
 /// from a global fitter instance when it exists. Note that the global fitter instance
-/// esists only when ROOT is not running with multi-threading enabled (ROOT::IsImplicitMTEnabled() == True).
+/// exists only when ROOT is not running with multi-threading enabled (ROOT::IsImplicitMTEnabled() == True).
 /// When the ovariance matrix from the last fit cannot be retrieved, an error message is printed and a zero value is
 /// returned.
 ///
