@@ -218,6 +218,7 @@ MinimumState ComputeNumerical(const MnFcn &mfcn, const MinimumState &st, const M
    for (unsigned int i = 0; i < n; i++) {
 
       double xtf = x(i);
+      const bool hasLimits = trafo.Parameter(trafo.ExtOfInt(i)).HasLimits();
       double dmin = 8. * prec.Eps2() * (std::fabs(xtf) + prec.Eps2());
       double d = std::fabs(gst(i));
       if (d < dmin)
@@ -242,7 +243,7 @@ MinimumState ComputeNumerical(const MnFcn &mfcn, const MinimumState &st, const M
             //  Now as F77 Minuit - check that sag is not zero
             if (sag != 0)
                goto L30; // break
-            if (trafo.Parameter(i).HasLimits()) {
+            if (hasLimits) {
                if (d > 0.5)
                   goto L26;
                d *= 10.;
@@ -276,7 +277,7 @@ MinimumState ComputeNumerical(const MnFcn &mfcn, const MinimumState &st, const M
          yy(i) = fs1;
          double dlast = d;
          d = std::sqrt(2. * aimsag / std::fabs(g2(i)));
-         if (trafo.Parameter(i).HasLimits())
+         if (hasLimits)
             d = std::min(0.5, d);
          if (d < dmin)
             d = dmin;
