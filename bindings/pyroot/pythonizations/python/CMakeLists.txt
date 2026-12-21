@@ -93,6 +93,7 @@ set(py_sources
   ROOT/_pythonization/_drawables.py
   ROOT/_pythonization/_generic.py
   ROOT/_pythonization/_memory_utils.py
+  ROOT/_pythonization/_numpy_types.py
   ROOT/_pythonization/_pyz_utils.py
   ROOT/_pythonization/_rfile.py
   ROOT/_pythonization/_rntuple.py

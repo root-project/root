@@ -233,7 +233,9 @@ import warnings
 from typing import Iterable, Optional
 
 from . import pythonization
+from ._numpy_types import _get_tree_type_from_numpy_type
 from ._pyz_utils import MethodTemplateGetter, MethodTemplateWrapper
+from ._rvec import _as_rvec
 
 
 def RDataFrameAsNumpy(
@@ -564,7 +566,7 @@ def _make_name_rvec_pair(key, value):
 
     try:
         # Convert value to RVec and attach to dictionary
-        pyvec = ROOT.VecOps.AsRVec(value)
+        pyvec = _as_rvec(value, _get_tree_type_from_numpy_type)
     except TypeError as e:
         if "Cannot create an RVec from a numpy array of data type object" in str(e):
             raise RuntimeError(
