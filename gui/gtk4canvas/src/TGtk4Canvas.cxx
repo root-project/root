@@ -20,6 +20,7 @@
 #include "TClass.h"
 #include "TError.h"
 #include "TMath.h"
+#include "TEnv.h"
 
 #include <cstdio>
 #include <cstring>
@@ -43,6 +44,13 @@ using namespace ROOT::Experimental;
 TGtk4Canvas::TGtk4Canvas(TCanvas *c, const char *name, Int_t x, Int_t y, UInt_t width, UInt_t height)
    : TCanvasImp(c, name, x, y, width, height)
 {
+   fUsesDoubleBuffer = kFALSE;
+
+   Int_t value = gEnv->GetValue("Canvas.UseDoubleBuffer", -1);
+   if (value == 1)
+      fUsesDoubleBuffer = kTRUE;
+   else if (value == 0)
+      fUsesDoubleBuffer = kFALSE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -65,7 +73,7 @@ Int_t TGtk4Canvas::InitWindow()
 
 TVirtualPadPainter *TGtk4Canvas::CreatePadPainter()
 {
-   return new TGtk4PadPainter(fDrawArea);
+   return new TGtk4PadPainter(fDrawArea, fUsesDoubleBuffer);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////

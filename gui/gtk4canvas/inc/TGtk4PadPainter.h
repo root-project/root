@@ -13,9 +13,12 @@
 
 #include "TPadPainterBase.h"
 
-
 class Gtk4DrawArea;
 class TTFhandle;
+
+namespace Cairo {
+   class Context;
+}
 
 namespace ROOT {
 namespace Experimental {
@@ -30,7 +33,11 @@ protected:
 
    Gtk4DrawArea *fDrawArea = nullptr;
 
+   Bool_t fUsesDoubleBuffer = kFALSE;
+
    int fCustomPattern = 0;
+
+   Cairo::Context *fContext = nullptr; ///< current context during painting
 
    void SetGtk4Color(Color_t id);
    Bool_t SetLinePen();
@@ -39,7 +46,13 @@ protected:
 
 public:
 
-   TGtk4PadPainter(Gtk4DrawArea *widget = nullptr) { fDrawArea = widget; }
+   TGtk4PadPainter(Gtk4DrawArea *widget = nullptr, Bool_t dblbuffer = kFALSE)
+   {
+      fDrawArea = widget;
+      fUsesDoubleBuffer = dblbuffer;
+   }
+
+   Gtk4DrawArea *GetDrawArea() const { return fDrawArea; }
 
    Bool_t   HasTTFonts() const override { return kTRUE; }
 
@@ -49,12 +62,14 @@ public:
 
    //2. "Off-screen management" part.
    // return non-zero value to let execute painting code
-   Int_t    CreateDrawable(UInt_t, UInt_t) override { return 223344; }
+   Int_t    CreateDrawable(UInt_t width, UInt_t height) override;
+   Int_t    ResizeDrawable(Int_t id, UInt_t width, UInt_t height) override;
    void     ClearDrawable() override {}
-   void     CopyDrawable(Int_t, Int_t, Int_t) override {}
+   void     CopyDrawable(Int_t id, Int_t x, Int_t y) override;
    void     DestroyDrawable(Int_t) override {}
    void     SelectDrawable(Int_t) override {}
    void     SetDoubleBuffer(Int_t /* device */, Int_t /* mode */) override {}
+   Bool_t   IsImplementDoubleBuffer() const override { return fUsesDoubleBuffer; }
 
    //jpg, png, bmp, gif output.
    void     SaveImage(TVirtualPad *, const char *, Int_t) const override;
@@ -87,6 +102,8 @@ public:
    Bool_t   FillImageFromPad(TImage *image, TVirtualPad *pad) const override;
 
    Bool_t   IsSupportAlpha() const override { return kTRUE; }
+
+   void     PaintStage(TVirtualPad &pad, EPaintStage stage) override;
 
 private:
    //Let's make this clear:

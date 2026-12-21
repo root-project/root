@@ -13,6 +13,7 @@
 
 #include <gtkmm.h>
 #include <cairomm/context.h>
+#include <vector>
 
 class TCanvas;
 
@@ -24,15 +25,18 @@ public:
     void SetCanvas(TCanvas *c) { fCanvas = c; }
     TCanvas *GetCanvas() const { return fCanvas; }
 
-    Cairo::Context *GetContext() const { return fContext; }
+    Cairo::Context *CreateCacheContext(int id);
+    void ResetCacheContext();
 
     Cairo::ImageSurface *GetCache() const { return fDrawingCache.get(); }
+
+    int CreatePixmap(unsigned width, unsigned height);
+
+    int ResizePixmap(int id, unsigned width, unsigned height);
 
     void ShowContextMenu(Glib::RefPtr<Gio::Menu> menu_model, const char *title, int x, int y);
 
     sigc::signal<void(const char *)> status_changed();
-
-
 
 protected:
     // The render function for gtkmm 4
@@ -41,11 +45,13 @@ protected:
     void on_area_resized(int width, int height);
 
     TCanvas *fCanvas = nullptr;
-    Cairo::Context *fContext = nullptr;
     double fLastMouseX = 0;
     double fLastMouseY = 0;
     bool fShowEventStatus = true;
     Cairo::RefPtr<Cairo::ImageSurface> fDrawingCache;
+    std::vector<Cairo::RefPtr<Cairo::ImageSurface>> fPixmaps;
+
+    Cairo::RefPtr<Cairo::Context> fCacheContext; // temporary context during painting
 
     void on_mouse_click(int n_press, double x, double y);
     void on_mouse_released(int n_press, double x, double y);

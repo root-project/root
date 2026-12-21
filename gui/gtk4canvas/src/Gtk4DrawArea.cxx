@@ -27,10 +27,8 @@
 
 Gtk4DrawArea::Gtk4DrawArea()
 {
-
    set_focusable(true);
    set_focus_on_click(true);
-
 
    // Bind the member function as the draw function
    set_draw_func(sigc::mem_fun(*this, &Gtk4DrawArea::on_draw));
@@ -100,6 +98,34 @@ void Gtk4DrawArea::on_area_resized(int width, int height)
       fCanvas->Resize();
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////
+/// Create main context (id == 0) or for existing pixmap
+
+Cairo::Context *Gtk4DrawArea::CreateCacheContext(int id)
+{
+   if (id == 0) {
+      fCacheContext = Cairo::Context::create(fDrawingCache);
+   } else if ((id > 0) && (id <= (int) fPixmaps.size())) {
+      fCacheContext = Cairo::Context::create(fPixmaps[id - 1]);
+   } else {
+      return nullptr;
+   }
+
+   fCacheContext->set_source_rgb(1., 1., 1.);
+   fCacheContext->paint();
+
+   return fCacheContext.get();
+}
+
+////////////////////////////////////////////////////////////////////////////////////////////
+/// Release temporary context object
+
+void Gtk4DrawArea::ResetCacheContext()
+{
+   fCacheContext.reset();
+}
+
 void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, int height)
 {
    if ((width <= 0) || (height <= 0))
@@ -118,33 +144,22 @@ void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, i
       return;
    }
 
+   auto gtk4painter = dynamic_cast<ROOT::Experimental::TGtk4PadPainter *>(fCanvas->GetPainter());
+
+   if (!gtk4painter || (gtk4painter->GetDrawArea() != this))
+      return;
+
    if (!fDrawingCache || fDrawingCache->get_width() != width || fDrawingCache->get_height() != height)
       fDrawingCache = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width, height);
 
-   // TODO: extend caching for each pad, making it very similar to double-buffer model of gVirtualX
-   auto cache_context = Cairo::Context::create(fDrawingCache);
-
-   cache_context->set_source_rgb(1., 1., 1.);
-   cache_context->paint();
-
-   // main place where painting happens - only here fContext pointer is set
-   // TODO: really repaint pad only when something changed
-
-   try {
-      fContext = cache_context.get();
-
-      ROOT::Experimental::TGtk4Canvas::CallCanvasPerformUpdate<TCanvas>(*fCanvas);
-
-      fContext = nullptr;
-
-   } catch(...) {
-
-     fContext = nullptr;
-   }
+   // call canvas update with complete logic iterating over sub-pads
+   // and either complete painting or making full pixmap
+   ROOT::Experimental::TGtk4Canvas::CallCanvasPerformUpdate<TCanvas>(*fCanvas);
 
    // and now copy image to real context
    cr->set_source(fDrawingCache, 0, 0);
    cr->paint();
+
 }
 
 void Gtk4DrawArea::on_mouse_click(int n_press, double x, double y)
@@ -456,4 +471,32 @@ bool Gtk4DrawArea::on_key_pressed(guint keyval, guint /* keycode */, Gdk::Modifi
 
    // Return true if you handled the key, false to let parent widgets handle it
    return false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Create pixmap for double-buffer logic
+
+int Gtk4DrawArea::CreatePixmap(unsigned width, unsigned height)
+{
+   auto pixmap = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width, height);
+
+   fPixmaps.emplace_back(std::move(pixmap));
+
+   return (int) fPixmaps.size(); // id is always positive and starts from 1
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Resize pixmap used for double-buffer logic
+
+int Gtk4DrawArea::ResizePixmap(int id, unsigned width, unsigned height)
+{
+   if ((id < 1) || (id > (int) fPixmaps.size()))
+      return -1;
+
+   // do nothing - width and height did not changed
+   if ((fPixmaps[id - 1]->get_width() == (int) width) && (fPixmaps[id - 1]->get_height() == (int) height))
+      return 0;
+
+   fPixmaps[id - 1] = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width, height);
+   return 0;
 }

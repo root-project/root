@@ -39,6 +39,7 @@ protected:
    Gtk4DrawArea *fDrawArea = nullptr;
 
    Bool_t fFixedSize = kFALSE;      ///<! true when fixed-size canvas is configured
+   Bool_t fUsesDoubleBuffer = kFALSE;  ///<! when true, canvas will use double-buffer for pads
 
    Bool_t PerformUpdate(Bool_t async) override;
    TVirtualPadPainter *CreatePadPainter() override;

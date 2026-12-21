@@ -46,6 +46,42 @@ const Float_t kScale = 0.93376068;
 */
 
 //////////////////////////////////////////////////////////////////////////
+/// Create pixmap - used only when double buffer is configured
+
+Int_t TGtk4PadPainter::CreateDrawable(UInt_t width, UInt_t height)
+{
+   if (!fUsesDoubleBuffer || !fDrawArea)
+      return 0;
+
+   return fDrawArea->CreatePixmap(width, height);
+}
+
+//////////////////////////////////////////////////////////////////////////
+/// Resize pixmap - only after it was created before
+
+Int_t TGtk4PadPainter::ResizeDrawable(Int_t id, UInt_t width, UInt_t height)
+{
+   if (!fUsesDoubleBuffer || !fDrawArea)
+      return 0;
+
+   return fDrawArea->ResizePixmap(id, width, height);
+}
+
+//////////////////////////////////////////////////////////////////////////
+/// Copy pixmap to output drawable
+
+void TGtk4PadPainter::CopyDrawable(Int_t id, Int_t x, Int_t y)
+{
+   if (!fUsesDoubleBuffer || !fDrawArea)
+      return;
+
+   (void) id;
+   (void) x;
+   (void) y;
+}
+
+
+//////////////////////////////////////////////////////////////////////////
 /// Set opacity - similar to TVirtualPS usecase
 
 void TGtk4PadPainter::SetOpacity(Int_t percent)
@@ -68,15 +104,14 @@ void TGtk4PadPainter::DrawPixels(const unsigned char * /*pixelData*/, UInt_t /*w
 
 void TGtk4PadPainter::SetGtk4Color(Color_t id)
 {
-   auto ctx = fDrawArea->GetContext();
-   if (!ctx)
+   if (!fContext)
       return;
 
    auto c = gROOT->GetColor(id);
    if (c)
-      ctx->set_source_rgba(c->GetRed(), c->GetGreen(), c->GetBlue(), c->GetAlpha());
+      fContext->set_source_rgba(c->GetRed(), c->GetGreen(), c->GetBlue(), c->GetAlpha());
    else
-      ctx->set_source_rgb(0, 0, 0);
+      fContext->set_source_rgb(0, 0, 0);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -84,8 +119,7 @@ void TGtk4PadPainter::SetGtk4Color(Color_t id)
 
 Bool_t TGtk4PadPainter::SetLinePen()
 {
-   auto ctx = fDrawArea->GetContext();
-   if (!ctx)
+   if (!fContext)
       return kFALSE;
 
    auto &att = GetAttLine();
@@ -93,7 +127,7 @@ Bool_t TGtk4PadPainter::SetLinePen()
       return kFALSE;
 
    SetGtk4Color(att.GetLineColor());
-   ctx->set_line_width(att.GetLineWidth());
+   fContext->set_line_width(att.GetLineWidth());
 
    auto style = att.GetLineStyle();
 
@@ -112,21 +146,20 @@ Bool_t TGtk4PadPainter::SetLinePen()
    }
 
    if (pattern.size() > 1)
-      ctx->set_dash(pattern, 0);
+      fContext->set_dash(pattern, 0);
    else
-      ctx->unset_dash();
+      fContext->unset_dash();
 
    return kTRUE;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Asign fill attributes before drawin shape
+/// Asign fill attributes before drawing shape
 
 Bool_t TGtk4PadPainter::SetFillBrush()
 {
-   auto ctx = fDrawArea->GetContext();
-   if (!ctx)
+   if (!fContext)
       return kFALSE;
 
    auto &att = GetAttFill();
@@ -145,7 +178,7 @@ Bool_t TGtk4PadPainter::SetFillBrush()
    Int_t fasi = att.GetFillStyle() % 1000;
    fCustomPattern = (fasi >= 1 && fasi <=25) ? fasi : 2;
 
-   ctx->save();
+   fContext->save();
    SetGtk4Color(att.GetFillColor());
    return kTRUE;
 }
@@ -155,7 +188,8 @@ Bool_t TGtk4PadPainter::SetFillBrush()
 
 void TGtk4PadPainter::ApplyFillBrush()
 {
-   auto ctx = fDrawArea->GetContext();
+   if (!fContext)
+      return;
 
    if (fCustomPattern > 0) {
 
@@ -176,20 +210,17 @@ void TGtk4PadPainter::ApplyFillBrush()
       auto pattern = Cairo::SurfacePattern::create(mask_surface);
       pattern->set_extend(Cairo::Pattern::Extend::REPEAT);
 
-      ctx->clip();
+      fContext->clip();
 
-      ctx->mask(pattern);
+      fContext->mask(pattern);
 
-      ctx->restore();
+      fContext->restore();
 
       fCustomPattern = 0;
    } else {
-
-      ctx->fill();
+      fContext->fill();
    }
-
 }
-
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -205,10 +236,9 @@ void TGtk4PadPainter::DrawLine(Double_t x1, Double_t y1, Double_t x2, Double_t y
    const Int_t px2 = gPad->XtoAbsPixel(x2);
    const Int_t py2 = gPad->YtoAbsPixel(y2);
 
-   auto ctx = fDrawArea->GetContext();
-   ctx->move_to(px1, py1);
-   ctx->line_to(px2, py2);
-   ctx->stroke();
+   fContext->move_to(px1, py1);
+   fContext->line_to(px2, py2);
+   fContext->stroke();
 }
 
 
@@ -225,10 +255,9 @@ void TGtk4PadPainter::DrawLineNDC(Double_t u1, Double_t v1, Double_t u2, Double_
    const Int_t px2 = gPad->UtoAbsPixel(u2);
    const Int_t py2 = gPad->VtoAbsPixel(v2);
 
-   auto ctx = fDrawArea->GetContext();
-   ctx->move_to(px1, py1);
-   ctx->line_to(px2, py2);
-   ctx->stroke();
+   fContext->move_to(px1, py1);
+   fContext->line_to(px2, py2);
+   fContext->stroke();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -241,18 +270,17 @@ void TGtk4PadPainter::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2
    const Int_t px2 = gPad->XtoAbsPixel(x2);
    const Int_t py2 = gPad->YtoAbsPixel(y2);
 
-   auto ctx = fDrawArea->GetContext();
-   if (!ctx)
+   if (!fContext)
       return;
 
    if (mode == TVirtualPadPainter::kHollow) {
       if (SetLinePen()) {
-         ctx->rectangle(TMath::Min(px1, px2), TMath::Min(py1, py2), TMath::Abs(px2 - px1), TMath::Abs(py2 - py1));
-         ctx->stroke();
+         fContext->rectangle(TMath::Min(px1, px2), TMath::Min(py1, py2), TMath::Abs(px2 - px1), TMath::Abs(py2 - py1));
+         fContext->stroke();
       }
    } else {
       if (SetFillBrush()) {
-         ctx->rectangle(TMath::Min(px1, px2), TMath::Min(py1, py2), TMath::Abs(px2 - px1), TMath::Abs(py2 - py1));
+         fContext->rectangle(TMath::Min(px1, px2), TMath::Min(py1, py2), TMath::Abs(px2 - px1), TMath::Abs(py2 - py1));
          ApplyFillBrush();
       }
    }
@@ -266,18 +294,16 @@ void TGtk4PadPainter::DrawFillArea(Int_t nPoints, const Double_t *xs, const Doub
    if ((nPoints < 3) || !SetFillBrush())
       return;
 
-   auto ctx = fDrawArea->GetContext();
-
    for (Int_t n = 0; n < nPoints; ++n) {
       auto px = gPad->XtoAbsPixel(xs[n]);
       auto py = gPad->YtoAbsPixel(ys[n]);
       if (n == 0)
-         ctx->move_to(px, py);
+         fContext->move_to(px, py);
       else
-         ctx->line_to(px, py);
+         fContext->line_to(px, py);
    }
 
-   ctx->close_path();
+   fContext->close_path();
 
    ApplyFillBrush();
 }
@@ -290,18 +316,16 @@ void TGtk4PadPainter::DrawFillArea(Int_t nPoints, const Float_t *xs, const Float
    if ((nPoints < 3) || !SetFillBrush())
       return;
 
-   auto ctx = fDrawArea->GetContext();
-
    for (Int_t n = 0; n < nPoints; ++n) {
       auto px = gPad->XtoAbsPixel(xs[n]);
       auto py = gPad->YtoAbsPixel(ys[n]);
       if (n == 0)
-         ctx->move_to(px, py);
+         fContext->move_to(px, py);
       else
-         ctx->line_to(px, py);
+         fContext->line_to(px, py);
    }
 
-   ctx->close_path();
+   fContext->close_path();
 
    ApplyFillBrush();
 }
@@ -314,18 +338,16 @@ void TGtk4PadPainter::DrawPolyLine(Int_t nPoints, const Double_t *xs, const Doub
    if ((nPoints < 2) || !SetLinePen())
       return;
 
-   auto ctx = fDrawArea->GetContext();
-
    for (Int_t n = 0; n < nPoints; ++n) {
       auto px = gPad->XtoAbsPixel(xs[n]);
       auto py = gPad->YtoAbsPixel(ys[n]);
       if (n == 0)
-         ctx->move_to(px, py);
+         fContext->move_to(px, py);
       else
-         ctx->line_to(px, py);
+         fContext->line_to(px, py);
    }
 
-   ctx->stroke();
+   fContext->stroke();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -336,18 +358,16 @@ void TGtk4PadPainter::DrawPolyLine(Int_t nPoints, const Float_t *xs, const Float
    if ((nPoints < 2) || !SetLinePen())
       return;
 
-   auto ctx = fDrawArea->GetContext();
-
    for (Int_t n = 0; n < nPoints; ++n) {
       auto px = gPad->XtoAbsPixel(xs[n]);
       auto py = gPad->YtoAbsPixel(ys[n]);
       if (n == 0)
-         ctx->move_to(px, py);
+         fContext->move_to(px, py);
       else
-         ctx->line_to(px, py);
+         fContext->line_to(px, py);
    }
 
-   ctx->stroke();
+   fContext->stroke();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -358,18 +378,16 @@ void TGtk4PadPainter::DrawPolyLineNDC(Int_t nPoints, const Double_t *u, const Do
    if ((nPoints < 2) || !SetLinePen())
       return;
 
-   auto ctx = fDrawArea->GetContext();
-
    for (Int_t n = 0; n < nPoints; ++n) {
       auto px = gPad->UtoAbsPixel(u[n]);
       auto py = gPad->VtoAbsPixel(v[n]);
       if (n == 0)
-         ctx->move_to(px, py);
+         fContext->move_to(px, py);
       else
-         ctx->line_to(px, py);
+         fContext->line_to(px, py);
    }
 
-   ctx->stroke();
+   fContext->stroke();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -465,8 +483,7 @@ void TGtk4PadPainter::DrawPolyMarker(Int_t nPoints, const Double_t *x, const Dou
 {
    SetGtk4Color(GetAttMarker().GetMarkerColor());
 
-   drawMarkersHelper<Double_t>(nPoints, x, y,
-                              GetAttMarker(), fDrawArea->GetContext());
+   drawMarkersHelper<Double_t>(nPoints, x, y, GetAttMarker(), fContext);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -476,8 +493,7 @@ void TGtk4PadPainter::DrawPolyMarker(Int_t nPoints, const Float_t *x, const Floa
 {
    SetGtk4Color(GetAttMarker().GetMarkerColor());
 
-   drawMarkersHelper<Float_t>(nPoints, x, y,
-                              GetAttMarker(), fDrawArea->GetContext());
+   drawMarkersHelper<Float_t>(nPoints, x, y, GetAttMarker(), fContext);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -495,8 +511,6 @@ void TGtk4PadPainter::DrawTTFglyphs(Int_t px, Int_t py, TTFhandle &ttf, ETextMod
    // position inside the pad is provided, therefore shift it to global image
    px += fPad->UtoAbsPixel(0);
    py += fPad->VtoAbsPixel(1);
-
-   auto ctx = fDrawArea->GetContext();
 
    SetGtk4Color(GetAttText().GetTextColor());
 
@@ -540,7 +554,7 @@ void TGtk4PadPainter::DrawTTFglyphs(Int_t px, Int_t py, TTFhandle &ttf, ETextMod
       auto surface =
          Cairo::ImageSurface::create(data.data(), format, width, rows, stride);
 
-      ctx->mask(surface, px + bx, py + by);
+      fContext->mask(surface, px + bx, py + by);
    }
 }
 
@@ -558,16 +572,14 @@ void TGtk4PadPainter::DrawImage(TImage *img, Int_t px, Int_t py, Int_t)
    auto height = img->GetHeight();
    auto argbBuffer = (unsigned char*) img->GetArgbArray();
 
-   auto ctx = fDrawArea->GetContext();
-
    int stride = Cairo::ImageSurface::format_stride_for_width(Cairo::Surface::Format::ARGB32, width);
 
    Cairo::RefPtr<Cairo::ImageSurface> surface =
       Cairo::ImageSurface::create(argbBuffer, Cairo::Surface::Format::ARGB32, width, height, stride);
 
-   ctx->set_source(surface, px, py);
+   fContext->set_source(surface, px, py);
 
-   ctx->paint();
+   fContext->paint();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -626,6 +638,34 @@ Bool_t TGtk4PadPainter::FillImageFromPad(TImage *image, TVirtualPad *pad) const
    image->FromBitmap(pixels.data(), w, h);
 
    return kTRUE;
+}
 
+////////////////////////////////////////////////////////////////////////////////
+/// Begin paint on subpad
 
+void TGtk4PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
+{
+   switch(stage) {
+      case kBeginCanvas:
+         fContext = fDrawArea->CreateCacheContext(0); // 0 is main context
+         break;
+      case kBeginPad:
+         break;
+      case kBeginCanvasDbl:
+         fContext = nullptr;
+         break;
+      case kBeginPixamp: {
+         Int_t id = pad.GetPixmapID();
+         if (id <= 0)
+            Fatal("PaintStage", "Wrong pixmap id");
+         fContext = fDrawArea->CreateCacheContext(id);
+         break;
+      }
+      case kBeginCopyPixmaps:
+         break;
+      case kEndCanvas:
+         fContext = nullptr;
+         fDrawArea->ResetCacheContext();
+         break;
+   }
 }
