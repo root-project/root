@@ -858,6 +858,25 @@ TEST(Minuit2, MnPosDef)
 }
 
 // The inverse of a random positive-definite matrix must satisfy A * A^-1 = 1.
+// The covariance of the free parameters must be transformed with the values of
+// these parameters, also if a fixed parameter comes first.
+TEST(Minuit2, InitialCovarianceWithFixedParameter)
+{
+   using namespace ROOT::Minuit2;
+
+   MnUserParameters par;
+   par.Add("fixed", 0.5, 0.1);
+   par.Add("x", 2., 0.1, 0., 4.);
+   par.Fix("fixed");
+   MnUserCovariance cov(1);
+   cov(0, 0) = 4.;
+
+   // At the center of [0, 4], x = 2 + 2 * sin(u) and du/dx = 1/2. The internal
+   // covariance also has a factor of 1/2.
+   MnUserParameterState state(par, cov);
+   EXPECT_NEAR(state.IntCovariance()(0, 0), 0.5, 1.e-12);
+}
+
 TEST(Minuit2, InvertSymMatrix)
 {
    using namespace ROOT::Minuit2;
