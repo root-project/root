@@ -30,6 +30,7 @@ Represents the product of a given set of RooAbsReal objects.
 #include "RooAbsCategory.h"
 #include "RooMsgService.h"
 
+#include <algorithm>
 #include <memory>
 
 
@@ -368,30 +369,16 @@ double RooProduct::evaluate() const
 
 void RooProduct::doEval(RooFit::EvalContext & ctx) const
 {
-  std::span<double> output = ctx.output();
-  std::size_t nEvents = output.size();
+   auto output = ctx.output();
+   std::fill(output.begin(), output.end(), 1.);
 
-  for (unsigned int i = 0; i < nEvents; ++i) {
-    output[i] = 1.;
-  }
-
-  for (const auto item : _compRSet) {
-    auto rcomp = static_cast<const RooAbsReal*>(item);
-    auto componentValues = ctx.at(rcomp);
-
-    for (unsigned int i = 0; i < nEvents; ++i) {
-      output[i] *= componentValues.size() == 1 ? componentValues[0] : componentValues[i];
-    }
-  }
-
-  for (const auto item : _compCSet) {
-    auto ccomp = static_cast<const RooAbsCategory*>(item);
-    const int catIndex = ccomp->getCurrentIndex();
-
-    for (unsigned int i = 0; i < nEvents; ++i) {
-      output[i] *= catIndex;
-    }
-  }
+   for (auto components : {&_compRSet, &_compCSet}) {
+      for (auto component : *components) {
+         auto values = ctx.at(component);
+         for (std::size_t i = 0; i < output.size(); ++i)
+            output[i] *= values.size() == 1 ? values[0] : values[i];
+      }
+   }
 }
 
 
