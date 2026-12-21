@@ -250,10 +250,10 @@ void TGtk4PadPainter::DrawLine(Double_t x1, Double_t y1, Double_t x2, Double_t y
    if (!SetLinePen())
       return;
 
-   const Int_t px1 = fUsesDoubleBuffer ? gPad->XtoPixel(x1) : gPad->XtoAbsPixel(x1);
-   const Int_t py1 = fUsesDoubleBuffer ? gPad->YtoPixel(y1) : gPad->YtoAbsPixel(y1);
-   const Int_t px2 = fUsesDoubleBuffer ? gPad->XtoPixel(x2) : gPad->XtoAbsPixel(x2);
-   const Int_t py2 = fUsesDoubleBuffer ? gPad->YtoPixel(y2) : gPad->YtoAbsPixel(y2);
+   const Int_t px1 = fPaintLocal ? fPaintPad->XtoPixel(x1) : fPaintPad->XtoAbsPixel(x1);
+   const Int_t py1 = fPaintLocal ? fPaintPad->YtoPixel(y1) : fPaintPad->YtoAbsPixel(y1);
+   const Int_t px2 = fPaintLocal ? fPaintPad->XtoPixel(x2) : fPaintPad->XtoAbsPixel(x2);
+   const Int_t py2 = fPaintLocal ? fPaintPad->YtoPixel(y2) : fPaintPad->YtoAbsPixel(y2);
 
    fContext->move_to(px1, py1);
    fContext->line_to(px2, py2);
@@ -269,10 +269,10 @@ void TGtk4PadPainter::DrawLineNDC(Double_t u1, Double_t v1, Double_t u2, Double_
    if (!SetLinePen())
       return;
 
-   const Int_t px1 = fUsesDoubleBuffer ? gPad->UtoPixel(u1) : gPad->UtoAbsPixel(u1);
-   const Int_t py1 = fUsesDoubleBuffer ? gPad->VtoPixel(v1) : gPad->VtoAbsPixel(v1);
-   const Int_t px2 = fUsesDoubleBuffer ? gPad->UtoPixel(u2) : gPad->UtoAbsPixel(u2);
-   const Int_t py2 = fUsesDoubleBuffer ? gPad->VtoPixel(v2) : gPad->VtoAbsPixel(v2);
+   const Int_t px1 = fPaintLocal ? fPaintPad->UtoPixel(u1) : fPaintPad->UtoAbsPixel(u1);
+   const Int_t py1 = fPaintLocal ? fPaintPad->VtoPixel(v1) : fPaintPad->VtoAbsPixel(v1);
+   const Int_t px2 = fPaintLocal ? fPaintPad->UtoPixel(u2) : fPaintPad->UtoAbsPixel(u2);
+   const Int_t py2 = fPaintLocal ? fPaintPad->VtoPixel(v2) : fPaintPad->VtoAbsPixel(v2);
 
    fContext->move_to(px1, py1);
    fContext->line_to(px2, py2);
@@ -284,10 +284,10 @@ void TGtk4PadPainter::DrawLineNDC(Double_t u1, Double_t v1, Double_t u2, Double_
 
 void TGtk4PadPainter::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EBoxMode mode)
 {
-   const Int_t px1 = fUsesDoubleBuffer ? gPad->XtoPixel(x1) : gPad->XtoAbsPixel(x1);
-   const Int_t py1 = fUsesDoubleBuffer ? gPad->YtoPixel(y1) : gPad->YtoAbsPixel(y1);
-   const Int_t px2 = fUsesDoubleBuffer ? gPad->XtoPixel(x2) : gPad->XtoAbsPixel(x2);
-   const Int_t py2 = fUsesDoubleBuffer ? gPad->YtoPixel(y2) : gPad->YtoAbsPixel(y2);
+   const Int_t px1 = fPaintLocal ? fPaintPad->XtoPixel(x1) : fPaintPad->XtoAbsPixel(x1);
+   const Int_t py1 = fPaintLocal ? fPaintPad->YtoPixel(y1) : fPaintPad->YtoAbsPixel(y1);
+   const Int_t px2 = fPaintLocal ? fPaintPad->XtoPixel(x2) : fPaintPad->XtoAbsPixel(x2);
+   const Int_t py2 = fPaintLocal ? fPaintPad->YtoPixel(y2) : fPaintPad->YtoAbsPixel(y2);
 
    if (!fContext)
       return;
@@ -314,8 +314,8 @@ void TGtk4PadPainter::DrawFillArea(Int_t nPoints, const Double_t *xs, const Doub
       return;
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->XtoPixel(xs[n]) : gPad->XtoAbsPixel(xs[n]);
-      auto py = fUsesDoubleBuffer ? gPad->YtoPixel(ys[n]) : gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintLocal ? fPaintPad->XtoPixel(xs[n]) : fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintLocal ? fPaintPad->YtoPixel(ys[n]) : fPaintPad->YtoAbsPixel(ys[n]);
       if (n == 0)
          fContext->move_to(px, py);
       else
@@ -336,8 +336,8 @@ void TGtk4PadPainter::DrawFillArea(Int_t nPoints, const Float_t *xs, const Float
       return;
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->XtoPixel(xs[n]) : gPad->XtoAbsPixel(xs[n]);
-      auto py = fUsesDoubleBuffer ? gPad->YtoPixel(ys[n]) : gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintLocal ? fPaintPad->XtoPixel(xs[n]) : fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintLocal ? fPaintPad->YtoPixel(ys[n]) : fPaintPad->YtoAbsPixel(ys[n]);
       if (n == 0)
          fContext->move_to(px, py);
       else
@@ -358,8 +358,8 @@ void TGtk4PadPainter::DrawPolyLine(Int_t nPoints, const Double_t *xs, const Doub
       return;
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->XtoPixel(xs[n]) : gPad->XtoAbsPixel(xs[n]);
-      auto py = fUsesDoubleBuffer ? gPad->YtoPixel(ys[n]) : gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintLocal ? fPaintPad->XtoPixel(xs[n]) : fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintLocal ? fPaintPad->YtoPixel(ys[n]) : fPaintPad->YtoAbsPixel(ys[n]);
       if (n == 0)
          fContext->move_to(px, py);
       else
@@ -378,8 +378,8 @@ void TGtk4PadPainter::DrawPolyLine(Int_t nPoints, const Float_t *xs, const Float
       return;
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->XtoPixel(xs[n]) : gPad->XtoAbsPixel(xs[n]);
-      auto py = fUsesDoubleBuffer ? gPad->YtoPixel(ys[n]) : gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintLocal ? fPaintPad->XtoPixel(xs[n]) : fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintLocal ? fPaintPad->YtoPixel(ys[n]) : fPaintPad->YtoAbsPixel(ys[n]);
       if (n == 0)
          fContext->move_to(px, py);
       else
@@ -398,8 +398,8 @@ void TGtk4PadPainter::DrawPolyLineNDC(Int_t nPoints, const Double_t *u, const Do
       return;
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->UtoPixel(u[n]) : gPad->UtoAbsPixel(u[n]);
-      auto py = fUsesDoubleBuffer ? gPad->VtoPixel(v[n]) : gPad->VtoAbsPixel(v[n]);
+      auto px = fPaintLocal ? fPaintPad->UtoPixel(u[n]) : fPaintPad->UtoAbsPixel(u[n]);
+      auto py = fPaintLocal ? fPaintPad->VtoPixel(v[n]) : fPaintPad->VtoAbsPixel(v[n]);
       if (n == 0)
          fContext->move_to(px, py);
       else
@@ -430,8 +430,8 @@ void TGtk4PadPainter::DrawMarkersHelper(Int_t nPoints, const T *x, const T *y)
    }
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = fUsesDoubleBuffer ? gPad->XtoPixel(x[n]) : gPad->XtoAbsPixel(x[n]);
-      auto py = fUsesDoubleBuffer ? gPad->YtoPixel(y[n]) : gPad->YtoAbsPixel(y[n]);
+      auto px = fPaintLocal ? fPaintPad->XtoPixel(x[n]) : fPaintPad->XtoAbsPixel(x[n]);
+      auto py = fPaintLocal ? fPaintPad->YtoPixel(y[n]) : fPaintPad->YtoAbsPixel(y[n]);
       Int_t cnt = 0;
 
       switch(markerType) {
@@ -527,7 +527,7 @@ void TGtk4PadPainter::DrawTTFglyphs(Int_t px, Int_t py, TTFhandle &ttf, ETextMod
       return;
 
    // position inside the pad is provided, therefore shift it to global image
-   if (!fUsesDoubleBuffer) {
+   if (!fPaintLocal) {
       px += fPad->UtoAbsPixel(0);
       py += fPad->VtoAbsPixel(1);
    }
@@ -585,7 +585,7 @@ void TGtk4PadPainter::DrawTTFglyphs(Int_t px, Int_t py, TTFhandle &ttf, ETextMod
 void TGtk4PadPainter::DrawImage(TImage *img, Int_t px, Int_t py, Int_t)
 {
    // position inside the pad is provided, therefore shift it to global image
-   if (!fUsesDoubleBuffer) {
+   if (!fPaintLocal) {
       px += fPad->UtoAbsPixel(0);
       py += fPad->VtoAbsPixel(1);
    }
@@ -663,7 +663,7 @@ Bool_t TGtk4PadPainter::FillImageFromPad(TImage *image, TVirtualPad *pad) const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Begin paint on subpad
+/// Handle paint stages
 
 void TGtk4PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
 {
@@ -672,6 +672,8 @@ void TGtk4PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
          fContext = fDrawArea->CreateCacheContext(0); // 0 is main context
          break;
       case kBeginPad:
+         fPaintPad = &pad;
+         fPaintLocal = kFALSE; // use global coordinates when pad selected for painting
          break;
       case kBeginCanvasDbl:
          fContext = nullptr;
@@ -681,6 +683,8 @@ void TGtk4PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
          if (id <= 0)
             Fatal("PaintStage", "Wrong pixmap id");
          fContext = fDrawArea->CreateCacheContext(id);
+         fPaintPad = &pad;
+         fPaintLocal = kTRUE; // use local coordinates when paint inside pixmap
          break;
       }
       case kBeginCopyPixmaps:
@@ -689,6 +693,7 @@ void TGtk4PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
       case kEndCanvas:
          fContext = nullptr;
          fDrawArea->ResetCacheContext();
+         fPaintPad = nullptr; // no output
          break;
    }
 }

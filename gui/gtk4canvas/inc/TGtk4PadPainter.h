@@ -35,11 +35,14 @@ protected:
 
    Gtk4DrawArea *fDrawArea = nullptr;
 
-   Bool_t fUsesDoubleBuffer = kFALSE;
+   Bool_t fUsesDoubleBuffer = kFALSE; ///< global flag set double-buffer usage
 
    int fCustomPattern = 0;
 
    Cairo::Context *fContext = nullptr; ///< current context during painting
+
+   TVirtualPad *fPaintPad = nullptr; ///< current painting pad
+   Bool_t fPaintLocal = kFALSE; ///< when current paint operations use local coordinates
 
    void SetGtk4Color(Color_t id);
    Bool_t SetLinePen();
