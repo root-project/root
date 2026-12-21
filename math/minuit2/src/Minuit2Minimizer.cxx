@@ -25,6 +25,7 @@
 #include "Minuit2/MinosError.h"
 #include "Minuit2/MnHesse.h"
 #include "Minuit2/MinuitParameter.h"
+#include "Minuit2/MnMachinePrecision.h"
 #include "Minuit2/MnPrint.h"
 #include "Minuit2/VariableMetricMinimizer.h"
 #include "Minuit2/SimplexMinimizer.h"
@@ -80,6 +81,17 @@ int ControlPrintLevel()
 }
 void RestoreGlobalPrintLevel(int) {}
 #endif
+
+namespace {
+
+// Pass the precision option on to the state. The state keeps its precision from one call to the next, so a
+// value <= 0, which leaves the choice to Minuit2, has to bring back the default.
+void SetStatePrecision(MnUserParameterState &state, double precision)
+{
+   state.SetPrecision(precision > 0 ? precision : MnMachinePrecision().Eps());
+}
+
+} // namespace
 
 Minuit2Minimizer::Minuit2Minimizer(ROOT::Minuit2::EMinimizerType type) : fDim(0)
 {
@@ -510,9 +522,7 @@ bool Minuit2Minimizer::Minimize()
    const int prev_level = (printLevel <= 0) ? TurnOffPrintInfoLevel() : -2;
    const int prevGlobalLevel = MnPrint::SetGlobalLevel(printLevel);
 
-   // set the precision if needed
-   if (Precision() > 0)
-      fState.SetPrecision(Precision());
+   SetStatePrecision(fState, Precision());
 
    // add extra options if needed
    const ROOT::Math::IOptions *minuit2Opt = fOptions.ExtraOptions();
@@ -959,9 +969,7 @@ int Minuit2Minimizer::RunMinosError(unsigned int i, double &errLow, double &errU
    const int prev_level = (debugLevel <= 0) ? TurnOffPrintInfoLevel() : -2;
    const int prevGlobalLevel = MnPrint::SetGlobalLevel(debugLevel);
 
-   // set the precision if needed
-   if (Precision() > 0)
-      fState.SetPrecision(Precision());
+   SetStatePrecision(fState, Precision());
 
    ROOT::Minuit2::MnMinos minos(*fMinuitFCN, *fMinimum);
 
@@ -1136,9 +1144,7 @@ bool Minuit2Minimizer::Scan(unsigned int ipar, unsigned int &nstep, double *x, d
    const int prev_level = (PrintLevel() <= 0) ? TurnOffPrintInfoLevel() : -2;
    const int prevGlobalLevel = MnPrint::SetGlobalLevel(PrintLevel());
 
-   // set the precision if needed
-   if (Precision() > 0)
-      fState.SetPrecision(Precision());
+   SetStatePrecision(fState, Precision());
 
    MnParameterScan scan(*fMinuitFCN, fState.Parameters());
    double amin = scan.Fval(); // fcn value of the function before scan
@@ -1203,9 +1209,7 @@ bool Minuit2Minimizer::Contour(unsigned int ipar, unsigned int jpar, unsigned in
    const int prev_level = (PrintLevel() <= 1) ? TurnOffPrintInfoLevel() : -2;
    const int prevGlobalLevel = MnPrint::SetGlobalLevel(PrintLevel() - 1);
 
-   // set the precision if needed
-   if (Precision() > 0)
-      fState.SetPrecision(Precision());
+   SetStatePrecision(fState, Precision());
 
    // eventually one should specify tolerance in contours
    MnContours contour(*fMinuitFCN, *fMinimum, Strategy());
@@ -1263,9 +1267,7 @@ bool Minuit2Minimizer::Hesse()
    const int prev_level = (PrintLevel() <= 0) ? TurnOffPrintInfoLevel() : -2;
    const int prevGlobalLevel = MnPrint::SetGlobalLevel(PrintLevel());
 
-   // set the precision if needed
-   if (Precision() > 0)
-      fState.SetPrecision(Precision());
+   SetStatePrecision(fState, Precision());
 
    ROOT::Minuit2::MnHesse hesse(customizedStrategy(Strategy(), fOptions));
 
