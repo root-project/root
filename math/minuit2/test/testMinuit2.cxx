@@ -7,6 +7,7 @@
 #include <Minuit2/MnMigrad.h>
 #include <Minuit2/MnParameterTransformation.h>
 #include <Minuit2/MnScan.h>
+#include <Minuit2/MnSimplex.h>
 #include <Minuit2/MnUserParameters.h>
 #include <Minuit2/MnUserParameterState.h>
 #include <Minuit2/MnUserTransformation.h>
@@ -655,6 +656,82 @@ TEST(Minuit2, MinosAtExactLimit)
       EXPECT_EQ(limit > 0. ? error.Lower() : error.Upper(), 0.);
       EXPECT_NEAR(limit > 0. ? error.Upper() : -error.Lower(), std::sqrt(2.) - 1., 1.e-3);
    }
+}
+
+// The precision set by the user must survive a fit, because MINOS, HESSE and
+// further calls of the same MnApplication start from the resulting state.
+TEST(Minuit2, KeepPrecisionAfterFit)
+{
+   using namespace ROOT::Minuit2;
+
+   const double eps = 1.e-10;
+   QuadraticFCNBase fcn;
+   MnUserParameterState state;
+   state.Add("x", 1., 0.1);
+   state.Add("y", 1., 0.1, -2., 2.);
+   state.Add("z", 1., 0.1);
+   state.SetPrecision(eps);
+
+   MnMigrad migrad(fcn, state);
+   FunctionMinimum min = migrad();
+   ASSERT_TRUE(min.IsValid());
+   EXPECT_DOUBLE_EQ(min.UserState().Precision().Eps(), eps);
+   EXPECT_DOUBLE_EQ(migrad.State().Precision().Eps(), eps);
+
+   MnHesse{}(fcn, min);
+   EXPECT_DOUBLE_EQ(min.UserState().Precision().Eps(), eps);
+   struct NumericFCN : QuadraticFCNBase {
+      bool HasGradient() const override { return false; }
+   } numeric;
+   EXPECT_DOUBLE_EQ(MnHesse{}(numeric, state).Precision().Eps(), eps);
+
+   // the states that MINOS returns, and a state without a covariance
+   EXPECT_DOUBLE_EQ(MnMinos(fcn, min).Loval(0).State().Precision().Eps(), eps);
+   EXPECT_DOUBLE_EQ(MnSimplex(fcn, state)().UserState().Precision().Eps(), eps);
+}
+
+// The state of a fit stores the point where the fit ended, also at a two-sided
+// limit and with a coarse precision. HESSE on that state is computed there.
+TEST(Minuit2, KeepPointAtLimitWithCoarsePrecision)
+{
+   using namespace ROOT::Minuit2;
+
+   struct Fcn : FCNBase {
+      double operator()(const std::vector<double> &p) const override
+      {
+         return (p[0] - 1) * (p[0] - 1) + (p[1] - 2) * (p[1] - 2);
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 0.5, 0.1);
+   state.Add("y", 0.5, 0.1, 0., 1.); // the minimum is at y = 2, outside the limits
+   state.SetPrecision(1.e-7);
+
+   const FunctionMinimum min = MnMigrad(fcn, state)();
+   const MnUserParameterState hesse = MnHesse{}(fcn, min.UserState());
+   EXPECT_DOUBLE_EQ(hesse.Precision().Eps(), 1.e-7);
+   EXPECT_NEAR(hesse.Value("y"), min.UserState().Value("y"), 1.e-6);
+   EXPECT_NEAR(hesse.Fval(), min.Fval(), 1.e-6);
+}
+
+// A precision <= 0 leaves the choice to Minuit2, also after a fit of the same minimizer with a precision.
+TEST(Minuit2, MinimizerPrecisionBackToDefault)
+{
+   ROOT::Math::Functor fcn([](const double *x) { return x[0] * x[0] + 0.25 * x[1] * x[1]; }, 2);
+
+   ROOT::Minuit2::Minuit2Minimizer minimizer;
+   minimizer.SetFunction(fcn);
+   minimizer.SetVariable(0, "x", 1., 0.1);
+   minimizer.SetVariable(1, "y", 1., 0.1);
+
+   minimizer.SetPrecision(1.e-7);
+   ASSERT_TRUE(minimizer.Minimize());
+   EXPECT_DOUBLE_EQ(minimizer.State().Precision().Eps(), 1.e-7);
+
+   minimizer.SetPrecision(-1.);
+   ASSERT_TRUE(minimizer.Minimize());
+   EXPECT_DOUBLE_EQ(minimizer.State().Precision().Eps(), ROOT::Minuit2::MnMachinePrecision().Eps());
 }
 
 TEST(Minuit2, MigradNearOneSidedLimit)

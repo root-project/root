@@ -124,6 +124,10 @@ MnUserParameterState::MnUserParameterState(const MinimumState &st, double up, co
       }
    }
 
+   // Keep the precision set by the user. Only now: the loop above recomputes the internal values of the
+   // parameters with limits, and with a coarse precision that would move a value at a limit away from it.
+   fParameters.SetPrecision(trafo.Precision().Eps());
+
    // need to be set afterwards because becore the ::Add method set fCovarianceValid to false
    fCovarianceValid = st.Error().IsValid();
 
