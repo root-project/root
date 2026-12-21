@@ -16,6 +16,10 @@
 
 #include "VectorisedPDFTests.h"
 #include "RooVoigtian.h"
+#include "RooFit/Evaluator.h"
+
+#include <cmath>
+#include <vector>
 
 class TestVoigtian : public PDFTest {
 protected:
@@ -77,3 +81,40 @@ protected:
 };
 
 COMPARE_FIXED_VALUES_UNNORM(TestVoigtianFast, CompareFixedUnnorm)
+
+TEST_F(TestVoigtianFast, CompareFixedUnnormMultithreaded)
+{
+   constexpr std::size_t nEvents = 200001;
+   auto *x = static_cast<RooRealVar *>(_variables.find("x"));
+   ASSERT_NE(x, nullptr);
+
+   std::vector<double> xValues(nEvents);
+   std::vector<double> scalarValues(nEvents);
+   const double xMin = x->getMin();
+   const double xMax = x->getMax();
+
+   for (std::size_t i = 0; i < nEvents; ++i) {
+      xValues[i] = xMin + (xMax - xMin) * i / (nEvents - 1);
+      x->setVal(xValues[i]);
+      scalarValues[i] = _pdf->getVal(nullptr);
+   }
+
+   RooFit::Evaluator evaluator(*_pdf);
+   evaluator.setInput("x", xValues, false);
+   evaluator.setNThreads(4);
+   const auto batchValues = evaluator.run();
+
+   ASSERT_EQ(batchValues.size(), nEvents);
+
+   double maximalRelativeError = 0.0;
+   std::size_t maximalErrorEvent = 0;
+   for (std::size_t i = 0; i < nEvents; ++i) {
+      const double relativeError = std::abs(scalarValues[i] - batchValues[i]) / std::abs(scalarValues[i]);
+      if (relativeError > maximalRelativeError) {
+         maximalRelativeError = relativeError;
+         maximalErrorEvent = i;
+      }
+   }
+
+   EXPECT_LE(maximalRelativeError, _toleranceCompareBatches) << "Maximum relative error at event " << maximalErrorEvent;
+}
