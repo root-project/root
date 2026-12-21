@@ -140,6 +140,28 @@ TEST(Minuit2, HessianExternalIndexing_Analytic)
    RunHessianExternalIndexingTest(fcn, /*tolerance=*/1e-12);
 }
 
+// If the FCN has a gradient but no Hessian, HESSE has to compute the Hessian
+// numerically, also when it starts from a user state instead of a minimum.
+TEST(Minuit2, HesseFromStateWithGradientOnly)
+{
+   using namespace ROOT::Minuit2;
+
+   QuadraticFCNBase fcn;
+   ASSERT_TRUE(fcn.HasGradient());
+   ASSERT_FALSE(fcn.HasHessian());
+
+   MnUserParameterState state;
+   for (auto name : {"x", "y", "z"})
+      state.Add(name, 0., 0.1);
+   const auto result = MnHesse{}(fcn, state);
+   EXPECT_EQ(result.CovarianceStatus(), 3);
+
+   FunctionMinimum min = MnMigrad(fcn, state)();
+   MnHesse{}(fcn, min);
+   for (unsigned int i = 0; i < 3; i++)
+      EXPECT_NEAR(result.Error(i), min.UserState().Error(i), 1.e-6);
+}
+
 class RosenbrockFCNWithoutG2 : public ROOT::Minuit2::FCNBase {
 
 public:
