@@ -68,42 +68,30 @@ Implementation of the serialization component of the UHI
 """
 
 
-def _TH1_Constructor(self, *args, **kwargs):
+def _uhi_constructor(self, *args, **kwargs):
     """
     If UHI IR is detected, use the UHI deserialization constructor
     else forward to the original
     """
-    import ROOT
+    from .serialization import _init_from_uhi_dict, _is_uhi_dict
 
-    from .serialization import _is_uhi_dict
-
-    if len(args) == 1 and hasattr(args[0], "_to_uhi_") and not isinstance(args[0], ROOT.TH1):
+    if len(args) == 1 and hasattr(args[0], "_to_uhi_") and not self._uhi_adapter_.use_original_constructor(args[0]):
         args = (args[0]._to_uhi_(),)
 
     if len(args) == 1 and _is_uhi_dict(args[0]):
-        from .indexing import _temporarily_disable_add_directory
-        from .serialization import _get_ctor_args, _set_histogram_storage_from_dict, _validate_uhi_dict_for_root_ctor
-
-        # get constructor arguments
-        uhi_dict = args[0]
-        _validate_uhi_dict_for_root_ctor(uhi_dict)
-        ctor_args = _get_ctor_args(self, uhi_dict)
-        # call original constructor
-        # don't add to the global directory
-        with _temporarily_disable_add_directory():
-            self._original_init_(*ctor_args)
-        # set storage
-        _set_histogram_storage_from_dict(self, uhi_dict["storage"])
+        _init_from_uhi_dict(self, args[0])
 
     else:
         self._original_init_(*args, **kwargs)
 
 
-def _add_serialization_features(klass: Any) -> None:
-    from .serialization import _from_uhi_, _to_uhi_
+def _add_serialization_features(klass: Any, adapter: Any = None) -> None:
+    from .serialization import TH1Adapter, _from_uhi_, _to_uhi_
+
+    klass._uhi_adapter_ = TH1Adapter() if adapter is None else adapter
 
     klass._to_uhi_ = _to_uhi_
     klass._from_uhi_ = classmethod(_from_uhi_)
 
     klass._original_init_ = klass.__init__
-    klass.__init__ = _TH1_Constructor
+    klass.__init__ = _uhi_constructor
