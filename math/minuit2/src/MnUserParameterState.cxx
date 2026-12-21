@@ -16,6 +16,23 @@ namespace ROOT {
 
 namespace Minuit2 {
 
+namespace {
+
+// The value to start from after the limits of a parameter have changed: its value if that is strictly inside
+// the limits, otherwise a point 10% of its error inside the limit that it violates. The comparisons are
+// negated so that a NaN value, which is not a point to start from either, is replaced as well.
+double StartValueInsideLimits(const MinuitParameter &par)
+{
+   const double value = par.Value();
+   if (par.HasUpperLimit() && !(value < par.UpperLimit()))
+      return par.UpperLimit() - 0.1 * par.Error();
+   if (par.HasLowerLimit() && !(value > par.LowerLimit()))
+      return par.LowerLimit() + 0.1 * par.Error();
+   return value;
+}
+
+} // namespace
+
 //
 // construct from user parameters (before minimization)
 //
@@ -345,15 +362,10 @@ void MnUserParameterState::SetLimits(unsigned int e, double low, double up)
    // set limits for parameter e (external index)
    fParameters.SetLimits(e, low, up);
    fCovarianceValid = false;
-   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst()) {
-      unsigned int i = IntOfExt(e);
-      if (low < fIntParameters[i] && fIntParameters[i] < up)
-         fIntParameters[i] = Ext2int(e, fIntParameters[i]);
-      else if (low >= fIntParameters[i])
-         fIntParameters[i] = Ext2int(e, low + 0.1 * Parameter(e).Error());
-      else
-         fIntParameters[i] = Ext2int(e, up - 0.1 * Parameter(e).Error());
-   }
+   // Start from the external value. The internal value belongs to the
+   // previous transformation if the parameter already had limits.
+   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst())
+      fIntParameters[IntOfExt(e)] = Ext2int(e, StartValueInsideLimits(Parameter(e)));
 }
 
 void MnUserParameterState::SetUpperLimit(unsigned int e, double up)
@@ -361,13 +373,8 @@ void MnUserParameterState::SetUpperLimit(unsigned int e, double up)
    // set upper limit for parameter e (external index)
    fParameters.SetUpperLimit(e, up);
    fCovarianceValid = false;
-   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst()) {
-      unsigned int i = IntOfExt(e);
-      if (fIntParameters[i] < up)
-         fIntParameters[i] = Ext2int(e, fIntParameters[i]);
-      else
-         fIntParameters[i] = Ext2int(e, up - 0.1 * Parameter(e).Error());
-   }
+   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst())
+      fIntParameters[IntOfExt(e)] = Ext2int(e, StartValueInsideLimits(Parameter(e)));
 }
 
 void MnUserParameterState::SetLowerLimit(unsigned int e, double low)
@@ -375,13 +382,8 @@ void MnUserParameterState::SetLowerLimit(unsigned int e, double low)
    // set lower limit for parameter e (external index)
    fParameters.SetLowerLimit(e, low);
    fCovarianceValid = false;
-   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst()) {
-      unsigned int i = IntOfExt(e);
-      if (low < fIntParameters[i])
-         fIntParameters[i] = Ext2int(e, fIntParameters[i]);
-      else
-         fIntParameters[i] = Ext2int(e, low + 0.1 * Parameter(e).Error());
-   }
+   if (!Parameter(e).IsFixed() && !Parameter(e).IsConst())
+      fIntParameters[IntOfExt(e)] = Ext2int(e, StartValueInsideLimits(Parameter(e)));
 }
 
 void MnUserParameterState::RemoveLimits(unsigned int e)
