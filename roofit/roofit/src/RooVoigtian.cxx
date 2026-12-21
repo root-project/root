@@ -113,6 +113,7 @@ double RooVoigtian::evaluate() const
 /// Compute multiple values of Voigtian distribution.
 void RooVoigtian::doEval(RooFit::EvalContext &ctx) const
 {
+   double extraArgs[] = {_doFast ? 1.0 : 0.0};
    RooBatchCompute::compute(ctx.config(this), RooBatchCompute::Voigtian, ctx.output(),
-                            {ctx.at(x), ctx.at(mean), ctx.at(width), ctx.at(sigma)});
+                            {ctx.at(x), ctx.at(mean), ctx.at(width), ctx.at(sigma)}, {extraArgs, 1});
 }

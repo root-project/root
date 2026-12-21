@@ -1070,6 +1070,7 @@ __rooglobal__ void computeVoigtian(Batches &batches)
    Batch M = batches.args[1];
    Batch W = batches.args[2];
    Batch S = batches.args[3];
+   const bool doFast = batches.nExtra > 0 && batches.extra[0] != 0.0;
    const double invSqrt2 = 0.707106781186547524400844362105;
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
       const double arg = (X[i] - M[i]) * (X[i] - M[i]);
@@ -1091,7 +1092,8 @@ __rooglobal__ void computeVoigtian(Batches &batches)
          const double factor = W[i] > 0.0 ? 0.5 : -0.5;
          RooHeterogeneousMath::STD::complex<double> z(batches.output[i] * (X[i] - M[i]),
                                                       factor * batches.output[i] * W[i]);
-         batches.output[i] *= RooHeterogeneousMath::faddeeva(z).real();
+         const auto w = doFast ? RooHeterogeneousMath::faddeeva_fast(z) : RooHeterogeneousMath::faddeeva(z);
+         batches.output[i] *= w.real();
       }
    }
 }

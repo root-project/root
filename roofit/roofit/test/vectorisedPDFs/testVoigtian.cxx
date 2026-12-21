@@ -71,3 +71,9 @@ COMPARE_FIXED_VALUES_UNNORM(TestVoigtianInXandMean, CompareFixedUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestVoigtianInXandMean, CompareFixedNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestVoigtianInXandMean, CompareFixedNormLog)
 FIT_TEST_BATCH(TestVoigtianInXandMean, RunBatch)
+class TestVoigtianFast : public TestVoigtian {
+protected:
+   TestVoigtianFast() { static_cast<RooVoigtian &>(*_pdf).selectFastAlgorithm(); }
+};
+
+COMPARE_FIXED_VALUES_UNNORM(TestVoigtianFast, CompareFixedUnnorm)
