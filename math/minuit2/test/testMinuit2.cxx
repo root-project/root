@@ -588,6 +588,65 @@ TEST(Minuit2, AnalyticalHessianLimitTransformation)
    }
 }
 
+// Changing the limits of a parameter that already has limits must not move its
+// starting point. The internal value belongs to the previous transformation.
+TEST(Minuit2, ChangeLimitsOfLimitedParameter)
+{
+   using namespace ROOT::Minuit2;
+   MnUserParameterState state;
+   // a fixed parameter first, so that internal and external indices differ
+   state.Add("fixed", 1., 0.1);
+   state.Fix("fixed");
+   state.Add("x", 1.5, 0.1, 0., 4.);
+
+   auto start = [&] { return state.Int2ext(0, state.IntParameters()[0]); };
+
+   state.SetLimits("x", 0., 4.);
+   EXPECT_NEAR(start(), 1.5, 1.e-12);
+   state.SetUpperLimit("x", 3.);
+   EXPECT_NEAR(start(), 1.5, 1.e-12);
+   state.SetLowerLimit("x", 0.);
+   EXPECT_NEAR(start(), 1.5, 1.e-12);
+   // MinuitParameter accepts the limits in either order
+   state.SetLimits("x", 5., -1.);
+   EXPECT_NEAR(start(), 1.5, 1.e-12);
+   EXPECT_DOUBLE_EQ(state.Value("x"), 1.5);
+
+   // A value outside the new limits still starts 10% of the error inside
+   state.SetLowerLimit("x", 2.);
+   EXPECT_NEAR(start(), 2.01, 1.e-12);
+   state.SetUpperLimit("x", 1.);
+   EXPECT_NEAR(start(), 0.99, 1.e-12);
+
+   // The same for SetLimits, and for a value exactly on a new limit
+   state.SetLimits("x", 2., 3.);
+   EXPECT_NEAR(start(), 2.01, 1.e-12);
+   state.SetLimits("x", 0., 1.);
+   EXPECT_NEAR(start(), 0.99, 1.e-12);
+   state.SetLimits("x", 1.5, 3.);
+   EXPECT_NEAR(start(), 1.51, 1.e-12);
+   state.SetLimits("x", 0., 1.5);
+   EXPECT_NEAR(start(), 1.49, 1.e-12);
+   state.SetLowerLimit("x", 1.5);
+   EXPECT_NEAR(start(), 1.51, 1.e-12);
+   state.SetUpperLimit("x", 1.5);
+   EXPECT_NEAR(start(), 1.49, 1.e-12);
+
+   // The limit that a one-sided parameter does not have is stored as 0 and must not count
+   state.SetValue("x", -1.5);
+   state.SetUpperLimit("x", 1.);
+   EXPECT_NEAR(start(), -1.5, 1.e-12);
+
+   // A NaN value is replaced by a point inside the limits, by all three functions
+   state.SetValue("x", std::numeric_limits<double>::quiet_NaN());
+   state.SetLimits("x", 0., 4.);
+   EXPECT_NEAR(start(), 3.99, 1.e-12);
+   state.SetUpperLimit("x", 3.);
+   EXPECT_NEAR(start(), 2.99, 1.e-12);
+   state.SetLowerLimit("x", 0.);
+   EXPECT_NEAR(start(), 0.01, 1.e-12);
+}
+
 TEST(Minuit2, OneSidedTransformationNearLimit)
 {
    using namespace ROOT::Minuit2;
