@@ -9,6 +9,7 @@
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooExponential.h>
+#include <RooExtendPdf.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
 #include <RooGaussian.h>
@@ -99,6 +100,32 @@ TEST_P(FitTest, AsymptoticErrorsNonExtendedAddPdf)
    const double errAddPdf = asymptoticError(addPdf);
    const double errGenPdf = asymptoticError(genPdf);
    EXPECT_NEAR(errAddPdf, errGenPdf, 1e-3 * errGenPdf);
+}
+
+TEST_P(FitTest, AsymptoticErrorsAtFitLimit)
+{
+   using namespace RooFit;
+
+   RooRealVar x("x", "x", 0, 1);
+   RooRealVar w("w", "w", 1, 0, 5);
+   RooRealVar yield("yield", "yield", 20.01, 20, 25);
+   RooUniform uniform("uniform", "uniform", {x});
+   RooExtendPdf pdf("pdf", "pdf", uniform, yield);
+
+   RooArgSet obs{x};
+   RooDataSet data("data", "data", {x, w}, WeightVar(w));
+   // The sum of weights is 12, so the yield is fitted at its lower limit.
+   for (int i = 0; i < 4; ++i) {
+      x.setVal(0.2 * (i + 1));
+      data.add(obs, 2.0 + 2.0 * (i % 2));
+   }
+
+   auto result = pdf.fitTo(data, Save(), Extended(true), AsymptoticError(true), PrintLevel(-1), _evalBackend);
+   ASSERT_TRUE(result);
+   EXPECT_EQ(result->status(), 0);
+   EXPECT_NEAR(yield.getVal(), yield.getMin(), 1e-5);
+   EXPECT_TRUE(std::isfinite(yield.getError()));
+   EXPECT_GT(yield.getError(), 0.0);
 }
 
 // Test a conditional fit with batch mode
