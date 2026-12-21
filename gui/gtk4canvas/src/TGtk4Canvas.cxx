@@ -65,7 +65,7 @@ TGtk4Canvas::~TGtk4Canvas()
 
 Int_t TGtk4Canvas::InitWindow()
 {
-   return 111222333; // should not be used at all
+   return TGtk4PadPainter::kCanvasID; // used only when select drawable
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -260,8 +260,7 @@ void TGtk4Canvas::RaiseWindow()
 
 void TGtk4Canvas::GetCanvasGeometry(Int_t wid, UInt_t &w, UInt_t &h)
 {
-   (void) wid;
-   if (fDrawArea) {
+   if (fDrawArea && (wid == TGtk4PadPainter::kCanvasID)) {
       w = TMath::Max(fDrawArea->get_width(), 20);
       h = TMath::Max(fDrawArea->get_height(), 20);
    } else {

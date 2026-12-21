@@ -31,8 +31,9 @@ public:
     Cairo::ImageSurface *GetCache() const { return fDrawingCache.get(); }
 
     int CreatePixmap(unsigned width, unsigned height);
-
     int ResizePixmap(int id, unsigned width, unsigned height);
+    void CopyPixmap(int id, int x, int y);
+    void DestroyPixmap(int id);
 
     void ShowContextMenu(Glib::RefPtr<Gio::Menu> menu_model, const char *title, int x, int y);
 

@@ -24,6 +24,8 @@
     \ingroup gtk4canvas
 */
 
+////////////////////////////////////////////////////////////////////////////////////////////
+/// constructor
 
 Gtk4DrawArea::Gtk4DrawArea()
 {
@@ -87,6 +89,9 @@ Gtk4DrawArea::Gtk4DrawArea()
    add_controller(m_key_controller);
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////
+/// resize handler
+
 void Gtk4DrawArea::on_area_resized(int width, int height)
 {
    if (!fCanvas || (width <= 0) || (height <= 0))
@@ -126,6 +131,10 @@ void Gtk4DrawArea::ResetCacheContext()
    fCacheContext.reset();
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// draw handler
+/// Invokes appropriate painting loop via TCanvas::PerformUpdate()
+
 void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, int height)
 {
    if ((width <= 0) || (height <= 0))
@@ -162,6 +171,9 @@ void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, i
 
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse click handler
+
 void Gtk4DrawArea::on_mouse_click(int n_press, double x, double y)
 {
    if (!fCanvas)
@@ -190,6 +202,9 @@ void Gtk4DrawArea::on_mouse_click(int n_press, double x, double y)
       fCanvas->HandleInput(evnt, (int) x, (int) y);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse released handler
+
 void Gtk4DrawArea::on_mouse_released(int n_press, double x, double y)
 {
    (void) n_press;
@@ -217,6 +232,8 @@ void Gtk4DrawArea::on_mouse_released(int n_press, double x, double y)
       fCanvas->HandleInput(evnt, (int) x, (int) y);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse enter handler
 
 void Gtk4DrawArea::on_mouse_enter(double x, double y)
 {
@@ -227,14 +244,18 @@ void Gtk4DrawArea::on_mouse_enter(double x, double y)
       fCanvas->HandleInput(kMouseEnter, (int) x, (int) y);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse leave handler
+
 void Gtk4DrawArea::on_mouse_leave()
 {
    if (fCanvas)
       fCanvas->HandleInput(kMouseLeave, 0, 0);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse move handler
 
-// Callback handles mouse movements
 void Gtk4DrawArea::on_mouse_move(double x, double y)
 {
    if (!fCanvas)
@@ -271,11 +292,17 @@ void Gtk4DrawArea::on_mouse_move(double x, double y)
    }
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// special signal for status change
+
+
 sigc::signal<void(const char *)> Gtk4DrawArea::status_changed()
 {
    return m_status_changed;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// mouse scroll handler
 
 bool Gtk4DrawArea::on_mouse_scroll(double dx, double dy)
 {
@@ -491,12 +518,41 @@ int Gtk4DrawArea::CreatePixmap(unsigned width, unsigned height)
 int Gtk4DrawArea::ResizePixmap(int id, unsigned width, unsigned height)
 {
    if ((id < 1) || (id > (int) fPixmaps.size()))
-      return -1;
+      return 0;
+
+   auto &pixmap = fPixmaps[id - 1];
 
    // do nothing - width and height did not changed
-   if ((fPixmaps[id - 1]->get_width() == (int) width) && (fPixmaps[id - 1]->get_height() == (int) height))
+   if (pixmap && (pixmap->get_width() == (int) width) && (pixmap->get_height() == (int) height))
       return 0;
 
    fPixmaps[id - 1] = Cairo::ImageSurface::create(Cairo::Surface::Format::ARGB32, width, height);
-   return 0;
+   return 1; // indicate that size changed
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Resize pixmap used for double-buffer logic
+
+void Gtk4DrawArea::CopyPixmap(int id, int x, int y)
+{
+   if ((id < 1) || (id > (int) fPixmaps.size()))
+      return;
+
+   auto &pixmap = fPixmaps[id - 1];
+
+   fCacheContext->set_source(pixmap, x, y);
+   fCacheContext->paint();
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Destroy pixmap
+
+void Gtk4DrawArea::DestroyPixmap(int id)
+{
+   if ((id < 1) || (id > (int) fPixmaps.size()))
+      return;
+
+   fPixmaps[id - 1].reset();
+
+   // todo - maybe shrink vector when all last handles are null
 }
