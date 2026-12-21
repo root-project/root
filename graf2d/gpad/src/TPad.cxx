@@ -3533,9 +3533,7 @@ void TPad::PerformPadPaint()
    gPad = this;
 
    // used by GL painter to recalculate coordiantes
-   pp->OnPad(this);
-
-   pp->SelectDrawable(GetCanvasID());
+   pp->PaintStage(*this, TVirtualPadPainter::kBeginPad);
 
    fPadPaint = 1;
 

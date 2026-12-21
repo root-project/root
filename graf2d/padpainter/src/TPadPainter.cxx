@@ -846,3 +846,38 @@ Bool_t TPadPainter::FillImageFromPad(TImage *image, TVirtualPad *pad) const
    Window_t wd = gVirtualX->GetCurrentWindow();
    return TASUtils::FillImageFromWindow(image, wd, width, height);
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Handle stage change during canvas/pad painting
+
+void TPadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
+{
+   switch(stage) {
+      case kBeginCanvas:
+         SetDoubleBuffer(pad.GetCanvasID(), kFALSE);
+         SelectDrawable(pad.GetCanvasID());
+         ClearDrawable();
+         break;
+      case kBeginPad:
+         // switch to abs coordinates?
+         break;
+      case kBeginCanvasDbl:
+         SetDoubleBuffer(pad.GetCanvasID(), kTRUE);
+         SelectDrawable(pad.GetCanvasID());
+         break;
+      case kBeginPixamp:
+         SelectDrawable(pad.GetPixmapID());
+         SetDrawMode(pad.GetPixmapID(), TVirtualX::kCopy);
+         ClearDrawable();
+         break;
+      case kBeginCopyPixmaps:
+         // SetDoubleBuffer(pad.GetCanvasID(), kFALSE); // make flicking
+         fDoubleBuffer = 0; // need to switch to global coordinates
+         SelectDrawable(pad.GetCanvasID());
+         SetDrawMode(pad.GetCanvasID(), TVirtualX::kCopy);
+         break;
+      case kEndCanvas:
+         UpdateDrawable(1);
+         break;
+   }
+}

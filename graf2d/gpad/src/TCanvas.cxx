@@ -2645,25 +2645,22 @@ void TCanvas::PerformUpdate()
    if (!fPainter)
       return;
 
-
    // set gray scale
    TColor::SetGrayscale(IsGrayscale());
 
    auto activePad = gPad;
 
+   fPainter->PaintStage(*this, fUseDoubleBuffers ? TVirtualPadPainter::kBeginCanvasDbl : TVirtualPadPainter::kBeginCanvas);
+
    // checked when painting pad border
    fHilightPadBorder = IsEditable() ? activePad : nullptr;
 
-   if (fUseDoubleBuffers && !UseGL()) {
+   fDoubleBuffer = fUseDoubleBuffers;
+
+   if (fUseDoubleBuffers) {
       // draw modified pads
 
       Bool_t useXor = fCanvasImp && fCanvasImp->IsUsesVirtualX() && !fPainter->IsCocoa();
-
-      // here - just for use of pad local coordinates
-      fPainter->SetDoubleBuffer(fCanvasID, kTRUE);
-      fPainter->SelectDrawable(fCanvasID);
-
-      fDoubleBuffer = kTRUE;
 
       Bool_t need_rebuild = kFALSE; // if canvas need to be rebuild from pads pixmaps
 
@@ -2673,13 +2670,12 @@ void TCanvas::PerformUpdate()
 
          if (modified) {
             gPad = pad;
-            fPainter->OnPad(pad);
-            fPainter->SelectDrawable(pad->GetPixmapID());
-            fPainter->SetDrawMode(pad->GetPixmapID(), TVirtualX::kCopy);
-            fPainter->ClearDrawable();
+
+            fPainter->PaintStage(*pad, TVirtualPadPainter::kBeginPixamp);
+
             pad->PaintPadFillArea();
             if (pad == this)
-               pad->PaintDate(); // only need to
+               pad->PaintDate(); // only for canvas
 
             need_rebuild = kTRUE;
 
@@ -2712,20 +2708,17 @@ void TCanvas::PerformUpdate()
       // walk over all subpads and fill pixmaps
       walk_paintpixmap(walk_paintpixmap, this);
 
-      // select normal drawing mode
-      // fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
+      fDoubleBuffer = kFALSE;
 
-      // here - just for use absolute coordinates
-      // fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
-      // fDoubleBuffer = kFALSE;
-
-      // select canvas id
-      fPainter->SelectDrawable(fCanvasID);
+      // select canvas id, switch to normal painting mode
+      fPainter->PaintStage(*this, TVirtualPadPainter::kBeginCopyPixmaps);
 
       auto walk_copypixmap = [this, useXor](auto &self, TPad *pad) -> void {
 
          // set gpad while gPad coordinates are used for border and operations
          gPad = pad;
+
+         fPainter->PaintStage(*pad, TVirtualPadPainter::kBeginPad);
 
          fPainter->OnPad(pad);
 
@@ -2760,40 +2753,14 @@ void TCanvas::PerformUpdate()
          fPainter->SetDrawMode(fCanvasID, TVirtualX::kCopy);
       }
 
-      // important - sync display
-      fPainter->UpdateDrawable(1);
-
    } else {
       // performs complete painting of the canvas
 
-      Bool_t use_gl = UseGL() && (fGLDevice != -1) && gGLManager;
-
-      TVirtualPS *tvps = gVirtualPS;
-      gVirtualPS = nullptr;
-
-      if (use_gl)
-         gGLManager->MakeCurrent(fGLDevice);
-
-      fPainter->InitPainter();
-
-      // here - just for use of pad local coordinates
-      fPainter->SetDoubleBuffer(fCanvasID, kFALSE);
-      fPainter->SelectDrawable(fCanvasID);
-      fPainter->ClearDrawable();
-      fDoubleBuffer = kFALSE;
-
       TPad::PerformPadPaint();
-
-      fPainter->LockPainter();
-
-      // important - sync display
-      if (use_gl)
-         gGLManager->Flush(fGLDevice);
-      else
-         fPainter->UpdateDrawable(1);
-
-      gVirtualPS = tvps;
    }
+
+   // important - sync display
+   fPainter->PaintStage(*this, TVirtualPadPainter::kEndCanvas);
 
    fHilightPadBorder = nullptr;
 

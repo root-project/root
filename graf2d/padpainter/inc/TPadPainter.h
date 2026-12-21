@@ -100,6 +100,7 @@ public:
    Bool_t   IsSupportAlpha() const override;
    Bool_t   IsImplementDoubleBuffer() const override { return kTRUE; }
 
+   void     PaintStage(TVirtualPad &pad, EPaintStage stage) override;
 
 private:
    //Let's make this clear:

@@ -22,6 +22,7 @@ class TAttFill;
 class TAttLine;
 class TAttMarker;
 class TAttText;
+class TCanvas;
 
 class TVirtualPadPainter {
 public:
@@ -111,6 +112,7 @@ public:
    //TASImage support.
    virtual void     R__DEPRECATED(7,00, "Use DrawImage instead") DrawPixels(const unsigned char * /* pixelData */, UInt_t /* width */, UInt_t /* height */,
                                Int_t /* dstX */, Int_t /* dstY */, Bool_t /* enableAlphaBlending */) {}
+
    //
    //These functions are not required by X11/GDI.
    virtual void     InitPainter();
@@ -170,6 +172,18 @@ public:
    virtual TVirtualPS *GetPS() const { return nullptr; }
    virtual Bool_t   IsSupportAlpha() const { return kFALSE; }
    virtual Bool_t   IsImplementDoubleBuffer() const { return kFALSE; }
+
+   enum EPaintStage {
+      kBeginCanvas,      // begin direct canvas painting
+      kBeginPad,         // begin direct pad painting - using absolute coordinates
+      kBeginCanvasDbl,   // begin canvas painting in double-buffer mode
+      kBeginPixamp,      // begin pad painting on pixmap - using local pad coordinates
+      kBeginCopyPixmaps, // beging copying of pixmaps
+      kEndCanvas         // end canvas painting (in any modes)
+   };
+
+   virtual void     PaintStage(TVirtualPad & /* pad*/, EPaintStage /* stage */) {}
+
 
    static TVirtualPadPainter *PadPainter(Option_t *opt = "");
 
