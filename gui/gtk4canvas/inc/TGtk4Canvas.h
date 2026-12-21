@@ -32,6 +32,8 @@ class TGtk4Canvas : public TCanvasImp {
 
 protected:
 
+   friend class ::Gtk4DrawArea;
+
    Gtk4Window *fWindow = nullptr;
    Gtk4CanvasContent *fContent = nullptr;
    Gtk4DrawArea *fDrawArea = nullptr;
@@ -42,7 +44,6 @@ protected:
    TVirtualPadPainter *CreatePadPainter() override;
 
    Bool_t IsUsesVirtualX() const override { return kFALSE; }
-
 
 public:
    TGtk4Canvas(TCanvas *c, const char *name, Int_t x, Int_t y, UInt_t width, UInt_t height);
@@ -87,6 +88,8 @@ public:
 
    ClassDefOverride(TGtk4Canvas, 0) // Gtk4 implementation for TCanvasImp
 };
+
+
 
 } // namespace Experimental
 } // namespace ROOT

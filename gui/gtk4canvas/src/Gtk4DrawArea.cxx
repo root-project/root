@@ -16,6 +16,7 @@
 #include "TGtk4PadPainter.h"
 #include "TCanvas.h"
 #include "KeySymbols.h" // ROOT header defining EKeySym
+#include "TGtk4Canvas.h" // to access PerformUpdate()
 
 #include <gtkmm.h>
 
@@ -129,11 +130,17 @@ void Gtk4DrawArea::on_draw(const Cairo::RefPtr<Cairo::Context>& cr, int width, i
    // main place where painting happens - only here fContext pointer is set
    // TODO: really repaint pad only when something changed
 
-   fContext = cache_context.get();
+   try {
+      fContext = cache_context.get();
 
-   fCanvas->Paint();
+      ROOT::Experimental::TGtk4Canvas::CallCanvasPerformUpdate<TCanvas>(*fCanvas);
 
-   fContext = nullptr;
+      fContext = nullptr;
+
+   } catch(...) {
+
+     fContext = nullptr;
+   }
 
    // and now copy image to real context
    cr->set_source(fDrawingCache, 0, 0);
