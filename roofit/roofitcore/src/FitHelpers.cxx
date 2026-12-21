@@ -49,6 +49,7 @@
 #include "RooFit/MultiProcess/Config.h"
 #endif
 
+#include <algorithm>
 #include <optional>
 #include <sstream>
 #include <unordered_map>
@@ -160,15 +161,19 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, 
          const auto paramresult = static_cast<RooRealVar *>(floated.at(k));
          auto paraminternal = static_cast<RooRealVar *>(floatingparams->find(*paramresult));
 
-         *paraminternal = paramresult->getVal();
-         double error = paramresult->getError();
-         paraminternal->setVal(paramresult->getVal() + eps * error);
+         double value = paramresult->getVal();
+         double step = eps * paramresult->getError();
+         double lower = std::clamp(value - step, paraminternal->getMin(), paraminternal->getMax());
+         double upper = std::clamp(value + step, paraminternal->getMin(), paraminternal->getMax());
+         if (upper == lower)
+            continue;
+
+         paraminternal->setVal(upper);
          double expected_plus = log(extended_pdf->expectedEvents(obs));
-         paraminternal->setVal(paramresult->getVal() - eps * error);
+         paraminternal->setVal(lower);
          double expected_minus = log(extended_pdf->expectedEvents(obs));
-         *paraminternal = paramresult->getVal();
-         double diff = (expected_plus - expected_minus) / (2.0 * eps * error);
-         diffs_expected[k] = diff;
+         *paraminternal = value;
+         diffs_expected[k] = (expected_plus - expected_minus) / (upper - lower);
       }
    }
 
