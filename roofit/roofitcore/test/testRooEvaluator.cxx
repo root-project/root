@@ -184,6 +184,40 @@ TEST(RooEvaluator, CleanNodesAreNotRecomputed)
    EXPECT_EQ(pb.nEval, 1);
 }
 
+TEST(RooEvaluator, ProductWithCategoryInput)
+{
+   RooCategory tag{"tag", "", {{"minus", -1}, {"zero", 0}, {"plus", 1}}};
+   RooRealVar coefficient{"coefficient", "", 0.25};
+   RooProduct product{"product", "", {tag, coefficient}};
+   double tags[] = {-1., 0., 1.};
+   RooFit::Evaluator evaluator{product};
+   evaluator.setInput("tag", tags, false);
+   auto values = evaluator.run();
+   ASSERT_EQ(values.size(), std::size(tags));
+   for (std::size_t i = 0; i < values.size(); ++i)
+      EXPECT_DOUBLE_EQ(values[i], tags[i] * coefficient.getVal());
+}
+
+TEST(RooEvaluator, ProductWithScalarAndBatchedCategories)
+{
+   RooCategory tag{"tag", "", {{"minus", -1}, {"plus", 1}}};
+   RooCategory scale{"scale", "", {{"two", 2}, {"three", 3}}};
+   RooRealVar x{"x", "", 0.};
+   RooProduct product{"product", "", {tag, scale, x}};
+   double tags[] = {1., -1., 1.};
+   double xs[] = {0.5, 1., -2.};
+   RooFit::Evaluator evaluator{product};
+   evaluator.setInput("tag", tags, false);
+   evaluator.setInput("x", xs, false);
+   for (int index : {2, 3}) {
+      scale.setIndex(index);
+      auto values = evaluator.run();
+      ASSERT_EQ(values.size(), std::size(tags));
+      for (std::size_t i = 0; i < values.size(); ++i)
+         EXPECT_DOUBLE_EQ(values[i], tags[i] * xs[i] * index);
+   }
+}
+
 /// The clients of a category that is a function of a variable are only
 /// recomputed if the index of the category changes.
 TEST(RooEvaluator, FunctionCategoryWithUnchangedIndex)
