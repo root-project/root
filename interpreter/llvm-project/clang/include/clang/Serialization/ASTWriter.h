@@ -178,6 +178,11 @@ private:
   /// named modules.
   bool GeneratingReducedBMI = false;
 
+  /// Indicates that implicit template instantiations are only written when
+  /// something else that is written refers to them
+  /// (-fmodules-skip-unreferenced-implicit-instantiations).
+  bool SkipUnreferencedImplicitInstantiations = false;
+
   /// Mapping from input file entries to the index into the
   /// offset table where information about that input file is stored.
   llvm::DenseMap<const FileEntry *, uint32_t> InputFileIDs;
@@ -473,6 +478,14 @@ private:
   /// not guaranteed to be able to find them by walking the AST starting at the
   /// translation unit.
   SmallVector<const Decl *, 16> DeclsToEmitEvenIfUnreferenced;
+
+  /// Declarations that the client requires to be written, even if nothing
+  /// else that is written refers to them.
+  SmallVector<const Decl *, 16> SerializationRoots;
+
+  /// Whether \p D is an implicit template instantiation that is only written
+  /// when something else that is written refers to it.
+  bool isSkippableImplicitInstantiation(const Decl *D) const;
 
   /// The set of Objective-C class that have categories we
   /// should serialize.
@@ -923,6 +936,10 @@ public:
 
   void handleVTable(CXXRecordDecl *RD);
 
+  /// Make sure that \p D is written, even if nothing else that is written
+  /// refers to it.
+  void addSerializationRoot(const Decl *D);
+
   void addTouchedModuleFile(serialization::ModuleFile *);
 
 private:
@@ -1025,6 +1042,9 @@ public:
   void InitializeSema(Sema &S) override;
   void HandleTranslationUnit(ASTContext &Ctx) override;
   void HandleVTable(CXXRecordDecl *RD) override { Writer.handleVTable(RD); }
+  void HandleSerializationRoot(const Decl *D) override {
+    Writer.addSerializationRoot(D);
+  }
   ASTMutationListener *GetASTMutationListener() override;
   ASTDeserializationListener *GetASTDeserializationListener() override;
   bool hasEmittedPCH() const { return Buffer->IsComplete; }

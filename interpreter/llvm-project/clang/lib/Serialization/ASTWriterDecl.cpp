@@ -329,6 +329,10 @@ namespace clang {
       llvm::SmallVector<const Decl *, 16> PartialSpecs;
       for (auto *D : AllSpecs) {
         assert(D->isCanonicalDecl() && "non-canonical decl in set");
+        // These are only written if something refers to them, and then
+        // register themselves with the template through an update record.
+        if (Writer.isSkippableImplicitInstantiation(D))
+          continue;
         AddFirstSpecializationDeclFromEachModule(D, Specs, PartialSpecs);
       }
 
@@ -352,10 +356,12 @@ namespace clang {
       Template = Template->getCanonicalDecl();
 
       // If the canonical template is local, we'll write out this specialization
-      // when we emit it.
+      // when we emit it, unless it is an implicit instantiation that is only
+      // written because something refers to it.
       // FIXME: We can do the same thing if there is any local declaration of
       // the template, to avoid emitting an update record.
-      if (!Template->isFromASTFile())
+      if (!Template->isFromASTFile() &&
+          !Writer.isSkippableImplicitInstantiation(Specialization))
         return;
 
       // We only need to associate the first local declaration of the
@@ -424,6 +430,91 @@ static bool shouldFunctionGenerateHereOnly(const FunctionDecl *FD) {
       return true;
 
   return false;
+}
+
+static TemplateSpecializationKind getInstantiationKind(const Decl *D) {
+  if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(D))
+    return CTSD->getSpecializationKind();
+  if (auto *VTSD = dyn_cast<VarTemplateSpecializationDecl>(D))
+    return VTSD->getSpecializationKind();
+  return cast<FunctionDecl>(D)->getTemplateSpecializationKind();
+}
+
+/// Whether the reader may have to match an argument that it cannot name.
+static bool isExternallyVisibleTemplateArgument(const TemplateArgument &Arg) {
+  switch (Arg.getKind()) {
+  case TemplateArgument::Type:
+    return isExternallyVisible(Arg.getAsType()->getLinkage());
+  case TemplateArgument::Declaration:
+    return Arg.getAsDecl()->isExternallyVisible();
+  case TemplateArgument::Template:
+  case TemplateArgument::TemplateExpansion:
+    if (const TemplateDecl *TD =
+            Arg.getAsTemplateOrTemplatePattern().getAsTemplateDecl())
+      return TD->isExternallyVisible();
+    return true;
+  case TemplateArgument::Pack:
+    return llvm::all_of(Arg.pack_elements(),
+                        isExternallyVisibleTemplateArgument);
+  default:
+    return true;
+  }
+}
+
+/// With -fmodules-skip-unreferenced-implicit-instantiations, an implicit
+/// instantiation is only written to a module file if something else that is
+/// written refers to it. An importer that needs one that was left out
+/// instantiates it again from the template, as it would if the module had
+/// never instantiated it.
+///
+/// Only instantiations that the importer can derive again, and that carry
+/// nothing else, are left out. Explicit and partial specializations and
+/// explicit instantiations are always written, and so are instantiations that
+/// another AST file also declares, invalid ones, ones in a function, ones
+/// with a template argument that is not externally visible, and ones that
+/// code generation requires.
+bool ASTWriter::isSkippableImplicitInstantiation(const Decl *D) const {
+  if (!SkipUnreferencedImplicitInstantiations)
+    return false;
+
+  ArrayRef<TemplateArgument> Args;
+  if (auto *CTSD = dyn_cast<ClassTemplateSpecializationDecl>(D)) {
+    if (isa<ClassTemplatePartialSpecializationDecl>(CTSD))
+      return false;
+    Args = CTSD->getTemplateArgs().asArray();
+  } else if (auto *VTSD = dyn_cast<VarTemplateSpecializationDecl>(D)) {
+    if (isa<VarTemplatePartialSpecializationDecl>(VTSD))
+      return false;
+    Args = VTSD->getTemplateArgs().asArray();
+  } else if (auto *FD = dyn_cast<FunctionDecl>(D)) {
+    const FunctionTemplateSpecializationInfo *Info =
+        FD->getTemplateSpecializationInfo();
+    if (!Info)
+      return false;
+    Args = Info->TemplateArguments->asArray();
+  } else {
+    return false;
+  }
+
+  ASTContext &Ctx = D->getASTContext();
+  for (const Decl *R : D->redecls()) {
+    if (R->isFromASTFile() || R->isInvalidDecl())
+      return false;
+    TemplateSpecializationKind TSK = getInstantiationKind(R);
+    if (TSK != TSK_ImplicitInstantiation && TSK != TSK_Undeclared)
+      return false;
+    if (Ctx.DeclMustBeEmitted(R))
+      return false;
+    if (auto *FD = dyn_cast<FunctionDecl>(R))
+      if (FD->doesThisDeclarationHaveABody() &&
+          shouldFunctionGenerateHereOnly(FD))
+        return false;
+  }
+
+  if (D->getParentFunctionOrMethod())
+    return false;
+
+  return llvm::all_of(Args, isExternallyVisibleTemplateArgument);
 }
 
 bool clang::CanElideDeclDef(const Decl *D) {

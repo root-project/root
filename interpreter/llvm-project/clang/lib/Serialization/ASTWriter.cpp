@@ -4082,6 +4082,12 @@ void ASTWriter::handleVTable(CXXRecordDecl *RD) {
   PendingEmittingVTables.push_back(RD);
 }
 
+void ASTWriter::addSerializationRoot(const Decl *D) {
+  assert(!WritingAST && "Already writing the AST!");
+  if (D)
+    SerializationRoots.push_back(D);
+}
+
 void ASTWriter::addTouchedModuleFile(serialization::ModuleFile *MF) {
   TouchedModuleFiles.insert(MF);
 }
@@ -5472,7 +5478,15 @@ ASTWriter::WriteAST(llvm::PointerUnion<Sema *, Preprocessor *> Subject,
 
   PP = &PPRef;
   this->WritingModule = WritingModule;
+  // Only Clang modules are covered: a PCH continues the translation unit, and
+  // C++20 modules have their own rules for what is reachable.
+  SkipUnreferencedImplicitInstantiations =
+      WritingModule && WritingModule->isModuleMapModule() &&
+      PPRef.getHeaderSearchInfo()
+          .getHeaderSearchOpts()
+          .ModulesSkipUnreferencedImplicitInstantiations;
   ASTFileSignature Signature = WriteASTCore(SemaPtr, isysroot, WritingModule);
+  SkipUnreferencedImplicitInstantiations = false;
   PP = nullptr;
   this->WritingModule = nullptr;
   this->BaseDirectory.clear();
@@ -5748,10 +5762,17 @@ void ASTWriter::PrepareWritingSpecialDecls(Sema &SemaRef) {
 
   // Make sure visible decls, added to DeclContexts previously loaded from
   // an AST file, are registered for serialization. Likewise for template
-  // specializations added to imported templates.
+  // specializations added to imported templates, unless they are implicit
+  // instantiations that are only written if something refers to them.
   for (const auto *I : DeclsToEmitEvenIfUnreferenced)
-    GetDeclRef(I);
+    if (!isSkippableImplicitInstantiation(I))
+      GetDeclRef(I);
   DeclsToEmitEvenIfUnreferenced.clear();
+
+  // Write the declarations that the client asked for.
+  for (const Decl *D : SerializationRoots)
+    GetDeclRef(D);
+  SerializationRoots.clear();
 
   // Make sure all decls associated with an identifier are registered for
   // serialization, if we're storing decls with identifiers.
