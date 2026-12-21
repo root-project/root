@@ -651,6 +651,30 @@ public:
    }
 };
 
+// The calls of a last line search without improvement have to be counted.
+TEST(Minuit2, MigradCountsLastLineSearch)
+{
+   using namespace ROOT::Minuit2;
+
+   struct CountingFCN : FCNBase {
+      mutable unsigned int calls = 0;
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return 1.e5 + p[0] * p[0];
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+
+   MnUserParameterState state;
+   state.Add("x", 0., 0.001);
+   state.SetLowerLimit("x", 0.);
+   MnMigrad migrad(fcn, state, MnStrategy{0});
+   const auto min = migrad();
+   EXPECT_EQ(static_cast<unsigned int>(min.NFcn()), fcn.calls);
+   EXPECT_EQ(migrad.NumOfCalls(), fcn.calls);
+}
+
 TEST(Minuit2, ScanCountsFunctionCalls)
 {
    using namespace ROOT::Minuit2;

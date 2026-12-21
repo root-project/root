@@ -280,12 +280,8 @@ FunctionMinimum VariableMetricBuilder::Minimum(const MnFcn &fcn, const GradientC
          print.Warn("No improvement in line search");
 
          // no improvement exit   (is it really needed LM ? in vers. 1.22 tried alternative )
-         // add new state when only fcn changes
-         if (result.size() <= 1)
-            AddResult(result, MinimumState(s0.Parameters(), s0.Error(), s0.Gradient(), s0.Edm(), fcn.NumOfCalls()));
-         else
-            // no need to re-store the state
-            AddResult(result, MinimumState(pp.Y(), s0.Edm(), fcn.NumOfCalls()));
+         // keep the last accepted point, but count the calls of this line search
+         AddResult(result, MinimumState(s0.Parameters(), s0.Error(), s0.Gradient(), s0.Edm(), fcn.NumOfCalls()));
 
          break;
       }
