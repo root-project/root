@@ -321,7 +321,7 @@ void AppendClassSize(const CompilerInstance* compiler, const RecordDecl* decl,
   assert(compiler != nullptr && "AppendClassSize, 'compiler' parameter is null");
   assert(decl != nullptr && "AppendClassSize, 'decl' parameter is null");
 
-  if (dyn_cast<ClassTemplatePartialSpecializationDecl>(decl)) {
+  if (isa<ClassTemplatePartialSpecializationDecl>(decl) || decl->isDependentContext()) {
     textLine += "SIZE: (NA)";
     return;
   }
@@ -348,17 +348,21 @@ void AppendUDTSize(const CompilerInstance* compiler, const Decl* decl, std::stri
 
   if (const RecordType* const recordType = decl->getType()->template getAs<RecordType>()) {
     if (const RecordDecl* const recordDecl = cast_or_null<RecordDecl>(recordType->getDecl()->getDefinition())) {
-      const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(recordDecl);
-      frss<<llvm::format("%d", int(layout.getSize().getQuantity()));
+      if (!isa<ClassTemplatePartialSpecializationDecl>(recordDecl) && !recordDecl->isDependentContext()) {
+        const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(recordDecl);
+        frss<<llvm::format("%d", int(layout.getSize().getQuantity()));
+      }
     }
   } else if (const ArrayType* const arrayType = decl->getType()->getAsArrayTypeUnsafe()) {
     if (const Type* const elementType = arrayType->getBaseElementTypeUnsafe()) {
       if (const CXXRecordDecl* const recordDecl = elementType->getAsCXXRecordDecl()) {
-        const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(recordDecl);
-        const int baseElementSize = int(layout.getSize().getQuantity());
-        const int nElements = NumberOfElements(arrayType);
-        if (nElements > 0)
-          frss<<llvm::format("%d", nElements * baseElementSize);
+        if (!isa<ClassTemplatePartialSpecializationDecl>(recordDecl) && !recordDecl->isDependentContext()) {
+          const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(recordDecl);
+          const int baseElementSize = int(layout.getSize().getQuantity());
+          const int nElements = NumberOfElements(arrayType);
+          if (nElements > 0)
+            frss<<llvm::format("%d", nElements * baseElementSize);
+        }
       }
     }
   }
@@ -375,6 +379,12 @@ void AppendBaseClassOffset(const CompilerInstance* compiler, const CXXRecordDecl
   assert(compiler != nullptr && "AppendBaseClassOffset, 'compiler' parameter is null");
   assert(completeClass != nullptr && "AppendBaseClassOffset, 'completeClass' parameter is null");
   assert(baseClass != nullptr && "AppendBaseClassOffset, 'baseClass' parameter is null");
+
+  if (isa<ClassTemplatePartialSpecializationDecl>(completeClass) ||
+      completeClass->isDependentContext()) {
+    textLine += "0x(NA)   ";
+    return;
+  }
 
   const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(completeClass);
 
@@ -394,6 +404,12 @@ void AppendDataMemberOffset(const CompilerInstance* compiler, const CXXRecordDec
   assert(compiler != nullptr && "AppendDataMemberOffset, 'compiler' parameter is null");
   assert(classDecl != nullptr && "AppendDataMemberOffset, 'classDecl' parameter is null");
   assert(fieldDecl != nullptr && "AppendDataMemberOffset, 'fieldDecl' parameter is null");
+
+  if (isa<ClassTemplatePartialSpecializationDecl>(classDecl) ||
+      classDecl->isDependentContext()) {
+    textLine += "0x(NA)   ";
+    return;
+  }
 
   const ASTRecordLayout& layout = compiler->getASTContext().getASTRecordLayout(classDecl);
 
