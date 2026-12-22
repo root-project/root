@@ -328,6 +328,11 @@ on storage.
 // clang-format on
 class RPagePersistentSink : public RPageSink {
 private:
+   /// We don't use 0 for the zero field id because the zero field is not serialized. That allows the actual field
+   /// IDs to start with 0 so that the in-memory IDs match the on-disk IDs.
+   /// Note that kInvalidDescriptorId is equal to DescriptorId_t(-1).
+   static constexpr DescriptorId_t kZeroFieldId = DescriptorId_t(-2);
+
    /// Used to map the IDs of the descriptor to the physical IDs issued during header/footer serialization
    ROOT::Internal::RNTupleSerializer::RContext fSerializationContext;
 

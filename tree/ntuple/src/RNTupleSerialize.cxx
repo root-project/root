@@ -99,23 +99,23 @@ ROOT::RResult<std::uint32_t> SerializeField(const ROOT::RFieldDescriptor &fieldD
 }
 
 // clang-format off
-/// Serialize, in order, fields enumerated in `fieldList` to `buffer`.  `firstOnDiskId` specifies the on-disk ID for the
-/// first element in the `fieldList` sequence. Before calling this function `RContext::MapSchema()` should have been
+/// Serialize, in order, on-disk field IDs starting from `firstOnDiskId` to the number of known fields.
+/// Before calling this function `RContext::MapSchema()` should have been
 /// called on `context` in order to map in-memory field IDs to their on-disk counterpart.
 /// \return The number of bytes written to the output buffer; if `buffer` is `nullptr` no data is serialized and the
 /// required buffer size is returned
 // clang-format on
-ROOT::RResult<std::uint32_t>
-SerializeFieldList(const ROOT::RNTupleDescriptor &desc, std::span<const ROOT::DescriptorId_t> fieldList,
-                   std::size_t firstOnDiskId, const ROOT::Internal::RNTupleSerializer::RContext &context, void *buffer)
+ROOT::RResult<std::uint32_t> SerializeFieldList(const ROOT::RNTupleDescriptor &desc, ROOT::DescriptorId_t firstOnDiskId,
+                                                const ROOT::Internal::RNTupleSerializer::RContext &context,
+                                                void *buffer)
 {
    auto base = reinterpret_cast<unsigned char *>(buffer);
    auto pos = base;
    void **where = (buffer == nullptr) ? &buffer : reinterpret_cast<void **>(&pos);
 
    auto fieldZeroId = desc.GetFieldZeroId();
-   ROOT::DescriptorId_t onDiskFieldId = firstOnDiskId;
-   for (auto fieldId : fieldList) {
+   for (auto onDiskFieldId = firstOnDiskId; onDiskFieldId < context.GetNFields(); ++onDiskFieldId) {
+      const auto fieldId = context.GetMemFieldId(onDiskFieldId);
       const auto &f = desc.GetFieldDescriptor(fieldId);
       auto onDiskParentId =
          (f.GetParentId() == fieldZeroId) ? onDiskFieldId : context.GetOnDiskFieldId(f.GetParentId());
@@ -126,7 +126,6 @@ SerializeFieldList(const ROOT::RNTupleDescriptor &desc, std::span<const ROOT::De
       } else {
          return R__FORWARD_ERROR(res);
       }
-      ++onDiskFieldId;
    }
 
    return pos - base;
@@ -281,7 +280,7 @@ ROOT::RResult<std::uint32_t> SerializePhysicalColumn(const ROOT::RColumnDescript
 }
 
 ROOT::RResult<std::uint32_t> SerializeColumnsOfFields(const ROOT::RNTupleDescriptor &desc,
-                                                      std::span<const ROOT::DescriptorId_t> fieldList,
+                                                      ROOT::DescriptorId_t fieldIdOffset,
                                                       const ROOT::Internal::RNTupleSerializer::RContext &context,
                                                       void *buffer, bool forHeaderExtension)
 {
@@ -292,7 +291,8 @@ ROOT::RResult<std::uint32_t> SerializeColumnsOfFields(const ROOT::RNTupleDescrip
    const auto *xHeader = !forHeaderExtension ? desc.GetHeaderExtension() : nullptr;
 
    std::vector<const ROOT::RColumnDescriptor *> columnsToSerialize;
-   for (auto parentId : fieldList) {
+   for (auto onDiskParentId = fieldIdOffset; onDiskParentId < context.GetNFields(); ++onDiskParentId) {
+      const auto parentId = context.GetMemFieldId(onDiskParentId);
       // If we're serializing the non-extended header and we already have a header extension (which may happen if
       // we load an RNTuple for incremental merging), we need to skip all the extended fields, as they need to be
       // written in the header extension, not in the regular header.
@@ -584,8 +584,7 @@ std::uint32_t SerializeAliasColumn(const ROOT::RColumnDescriptor &columnDesc,
    return pos - base;
 }
 
-std::uint32_t SerializeAliasColumnsOfFields(const ROOT::RNTupleDescriptor &desc,
-                                            std::span<const ROOT::DescriptorId_t> fieldList,
+std::uint32_t SerializeAliasColumnsOfFields(const ROOT::RNTupleDescriptor &desc, ROOT::DescriptorId_t fieldIdOffset,
                                             const ROOT::Internal::RNTupleSerializer::RContext &context, void *buffer,
                                             bool forHeaderExtension)
 {
@@ -595,7 +594,8 @@ std::uint32_t SerializeAliasColumnsOfFields(const ROOT::RNTupleDescriptor &desc,
 
    const auto *xHeader = !forHeaderExtension ? desc.GetHeaderExtension() : nullptr;
 
-   for (auto parentId : fieldList) {
+   for (auto onDiskParentId = fieldIdOffset; onDiskParentId < context.GetNFields(); ++onDiskParentId) {
+      const auto parentId = context.GetMemFieldId(onDiskParentId);
       if (xHeader && xHeader->ContainsField(parentId))
          continue;
 
@@ -1460,13 +1460,11 @@ ROOT::Internal::RNTupleSerializer::SerializeSchemaDescription(void *buffer, cons
       }
    }
    const auto nExtraTypeInfos = desc.GetNExtraTypeInfos();
-   const auto &onDiskFields = context.GetOnDiskFieldList();
-   R__ASSERT(onDiskFields.size() >= fieldListOffset);
-   std::span<const ROOT::DescriptorId_t> fieldList{onDiskFields.data() + fieldListOffset, nFields};
+   R__ASSERT(context.GetNFields() >= fieldListOffset);
 
    auto frame = pos;
    pos += SerializeListFramePreamble(nFields, *where);
-   if (auto res = SerializeFieldList(desc, fieldList, /*firstOnDiskId=*/fieldListOffset, context, *where)) {
+   if (auto res = SerializeFieldList(desc, fieldListOffset, context, *where)) {
       pos += res.Unwrap();
    } else {
       return R__FORWARD_ERROR(res);
@@ -1479,7 +1477,7 @@ ROOT::Internal::RNTupleSerializer::SerializeSchemaDescription(void *buffer, cons
 
    frame = pos;
    pos += SerializeListFramePreamble(nColumns, *where);
-   if (auto res = SerializeColumnsOfFields(desc, fieldList, context, *where, forHeaderExtension)) {
+   if (auto res = SerializeColumnsOfFields(desc, fieldListOffset, context, *where, forHeaderExtension)) {
       pos += res.Unwrap();
    } else {
       return R__FORWARD_ERROR(res);
@@ -1501,7 +1499,7 @@ ROOT::Internal::RNTupleSerializer::SerializeSchemaDescription(void *buffer, cons
 
    frame = pos;
    pos += SerializeListFramePreamble(nAliasColumns, *where);
-   pos += SerializeAliasColumnsOfFields(desc, fieldList, context, *where, forHeaderExtension);
+   pos += SerializeAliasColumnsOfFields(desc, fieldListOffset, context, *where, forHeaderExtension);
    for (const auto &c : extraColumns) {
       if (c.get().IsAliasColumn()) {
          pos += SerializeAliasColumn(c.get(), context, *where);
