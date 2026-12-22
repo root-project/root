@@ -645,6 +645,10 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
   // Factorize the product in irreducible terms for this nset
   Factorized factorized;
 
+  // As in RooAbsReal::getVal(), an empty normalization set requests the raw product.
+  if (nset && nset->empty())
+     nset = nullptr;
+
   // Normalization set used for factorization
   RooArgSet factNset(nset ? (*nset) : _defNormSet);
 
@@ -1400,14 +1404,11 @@ double RooProdPdf::analyticalIntegralWN(Int_t code, const RooArgSet* normSet, co
     RooArgSet nset = _cacheMgr.selectFromSet1(*vars, code-1) ;
     RooArgSet iset = _cacheMgr.selectFromSet2(*vars, code-1) ;
 
-    // An unnormalized integral has no stored normalization variables. Restore
-    // nullptr: a non-null empty set would discard every factor as independent.
-    auto const *nsetPtr = nset.empty() ? nullptr : &nset;
-    Int_t code2 = getPartIntList(nsetPtr, &iset, rangeName);
+    Int_t code2 = getPartIntList(&nset, &iset, rangeName);
 
     // preceding call to getPartIntList guarantees non-null return
     // coverity[NULL_RETURNS]
-    cache = static_cast<CacheElem *>(_cacheMgr.getObj(nsetPtr, &iset, &code2, rangeName));
+    cache = static_cast<CacheElem *>(_cacheMgr.getObj(&nset, &iset, &code2, rangeName));
   }
 
   double val = calculate(*cache,true) ;
@@ -2114,19 +2115,21 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       cacheProdPdf->redirectServers(unwrapped);
    }
 
-   // A product used as a function (e.g. in RooRealSumPdf) needs all its factors.
-   // But if a likelihood has no observables in this product, the events contribute
-   // nothing: the extended term and constraints are already accounted for separately.
-   const bool keepAllFactors = normSet.empty() && (!ctx.likelihoodMode() || dependsOn(ctx.topLevelNormSet()));
-
    // The RooFixedProdPdf keeps the normalization set around to create its
    // cache elements and to evaluate the expected number of events. It must
    // refer to the observables in the compiled computation graph, because the
    // original ones can get out of sync with it: RooSimultaneous prefixes the
    // observable names of each channel after compilation, and the stale
    // observables would then not be found anymore by name.
-   auto fixedProdPdf = std::make_unique<RooFit::Detail::RooFixedProdPdf>(
-      std::move(prodPdfClone), ctx.mapToCompiled(normSet), cacheProdPdf.get(), keepAllFactors);
+   RooArgSet compiledNormSet = ctx.mapToCompiled(normSet);
+
+   // Without dataset observables the event product is unity: the extended
+   // term and constraints are already accounted for separately.
+   const bool noEventFactors = normSet.empty() && ctx.likelihoodMode() && !dependsOn(ctx.topLevelNormSet());
+   auto const &product = cacheProdPdf ? *cacheProdPdf : *prodPdfClone;
+   auto cache = noEventFactors ? std::make_unique<CacheElem>() : product.createCacheElem(&compiledNormSet, nullptr);
+   auto fixedProdPdf =
+      std::make_unique<RooFit::Detail::RooFixedProdPdf>(std::move(prodPdfClone), compiledNormSet, std::move(cache));
    ctx.markAsCompiled(*fixedProdPdf);
 
    return fixedProdPdf;
@@ -2136,24 +2139,17 @@ namespace RooFit::Detail {
 
 /// \param[in] prodPdf The product with the fixed normalization set.
 /// \param[in] normSet The normalization set.
-/// \param[in] cacheProdPdf If not null, the cache elements that make up the
-///            computation graph are created from this product instead of
-///            `prodPdf`. It must have the same observables and the same pdfs,
-///            but they may be normalized differently.
-/// \param[in] keepAllFactors Evaluate the product as a function without normalization.
+/// \param[in] cache The factors for the compiled computation graph.
+///            These represent the same PDFs and observables as `prodPdf`,
+///            but may differ in how they are normalized. For a likelihood
+///            without dataset observables in the product, the list is empty.
 RooFixedProdPdf::RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSet const &normSet,
-                                 RooProdPdf const *cacheProdPdf, bool keepAllFactors)
+                                 std::unique_ptr<RooProdPdf::CacheElem> cache)
    : RooAbsPdf(prodPdf->GetName(), prodPdf->GetTitle()),
      _normSet{normSet},
      _servers("!servers", "List of servers", this),
      _prodPdf{std::move(prodPdf)}
 {
-   if (keepAllFactors) {
-      _servers.add(_prodPdf->pdfList());
-      return;
-   }
-
-   auto cache = (cacheProdPdf ? cacheProdPdf : _prodPdf.get())->createCacheElem(&_normSet, nullptr);
    _isRearranged = cache->_isRearranged;
 
    // We don't want to carry the full cache object around, so we let it go out

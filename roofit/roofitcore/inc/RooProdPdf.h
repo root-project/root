@@ -179,8 +179,7 @@ private:
   std::unique_ptr<RooAbsReal> specializeRatio(RooFormulaVar& input, const char* targetRangeName) const ;
   double calculate(const RooProdPdf::CacheElem &cache, bool verbose = false) const;
 
-  friend class RooProdGenContext ;
-  friend class RooFit::Detail::RooFixedProdPdf ;
+  friend class RooProdGenContext;
   RooAbsGenContext* genContext(const RooArgSet &vars, const RooDataSet *prototype=nullptr,
                                   const RooArgSet *auxProto=nullptr, bool verbose= false) const override ;
 
@@ -212,7 +211,7 @@ namespace RooFit::Detail {
 class RooFixedProdPdf : public RooAbsPdf {
 public:
    RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSet const &normSet,
-                   RooProdPdf const *cacheProdPdf = nullptr, bool keepAllFactors = false);
+                   std::unique_ptr<RooProdPdf::CacheElem> cache);
    RooFixedProdPdf(const RooFixedProdPdf &other, const char *name = nullptr);
 
    inline TObject *clone(const char *newname) const override { return new RooFixedProdPdf(*this, newname); }
