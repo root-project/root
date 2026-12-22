@@ -2,11 +2,13 @@
 // Author: Jonas Rembser, CERN 10/2026
 
 #include <RooAddition.h>
+#include <RooBDecay.h>
 #include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooConstraintSum.h>
 #include <RooDecay.h>
 #include <RooFit/Evaluator.h>
+#include <RooFormulaVar.h>
 #include <RooGaussModel.h>
 #include <RooGaussian.h>
 #include <RooProduct.h>
@@ -35,6 +37,40 @@ struct CountingProduct : RooProduct {
 };
 
 } // namespace
+
+TEST(RooEvaluator, NestedIntegralCacheCoordinates)
+{
+   RooRealVar t{"t", "", 0.1, 3.};
+   RooRealVar s{"s", "", 0.1125, 0.01, 0.51};
+   s.setBins(100, "cache");
+   RooRealVar scale{"scale", "", 1., 0.5, 1.5};
+   RooFormulaVar width{"width", "@0*@1", {s, scale}};
+   RooConstVar zero{"zero", "", 0.}, one{"one", "", 1.}, tau{"tau", "", 1.5};
+   RooGaussModel model{"model", "", t, zero, width};
+   model.setParameterizeIntegral({s});
+   RooBDecay pdf{"pdf", "", t, tau, zero, one, zero, zero, zero, one, model, RooBDecay::SingleSided};
+   std::unique_ptr<RooAbsReal> integral{pdf.createIntegral({t})};
+
+   // The convolution reads width, but its interpolated integral looks up s.
+   // Use bin centres to exclude interpolation error from the comparison.
+   double widths[] = {0.1125, 0.4125, 0.1125};
+   for (double calibration : {1., 0.8}) {
+      scale.setVal(calibration);
+      std::vector<double> expected;
+      for (double value : widths) {
+         s.setVal(value);
+         expected.push_back(integral->getVal());
+      }
+      ASSERT_GT(std::abs(expected[0] - expected[1]), 0.01);
+      s.setVal(0.2125);
+      RooFit::Evaluator evaluator{*integral};
+      evaluator.setInput("s", widths, false);
+      auto values = evaluator.run();
+      ASSERT_EQ(values.size(), expected.size());
+      for (std::size_t i = 0; i < expected.size(); ++i)
+         EXPECT_NEAR(values[i], expected[i], 1.e-10);
+   }
+}
 
 TEST(RooEvaluator, IntegralWithPerEventResolution)
 {

@@ -33,6 +33,7 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 #include <RooAbsCategoryLValue.h>
 #include <RooAbsRealLValue.h>
 #include <RooConstVar.h>
+#include <RooFitImplHelpers.h>
 #include <RooMsgService.h>
 #include <RooNameReg.h>
 #include <RooNumIntConfig.h>
@@ -198,16 +199,26 @@ getValueAndShapeServers(RooAbsReal const &function, RooArgSet const &depList, co
       }
    }
 
-   // We are adding all independent direct servers of the args depending on the
-   // integration variables
+   auto addIndependentServer = [&](RooAbsArg &server) {
+      auto found = indexMapByName.find(server.namePtr());
+      if (found != indexMapByName.end() && marked[found->second] == MarkedState::Independent) {
+         addParameterToServers(function, server, serversToAdd, !allValueArgs.find(server));
+         marked[found->second] = MarkedState::AlreadyAdded;
+      }
+   };
+
    for (std::size_t i = 0; i < allArgs.size(); ++i) {
-      if (marked[i] == MarkedState::Dependent) {
-         for (RooAbsArg *server : allArgs[i]->servers()) {
-            auto found = indexMapByName.find(server->namePtr());
-            if (found != indexMapByName.end() && marked[found->second] == MarkedState::Independent) {
-               addParameterToServers(function, *server, serversToAdd, !allValueArgs.find(*server));
-               marked[found->second] = MarkedState::AlreadyAdded;
-            }
+      if (marked[i] != MarkedState::Dependent)
+         continue;
+      for (auto *server : allArgs[i]->servers())
+         addIndependentServer(*server);
+
+      // A nested integral looks up its interpolation coordinates directly,
+      // even when the integrand only reads a derived function of them.
+      if (auto axes = allArgs[i]->getStringAttribute("CACHEPARAMINT")) {
+         for (auto *axis : RooHelpers::selectFromArgSet(allValueArgs, axes)) {
+            if (axis->isFundamental())
+               addIndependentServer(*axis);
          }
       }
    }
