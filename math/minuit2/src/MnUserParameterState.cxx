@@ -285,7 +285,7 @@ void MnUserParameterState::AddCovariance(const MnUserCovariance &cov)
 
    MnAlgebraicVector params(nrow);
    for (unsigned int i = 0; i < nrow; i++)
-      params(i) = fParameters.Params()[i];
+      params(i) = Value(ExtOfInt(i));
 
    MnAlgebraicSymMatrix covmat(nrow);
    for (unsigned int i = 0; i < nrow; i++)
