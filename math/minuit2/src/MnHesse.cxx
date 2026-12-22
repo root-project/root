@@ -54,7 +54,7 @@ MnHesse::operator()(const FCNBase &fcn, const MnUserParameterState &state, unsig
    double amin = MnFcnCaller{mfcn}(x);
    MinimumParameters par(x, amin);
    // check if we can use analytical gradient
-   if (fcn.HasGradient()) {
+   if (fcn.HasGradient() && fcn.HasHessian()) {
       // no need to compute gradient here
       MinimumState tmp = ComputeAnalytical(fcn, {par, {MnAlgebraicSymMatrix(n), 1.}, FunctionGradient(n),
         state.Edm(), static_cast<int>(state.NFcn())}, state.Trafo());
