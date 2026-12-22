@@ -38,16 +38,20 @@ public:
   double getValV(const RooArgSet* nset=nullptr) const override ;
 
   double evaluate() const override ;
+  // Offer observables behind composite coefficients to the PDF's analytical integration hook.
+  bool forceAnalyticalInt(const RooAbsArg &) const override { return true; }
   Int_t getAnalyticalIntegral(RooArgSet& allVars, RooArgSet& analVars, const char* rangeName=nullptr) const override ;
   double analyticalIntegral(Int_t code, const char* rangeName=nullptr) const override ;
 
+  // clang-format off
 protected:
 
-  RooSetProxy  _varSet ;  ///< Not used anymore?
+  RooSetProxy  _varSet ;  ///< Value dependencies of this coefficient
   RooRealProxy _convPdf ; ///< RooAbsAnaConv object implementing our coefficient
   Int_t _coefIdx = 0;     ///< Index code of the coefficient
 
   ClassDefOverride(RooConvCoefVar,1) // Auxiliary class representing the coefficient of a RooAbsAnaConvPdf as a RooAbsReal
+  // clang-format on
 };
 
 #endif

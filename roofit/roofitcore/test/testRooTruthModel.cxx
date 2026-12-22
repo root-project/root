@@ -4,11 +4,14 @@
 #include <RooAbsAnaConvPdf.h>
 #include <RooBDecay.h>
 #include <RooConstVar.h>
+#include <RooConvCoefVar.h>
 #include <RooDataSet.h>
 #include <RooDecay.h>
 #include <RooFit/Evaluator.h>
+#include <RooFormulaVar.h>
 #include <RooLinearVar.h>
 #include <RooPolyVar.h>
+#include <RooRealIntegral.h>
 #include <RooRealVar.h>
 #include <RooTruthModel.h>
 #include <RooWorkspace.h>
@@ -21,6 +24,88 @@
 #include <iostream>
 #include <memory>
 #include <vector>
+
+TEST(RooBDecay, DerivedConditionalCoefficient)
+{
+   using namespace RooFit;
+   const double pi = std::acos(-1.);
+   RooRealVar t{"t", "", 0.6, 0., pi};
+   RooRealVar y{"y", "", 0., -1., 1.};
+   RooRealVar s{"s", "", 0., 1.};
+   RooFormulaVar dilution{"dilution", "0.5*@0", {s}};
+   RooFormulaVar coeff{"coeff", "@0*(1+@1*@1)", {dilution, y}};
+   RooTruthModel model{"model", "", t};
+   RooRealVar tau{"tau", "", 1., 0.5, 2.};
+   RooBDecay pdf{"pdf",       "",    t,           tau,         RooConst(0), RooConst(1),
+                 RooConst(0), coeff, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+
+   // Integral over y gives exp(-a*t) * (2 + 4/3*s*cos(t)), where a = 1/tau.
+   for (double first : {0.1, 0.9}) {
+      RooArgSet obs{t, y, s};
+      RooDataSet data{"data", "", obs};
+      for (double value : {first, 1. - first}) {
+         s.setVal(value);
+         data.add(obs);
+      }
+      std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data, ConditionalObservables(s), EvalBackend("cpu"))};
+      for (double lifetime : {1., 1.5, 1.}) {
+         tau.setVal(lifetime);
+         const double a = 1. / lifetime;
+         const double end = std::exp(-a * pi);
+         double expected = 0.;
+         for (double value : {first, 1. - first}) {
+            const double norm = 2 * (1 - end) / a + 4. / 3 * value * a * (1 + end) / (1 + a * a);
+            expected += a * t.getVal() + std::log(norm) - std::log1p(0.5 * value * std::cos(t.getVal()));
+         }
+         EXPECT_NEAR(nll->getVal(), expected, 1.e-9);
+      }
+   }
+}
+
+/// The cached normalization must follow a plain coefficient when another term is integrated over y.
+TEST(RooBDecay, PlainParameterCoefficient)
+{
+   using namespace RooFit;
+   const double pi = std::acos(-1.);
+   const double expPi = std::exp(-pi);
+   RooRealVar t{"t", "", 0., pi};
+   RooRealVar y{"y", "", -1., 1.};
+   RooRealVar c{"c", "", 0.4, 0., 1.};
+   RooFormulaVar f0{"f0", "1+0.5*@0*@0", {y}};
+   RooTruthModel model{"model", "", t};
+   // exp(-t) * (f0(y) + c * cos(t))
+   RooBDecay pdf{"pdf",       "", t,           RooConst(1), RooConst(0), f0,
+                 RooConst(0), c,  RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   std::unique_ptr<RooAbsReal> integral{pdf.createIntegral({t, y})};
+   for (double value : {0.4, 0.8, 0.1}) {
+      c.setVal(value);
+      // The integral of f0 over y is 7/3, the one of exp(-t) is 1 - exp(-pi),
+      // and the one of exp(-t) * cos(t) is (1 + exp(-pi)) / 2.
+      EXPECT_NEAR(integral->getVal(), 7. / 3 * (1 - expPi) + value * (1 + expPi), 1.e-9) << "c = " << value;
+   }
+}
+
+/// Keep the analytical subrange integral even when the coefficient itself is the direct server.
+TEST(RooBDecay, CompositeCoefficientSubrange)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar y{"y", "", 0., 1.};
+   y.setRange("half", 0., 0.5);
+   RooRealVar scale{"scale", "", 2., 0., 5.};
+   RooPolyVar coeff{"coeff", "", y, {scale}, 1};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",          t,           RooConst(1), RooConst(0), coeff,
+                 RooConst(0), RooConst(0), RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   std::unique_ptr<RooArgSet> vars{pdf.coefVars(0)};
+   RooConvCoefVar proxy{"proxy", "", pdf, 0, vars.get()};
+   std::unique_ptr<RooAbsReal> integral{proxy.createIntegral({y}, "half")};
+   auto &realIntegral = dynamic_cast<RooRealIntegral &>(*integral);
+   EXPECT_TRUE(realIntegral.numIntRealVars().empty());
+   EXPECT_NEAR(integral->getVal(), 0.25, 1.e-12);
+   scale.setVal(4.);
+   EXPECT_NEAR(integral->getVal(), 0.5, 1.e-12);
+}
 
 /// A coefficient that is a polynomial in a linear transformation of an
 /// integrated observable.

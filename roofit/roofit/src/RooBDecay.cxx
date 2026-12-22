@@ -30,6 +30,7 @@ be analytically convolved with any RooResolutionModel implementation.
 
 #include "TError.h"
 
+#include <memory>
 
 /// \brief Constructor for RooBDecay.
 ///
@@ -111,98 +112,43 @@ RooBDecay::RooBDecay(const RooBDecay& other, const char* name) :
 
 ////////////////////////////////////////////////////////////////////////////////
 
-double RooBDecay::coefficient(Int_t basisIndex) const
+const RooRealProxy *RooBDecay::coefficientProxy(Int_t basisIndex) const
 {
-  if(basisIndex == _basisCosh)
-    {
-      return _f0;
-    }
-  if(basisIndex == _basisSinh)
-    {
-      return _f1;
-    }
-  if(basisIndex == _basisCos)
-    {
-      return _f2;
-    }
-  if(basisIndex == _basisSin)
-    {
-      return _f3;
-    }
-
-  return 0 ;
+   if (basisIndex == _basisCosh)
+      return &_f0;
+   if (basisIndex == _basisSinh)
+      return &_f1;
+   if (basisIndex == _basisCos)
+      return &_f2;
+   if (basisIndex == _basisSin)
+      return &_f3;
+   return nullptr;
 }
 
-////////////////////////////////////////////////////////////////////////////////
+double RooBDecay::coefficient(Int_t basisIndex) const
+{
+   const auto *proxy = coefficientProxy(basisIndex);
+   return proxy ? static_cast<double>(*proxy) : 0.;
+}
 
 RooFit::OwningPtr<RooArgSet> RooBDecay::coefVars(Int_t basisIndex) const
 {
-  if(basisIndex == _basisCosh)
-    {
-      return _f0.arg().getVariables();
-    }
-  if(basisIndex == _basisSinh)
-    {
-      return _f1.arg().getVariables();
-    }
-  if(basisIndex == _basisCos)
-    {
-      return _f2.arg().getVariables();
-    }
-  if(basisIndex == _basisSin)
-    {
-      return _f3.arg().getVariables();
-    }
-
-  return nullptr;
+   // Batch evaluation can update a derived input without changing its leaves.
+   const auto *proxy = coefficientProxy(basisIndex);
+   return proxy ? RooFit::makeOwningPtr(std::make_unique<RooArgSet>(proxy->arg())) : nullptr;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-
-Int_t RooBDecay::getCoefAnalyticalIntegral(Int_t coef, RooArgSet& allVars, RooArgSet& analVars, const char* rangeName) const
+Int_t RooBDecay::getCoefAnalyticalIntegral(Int_t coef, RooArgSet &allVars, RooArgSet &analVars,
+                                           const char *rangeName) const
 {
-  if(coef == _basisCosh)
-    {
-      return _f0.arg().getAnalyticalIntegral(allVars,analVars,rangeName) ;
-    }
-  if(coef == _basisSinh)
-    {
-      return _f1.arg().getAnalyticalIntegral(allVars,analVars,rangeName) ;
-    }
-  if(coef == _basisCos)
-    {
-      return _f2.arg().getAnalyticalIntegral(allVars,analVars,rangeName) ;
-    }
-  if(coef == _basisSin)
-    {
-      return _f3.arg().getAnalyticalIntegral(allVars,analVars,rangeName) ;
-    }
-
-  return 0 ;
+   const auto *proxy = coefficientProxy(coef);
+   return proxy ? proxy->arg().getAnalyticalIntegral(allVars, analVars, rangeName) : 0;
 }
 
-////////////////////////////////////////////////////////////////////////////////
-
-double RooBDecay::coefAnalyticalIntegral(Int_t coef, Int_t code, const char* rangeName) const
+double RooBDecay::coefAnalyticalIntegral(Int_t coef, Int_t code, const char *rangeName) const
 {
-  if(coef == _basisCosh)
-    {
-      return _f0.arg().analyticalIntegral(code,rangeName) ;
-    }
-  if(coef == _basisSinh)
-    {
-      return _f1.arg().analyticalIntegral(code,rangeName) ;
-    }
-  if(coef == _basisCos)
-    {
-      return _f2.arg().analyticalIntegral(code,rangeName) ;
-    }
-  if(coef == _basisSin)
-    {
-      return _f3.arg().analyticalIntegral(code,rangeName) ;
-    }
-
-  return 0 ;
+   const auto *proxy = coefficientProxy(coef);
+   return proxy ? proxy->arg().analyticalIntegral(code, rangeName) : 0.;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
