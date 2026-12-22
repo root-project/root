@@ -3732,20 +3732,17 @@ void TPad::PaintPadBorder()
    if (color <= 0)
       return;
 
-   TWbox box;
-   box.SetFillColor(color);
-   box.SetFillStyle(GetFillStyle());
-   TAttLine::Copy(box);
+   TAttFill att(color, GetFillStyle());
+   att.ModifyOn(*this);
 
-   AbsCoordinates(kTRUE);
+   const char *opt = "";
+   if (InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming()) {
+      opt = GetFillColor() != 2 ? "frame2" : "frame4";
+      TAttLine::ModifyOn(*this);
+   }
 
-   box.PaintBorderOn(this, fX1, fY1, fX2, fY2,
-                     GetBorderSize(), GetBorderMode(),
-                     InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming());
-
-   AbsCoordinates(kFALSE);
+   PaintBorder(GetX1(), GetY1(), GetX2(), GetY2(), GetBorderMode(), GetBorderSize(), opt);
 }
-
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint the pad border.
@@ -3809,6 +3806,15 @@ void TPad::PaintBorder(Color_t color, Bool_t /* tops */)
    box.PaintBorderOn(this, fX1, fY1, fX2, fY2,
                      fBorderSize, fBorderMode,
                      InheritsFrom(TButton::Class()) && fBorderMode == -1 && GetFraming());
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Paint a pad of frame border
+
+void TPad::PaintBorder(Double_t xl, Double_t yl, Double_t xt, Double_t yt, Int_t bmode, Int_t bsize, Option_t *option)
+{
+   if (auto pp = GetPainter())
+      pp->DrawBorder(xl, yl, xt, yt, bmode, bsize, option);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

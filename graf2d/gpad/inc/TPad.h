@@ -306,6 +306,7 @@ public:
    Double_t          PadtoY(Double_t y) const override;
    void              Paint(Option_t *option="") override;
    void              PaintBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Option_t *option="") override;
+   void              PaintBorder(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Option_t *option="") override;
    void              PaintFillArea(Int_t n, Float_t *x, Float_t *y, Option_t *option="") override; // Obsolete
    void              PaintFillArea(Int_t n, Double_t *x, Double_t *y, Option_t *option="") override;
    void              PaintFillAreaNDC(Int_t n, Double_t *x, Double_t *y, Option_t *option="") override;

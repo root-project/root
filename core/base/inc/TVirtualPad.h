@@ -195,6 +195,7 @@ public:
    virtual Double_t PadtoX(Double_t x) const = 0;
    virtual Double_t PadtoY(Double_t y) const = 0;
            void     Paint(Option_t *option="") override = 0;
+   virtual void     PaintBorder(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize, Option_t *option="") = 0;
    virtual void     PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) = 0;
    virtual void     PaintBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Option_t *option="") = 0;
    virtual void     PaintFillArea(Int_t n, Float_t *x, Float_t *y, Option_t *option="") = 0;
