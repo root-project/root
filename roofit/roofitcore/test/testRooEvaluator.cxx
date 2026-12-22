@@ -7,6 +7,7 @@
 #include <RooConstVar.h>
 #include <RooConstraintSum.h>
 #include <RooDecay.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFit/Evaluator.h>
 #include <RooFormulaVar.h>
 #include <RooGaussModel.h>
@@ -69,6 +70,32 @@ TEST(RooEvaluator, NestedIntegralCacheCoordinates)
       ASSERT_EQ(values.size(), expected.size());
       for (std::size_t i = 0; i < expected.size(); ++i)
          EXPECT_NEAR(values[i], expected[i], 1.e-10);
+   }
+}
+
+TEST(RooEvaluator, CompileRedirectsEquivalentServers)
+{
+   RooRealVar x{"x", "", 1., -5., 5.};
+   RooConstVar two{"two", "", 2.};
+   // Two independently built branches use distinct instances of the same factor.
+   RooProduct a{"factor", "", {x}};
+   RooProduct b{"factor", "", {x}};
+   RooProduct left{"left", "", {a}};
+   RooProduct right{"right", "", {two, b}};
+   RooArgSet obs{x};
+
+   for (bool reverse : {false, true}) {
+      RooAddition sum{"sum", "", reverse ? RooArgList{right, left} : RooArgList{left, right}};
+      auto compiled = RooFit::Detail::compileForNormSet(sum, obs);
+      std::unique_ptr<RooArgSet> inputs{compiled->getVariables()};
+      auto &compiledX = static_cast<RooRealVar &>((*inputs)["x"]);
+      ASSERT_NE(&compiledX, &x);
+      x.setVal(3.);
+      for (double value : {-1., 0.5, 2.}) {
+         compiledX.setVal(value);
+         EXPECT_DOUBLE_EQ(compiled->getVal(), 3. * value);
+         EXPECT_DOUBLE_EQ(sum.getVal(), 9.);
+      }
    }
 }
 
