@@ -757,21 +757,22 @@ TLegend *TPad::BuildLegend(Double_t x1, Double_t y1, Double_t x2, Double_t y2,
 
 TVirtualPad *TPad::cd(Int_t subpadnumber)
 {
+   if (!fPrimitives)
+      fPrimitives = new TList;
+
    if (!subpadnumber) {
       gPad = this;
-      if (!gPad->IsBatch() && GetPainter()) GetPainter()->SelectDrawable(fPixmapID);
-      if (!fPrimitives) fPrimitives = new TList;
+      if (!IsBatch() && (!fCanvas || fCanvas->IsOldGraphics()))
+         if (auto pp = GetPainter())
+            pp->SelectDrawable(fPixmapID);
       return gPad;
    }
 
-   if (!fPrimitives) fPrimitives = new TList;
-   TIter    next(fPrimitives);
+   TIter next(fPrimitives);
    while (auto obj = next()) {
-      if (obj->InheritsFrom(TPad::Class())) {
-         Int_t n = ((TPad*)obj)->GetNumber();
-         if (n == subpadnumber) {
-            return ((TPad*)obj)->cd();
-         }
+      if (auto subpad = dynamic_cast<TPad *>(obj)) {
+         if (subpad->GetNumber() == subpadnumber)
+            return subpad->cd();
       }
    }
    return nullptr;
