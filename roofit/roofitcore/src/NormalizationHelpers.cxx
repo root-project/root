@@ -67,6 +67,10 @@ RooArgSet RooFit::Detail::CompileContext::mapToCompiled(RooArgSet const &args) c
 RooAbsArg *RooFit::Detail::CompileContext::compileImpl(RooAbsArg &arg, RooAbsArg &owner, RooArgSet const &normSet)
 {
    if (auto existingServerClone = this->find(arg)) {
+      // The clone lookup is by name, but redirectServers() needs a mapping
+      // for each distinct instance of the same server.
+      if (existingServerClone != &arg)
+         _replacements.try_emplace(&arg, existingServerClone);
       return existingServerClone;
    }
    if (arg.isFundamental() && !_topLevelNormSet.find(arg)) {
