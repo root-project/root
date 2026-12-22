@@ -239,6 +239,57 @@ TEST(LikelihoodGradientJob, RepeatMigrad)
    m1.minimize("Minuit2", "migrad");
 }
 
+// MINOS fixes the parameter that it scans inside Minuit2. The gradient job still needs the values of all parameters,
+// and its results have to end up at the right parameters.
+TEST(LikelihoodGradientJob, Minos)
+{
+   RooRandom::randomGenerator()->SetSeed(1337);
+
+   RooWorkspace w;
+   w.factory("Gaussian::g(x[-5,5],mu[0.5,-3,3],sigma[1.2,0.1,5])");
+   RooRealVar &x = *w.var("x");
+   RooRealVar &mu = *w.var("mu");
+   RooRealVar &sigma = *w.var("sigma");
+   RooAbsPdf *pdf = w.pdf("g");
+   std::unique_ptr<RooDataSet> data{pdf->generate(x, 1000)};
+
+   auto fit = [&](RooAbsReal &nll, RooMinimizer::Config const &cfg) {
+      mu.setVal(0.5);
+      mu.removeError();
+      mu.removeAsymError();
+      sigma.setVal(1.2);
+      sigma.removeError();
+      sigma.removeAsymError();
+      RooMinimizer m(nll, cfg);
+      m.setPrintLevel(-1);
+      m.migrad();
+      m.hesse();
+      const int status = m.minos();
+      std::vector<double> values{static_cast<double>(status)};
+      for (RooRealVar *var : {&mu, &sigma}) {
+         values.push_back(var->getVal());
+         values.push_back(var->getAsymErrorLo());
+         values.push_back(var->getAsymErrorHi());
+      }
+      return values;
+   };
+
+   std::unique_ptr<RooAbsReal> nll{pdf->createNLL(*data)};
+   const std::vector<double> reference = fit(*nll, RooMinimizer::Config{});
+   ASSERT_EQ(reference[0], 0.);
+   ASSERT_LT(reference[2], 0.);
+   ASSERT_GT(reference[3], 0.);
+
+   std::unique_ptr<RooAbsReal> nllModular{pdf->createNLL(*data, RooFit::ModularL(true))};
+   RooMinimizer::Config cfg;
+   cfg.parallelize = 2;
+   const std::vector<double> result = fit(*nllModular, cfg);
+
+   const char *names[] = {"status", "mu", "mu lower", "mu upper", "sigma", "sigma lower", "sigma upper"};
+   for (std::size_t i = 0; i < reference.size(); i++)
+      EXPECT_NEAR(result[i], reference[i], 1.e-3) << names[i];
+}
+
 TEST_P(LikelihoodGradientJobTest, GaussianND)
 {
    // do a minimization, but now using GradMinimizer and its MP version
