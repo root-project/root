@@ -69,6 +69,9 @@ protected:
   Int_t _basisB = 0;
   DecayType _type = SingleSided;
 
+  private:
+  const RooRealProxy *coefficientProxy(Int_t basisIndex) const;
+
   ClassDefOverride(RooBDecay, 1) // P.d.f of general description of B decay time distribution
     };
 
