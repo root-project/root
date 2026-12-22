@@ -226,6 +226,19 @@ double diff_eval(double d, double l, double alpha, double beta, double delta){
       * std::exp(beta*d) * 0.5;
 }
 
+/// Computes \f$ \int_{u_0}^{u_1} u^{-n} \, du \f$ for \f$ 0 \le u_0 \le u_1 \f$ and \f$ u_1 > 0 \f$, including the
+/// case \f$ n = 1 \f$ where the antiderivative is a logarithm. With \f$ e = 1 - n \f$, the result is written relative
+/// to the upper bound as \f$ -u_1^e \, \mathrm{expm1}(e \ln(u_0/u_1)) / e \f$. This tends to \f$ \ln(u_1/u_0) \f$ for
+/// \f$ e \to 0 \f$, which avoids the division by zero and the cancellation for \f$ n \f$ close to 1. Since only
+/// \f$ u_1 \f$ appears in a denominator, \f$ u_0 = 0 \f$ is also fine for \f$ n < 1 \f$ (this happens for the constant
+/// tail \f$ n = 0 \f$) and gives \f$ u_1^e / e \f$.
+double powIntegral(double n, double u0, double u1) {
+  const double e = 1. - n;
+  const double logRatio = std::log(u0 / u1);
+  if (e == 0.) return -logRatio;
+  return -std::pow(u1, e) * std::expm1(e * logRatio) / e;
+}
+
 double Gauss2F1(double a, double b, double c, double x){
   if (std::abs(x) <= 1.) {
     return ROOT::Math::hyperg(a, b, c, x);
@@ -573,7 +586,7 @@ double RooHypatia2::analyticalIntegral(Int_t code, const char* rangeName) const
     const double k2 = beta*k1+ cons1*(_lambda-0.5)*std::pow(phi,_lambda-1.5)*2.*a2sigma/deltaSq;
     const double B = -a2sigma - _n2*k1/k2;
     const double A = k1*std::pow(B+a2sigma,_n2);
-    return A*(std::pow(B+d1,1-_n2)/(1-_n2) -std::pow(B+d0,1-_n2)/(1-_n2) ) ;
+    return A * powIntegral(_n2, B + d0, B + d1);
 
   }
 
@@ -583,13 +596,11 @@ double RooHypatia2::analyticalIntegral(Int_t code, const char* rangeName) const
     const double k2 = beta*k1- cons1*(_lambda-0.5)*std::pow(phi,_lambda-1.5)*2*asigma/deltaSq;
     const double B = -asigma + _n*k1/k2;
     const double A = k1*std::pow(B+asigma,_n);
-    const double I0 = A*std::pow(B-d0,1-_n)/(_n-1);
-    const double I1 = A*std::pow(B-d1,1-_n)/(_n-1);
-    return I1 - I0;
+    return A * powIntegral(_n, B - d1, B - d0);
   }
 
 
-  double I0;
+  double I0 = 0.;
   double I1a = 0;
   double I1b = 0;
   if (d0 <-asigma) {
@@ -598,8 +609,8 @@ double RooHypatia2::analyticalIntegral(Int_t code, const char* rangeName) const
     const double k2 = beta*k1- cons1*(_lambda-0.5)*std::pow(phi,_lambda-1.5)*2*asigma/deltaSq;
     const double B = -asigma + _n*k1/k2;
     const double A = k1*std::pow(B+asigma,_n);
-    I0 = A*std::pow(B-d0,1-_n)/(_n-1);
-    I1a = A*std::pow(B+asigma,1-_n)/(_n-1) - stIntegral(-asigma, delta, _lambda);
+    // Left tail from d0 up to -asigma; the core part is added via I1 below.
+    I1a = A * powIntegral(_n, B + asigma, B - d0) - stIntegral(-asigma, delta, _lambda);
   }
   else {
     I0 = stIntegral(d0, delta, _lambda);
@@ -611,7 +622,7 @@ double RooHypatia2::analyticalIntegral(Int_t code, const char* rangeName) const
     const double k2 = beta*k1+ cons1*(_lambda-0.5)*std::pow(phi,_lambda-1.5)*2.*a2sigma/deltaSq;
     const double B = -a2sigma - _n2*k1/k2;
     const double A = k1*std::pow(B+a2sigma,_n2);
-    I1b = A*(std::pow(B+d1,1-_n2)/(1-_n2) -std::pow(B+a2sigma,1-_n2)/(1-_n2) ) - stIntegral(d1, delta, _lambda) +  stIntegral(a2sigma,delta, _lambda) ;
+    I1b = A * powIntegral(_n2, B + a2sigma, B + d1) - stIntegral(d1, delta, _lambda) +  stIntegral(a2sigma,delta, _lambda) ;
   }
 
   const double I1 = stIntegral(d1, delta, _lambda) + I1a + I1b;
