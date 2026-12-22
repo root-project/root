@@ -2,7 +2,9 @@
 // Authors: Jonas Rembser, CERN 11/2023
 
 #include <RooAbsAnaConvPdf.h>
+#include <RooBCPGenDecay.h>
 #include <RooBDecay.h>
+#include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooConvCoefVar.h>
 #include <RooDataSet.h>
@@ -24,6 +26,61 @@
 #include <iostream>
 #include <memory>
 #include <vector>
+
+/// Exercise the default coefficient dependencies with a derived conditional input.
+TEST(RooBCPGenDecay, DerivedConditionalMu)
+{
+   using namespace RooFit;
+   const double pi = std::acos(-1.);
+   const double expPi = std::exp(-pi);
+   RooRealVar t{"t", "", 0.6, 0., pi};
+   RooCategory tag{"tag", ""};
+   tag.defineType("B0", 1);
+   tag.defineType("B0bar", -1);
+   RooRealVar s{"s", "", 0., 1.};
+   RooFormulaVar mu{"mu", "0.5*@0", {s}};
+   RooTruthModel model{"model", "", t};
+   const double w = 0.2;
+   const double C = 0.3;
+   const double S = 0.6;
+   const double dw = 0.02;
+   RooBCPGenDecay pdf{"pdf",
+                      "",
+                      t,
+                      tag,
+                      RooConst(1),
+                      RooConst(1),
+                      RooConst(w),
+                      RooConst(C),
+                      RooConst(S),
+                      RooConst(dw),
+                      mu,
+                      model,
+                      RooBCPGenDecay::SingleSided};
+
+   for (double first : {0.1, 0.9}) {
+      RooArgSet obs{t, tag, s};
+      RooDataSet data{"data", "", obs};
+      double expected = 0.;
+      for (double value : {first, 1. - first}) {
+         s.setVal(value);
+         tag.setIndex(1);
+         data.add(obs);
+         const double m = 0.5 * value;
+         const double time = t.getVal();
+         // Coefficients of exp(-t), exp(-t) * sin(t) and exp(-t) * cos(t) for tag = +1
+         const double cExp = 1 - dw + m * (1 - 2 * w);
+         const double cSin = ((1 - 2 * w) + m * (1 - dw)) * S;
+         const double cCos = -((1 - 2 * w) + m * (1 - dw)) * C;
+         // Summed over the tag they are 2, 2 * mu * S and -2 * mu * C, and the
+         // integrals of the sin and cos terms are both (1 + exp(-pi)) / 2.
+         const double norm = 2 * (1 - expPi) + m * (S - C) * (1 + expPi);
+         expected += time + std::log(norm) - std::log(cExp + cSin * std::sin(time) + cCos * std::cos(time));
+      }
+      std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data, ConditionalObservables(s), EvalBackend("cpu"))};
+      EXPECT_NEAR(nll->getVal(), expected, 1.e-9) << "s of the first row: " << first;
+   }
+}
 
 TEST(RooBDecay, DerivedConditionalCoefficient)
 {
