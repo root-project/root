@@ -236,6 +236,22 @@ public:
    }
 };
 
+TEST(Minuit2, InitialErrorsFromCovariance)
+{
+   using namespace ROOT::Minuit2;
+   const std::vector<double> values{1., 2.};
+   const std::vector<double> packed{4., -1., 9.};
+   const MnUserCovariance cov(packed, 2);
+   const MnUserParameterState fromPacked(values, packed, 2);
+   const MnUserParameterState fromMatrix(values, cov);
+   for (auto state : {&fromPacked, &fromMatrix}) {
+      EXPECT_DOUBLE_EQ(state->Error(0), 2.);
+      EXPECT_DOUBLE_EQ(state->Error(1), 3.);
+      EXPECT_EQ(state->Covariance().Data(), packed);
+      EXPECT_DOUBLE_EQ(state->IntCovariance()(0, 1), -0.5);
+   }
+}
+
 // Verify that the G2() method is not called when we don't claim to implement
 // it in the FCN (HasG2() returns false).
 //

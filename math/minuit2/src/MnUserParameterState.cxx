@@ -42,19 +42,8 @@ MnUserParameterState::MnUserParameterState(const MnUserParameters &par) : fValid
 // construct from user parameters + errors (before minimization)
 //
 MnUserParameterState::MnUserParameterState(std::span<const double> par, std::span<const double> cov, unsigned int nrow)
-   : fValid(true), fCovStatus(-1), fIntParameters(par.begin(), par.end())
+   : MnUserParameterState(par, MnUserCovariance(cov, nrow))
 {
-   // construct from user parameters + errors (before minimization) using std::vector for parameter error and    // an
-   // std::vector of size n*(n+1)/2 for the covariance matrix  and n (rank of cov matrix)
-
-   std::vector<double> err;
-   err.reserve(par.size());
-   for (unsigned int i = 0; i < par.size(); i++) {
-      assert(fCovariance(i, i) > 0.);
-      err.push_back(std::sqrt(fCovariance(i, i)));
-   }
-   fParameters = MnUserParameters(par, err);
-   MnUserParameterState::AddCovariance({cov, nrow});
 }
 
 MnUserParameterState::MnUserParameterState(std::span<const double> par, const MnUserCovariance &cov)
@@ -63,11 +52,12 @@ MnUserParameterState::MnUserParameterState(std::span<const double> par, const Mn
    // construct from user parameters + errors (before minimization) using std::vector (params) and MnUserCovariance
    // class
 
+   assert(cov.Nrow() == par.size());
    std::vector<double> err;
    err.reserve(par.size());
    for (unsigned int i = 0; i < par.size(); i++) {
-      assert(fCovariance(i, i) > 0.);
-      err.push_back(std::sqrt(fCovariance(i, i)));
+      assert(cov(i, i) > 0.);
+      err.push_back(std::sqrt(cov(i, i)));
    }
    fParameters = MnUserParameters(par, err);
    MnUserParameterState::AddCovariance(cov);
