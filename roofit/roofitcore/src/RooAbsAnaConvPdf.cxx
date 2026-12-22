@@ -108,6 +108,8 @@
 #include "RooConvCoefVar.h"
 #include "RooNameReg.h"
 
+#include <algorithm>
+
 using std::endl, std::string, std::ostream;
 
 
@@ -687,29 +689,22 @@ void RooAbsAnaConvPdf::makeCoefVarList(RooArgList& varList) const
 
 }
 
-
 ////////////////////////////////////////////////////////////////////////////////
-/// Return set of parameters with are used exclusively by the coefficient functions
-
+/// Return the direct value inputs of the coefficients, excluding the convolutions
+/// and their inputs. A batch evaluator can supply a derived value without updating
+/// its leaves. Subclasses can narrow this set for each basis function.
 RooFit::OwningPtr<RooArgSet> RooAbsAnaConvPdf::coefVars(Int_t /*coefIdx*/) const
 {
-  std::unique_ptr<RooArgSet> cVars{getParameters(static_cast<RooArgSet*>(nullptr))};
-  std::vector<RooAbsArg*> tmp;
-  for (auto arg : *cVars) {
-    for (auto convSetArg : _convSet) {
-      if (convSetArg->dependsOn(*arg)) {
-        tmp.push_back(arg);
-      }
-    }
-  }
-
-  cVars->remove(tmp.begin(), tmp.end(), true, true);
-
-  return RooFit::makeOwningPtr(std::move(cVars));
+   auto inputs = std::make_unique<RooArgSet>();
+   for (auto *server : servers()) {
+      if (!server->isValueServer(*this))
+         continue;
+      // dependsOn also matches the convolution itself.
+      if (std::none_of(_convSet.begin(), _convSet.end(), [server](auto *conv) { return conv->dependsOn(*server); }))
+         inputs->add(*server);
+   }
+   return RooFit::makeOwningPtr(std::move(inputs));
 }
-
-
-
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Print info about this object to the specified stream. In addition to the info
