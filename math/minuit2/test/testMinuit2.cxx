@@ -835,6 +835,141 @@ TEST(Minuit2, SecondDerivativeAlwaysVanishesFixedParameter)
 
 namespace {
 
+// FCN with a gradient in internal coordinates, with the conventions of the multi-process gradient of RooFit: all
+// arrays have one entry per parameter, in the order of the external parameters, also if Minuit2 fixed some of them.
+// The function is the sum of ((x_i - i) / (i + 1))^2 over three parameters, and parameter 1 has limits.
+class InternalGradientFCN final : public ROOT::Minuit2::FCNBase {
+public:
+   static constexpr unsigned int fNPar = 3;
+   static constexpr double fLower = -5.;
+   static constexpr double fUpper = 5.;
+
+   double Up() const override { return 1.; }
+   bool HasGradient() const override { return true; }
+   ROOT::Minuit2::GradientParameterSpace gradParameterSpace() const override
+   {
+      return ROOT::Minuit2::GradientParameterSpace::Internal;
+   }
+
+   double operator()(std::vector<double> const &x) const override
+   {
+      double sum = 0.;
+      for (unsigned int i = 0; i < fNPar; i++)
+         sum += Pull(i, x[i]) * Pull(i, x[i]);
+      return sum;
+   }
+
+   std::vector<double> Gradient(std::vector<double> const &internal) const override
+   {
+      std::vector<double> grad(fNPar);
+      if (internal.size() != fNPar) {
+         fWrongSize = true;
+         return grad;
+      }
+      fExternal.resize(fNPar);
+      for (unsigned int i = 0; i < fNPar; i++) {
+         fExternal[i] = i == 1 ? fTrafo.Int2ext(internal[i], fUpper, fLower) : internal[i];
+         grad[i] = 2. * Pull(i, fExternal[i]) / (i + 1.) * Derivative(i, internal[i]);
+      }
+      return grad;
+   }
+
+   using FCNBase::GradientWithPrevResult;
+   std::vector<double> GradientWithPrevResult(std::vector<double> const &internal, double *previous_grad,
+                                              double *previous_g2, double *previous_gstep, double) const override
+   {
+      std::vector<double> grad = Gradient(internal);
+      if (internal.size() != fNPar)
+         return grad;
+      // Read and update the previous result of each parameter, as RooFit does.
+      for (unsigned int i = 0; i < fNPar; i++) {
+         if (!std::isfinite(previous_grad[i]) || !std::isfinite(previous_g2[i]) || !std::isfinite(previous_gstep[i]))
+            fPreviousAreFinite = false;
+         const double derivative = Derivative(i, internal[i]);
+         previous_g2[i] = 2. / ((i + 1.) * (i + 1.)) * derivative * derivative;
+         previous_gstep[i] = 0.01;
+      }
+      return grad;
+   }
+
+   // The external values that the last gradient call saw.
+   const std::vector<double> &External() const { return fExternal; }
+   bool WrongSize() const { return fWrongSize; }
+   bool PreviousAreFinite() const { return fPreviousAreFinite; }
+
+private:
+   static double Pull(unsigned int i, double x) { return (x - i) / (i + 1.); }
+   double Derivative(unsigned int i, double internal) const
+   {
+      return i == 1 ? fTrafo.DInt2Ext(internal, fUpper, fLower) : 1.;
+   }
+
+   ROOT::Minuit2::SinParameterTransformation fTrafo;
+   mutable std::vector<double> fExternal;
+   mutable bool fWrongSize = false;
+   mutable bool fPreviousAreFinite = true;
+};
+
+ROOT::Minuit2::MnUserParameterState InternalGradientState()
+{
+   ROOT::Minuit2::MnUserParameterState state;
+   state.Add("a", 0.5, 0.1);
+   state.Add("b", 1.5, 0.1, InternalGradientFCN::fLower, InternalGradientFCN::fUpper);
+   state.Add("c", 2.5, 0.1);
+   return state;
+}
+
+} // namespace
+
+// An FCN with a gradient in internal coordinates must get one entry per parameter, also for a fixed parameter,
+// which then holds the internal value of that parameter. Minuit2 passed only the free parameters, but read the
+// results with the external index, so that both sides read and wrote out of bounds.
+TEST(Minuit2, InternalGradientWithFixedParameter)
+{
+   using namespace ROOT::Minuit2;
+
+   for (unsigned int fixed : {0u, 1u, 2u}) {
+      SCOPED_TRACE(fixed);
+      InternalGradientFCN fcn;
+      MnUserParameterState state = InternalGradientState();
+      state.Fix(fixed);
+      const FunctionMinimum min = MnMigrad(fcn, state)();
+      EXPECT_FALSE(fcn.WrongSize());
+      EXPECT_TRUE(fcn.PreviousAreFinite());
+      ASSERT_TRUE(min.IsValid());
+      ASSERT_EQ(fcn.External().size(), 3u);
+      // The gradient was computed with the fixed parameter at its value.
+      EXPECT_NEAR(fcn.External()[fixed], state.Value(fixed), 1.e-9);
+      for (unsigned int i = 0; i < 3; i++) {
+         const double expected = i == fixed ? state.Value(i) : i;
+         EXPECT_NEAR(min.UserState().Value(i), expected, 1.e-2) << "parameter " << i;
+      }
+   }
+}
+
+// MINOS fixes the parameter that it scans, so it needs the same.
+TEST(Minuit2, InternalGradientInMinos)
+{
+   using namespace ROOT::Minuit2;
+
+   InternalGradientFCN fcn;
+   const FunctionMinimum min = MnMigrad(fcn, InternalGradientState())();
+   ASSERT_TRUE(min.IsValid());
+
+   const MnMinos minos(fcn, min);
+   for (unsigned int i = 0; i < 3; i++) {
+      SCOPED_TRACE(i);
+      const MinosError error = minos.Minos(i);
+      EXPECT_TRUE(error.IsValid());
+      EXPECT_NEAR(error.Lower(), -(i + 1.), 1.e-2);
+      EXPECT_NEAR(error.Upper(), i + 1., 1.e-2);
+   }
+   EXPECT_FALSE(fcn.WrongSize());
+   EXPECT_TRUE(fcn.PreviousAreFinite());
+}
+
+namespace {
+
 // Covariance matrix with variances 4 and 9 and correlation coefficient r.
 ROOT::Minuit2::MnAlgebraicSymMatrix Covariance2D(double r)
 {

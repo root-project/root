@@ -26,6 +26,12 @@ class MnUserTransformation;
 /// transformation steps are not necessary. This avoids loss of precision in some cases,
 /// where trigonometrically transforming parameters back and forth can lose a few bits of
 /// floating point precision on every pass.
+///
+/// All arrays that are exchanged with the FCN have one entry per parameter, in the order of
+/// the external parameters: the values, the gradient that is returned, and the previous
+/// gradient, second derivative and step size. The values are in internal coordinates, also
+/// for a fixed or constant parameter. The previous results of such a parameter are zero, and
+/// what the FCN returns for it is ignored.
 
 class ExternalInternalGradientCalculator : public AnalyticalGradientCalculator {
 

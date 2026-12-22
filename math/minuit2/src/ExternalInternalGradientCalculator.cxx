@@ -18,15 +18,40 @@
 namespace ROOT {
 namespace Minuit2 {
 
+namespace {
+
+// The FCN gets and returns one entry per parameter, in the order of the external parameters. The values are in
+// internal coordinates, also for the parameters that are fixed or constant.
+std::vector<double> AllInternalValues(const MinimumParameters &par, const MnUserTransformation &trafo)
+{
+   const unsigned int npar = trafo.Parameters().size();
+   std::vector<double> x(npar);
+   for (unsigned int ext = 0; ext < npar; ext++) {
+      const MinuitParameter &parameter = trafo.Parameter(ext);
+      if (parameter.IsFixed() || parameter.IsConst())
+         x[ext] = trafo.Ext2int(ext, trafo.InitialParValues()[ext]);
+   }
+   for (unsigned int i = 0; i < par.Vec().size(); i++)
+      x[trafo.ExtOfInt(i)] = par.Vec()(i);
+   return x;
+}
+
+// One entry per parameter, zero for the ones that are fixed or constant, or if there is no previous result.
+std::vector<double> AllParameters(const MnAlgebraicVector &free, const MnUserTransformation &trafo)
+{
+   std::vector<double> all(trafo.Parameters().size());
+   if (free.size() == trafo.VariableParameters()) {
+      for (unsigned int i = 0; i < free.size(); i++)
+         all[trafo.ExtOfInt(i)] = free(i);
+   }
+   return all;
+}
+
+} // namespace
+
 FunctionGradient ExternalInternalGradientCalculator::operator()(const MinimumParameters &par) const
 {
-   std::vector<double> par_vec;
-   par_vec.resize(par.Vec().size());
-   for (std::size_t ix = 0; ix < par.Vec().size(); ++ix) {
-      par_vec[ix] = par.Vec()(ix);
-   }
-
-   std::vector<double> grad = fGradFunc.Gradient(par_vec);
+   std::vector<double> grad = fGradFunc.Gradient(AllInternalValues(par, fTransformation));
    assert(grad.size() == fTransformation.Parameters().size());
 
    MnAlgebraicVector v(par.Vec().size());
@@ -44,18 +69,13 @@ FunctionGradient ExternalInternalGradientCalculator::operator()(const MinimumPar
 FunctionGradient
 ExternalInternalGradientCalculator::operator()(const MinimumParameters &par, const FunctionGradient &functionGradient) const
 {
-   std::vector<double> par_vec;
-   par_vec.resize(par.Vec().size());
-   for (std::size_t ix = 0; ix < par.Vec().size(); ++ix) {
-      par_vec[ix] = par.Vec()(ix);
-   }
+   std::vector<double> previous_grad = AllParameters(functionGradient.Grad(), fTransformation);
+   std::vector<double> previous_g2 = AllParameters(functionGradient.G2(), fTransformation);
+   std::vector<double> previous_gstep = AllParameters(functionGradient.Gstep(), fTransformation);
 
-   std::vector<double> previous_grad(functionGradient.Grad().Data(), functionGradient.Grad().Data() + functionGradient.Grad().size());
-   std::vector<double> previous_g2(functionGradient.G2().Data(), functionGradient.G2().Data() + functionGradient.G2().size());
-   std::vector<double> previous_gstep(functionGradient.Gstep().Data(), functionGradient.Gstep().Data() + functionGradient.Gstep().size());
-
-   std::vector<double> grad = fGradFunc.GradientWithPrevResult(par_vec, previous_grad.data(), previous_g2.data(),
-                                                               previous_gstep.data(), par.Fval());
+   std::vector<double> grad =
+      fGradFunc.GradientWithPrevResult(AllInternalValues(par, fTransformation), previous_grad.data(),
+                                       previous_g2.data(), previous_gstep.data(), par.Fval());
    assert(grad.size() == fTransformation.Parameters().size());
 
    MnAlgebraicVector v(par.Vec().size());
