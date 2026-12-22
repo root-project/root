@@ -11,6 +11,7 @@
 #include <RooHelpers.h>
 #include <RooHistPdf.h>
 #include <RooPlot.h>
+#include <RooPolyVar.h>
 #include <RooProduct.h>
 #include <RooProjectedPdf.h>
 #include <RooRealIntegral.h>
@@ -35,6 +36,29 @@ RooArgList getSortedServers(RooAbsArg const &arg)
    return servers;
 }
 } // namespace
+
+TEST(RooPolyVar, CoefficientDependence)
+{
+   RooRealVar x{"x", "", 0.2, -1., 1.};
+   RooRealVar slope{"slope", "", 0.4, -1., 1.};
+   RooArgSet vars{x};
+   RooArgSet analytical;
+
+   RooPolyVar square{"square", "", x, {x}, 1};
+   EXPECT_EQ(square.getAnalyticalIntegral(vars, analytical), 0);
+   EXPECT_TRUE(analytical.empty());
+
+   // A floating coefficient independent of x still permits analytical integration.
+   x.setRange("positive", 0., 1.);
+   RooPolyVar linear{"linear", "", x, {slope}, 1};
+   const int code = linear.getAnalyticalIntegral(vars, analytical, "positive");
+   ASSERT_NE(code, 0);
+   EXPECT_TRUE(analytical.contains(x));
+   for (double value : {0.4, -0.7}) {
+      slope.setVal(value);
+      EXPECT_NEAR(linear.analyticalIntegral(code, "positive"), value / 2, 1.e-14);
+   }
+}
 
 // Verify that the value servers of a RooRealIntegral are the direct
 // mathematical value servers of the integral, and not the leaves in the
