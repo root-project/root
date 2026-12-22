@@ -319,7 +319,8 @@ void TGX11::ClosePixmap()
 
 void TGX11::CloseWindow()
 {
-   gCws->CloseWindow();
+   if (gCws)
+      gCws->CloseWindow();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
