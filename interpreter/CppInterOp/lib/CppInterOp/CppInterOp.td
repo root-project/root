@@ -787,7 +787,9 @@ def GetBaseClassOffset : CppInterOpAPI {
 the offset comes from the record layout of a complete derived object. If address
 points to a live derived object or subobject and the path to base contains a
 virtual base, the offset is read from its vtable/vbtable. This also works when
-the complete object's dynamic type is unknown to the interpreter.}];
+the complete object's dynamic type is unknown to the interpreter. Returns 0 if
+derived and base are the same class, and -1 if derived or base is not a class,
+or if base is not a base of derived exactly once.}];
 
   let ReturnType = "int64_t";
   let Args = [
@@ -1227,13 +1229,30 @@ def BeginStdStreamCapture : CppInterOpAPI {
 }
 
 def BestOverloadFunctionMatch : CppInterOpAPI {
-  let Doc = [{Finds best overload match based on explicit template parameters
-(if any) and argument types.}];
+  let Doc = [{Finds the best overload match among \c candidates based on the
+explicit template arguments (if any) and the argument types.
+
+For a non-static member function candidate, the first entry of \c arg_types
+is the type of the object the function is called on, and the remaining
+entries are the call arguments. With \c is_operator set, the call is
+resolved as an operator call.
+
+For any call, as with argument-dependent lookup, a friend function declared
+only inside a class (a hidden friend, which \c GetOperator returns for a
+namespace) is only considered if that class is an associated class of one of
+the types in \c arg_types, including the type of the object for a member
+function call.
+
+\returns the best match, or nullptr if there is none. If the call is
+ambiguous, the best viable candidates are appended to
+\c ambiguous_candidates.}];
   let ReturnType = "FuncRef";
   let Args = [
     Arg<"const std::vector<FuncRef>&", "candidates">,
     Arg<"const std::vector<TemplateArgInfo>&", "explicit_types">,
-    Arg<"const std::vector<TemplateArgInfo>&", "arg_types">
+    Arg<"const std::vector<TemplateArgInfo>&", "arg_types">,
+    Arg<"std::vector<FuncRef>&", "ambiguous_candidates">,
+    Arg<"bool", "is_operator", "false">
   ];
 }
 
@@ -1504,7 +1523,8 @@ def HasDefaultConstructor : CppInterOpAPI {
 
 def InsertOrReplaceJitSymbol : CppInterOpAPI {
   let Doc = [{Inserts or replaces a symbol in the JIT with the one provided.
-This is useful for providing implementations for symbols not linked in.}];
+This is useful for providing implementations for symbols not linked in.
+\returns true on failure.}];
   let ReturnType = "bool";
   let Args = [
     Arg<"const char*", "linker_mangled_name">,
@@ -1539,6 +1559,19 @@ def IsFunction : CppInterOpAPI {
   let Doc = "Checks if the scope is a function.";
   let ReturnType = "bool";
   let Args = [Arg<"ConstDeclRef", "DRef">];
+}
+
+def HasAttribute : CppInterOpAPI {
+  let Doc = [{Checks if the declaration carries every attribute in kind.
+kind can be an ORed value of enum AttrKind, bits no attribute stands for are
+ignored. AttrKind::Any checks that the declaration has an attribute of any
+kind, AttrKind::None that it has none.}];
+
+  let ReturnType = "bool";
+  let Args = [
+    Arg<"ConstDeclRef", "DRef">,
+    Arg<"AttrKind", "kind">
+  ];
 }
 
 def IsFunctionPointerType : CppInterOpAPI {
@@ -1711,9 +1744,10 @@ overlay does not touch and is rejected outright -- see \returns.
            does not trigger the callback. Pass nullptr to skip the dtor
            hook entirely (zero per-call overhead, slot not patched).
 \param[in] cleanup_data Opaque pointer passed back to \c on_destroy.
-\returns nullptr if \c inst is null, any method is null or not virtual,
-         \c base is not a polymorphic class, or \c base has multiple
-         polymorphic direct bases or any virtual base.}];
+\returns nullptr if \c inst is null, \c methods or \c overlay_fns is
+         null while \c n_overlays is not 0, any method is null or not
+         virtual, \c base is not a polymorphic class, or \c base has
+         multiple polymorphic direct bases or any virtual base.}];
   let NoCWrapper = true;
   let ReturnType = "VTableOverlay*";
   let Args = [
@@ -1766,40 +1800,4 @@ def IsVoidPointerType : CppInterOpAPI {
   let Doc = "Checks if type is a void pointer.";
   let ReturnType = "bool";
   let Args = [Arg<"ConstTypeRef", "TyRef">];
-}
-
-// Trace-hook impls invoked by JitCall's inline fast path through
-// ::CppInternal::DispatchRaw slots. Routing through the X-macro means
-// Dispatch.h consumers pick up the slots via LoadDispatchAPI without
-// any source change of their own.
-def CppInterOpTraceJitCallInvokeImpl : CppInterOpAPI {
-  let Doc = "Trace hook for the JitCall::Invoke generic call path.";
-  let ReturnType = "void";
-  let Args = [
-    Arg<"const Cpp::JitCall*", "JC">,
-    Arg<"void*", "result">,
-    Arg<"void**", "args">,
-    Arg<"std::size_t", "nargs">,
-    Arg<"void*", "self">
-  ];
-}
-
-def CppInterOpTraceJitCallInvokeDestructorImpl : CppInterOpAPI {
-  let Doc = "Trace hook for the JitCall::InvokeDestructor path.";
-  let ReturnType = "void";
-  let Args = [
-    Arg<"const Cpp::JitCall*", "JC">,
-    Arg<"void*", "object">,
-    Arg<"unsigned long", "nary">,
-    Arg<"int", "withFree">
-  ];
-}
-
-def CppInterOpTraceJitCallInvokeReturnImpl : CppInterOpAPI {
-  let Doc = "Trace hook for post-Invoke pointer-return DRef registration.";
-  let ReturnType = "void";
-  let Args = [
-    Arg<"const Cpp::JitCall*", "JC">,
-    Arg<"void*", "result">
-  ];
 }

@@ -235,6 +235,59 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsAggregate) {
   EXPECT_FALSE(Cpp::IsAggregate(Decls[4]));
 }
 
+// A null declaration is of no kind, and a declaration of the wrong kind has
+// none of the properties of a class or a template.
+TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_NullOrWrongKindDecl) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare(R"(
+    int gv = 1;
+    struct S { virtual ~S() {} };
+    template <class T> struct TS {};
+    template <class T> void ft(T) {}
+  )"),
+            0);
+  Cpp::DeclRef Null = nullptr;
+  Cpp::DeclRef gv = Cpp::GetNamed("gv");
+  Cpp::DeclRef S = Cpp::GetNamed("S");
+  Cpp::DeclRef TS = Cpp::GetNamed("TS");
+  std::vector<Cpp::FuncRef> fts;
+  Cpp::GetClassTemplatedMethods("ft", Cpp::GetGlobalScope(), fts);
+  ASSERT_EQ(fts.size(), 1U);
+  Cpp::DeclRef ft = fts[0].data;
+  ASSERT_TRUE(gv && S && TS);
+
+  EXPECT_FALSE(Cpp::IsAggregate(Null));
+  EXPECT_FALSE(Cpp::IsNamespace(Null));
+  EXPECT_FALSE(Cpp::IsClass(Null));
+  EXPECT_FALSE(Cpp::IsFunction(Null));
+  EXPECT_FALSE(Cpp::IsClassPolymorphic(Null));
+  EXPECT_FALSE(Cpp::IsPublicVariable(Null));
+  EXPECT_FALSE(Cpp::IsProtectedVariable(Null));
+  EXPECT_FALSE(Cpp::IsPrivateVariable(Null));
+  EXPECT_FALSE(Cpp::GetParentScope(Null));
+  EXPECT_EQ(Cpp::SizeOf(Null), 0U);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(Null, S), -1);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(S, Null), -1);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(Null, Null), -1);
+  Cpp::DumpScope(Null);
+  testing::internal::CaptureStderr();
+  Cpp::DumpScope(S);
+  EXPECT_FALSE(testing::internal::GetCapturedStderr().empty());
+
+  std::vector<Cpp::TemplateArgInfo> int_arg = {Cpp::GetType("int").data};
+  for (Cpp::DeclRef D : {Null, gv, S}) {
+    std::vector<Cpp::TemplateArgInfo> args;
+    Cpp::GetClassTemplateArgs(D, args);
+    EXPECT_TRUE(args.empty());
+    EXPECT_FALSE(Cpp::InstantiateTemplate(D, int_arg));
+  }
+  for (Cpp::DeclRef D : {Null, gv, TS, ft}) {
+    std::vector<Cpp::FuncRef> funcs;
+    EXPECT_FALSE(Cpp::GetClassTemplatedMethods("ft", D, funcs));
+    EXPECT_TRUE(Cpp::GetFunctionsUsingName(D, "ft").empty());
+  }
+}
+
 // Check that the CharInfo table has been constructed reasonably.
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsNamespace) {
   std::vector<Decl*> Decls;
@@ -250,6 +303,18 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsClass) {
   EXPECT_FALSE(Cpp::IsClass(Decls[0]));
   EXPECT_TRUE(Cpp::IsClass(Decls[1]));
   EXPECT_FALSE(Cpp::IsClass(Decls[2]));
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_HasAttribute) {
+  std::vector<Decl*> Decls;
+  GetAllTopLevelDecls("void plain(); [[deprecated]] void old();", Decls);
+  EXPECT_TRUE(Cpp::HasAttribute(Decls[0], Cpp::AttrKind::None));
+  EXPECT_FALSE(Cpp::HasAttribute(Decls[0], Cpp::AttrKind::Any));
+  EXPECT_FALSE(Cpp::HasAttribute(Decls[1], Cpp::AttrKind::None));
+  EXPECT_TRUE(Cpp::HasAttribute(Decls[1], Cpp::AttrKind::Any));
+  EXPECT_FALSE(Cpp::HasAttribute(Decls[1], Cpp::AttrKind::CUDAGlobal));
+  EXPECT_FALSE(Cpp::HasAttribute(nullptr, Cpp::AttrKind::None));
+  EXPECT_FALSE(Cpp::HasAttribute(nullptr, Cpp::AttrKind::Any));
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsClassPolymorphic) {
@@ -407,6 +472,23 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_SizeOf) {
   EXPECT_EQ(Cpp::SizeOf(Decls[6]), (size_t)4);
   struct B {short a; double b;};
   EXPECT_EQ(Cpp::SizeOf(Decls[7]), sizeof(B));
+}
+
+// A specialization that failed to instantiate has no layout.
+TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_SizeOfInvalid) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(
+      Cpp::Declare("template <class T> struct Bad { typename T::nope x; };"),
+      0);
+  std::vector<Cpp::TemplateArgInfo> args = {Cpp::GetType("int").data};
+  // Capture the error: on Windows, MSBuild fails the test step for an
+  // error-like line in its output.
+  testing::internal::CaptureStderr();
+  Cpp::DeclRef BadInt = Cpp::InstantiateTemplate(Cpp::GetNamed("Bad"), args);
+  testing::internal::GetCapturedStderr();
+  ASSERT_TRUE(BadInt);
+  EXPECT_EQ(Cpp::SizeOf(BadInt), 0U);
+  EXPECT_EQ(Cpp::GetSizeOfType(Cpp::GetTypeFromScope(BadInt)), 0U);
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsBuiltin) {
@@ -781,6 +863,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetUsingNamespaces) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetGlobalScope) {
+  TestFixture::CreateInterpreter();
   EXPECT_EQ(Cpp::GetQualifiedName(Cpp::GetGlobalScope()), "");
   EXPECT_EQ(Cpp::GetName(Cpp::GetGlobalScope()), "");
 }
@@ -1085,6 +1168,18 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetNamedWithUsing) {
   Interp->declare("namespace { int hidden_y = 42; }");
   EXPECT_TRUE(Cpp::GetNamed("hidden_y"))
       << "anonymous-namespace member should be visible at TU scope";
+}
+
+// A variable is not a scope to look a name up in.
+TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetNamedParentNotAScope) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare("int gv = 1; int g2 = 2;"), 0);
+  Cpp::DeclRef gv = Cpp::GetNamed("gv");
+  ASSERT_TRUE(gv);
+  EXPECT_TRUE(Cpp::GetNamed("g2"));
+  EXPECT_FALSE(Cpp::GetNamed("g2", gv));
+  EXPECT_TRUE(Cpp::IsVisibleName("g2"));
+  EXPECT_FALSE(Cpp::IsVisibleName("g2", gv));
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_IsVisibleName) {
@@ -1622,6 +1717,37 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetBaseClassOffsetWithAddress) 
             (char*)(NearlyEmpty*)pc - (char*)pc);
 }
 
+// There is no offset of a class that is not a base, or that is a base twice.
+TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetBaseClassOffsetNotABase) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare(R"(
+    struct A { int a; };
+    struct U { int u; };
+    struct B : A {};
+    struct C : A {};
+    struct D : B, C {};
+    struct F;
+    struct F {};
+    struct G : F {};
+  )"),
+            0);
+  Cpp::DeclRef A = Cpp::GetNamed("A");
+  Cpp::DeclRef B = Cpp::GetNamed("B");
+  Cpp::DeclRef C = Cpp::GetNamed("C");
+  Cpp::DeclRef D = Cpp::GetNamed("D");
+  // GetNamed answers the first declaration of F, not its definition.
+  Cpp::DeclRef FirstF = Cpp::GetNamed("F");
+  Cpp::DeclRef DefF = Cpp::GetOrForceDefinition(FirstF);
+  ASSERT_NE(FirstF.data, DefF.data);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(FirstF, DefF), 0);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(Cpp::GetNamed("G"), DefF), 0);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(Cpp::GetNamed("U"), A), -1);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(A, B), -1);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(D, A), -1);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(D, B), 0);
+  EXPECT_EQ(Cpp::GetBaseClassOffset(D, C), (int64_t)sizeof(int));
+}
+
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetAllCppNames) {
   std::vector<Decl *> Decls;
   std::string code = R"(
@@ -1828,6 +1954,23 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_InstantiateTemplate) {
   TemplateArgument TA4_1 = CTSD4->getTemplateArgs().get(1);
   EXPECT_TRUE(TA4_0.getAsType()->isIntegerType());
   EXPECT_TRUE(TA4_1.getAsIntegral() == 3);
+}
+
+// A class template that does not instantiate must not fail the next input.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           ScopeReflection_InstantiateTemplate_ErrorDoesNotStick) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(
+      Cpp::Declare("template <class T> struct Bad { typename T::nope x; };"),
+      0);
+  std::vector<Cpp::TemplateArgInfo> args = {Cpp::GetType("int").data};
+  // Capture the error: on Windows, MSBuild fails the test step for an
+  // error-like line in its output.
+  testing::internal::CaptureStderr();
+  Cpp::InstantiateTemplate(Cpp::GetNamed("Bad"), args);
+  std::string err = testing::internal::GetCapturedStderr();
+  EXPECT_NE(err.find("Bad<int>"), std::string::npos);
+  EXPECT_EQ(Cpp::Declare("int after_bad = 1;"), 0);
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, ScopeReflection_GetClassTemplateArgs) {

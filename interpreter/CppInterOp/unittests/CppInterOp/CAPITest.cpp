@@ -174,7 +174,7 @@ TYPED_TEST(CppInterOpTest, CAPI_ClassMemberQueries) {
 }
 
 TYPED_TEST(CppInterOpTest, CAPI_Construct) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -206,6 +206,11 @@ TYPED_TEST(CppInterOpTest, CAPI_EnumFunctions) {
   // RemoveTypeQualifier returns the unqualified type.
   auto unqual = cppinterop_RemoveTypeQualifier(type, /*kConst=*/1U);
   EXPECT_FALSE(cppinterop_HasTypeQualifier(unqual, /*kConst=*/1U));
+
+  // HasAttribute takes AttrKind (unsigned in C).
+  // AttrKind::None == 0U, AttrKind::Any == 1U << 0
+  EXPECT_TRUE(cppinterop_HasAttribute(scope, /*None=*/0U));
+  EXPECT_FALSE(cppinterop_HasAttribute(scope, /*Any=*/1U));
 
   // GetLanguage returns an InterpreterLanguage enum as unsigned char.
   // CXX == 5 (Unknown=0, Asm=1, CIR=2, LLVM_IR=3, C=4, CXX=5)

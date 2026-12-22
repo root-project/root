@@ -11,4 +11,4 @@
 #
 # The allocation stacks are often 2 frames deep (the fast unwinder stops
 # at JIT frames), hence the module-level match.
-leak:libclangCppInterOp
+leak:libCppInterOp

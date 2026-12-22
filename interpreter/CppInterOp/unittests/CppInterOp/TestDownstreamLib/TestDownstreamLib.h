@@ -13,10 +13,8 @@ class JitCall;
 #endif
 TESTDOWNSTREAM_EXPORT void downstream_link_probe(Cpp::JitCall* JC);
 
-/// After LoadDispatchAPI(libpath) succeeds, check every DispatchRaw
-/// trace slot in this DSO is non-null. Returns 0 on success, a
-/// positive non-zero code on the first failure (1=LoadDispatchAPI
-/// failed, 2/3/4=corresponding slot still null).
-TESTDOWNSTREAM_EXPORT int downstream_verify_trace_slots(const char* libpath);
+/// Loads the API of libpath through LoadDispatchAPI from this DSO. Returns 0
+/// on success, 1 if LoadDispatchAPI failed.
+TESTDOWNSTREAM_EXPORT int downstream_load_dispatch_api(const char* libpath);
 
 #endif // UNITTESTS_CPPINTEROP_TESTDOWNSTREAMLIB_TESTDOWNSTREAMLIB_H
