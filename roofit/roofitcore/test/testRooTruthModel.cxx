@@ -4,8 +4,11 @@
 #include <RooAbsAnaConvPdf.h>
 #include <RooBDecay.h>
 #include <RooConstVar.h>
+#include <RooDataSet.h>
 #include <RooDecay.h>
 #include <RooFit/Evaluator.h>
+#include <RooLinearVar.h>
+#include <RooPolyVar.h>
 #include <RooRealVar.h>
 #include <RooTruthModel.h>
 #include <RooWorkspace.h>
@@ -14,9 +17,50 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <iostream>
 #include <memory>
 #include <vector>
+
+/// A coefficient that is a polynomial in a linear transformation of an
+/// integrated observable.
+TEST(RooRealIntegral, LinearVarCoefficient)
+{
+   using namespace RooFit;
+   const double pi = std::acos(-1.);
+   const double expPi = std::exp(-pi);
+   RooRealVar t{"t", "", 0.6, 0., pi};
+   RooRealVar y{"y", "", 0.2, -0.5, 1.};
+   RooLinearVar lin{"lin", "", y, RooConst(0.5), RooConst(0.1)};
+   RooPolyVar coeff{"coeff", "", lin, {RooConst(0.2), RooConst(0.3), RooConst(0.4)}};
+   RooTruthModel model{"model", "", t};
+   // exp(-t) * (1 + coeff(y) * cos(t))
+   RooBDecay pdf{"pdf",       "",    t,           RooConst(1), RooConst(0), RooConst(1),
+                 RooConst(0), coeff, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+
+   // The integral of coeff over y is 0.45975, and the range of y is 1.5 wide.
+   const double norm = 1.5 * (1 - expPi) + 0.45975 * (1 + expPi) / 2;
+   RooArgSet obs{t, y};
+   RooDataSet data{"data", "", obs};
+   double expected = 0.;
+   for (double value : {-0.3, 0.2, 0.9}) {
+      y.setVal(value);
+      t.setVal(1. + value);
+      data.add(obs);
+      const double l = 0.5 * value + 0.1;
+      expected += t.getVal() + std::log(norm) - std::log1p((0.2 + 0.3 * l + 0.4 * l * l) * std::cos(t.getVal()));
+   }
+   // If the PDF accepts t but not lin, we must still integrate over y.
+   // The result cannot depend on the value left in the observable.
+   for (double value : {-0.3, 0.2, 0.9}) {
+      y.setVal(value);
+      std::unique_ptr<RooAbsReal> integral{pdf.createIntegral(obs)};
+      EXPECT_NEAR(integral->getVal(), norm, 1.e-9);
+   }
+
+   std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data, EvalBackend("cpu"))};
+   EXPECT_NEAR(nll->getVal(), expected, 1.e-9);
+}
 
 /// The batched evaluation of a basis-less RooTruthModel must match its scalar evaluation.
 TEST(RooTruthModel, BatchedDeltaFunction)

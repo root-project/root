@@ -41,6 +41,7 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 #include <RooRealBinding.h>
 #include <RooSuperCategory.h>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
 #include <unordered_map>
@@ -498,51 +499,49 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
 
   // Replace exclusive lvalue branch servers with lvalue branches
   // WVE Don't do this for binned distributions - deal with this using numeric integration with transformed bin boundaries
-  if (!exclLVServers.empty() && !function.isBinnedDistribution(exclLVBranches)) {
+  const bool substituted = !exclLVServers.empty() && !function.isBinnedDistribution(exclLVBranches);
+  if (substituted) {
      // The integration set can contain copies of the observables in the function graph.
      // Match by name so we don't integrate both an observable and its transformation.
      intDepList.remove(exclLVServers, /*silent=*/true, /*matchByNameOnly=*/true);
      intDepList.add(exclLVBranches);
   }
 
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
-  // * C) Check for dependents that the PDF insists on integrating *
-  //      analytically itself                                       *
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+  // C-E) Ask the function which of the candidate variables it can integrate.
+  auto selectAnalyticalVars = [&] {
+     RooArgSet candidates;
+     for (auto *arg : intDepList) {
+        if (function.forceAnalyticalInt(*arg))
+           candidates.add(*arg);
+     }
+     if (!candidates.empty()) {
+        oocxcoutI(&function, Integration)
+           << function.GetName() << ": Observables that function forcibly requires to be integrated internally "
+           << candidates << std::endl;
+     }
 
-  RooArgSet anIntOKDepList ;
-  for (auto arg : intDepList) {
-    if (function.forceAnalyticalInt(*arg)) {
-      anIntOKDepList.add(*arg) ;
-    }
+     fillAnIntOKDepList(function, intDepList, candidates, branchListVD);
+     _mode = function.getAnalyticalIntegralWN(candidates, _anaList, _funcNormSet.get(), RooNameReg::str(_rangeName));
+     if (_mode == 0)
+        _anaList.removeAll();
+  };
+
+  selectAnalyticalVars();
+  // Accepting an unrelated variable (e.g. time) does not mean the function
+  // accepted the change of variables. Otherwise the numerical fallback can
+  // miss the original observable behind a rejected transformation.
+  if (substituted && std::any_of(exclLVBranches.begin(), exclLVBranches.end(),
+                                 [&](auto *branch) { return !_anaList.contains(*branch); })) {
+     intDepList.remove(exclLVBranches);
+     intDepList.add(exclLVServers);
+     if (!_anaList.empty()) {
+        _anaList.removeAll();
+        selectAnalyticalVars();
+     }
   }
 
-  if (!anIntOKDepList.empty()) {
-    oocxcoutI(&function,Integration) << function.GetName() << ": Observables that function forcibly requires to be integrated internally " << anIntOKDepList << std::endl ;
-  }
-
-
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
-  // * D) Make list of servers that can be integrated analytically *
-  //      Add all parameters/dependents as value/shape servers     *
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
-
+  // Register servers only after ruling out pass-through mode.
   auto serversToAdd = getValueAndShapeServers(function, depList, rangeName);
-  fillAnIntOKDepList(function, intDepList, anIntOKDepList, branchListVD);
-  // We will not add the servers just now, because it makes only sense to add
-  // them once we have made sure that this integral is not operating in
-  // pass-through mode. It will be done at the end of this constructor.
-
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
-  // * E) interact with function to make list of objects actually integrated analytically  *
-  // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
-
-  _mode = function.getAnalyticalIntegralWN(anIntOKDepList,_anaList,_funcNormSet.get(),RooNameReg::str(_rangeName)) ;
-
-  // Avoid confusion -- if mode is zero no analytical integral is defined regardless of contents of _anaList
-  if (_mode==0) {
-    _anaList.removeAll() ;
-  }
 
   if (_mode!=0) {
     oocxcoutI(&function,Integration) << function.GetName() << ": Function integrated observables " << _anaList << " internally with code " << _mode << std::endl ;
@@ -579,17 +578,6 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
       }
     }
   }
-
-
-  // If nothing was integrated analytically, swap back LVbranches for LVservers for subsequent numeric integration
-  if (_anaList.empty()) {
-    if (!exclLVServers.empty()) {
-      //cout << "NUMINT phase analList is empty. exclLVServers = " << exclLVServers << std::endl ;
-      intDepList.remove(exclLVBranches) ;
-      intDepList.add(exclLVServers) ;
-     }
-  }
-  //cout << "NUMINT intDepList = " << intDepList << std::endl ;
 
   // Loop again over function servers to add remaining numeric integrations
   for (const auto arg : function.servers()) {
