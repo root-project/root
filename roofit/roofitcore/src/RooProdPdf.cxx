@@ -1400,11 +1400,14 @@ double RooProdPdf::analyticalIntegralWN(Int_t code, const RooArgSet* normSet, co
     RooArgSet nset = _cacheMgr.selectFromSet1(*vars, code-1) ;
     RooArgSet iset = _cacheMgr.selectFromSet2(*vars, code-1) ;
 
-    Int_t code2 = getPartIntList(&nset, &iset, rangeName) ;
+    // An unnormalized integral has no stored normalization variables. Restore
+    // nullptr: a non-null empty set would discard every factor as independent.
+    auto const *nsetPtr = nset.empty() ? nullptr : &nset;
+    Int_t code2 = getPartIntList(nsetPtr, &iset, rangeName);
 
     // preceding call to getPartIntList guarantees non-null return
     // coverity[NULL_RETURNS]
-    cache = static_cast<CacheElem*>(_cacheMgr.getObj(&nset,&iset,&code2,rangeName)) ;
+    cache = static_cast<CacheElem *>(_cacheMgr.getObj(nsetPtr, &iset, &code2, rangeName));
   }
 
   double val = calculate(*cache,true) ;

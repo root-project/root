@@ -10,6 +10,7 @@
 #include <RooConstVar.h>
 #include <RooDataSet.h>
 #include <RooFFTConvPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFitResult.h>
 #include <RooGenericPdf.h>
 #include <RooProdPdf.h>
@@ -30,6 +31,36 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+
+TEST(RooProdPdf, RebuildIntegralWithoutNormalization)
+{
+   RooWorkspace ws;
+   ws.factory("PROD::prod(Gaussian(x[-5,5],0.,1.),Gaussian(y[-5,5],0.,1.))");
+   auto &prod = *ws.pdf("prod");
+   auto &x = *ws.var("x");
+   auto &y = *ws.var("y");
+   RooRealVar replacement{"y", "", 1., -5., 5.};
+   const double area = std::sqrt(2. * std::acos(-1.)) * std::erf(5. / std::sqrt(2.));
+
+   // Integrate over x, leaving the Gaussian in y as a non-constant factor.
+   y.setVal(0.5);
+   for (bool normalize : {false, true}) {
+      RooArgSet normSet{x, y};
+      std::unique_ptr<RooAbsReal> integral{prod.createIntegral(x, normalize ? &normSet : nullptr)};
+      const double scale = normalize ? 1. / area : area;
+      const double ref = scale * std::exp(-0.125);
+      EXPECT_NEAR(integral->getVal(), ref, 1.e-12);
+
+      std::unique_ptr<RooAbsReal> clone{static_cast<RooAbsReal *>(integral->cloneTree())};
+      EXPECT_NEAR(clone->getVal(), ref, 1.e-12);
+      auto compiled = RooFit::Detail::compileForNormSet(*integral, RooArgSet{});
+      EXPECT_NEAR(compiled->getVal(), ref, 1.e-12);
+
+      integral->recursiveRedirectServers(RooArgSet{replacement});
+      EXPECT_NEAR(integral->getVal(), scale * std::exp(-0.5), 1.e-12);
+      integral->recursiveRedirectServers(RooArgSet{y});
+   }
+}
 
 TEST(RooProdPdf, TestGetPartIntList)
 {
