@@ -135,6 +135,9 @@ public:
 
    virtual void     DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EBoxMode mode) = 0;
 
+   virtual void     DrawBorder(Double_t /* x1 */, Double_t /* y1 */, Double_t /* x2 */, Double_t /* y2 */,
+                               Int_t /* bmode */, Int_t /* bsize */, Option_t * /* option */ = "") {}
+
    virtual void     DrawFillArea(Int_t n, const Double_t *x, const Double_t *y) = 0;
    virtual void     DrawFillArea(Int_t n, const Float_t *x, const Float_t *y) = 0;
 

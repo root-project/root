@@ -17,6 +17,7 @@
 #include "TPadPainterPS.h"
 #include "TVirtualPS.h"
 #include "TCanvas.h"
+#include "TStyle.h"
 #include "TPoint.h"
 #include "TError.h"
 #include "TImage.h"
@@ -236,6 +237,28 @@ void TPadPainterPS::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, 
 
    if (style0 > 0)
       fPS->SetFillStyle(style0);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Internal methods to get real border size in coordinate units
+
+void TPadPainterPS::GetBorderSize(Int_t bsize, Double_t &realBsX, Double_t &realBsY)
+{
+   Double_t ww = fPad->GetWw(), wh = fPad->GetWh();
+
+   // Try to recalculate to PS pixel coordinates
+   Float_t xsize = 20, ysize = 26;
+   gStyle->GetPaperSize(xsize, ysize);
+   Double_t ratio = wh/ww;
+   if (xsize * ratio > ysize)
+      xsize = ysize/ratio;
+   else
+      ysize = xsize*ratio;
+   ww = 72 / 2.54 * xsize;
+   wh = 72 / 2.54 * ysize;
+
+   realBsX = bsize / (fPad->GetAbsWNDC() * ww) * (fPad->GetX2() - fPad->GetX1());
+   realBsY = bsize / (fPad->GetAbsHNDC() * wh) * (fPad->GetY2() - fPad->GetY1());
 }
 
 ////////////////////////////////////////////////////////////////////////////////
