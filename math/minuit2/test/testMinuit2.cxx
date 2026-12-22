@@ -12,6 +12,8 @@
 #include <Minuit2/MnUserTransformation.h>
 #include <Minuit2/MnMinos.h>
 #include <Minuit2/MinosError.h>
+#include <Minuit2/Minuit2Minimizer.h>
+#include <Math/Functor.h>
 #include <Minuit2/AnalyticalGradientCalculator.h>
 #include <Minuit2/MinimumParameters.h>
 #include <Minuit2/FunctionGradient.h>
@@ -160,6 +162,47 @@ TEST(Minuit2, HesseFromStateWithGradientOnly)
    MnHesse{}(fcn, min);
    for (unsigned int i = 0; i < 3; i++)
       EXPECT_NEAR(result.Error(i), min.UserState().Error(i), 1.e-6);
+}
+
+// Minuit2Minimizer::Hesse has to use the current error definition, as GetMinosError and Contour do. It can change
+// after the minimization: the user sets a new one, or computes a contour at another level and sets it back.
+TEST(Minuit2, MinimizerHesseUsesCurrentErrorDef)
+{
+   // The errors are 1 and 2 for an error definition of 1, and scale with its square root.
+   ROOT::Math::Functor fcn([](const double *x) { return x[0] * x[0] + 0.25 * x[1] * x[1]; }, 2);
+
+   ROOT::Minuit2::Minuit2Minimizer minimizer;
+   minimizer.SetFunction(fcn);
+   minimizer.SetVariable(0, "x", 1., 0.1);
+   minimizer.SetVariable(1, "y", 1., 0.1);
+   ASSERT_TRUE(minimizer.Minimize());
+   EXPECT_NEAR(minimizer.Errors()[0], 1., 1.e-3);
+   EXPECT_NEAR(minimizer.Errors()[1], 2., 1.e-3);
+
+   minimizer.SetErrorDef(4.);
+   ASSERT_TRUE(minimizer.Hesse());
+   EXPECT_NEAR(minimizer.Errors()[0], 2., 1.e-3);
+   EXPECT_NEAR(minimizer.Errors()[1], 4., 1.e-3);
+
+   // The contour stores its error definition in the function minimum.
+   unsigned int npoints = 8;
+   std::vector<double> x(npoints);
+   std::vector<double> y(npoints);
+   ASSERT_TRUE(minimizer.Contour(0, 1, npoints, x.data(), y.data()));
+   minimizer.SetErrorDef(1.);
+   ASSERT_TRUE(minimizer.Hesse());
+   EXPECT_NEAR(minimizer.Errors()[0], 1., 1.e-3);
+   EXPECT_NEAR(minimizer.Errors()[1], 2., 1.e-3);
+
+   // Without a function minimum, Hesse takes the error definition from the FCN.
+   ROOT::Minuit2::Minuit2Minimizer fresh;
+   fresh.SetFunction(fcn);
+   fresh.SetVariable(0, "x", 1., 0.1);
+   fresh.SetVariable(1, "y", 1., 0.1);
+   fresh.SetErrorDef(4.);
+   ASSERT_TRUE(fresh.Hesse());
+   EXPECT_NEAR(fresh.Errors()[0], 2., 1.e-3);
+   EXPECT_NEAR(fresh.Errors()[1], 4., 1.e-3);
 }
 
 class RosenbrockFCNWithoutG2 : public ROOT::Minuit2::FCNBase {

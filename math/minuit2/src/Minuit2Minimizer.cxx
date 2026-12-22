@@ -1251,6 +1251,11 @@ bool Minuit2Minimizer::Hesse()
       return false;
    }
 
+   // use the current error definition, it can have changed since the minimization
+   fMinuitFCN->SetErrorDef(ErrorDef());
+   if (fMinimum && ErrorDef() != fMinimum->Up())
+      fMinimum->SetErrorDef(ErrorDef());
+
    const int maxfcn = MaxFunctionCalls();
    print.Info("Using max-calls", maxfcn);
 
