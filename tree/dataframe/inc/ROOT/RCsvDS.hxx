@@ -14,12 +14,14 @@
 #include "ROOT/RDataFrame.hxx"
 #include "ROOT/RDataSource.hxx"
 
+#include <functional>
 #include <cstdint>
 #include <deque>
 #include <list>
 #include <unordered_map>
 #include <set>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include <TRegexp.h>
@@ -88,6 +90,8 @@ private:
    ULong64_t fProcessedLines = 0ULL; // marks the progress of the consumption of the csv lines
    std::vector<std::string> fHeaders; // the column names
    std::unordered_map<std::string, ColType_t> fColTypes;
+   std::unordered_map<std::string, std::size_t, std::hash<std::string>, std::equal_to<>>
+      fColumnIndices; // column names -> positions in fHeaders
    std::set<std::string> fColContainingEmpty; // store columns which had empty entry
    std::list<ColType_t> fColTypesList; // column types, order is the same as fHeaders, values the same as fColTypes
    std::vector<std::vector<void *>> fColAddresses;         // fColAddresses[column][slot] (same ordering as fHeaders)
@@ -104,6 +108,7 @@ private:
    bool Readln(std::string &line);
    void RewindToData();
    void FillHeaders(const std::string &);
+   void BuildColumnIndex();
    void FillRecord(const std::string &, Record_t &);
    void GenerateHeaders(size_t);
    std::vector<void *> GetColumnReadersImpl(std::string_view, const std::type_info &) final;
