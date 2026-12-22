@@ -22,8 +22,7 @@
 A RooAbsReal implementing a polynomial in terms
 of a list of RooAbsReal coefficients
 \f[f(x) = \sum_{i} a_{i} \cdot x^i \f]
-Class RooPolyvar implements analytical integrals of all polynomials
-it can define.
+Analytical integration over x is available when the coefficients are independent of x.
 **/
 
 #include "RooPolyVar.h"
@@ -152,10 +151,14 @@ void RooPolyVar::doEval(RooFit::EvalContext &ctx) const
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Advertise that we can internally integrate over x
+/// The polynomial antiderivative treats all coefficients as constant in x.
 
 Int_t RooPolyVar::getAnalyticalIntegral(RooArgSet &allVars, RooArgSet &analVars, const char * /*rangeName*/) const
 {
+   for (auto *coef : _coefList) {
+      if (coef->dependsOnValue(_x.arg()))
+         return 0;
+   }
    return matchArgs(allVars, analVars, _x) ? 1 : 0;
 }
 

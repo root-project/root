@@ -232,6 +232,24 @@ TEST(RooTruthModel, BatchedDeltaFunction)
    }
 }
 
+TEST(RooPolyVar, DependentDecayCoefficient)
+{
+   // RooBDecay delegates coefficient integration to RooPolyVar. The integrand
+   // is exp(-t) * (1 + 0.3*y^2*cos(t)), not a linear function of y.
+   using namespace RooFit;
+   const double pi = std::acos(-1.);
+   RooRealVar t{"t", "", 0., pi};
+   RooRealVar y{"y", "", 0.2, -1., 1.};
+   RooFormulaVar slope{"slope", "0.3*@0", {y}};
+   RooPolyVar coeff{"coeff", "", y, {slope}, 1};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",    t,           RooConst(1), RooConst(0), RooConst(1),
+                 RooConst(0), coeff, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   std::unique_ptr<RooAbsReal> integral{pdf.createIntegral({t, y})};
+   const double expected = 2 * (1 - std::exp(-pi)) + 0.1 * (1 + std::exp(-pi));
+   EXPECT_NEAR(integral->getVal(), expected, 1.e-9);
+}
+
 /// Check that the integration over a subrange works when using an analytical
 /// convolution with the RooTruthModel.
 TEST(RooTruthModel, IntegrateSubrange)
