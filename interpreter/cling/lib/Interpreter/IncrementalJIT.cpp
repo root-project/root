@@ -13,6 +13,7 @@
 #include "IncrementalExecutor.h"
 
 #include "cling/Utils/Output.h"
+#include "cling/Utils/Platform.h"
 #include "cling/Utils/Utils.h"
 
 #include <clang/Basic/TargetInfo.h>
@@ -374,7 +375,13 @@ Error RTDynamicLibrarySearchGenerator::tryToGenerate(
 
     std::string Tmp((*Name).data() + StripGlobalPrefix,
                     (*Name).size() - StripGlobalPrefix);
-    if (void* P = Dylib.getAddressOfSymbol(Tmp.c_str())) {
+    void* P = Dylib.getAddressOfSymbol(Tmp.c_str());
+#ifdef _WIN32
+    // The symbol is from the library that was loaded last. That can be the
+    // legacy C runtime of the system libraries: prefer any other library.
+    P = const_cast<void*>(cling::platform::SkipLegacyCRuntime(Tmp.c_str(), P));
+#endif
+    if (P) {
       NewSymbols[Name] = {orc::ExecutorAddr::fromPtr(P),
                           JITSymbolFlags::Exported};
     }
