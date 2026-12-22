@@ -16,14 +16,15 @@
 
 #include "TPadPainter.h"
 #include "TVirtualX.h"
-#include "TSystem.h"
 #include "TASUtils.h"
+#include "TSystem.h"
 #include "TCanvas.h"
 #include "TPoint.h"
 #include "TError.h"
 #include "TImage.h"
 #include "TROOT.h"
 #include "TMath.h"
+#include "TEnv.h"
 #include "TPad.h"
 
 namespace {
@@ -246,6 +247,13 @@ Implement TVirtualPadPainter which abstracts painting operations.
 
 TPadPainter::TPadPainter()
 {
+   fUsesDoubleBuffer = kTRUE;
+
+   Int_t value = gEnv->GetValue("Canvas.UseDoubleBuffer", -1);
+   if (value == 1)
+      fUsesDoubleBuffer = kTRUE;
+   else if (value == 0)
+      fUsesDoubleBuffer = kFALSE;
 }
 
 /*
@@ -670,8 +678,8 @@ void TPadPainter::DrawPolyLineNDC(Int_t n, const Double_t *u, const Double_t *v)
    std::vector<TPoint> xy(n);
 
    for (Int_t i = 0; i < n; ++i) {
-      xy[i].fX = (SCoord_t)gPad->UtoPixel(u[i]);
-      xy[i].fY = (SCoord_t)gPad->VtoPixel(v[i]);
+      xy[i].fX = (SCoord_t) (fDoubleBuffer ? gPad->UtoPixel(u[i]) : gPad->UtoAbsPixel(u[i]));
+      xy[i].fY = (SCoord_t) (fDoubleBuffer ? gPad->VtoPixel(v[i]) : gPad->VtoAbsPixel(v[i]));
    }
 
    fDrawable->DrawPolyLine(xy);
@@ -699,8 +707,8 @@ void TPadPainter::DrawSegments(Int_t n, Double_t *x, Double_t *y)
          continue;
       }
 
-      xy[cnt].fX = (SCoord_t)gPad->XtoPixel(x[i]);
-      xy[cnt].fY = (SCoord_t)gPad->YtoPixel(y[i]);
+      xy[cnt].fX = (SCoord_t) (fDoubleBuffer ? gPad->XtoPixel(x[i]) : gPad->XtoAbsPixel(x[i]));
+      xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->YtoPixel(y[i]) : gPad->YtoAbsPixel(y[i]));
       cnt++;
    }
 
@@ -730,8 +738,8 @@ void TPadPainter::DrawSegmentsNDC(Int_t n, Double_t *u, Double_t *v)
          continue;
       }
 
-      xy[cnt].fX = (SCoord_t)gPad->UtoPixel(u[i]);
-      xy[cnt].fY = (SCoord_t)gPad->VtoPixel(v[i]);
+      xy[cnt].fX = (SCoord_t) (fDoubleBuffer ? gPad->UtoPixel(u[i]) : gPad->UtoAbsPixel(u[i]));
+      xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->VtoPixel(v[i]) : gPad->VtoAbsPixel(v[i]));
       cnt++;
    }
 
@@ -782,6 +790,11 @@ void TPadPainter::DrawPolyMarker(Int_t n, const Float_t *x, const Float_t *y)
 
 void TPadPainter::DrawTTFglyphs(Int_t x, Int_t y, TTFhandle &ttf, ETextMode mode)
 {
+   if (!fDoubleBuffer) {
+      x += gPad->UtoAbsPixel(0);
+      y += gPad->VtoAbsPixel(1);
+   }
+
    if (fDrawable)
       fDrawable->DrawTTFglyphs(x, y, ttf, (TVirtualX::ETextMode) mode);
 }
@@ -856,6 +869,7 @@ void TPadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
       case kBeginCanvas:
          SetDoubleBuffer(pad.GetCanvasID(), kFALSE);
          SelectDrawable(pad.GetCanvasID());
+         SetDrawMode(pad.GetCanvasID(), TVirtualX::kCopy);
          ClearDrawable();
          break;
       case kBeginPad:

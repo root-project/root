@@ -26,6 +26,8 @@ class TPadPainter : public TPadPainterBase {
 protected:
    Int_t          fDoubleBuffer = 1;
 
+   Bool_t fUsesDoubleBuffer = kTRUE; ///<! is painting performed with double buffer mode
+
    template<typename T>
    void DrawFillAreaAux(Int_t nPoints, const T *xs, const T *ys, Bool_t add_first_point);
 
@@ -98,7 +100,7 @@ public:
    Bool_t   IsX11() const override;
    Bool_t   IsCocoa() const override;
    Bool_t   IsSupportAlpha() const override;
-   Bool_t   IsImplementDoubleBuffer() const override { return kTRUE; }
+   Bool_t   IsImplementDoubleBuffer() const override { return fUsesDoubleBuffer; }
 
    void     PaintStage(TVirtualPad &pad, EPaintStage stage) override;
 
