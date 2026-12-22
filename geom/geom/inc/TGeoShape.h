@@ -186,25 +186,42 @@ namespace tgeo_impl {
 template <typename Solid>
 TGeoShape::EInside Inside(const Double_t *point, Solid const *solid)
 {
-   // This emulates the Inside funtionality in Geant4 and VecGeom, i.e instead of
-   // just 'inside' and 'outside', points closer to the shape surface by less than
-   // TGeoShape::Tolerance() (1.e-9 mm) are considered on surface.
-   // This function is expensive because it costs 2 * Contains + 1 * GetNormal calls
+   // This emulates the Inside functionality in Geant4 and VecGeom: a point is on surface if Contains changes between
+   // the points around it, at a distance of 10 * TGeoShape::Tolerance() (1.e-9 cm). This is expensive for points that
+   // are not on the surface: 28 calls to Contains and one to ComputeNormal.
 
-   // Compute the normal in the point, along a radial direction
-   constexpr TGeoShape::EInside kTable[4] = {TGeoShape::kOutside, TGeoShape::kSurface, TGeoShape::kSurface,
-                                             TGeoShape::kInside};
-   constexpr double dir[3] = {1., 0., 0.};
-   double pt_push[3], pt_pull[3], norm[3];
-   solid->ComputeNormal(point, &dir[0], norm);
-   // Move the point back and forth along the normal and check if the Contains changes
-   for (auto i = 0; i < 3; ++i) {
-      pt_push[i] = point[i] + 10. * TGeoShape::Tolerance() * norm[i];
-      pt_pull[i] = point[i] - 10. * TGeoShape::Tolerance() * norm[i];
+   // Moving the point only along the normal is not enough on edges, where there is more than one face. These are the
+   // directions from the center of a cube to its corners, edges and faces, which find any right-angled edge or corner
+   // but can miss sharper ones (below 45 degrees for edges). The cube is rotated to avoid moving along coplanar faces
+   // of the components of a composite shape, where rounding errors can look like a surface.
+   constexpr double kDirections[13][3] = {{0.521, 0.842, 0.137},  {0.606, -0.714, -0.351}, {0.734, -0.166, 0.658},
+                                          {0.393, 0.295, -0.871}, {0.052, -0.953, -0.299}, {0.209, -0.282, 0.936},
+                                          {0.769, 0.414, 0.487},  {0.612, -0.257, -0.748}, {0.560, 0.696, -0.449},
+                                          {0.821, -0.539, 0.188}, {0.111, 0.474, 0.873},   {0.185, -0.873, 0.451},
+                                          {0.976, 0.111, -0.185}};
+   const double delta = 10. * TGeoShape::Tolerance();
+   auto containsMoved = [&](const auto &direction, double step) {
+      const double moved[3] = {point[0] + step * direction[0], point[1] + step * direction[1],
+                               point[2] + step * direction[2]};
+      return static_cast<bool>(solid->Contains(moved));
+   };
+
+   const bool inside = containsMoved(kDirections[0], delta);
+   if (containsMoved(kDirections[0], -delta) != inside)
+      return TGeoShape::kSurface;
+   for (int i = 1; i < 13; ++i) {
+      if (containsMoved(kDirections[i], delta) != inside || containsMoved(kDirections[i], -delta) != inside)
+         return TGeoShape::kSurface;
    }
-   int in_push = solid->Contains(pt_push);
-   int in_pull = solid->Contains(pt_pull);
-   return kTable[in_push + 2 * in_pull];
+
+   // Check also along the normal, which can be expensive to compute for composite shapes
+   constexpr double dir[3] = {1., 0., 0.};
+   double norm[3];
+   solid->ComputeNormal(point, &dir[0], norm);
+   if (containsMoved(norm, delta) != inside || containsMoved(norm, -delta) != inside)
+      return TGeoShape::kSurface;
+
+   return inside ? TGeoShape::kInside : TGeoShape::kOutside;
 }
 } // namespace tgeo_impl
 
