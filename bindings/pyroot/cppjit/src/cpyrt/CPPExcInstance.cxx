@@ -66,8 +66,7 @@ static int ep_traverse(CPPExcInstance* pyobj, visitproc visit, void* args) {
 //----------------------------------------------------------------------------
 static PyObject* ep_str(CPPExcInstance* self) {
   if (self->fCppInstance) {
-    PyObject* what =
-        PyObject_CallMethod((PyObject*)self, (char*)"what", nullptr);
+    PyObject* what = PyObject_CallMethod((PyObject*)self, "what", nullptr);
     if (what) {
       if (self->fTopMessage) {
         Py_INCREF(self->fTopMessage);
@@ -199,10 +198,10 @@ static PyNumberMethods ep_as_number = {
 //= cpyrt exception object proxy type ======================================
 PyTypeObject CPPExcInstance_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.CPPExcInstance", // tp_name
-    sizeof(CPPExcInstance),                                  // tp_basicsize
-    0,                                                       // tp_itemsize
-    (destructor)ep_dealloc,                                  // tp_dealloc
+                          0) "cppjit.CPPExcInstance", // tp_name
+    sizeof(CPPExcInstance),                           // tp_basicsize
+    0,                                                // tp_itemsize
+    (destructor)ep_dealloc,                           // tp_dealloc
     0,                         // tp_vectorcall_offset / tp_print
     0,                         // tp_getattr
     0,                         // tp_setattr
@@ -218,36 +217,36 @@ PyTypeObject CPPExcInstance_Type = {
     (setattrofunc)ep_setattro, // tp_setattro
     0,                         // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE | Py_TPFLAGS_BASE_EXC_SUBCLASS |
-        Py_TPFLAGS_HAVE_GC,                            // tp_flags
-    (char*)"cppjit exception object proxy (internal)", // tp_doc
-    (traverseproc)ep_traverse,                         // tp_traverse
-    (inquiry)ep_clear,                                 // tp_clear
-    (richcmpfunc)ep_richcompare,                       // tp_richcompare
-    0,                                                 // tp_weaklistoffset
-    0,                                                 // tp_iter
-    0,                                                 // tp_iternext
-    0,                                                 // tp_methods
-    0,                                                 // tp_members
-    0,                                                 // tp_getset
-    (PyTypeObject*)PyExc_Exception,                    // tp_base
-    0,                                                 // tp_dict
-    0,                                                 // tp_descr_get
-    0,                                                 // tp_descr_set
-    0,                                                 // tp_dictoffset
-    0,                                                 // tp_init
-    0,                                                 // tp_alloc
-    (newfunc)ep_new,                                   // tp_new
-    0,                                                 // tp_free
-    0,                                                 // tp_is_gc
-    0,                                                 // tp_bases
-    0,                                                 // tp_mro
-    0,                                                 // tp_cache
-    0,                                                 // tp_subclasses
-    0,                                                 // tp_weaklist
-    0,                                                 // tp_del
-    0,                                                 // tp_version_tag
-    0,                                                 // tp_finalize
-    0                                                  // tp_vectorcall
+        Py_TPFLAGS_HAVE_GC,                     // tp_flags
+    "cppjit exception object proxy (internal)", // tp_doc
+    (traverseproc)ep_traverse,                  // tp_traverse
+    (inquiry)ep_clear,                          // tp_clear
+    (richcmpfunc)ep_richcompare,                // tp_richcompare
+    0,                                          // tp_weaklistoffset
+    0,                                          // tp_iter
+    0,                                          // tp_iternext
+    0,                                          // tp_methods
+    0,                                          // tp_members
+    0,                                          // tp_getset
+    (PyTypeObject*)PyExc_Exception,             // tp_base
+    0,                                          // tp_dict
+    0,                                          // tp_descr_get
+    0,                                          // tp_descr_set
+    0,                                          // tp_dictoffset
+    0,                                          // tp_init
+    0,                                          // tp_alloc
+    (newfunc)ep_new,                            // tp_new
+    0,                                          // tp_free
+    0,                                          // tp_is_gc
+    0,                                          // tp_bases
+    0,                                          // tp_mro
+    0,                                          // tp_cache
+    0,                                          // tp_subclasses
+    0,                                          // tp_weaklist
+    0,                                          // tp_del
+    0,                                          // tp_version_tag
+    0,                                          // tp_finalize
+    0                                           // tp_vectorcall
     CPYRT_PYTYPE_TAIL};
 
 } // namespace cppjit::cpyrt

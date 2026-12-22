@@ -85,6 +85,8 @@ inline void cpyrt::CPPMethod::Copy_(const CPPMethod& /* other */) {
   fExecutor = nullptr;
   fArgIndices = nullptr;
   fArgsRequired = -1;
+  fAllocType.reset();
+  fDeallocType.reset();
 }
 
 //----------------------------------------------------------------------------
@@ -620,7 +622,7 @@ PyObject* cpyrt::CPPMethod::GetArgDefault(int iarg, bool silent) {
 
   // borrowed reference to cppjit.gbl module to use its dictionary to eval in
   static PyObject* gbl =
-      PyDict_GetItemString(PySys_GetObject((char*)"modules"), "cppjit.gbl");
+      PyDict_GetItemString(PySys_GetObject("modules"), "cppjit.gbl");
 
   std::string defvalue = interop::GetMethodArgDefault(fMethod, iarg);
   if (!defvalue.empty()) {
@@ -680,7 +682,7 @@ PyObject* cpyrt::CPPMethod::GetArgDefault(int iarg, bool silent) {
     PyObject* pyval = nullptr;
 
     PyObject* pycode = Py_CompileString(
-        (char*)defvalue.c_str(), "cppjit_default_compiler", Py_eval_input);
+        defvalue.c_str(), "cppjit_default_compiler", Py_eval_input);
     if (pycode) {
       pyval = PyEval_EvalCode(pycode, gdct, gdct);
       Py_DECREF(pycode);
@@ -702,6 +704,37 @@ PyObject* cpyrt::CPPMethod::GetArgDefault(int iarg, bool silent) {
 }
 
 bool cpyrt::CPPMethod::IsConst() { return interop::IsConstMethod(GetMethod()); }
+
+//----------------------------------------------------------------------------
+interop::AllocType cpyrt::CPPMethod::GetAllocBehaviour() {
+  if (fAllocType.has_value())
+    return *fAllocType;
+  interop::TCppMethod_t method = GetMethod();
+  if (!method) {
+    fAllocType = interop::AllocType::None;
+    return interop::AllocType::None;
+  }
+  if (!IsPointerType(interop::GetMethodReturnType(method))) {
+    fAllocType = interop::AllocType::None;
+    return interop::AllocType::None;
+  }
+  interop::AllocType attrResult = interop::IsAllocator(method);
+  fAllocType = attrResult;
+  return attrResult;
+}
+
+//----------------------------------------------------------------------------
+interop::DeallocType cpyrt::CPPMethod::GetDeallocBehaviour(size_t index) {
+  if (!fDeallocType) {
+    fDeallocType.emplace();
+    if (interop::TCppMethod_t method = GetMethod())
+      interop::IsDeallocator(method, *fDeallocType);
+  }
+  if (index < fDeallocType->size()) {
+    return (*fDeallocType)[index];
+  }
+  return interop::DeallocType::Opaque;
+}
 
 //----------------------------------------------------------------------------
 PyObject* cpyrt::CPPMethod::GetScopeProxy() {

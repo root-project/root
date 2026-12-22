@@ -173,7 +173,7 @@ cpyrt::CPPEnum* cpyrt::CPPEnum_New(const std::string& name,
     PyTuple_SET_ITEM(pymetabases, 0, btype);
 
     PyObject* args =
-        Py_BuildValue((char*)"sO{}", (name + "_meta").c_str(), pymetabases);
+        Py_BuildValue("sO{}", (name + "_meta").c_str(), pymetabases);
     Py_DECREF(pymetabases);
     PyObject* pymeta = PyType_Type.tp_new(Py_TYPE(pyside_type), args, nullptr);
     Py_DECREF(args);
@@ -205,7 +205,7 @@ cpyrt::CPPEnum* cpyrt::CPPEnum_New(const std::string& name,
     Py_DECREF(pymodname);
 
     // create the actual enum class
-    args = Py_BuildValue((char*)"sOO", name.c_str(), pybases, dct);
+    args = Py_BuildValue("sOO", name.c_str(), pybases, dct);
     Py_DECREF(pybases);
     Py_DECREF(dct);
     pyenum =

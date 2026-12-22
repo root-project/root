@@ -118,7 +118,8 @@ class TestREGRESSION:
 
         import cppjit
 
-        cppjit.add_include_path(sc.get_config_var("INCLUDEPY"))
+        # INCLUDEPY is where Python was built; get_path follows a moved install.
+        cppjit.add_include_path(sc.get_path("include"))
         if sys.hexversion < 0x3000000:
             cppjit.cppdef("#undef _POSIX_C_SOURCE")
             cppjit.cppdef("#undef _XOPEN_SOURCE")
@@ -1779,7 +1780,28 @@ class TestREGRESSION:
         # supported, but must not crash either
         ns.get_mf()
 
-    def test58_repeated_enum_constant_template_argument(self):
+    def test58_bound_pythonization_churn_is_steady(self):
+        """Binding a C pythonization over and over keeps allocations steady"""
+
+        import subprocess
+
+        # Every v.data binds a new method object. A fresh process gives the
+        # allocator a known state.
+        code = (
+            "import gc, sys, cppjit\n"
+            "v = cppjit.gbl.std.vector[int]()\n"
+            "v.data\n"
+            "def churn():\n"
+            "    ms = [v.data for _ in range(300)]\n"
+            "    del ms\n"
+            "    gc.collect()\n"
+            "    return sys.getallocatedblocks()\n"
+            "blocks = [churn() for _ in range(4)]\n"
+            "assert max(blocks) - min(blocks) < 64, blocks\n"
+        )
+        subprocess.run([sys.executable, "-c", code], check=True)
+
+    def test59_repeated_enum_constant_template_argument(self):
         """A template argument spelled as an enum constant resolves repeatedly"""
 
         import cppjit
@@ -1799,7 +1821,7 @@ class TestREGRESSION:
         assert ns.T2["RepeatedEnumArg::E::A"].v == 1
         assert ns.T2["RepeatedEnumArg::E::B"].v == 2
 
-    def test59_repeated_implicit_tuple_conversion(self):
+    def test60_repeated_implicit_tuple_conversion(self):
         """Repeated implicit tuple-to-pair conversion does not grow the overload set"""
 
         import cppjit
@@ -1827,7 +1849,7 @@ class TestREGRESSION:
             assert ns.first((i, 2)) == i
         assert n_ctor_overloads() == n
 
-    def test60_repeated_template_scope_lookup(self):
+    def test61_repeated_template_scope_lookup(self):
         """Binding to a templated class by name does not grow the memory"""
 
         from pytest import importorskip

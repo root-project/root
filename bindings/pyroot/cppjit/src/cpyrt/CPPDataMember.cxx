@@ -234,8 +234,8 @@ static void dm_dealloc(CPPDataMember* dm) {
 }
 
 static PyMemberDef dm_members[] = {
-    {(char*)"__doc__", T_OBJECT, offsetof(CPPDataMember, fDoc), 0,
-     (char*)"writable documentation"},
+    {"__doc__", T_OBJECT, offsetof(CPPDataMember, fDoc), 0,
+     "writable documentation"},
     {NULL, 0, 0, 0, nullptr} /* Sentinel */
 };
 
@@ -263,62 +263,62 @@ static PyObject* dm_reflex(CPPDataMember* dm, PyObject* args) {
 }
 
 //----------------------------------------------------------------------------
-static PyMethodDef dm_methods[] = {
-    {(char*)"__cpp_reflex__", (PyCFunction)dm_reflex, METH_VARARGS,
-     (char*)"C++ datamember reflection information"},
-    {(char*)nullptr, nullptr, 0, nullptr}};
+static PyMethodDef dm_methods[] = {{"__cpp_reflex__", (PyCFunction)dm_reflex,
+                                    METH_VARARGS,
+                                    "C++ datamember reflection information"},
+                                   {nullptr, nullptr, 0, nullptr}};
 
 //= cpyrt data member type ================================================
 PyTypeObject CPPDataMember_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.CPPDataMember", // tp_name
-    sizeof(CPPDataMember),                                  // tp_basicsize
-    0,                                                      // tp_itemsize
-    (destructor)dm_dealloc,                                 // tp_dealloc
-    0,                                      // tp_vectorcall_offset / tp_print
-    0,                                      // tp_getattr
-    0,                                      // tp_setattr
-    0,                                      // tp_as_async / tp_compare
-    0,                                      // tp_repr
-    0,                                      // tp_as_number
-    0,                                      // tp_as_sequence
-    0,                                      // tp_as_mapping
-    0,                                      // tp_hash
-    0,                                      // tp_call
-    0,                                      // tp_str
-    0,                                      // tp_getattro
-    0,                                      // tp_setattro
-    0,                                      // tp_as_buffer
-    Py_TPFLAGS_DEFAULT,                     // tp_flags
-    (char*)"cppjit data member (internal)", // tp_doc
-    0,                                      // tp_traverse
-    0,                                      // tp_clear
-    0,                                      // tp_richcompare
-    0,                                      // tp_weaklistoffset
-    0,                                      // tp_iter
-    0,                                      // tp_iternext
-    dm_methods,                             // tp_methods
-    dm_members,                             // tp_members
-    0,                                      // tp_getset
-    0,                                      // tp_base
-    0,                                      // tp_dict
-    (descrgetfunc)dm_get,                   // tp_descr_get
-    (descrsetfunc)dm_set,                   // tp_descr_set
-    0,                                      // tp_dictoffset
-    0,                                      // tp_init
-    0,                                      // tp_alloc
-    (newfunc)dm_new,                        // tp_new
-    0,                                      // tp_free
-    0,                                      // tp_is_gc
-    0,                                      // tp_bases
-    0,                                      // tp_mro
-    0,                                      // tp_cache
-    0,                                      // tp_subclasses
-    0,                                      // tp_weaklist
-    0,                                      // tp_del
-    0,                                      // tp_version_tag
-    0,                                      // tp_finalize
-    0                                       // tp_vectorcall
+                          0) "cppjit.CPPDataMember", // tp_name
+    sizeof(CPPDataMember),                           // tp_basicsize
+    0,                                               // tp_itemsize
+    (destructor)dm_dealloc,                          // tp_dealloc
+    0,                               // tp_vectorcall_offset / tp_print
+    0,                               // tp_getattr
+    0,                               // tp_setattr
+    0,                               // tp_as_async / tp_compare
+    0,                               // tp_repr
+    0,                               // tp_as_number
+    0,                               // tp_as_sequence
+    0,                               // tp_as_mapping
+    0,                               // tp_hash
+    0,                               // tp_call
+    0,                               // tp_str
+    0,                               // tp_getattro
+    0,                               // tp_setattro
+    0,                               // tp_as_buffer
+    Py_TPFLAGS_DEFAULT,              // tp_flags
+    "cppjit data member (internal)", // tp_doc
+    0,                               // tp_traverse
+    0,                               // tp_clear
+    0,                               // tp_richcompare
+    0,                               // tp_weaklistoffset
+    0,                               // tp_iter
+    0,                               // tp_iternext
+    dm_methods,                      // tp_methods
+    dm_members,                      // tp_members
+    0,                               // tp_getset
+    0,                               // tp_base
+    0,                               // tp_dict
+    (descrgetfunc)dm_get,            // tp_descr_get
+    (descrsetfunc)dm_set,            // tp_descr_set
+    0,                               // tp_dictoffset
+    0,                               // tp_init
+    0,                               // tp_alloc
+    (newfunc)dm_new,                 // tp_new
+    0,                               // tp_free
+    0,                               // tp_is_gc
+    0,                               // tp_bases
+    0,                               // tp_mro
+    0,                               // tp_cache
+    0,                               // tp_subclasses
+    0,                               // tp_weaklist
+    0,                               // tp_del
+    0,                               // tp_version_tag
+    0,                               // tp_finalize
+    0                                // tp_vectorcall
     CPYRT_PYTYPE_TAIL};
 
 } // namespace cppjit::cpyrt

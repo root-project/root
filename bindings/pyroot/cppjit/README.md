@@ -108,6 +108,14 @@ cppjit.load_library('libz')       # load the symbols
 cppjit.gbl.zlibVersion()          # '1.3'; call the library directly
 ```
 
+The interpreter starts on first use and compiles C++17 by default. To
+select another standard, call `set_cxx_standard` before that:
+
+```python
+import cppjit
+cppjit.set_cxx_standard(20)       # or "c++20", "gnu++20"
+```
+
 CppInterOp drives Clang and provides the necessary run-time
 reflection and JIT compilation API for cppjit.
 
