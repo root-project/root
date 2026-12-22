@@ -4,6 +4,7 @@
 #include <Roo1DTable.h>
 #include <RooAddPdf.h>
 #include <RooAddition.h>
+#include <RooCachedReal.h>
 #include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
@@ -11,7 +12,9 @@
 #include <RooDataSet.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFitResult.h>
+#include <RooFormulaVar.h>
 #include <RooGaussian.h>
 #include <RooGenericPdf.h>
 #include <RooHelpers.h>
@@ -30,6 +33,41 @@
 
 #include <cmath>
 #include <memory>
+#include <string>
+
+TEST(RooSimultaneous, IntegralCacheCoordinates)
+{
+   RooRealVar x{"x", "", 0., 1.}, s{"s", "", 0., 1.}, scale{"scale", "", 0.75, 0., 1.};
+   s.setBins(10, "cache");
+   scale.setBins(10, "cache");
+   RooFormulaVar f{"f", "@0*@1*@2", {x, s, scale}};
+   f.setParameterizeIntegral({s, scale});
+   RooGenericPdf pdf{"pdf", "1+@0", {f}};
+   RooCategory cat{"cat", ""};
+   cat.defineType("A");
+   cat.defineType("B");
+   RooSimultaneous sim{"sim", "", cat};
+   sim.addPdf(pdf, "A");
+   sim.addPdf(pdf, "B");
+
+   auto compiled = RooFit::Detail::compileForNormSet(sim, {x, s, cat});
+   std::unique_ptr<RooArgSet> nodes{compiled->getComponents()};
+   std::unique_ptr<RooArgSet> vars{compiled->getVariables()};
+   for (std::string prefix : {"_A_", "_B_"}) {
+      auto &factor = static_cast<RooAbsReal &>((*nodes)[(prefix + "f").c_str()]);
+      auto &axis = static_cast<RooRealVar &>((*vars)[(prefix + "s").c_str()]);
+      auto &observable = (*vars)[(prefix + "x").c_str()];
+      // Only channel observables are renamed. The scale is shared.
+      EXPECT_EQ(prefix + "s:scale", factor.getStringAttribute("CACHEPARAMINT"));
+      std::unique_ptr<RooAbsReal> integral{factor.createIntegral({observable})};
+      EXPECT_TRUE(dynamic_cast<RooCachedReal *>(integral.get()));
+      for (double value : {0.25, 0.75}) {
+         axis.setVal(value);
+         EXPECT_NEAR(integral->getVal(), 0.5 * value * scale.getVal(), 1.e-10);
+      }
+   }
+   EXPECT_STREQ(f.getStringAttribute("CACHEPARAMINT"), "s:scale");
+}
 
 /// Forum issue
 /// https://root-forum.cern.ch/t/roofit-failed-to-create-nll-for-simultaneous-pdfs-with-multiple-range-names/49363.

@@ -1234,6 +1234,16 @@ void markObs(RooAbsArg *arg, std::string const &prefix, RooArgSet const &normSet
 void prefixArgs(RooAbsArg *arg, std::string const &prefix, RooArgSet const &normSet)
 {
    if (!arg->getStringAttribute("__prefix__")) {
+      // setParameterizeIntegral() stores names, not links. Rename channel
+      // observables in the cache request too, leaving shared parameters alone.
+      if (auto request = arg->getStringAttribute("CACHEPARAMINT")) {
+         auto axes = ROOT::Split(request, ":");
+         for (auto &axis : axes) {
+            if (normSet.find(axis.c_str()))
+               axis = prefix + axis;
+         }
+         arg->setStringAttribute("CACHEPARAMINT", ROOT::Join(":", axes).c_str());
+      }
       arg->SetName((prefix + arg->GetName()).c_str());
       arg->setStringAttribute("__prefix__", prefix.c_str());
    }
