@@ -645,10 +645,10 @@ void TCanvas::Build()
             // pp->SetAttText({22, 0., 1, 42, 12}); //Set color index for text
             pp->ClearWindow(fCanvasID);
          }
-      }
 
-      // Set Double Buffer on by default
-      SetDoubleBuffer(1);
+         // Set Double Buffer on by default
+         SetDoubleBuffer(1);
+      }
 
       // Get effective window parameters (with borders and menubar)
       fCanvasImp->GetWindowGeometry(fWindowTopX, fWindowTopY,
@@ -1166,6 +1166,12 @@ void TCanvas::FeedbackMode(Bool_t set)
 {
    if (IsWeb() || (fCanvasID == -1))
       return;
+
+   if (!IsOldGraphics()) {
+      // there are some calls in events processing, just ignore them
+      fDoubleBuffer = set ? 0 : 1;
+      return;
+   }
 
    SetDoubleBuffer(set ? 0 : 1);  // switch double buffer
 
@@ -2056,6 +2062,14 @@ void TCanvas::SetDoubleBuffer(Int_t mode)
 {
    if (IsBatch() || IsWeb() || !fPainter)
       return;
+
+   if (!IsOldGraphics()) {
+      static Int_t wcnt = 0;
+      if (wcnt++ < 10)
+         Warning("SetDoubleBuffer", "Deprecated in new graphics mode");
+      return;
+   }
+
    fDoubleBuffer = mode;
    if (fCanvasID != -1)
       fPainter->SetDoubleBuffer(fCanvasID, mode);
