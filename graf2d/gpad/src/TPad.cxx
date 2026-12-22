@@ -3798,14 +3798,16 @@ void TPad::PaintBorder(Color_t color, Bool_t /* tops */)
    // then paint 3d frame (depending on bordermode)
    // Paint a 3D frame around the pad.
 
-   TWbox box;
-   box.SetFillColor(color);
-   box.SetFillStyle(GetFillStyle());
-   TAttLine::Copy(box);
+   TAttFill att(color, GetFillStyle());
+   att.ModifyOn(*this);
 
-   box.PaintBorderOn(this, fX1, fY1, fX2, fY2,
-                     fBorderSize, fBorderMode,
-                     InheritsFrom(TButton::Class()) && fBorderMode == -1 && GetFraming());
+   const char *opt = "";
+   if (InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming()) {
+      opt = GetFillColor() != 2 ? "frame2" : "frame4";
+      TAttLine::ModifyOn(*this);
+   }
+
+   PaintBorder(GetX1(), GetY1(), GetX2(), GetY2(), GetBorderMode(), GetBorderSize(), opt);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
