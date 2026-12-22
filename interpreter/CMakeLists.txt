@@ -576,7 +576,7 @@ set(CPPINTEROP_USE_REPL OFF CACHE BOOL "" FORCE)
 
 # Suppress CppInterOps install rules: ROOT ships CppInterOps public headers
 # under $ROOTSYS/etc/cppinterop and does not install any build artifacts.
-# This option adds clangCppInterOp with BUILDTREE_ONLY (add_llvm_library)
+# This option adds CppInterOp with BUILDTREE_ONLY (add_llvm_library)
 set(CPPINTEROP_INSTALL OFF CACHE BOOL "" FORCE)
 
 # Disable testing on InterOp if ROOT's testing is OFF (enabled by default)
@@ -620,7 +620,7 @@ add_custom_command(
   DEPENDS ${cppinterop_src_files} CppInterOpTableGen
   COMMENT "Staging CppInterOp headers into etc/cppinterop/CppInterOp/")
 add_custom_target(CppInterOpEtc DEPENDS ${cppinterop_staged_files})
-add_dependencies(clangCppInterOp CppInterOpEtc)
+add_dependencies(CppInterOp CppInterOpEtc)
 
 install(FILES ${cppinterop_staged_files}
         DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/cppinterop/CppInterOp)
