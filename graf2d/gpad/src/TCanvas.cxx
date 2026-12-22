@@ -1183,7 +1183,10 @@ void TCanvas::Flush()
    if ((fCanvasID == -1) || IsWeb() || IsBatch())
       return;
 
-   if (!UseGL() || fGLDevice == -1) {
+   if (!IsOldGraphics()) {
+      // in some GUI classes method is directly called to paint canvas
+      PerformUpdate();
+   } else if (!UseGL() || fGLDevice == -1) {
       fPainter->SelectDrawable(fCanvasID);
       CopyPixmaps();
       fPainter->UpdateDrawable(1);
@@ -1589,8 +1592,14 @@ void TCanvas::MoveOpaque(Int_t set)
 
 void TCanvas::Paint(Option_t *option)
 {
-   if (fCanvas)
-      TPad::Paint(option);
+   if (IsOldGraphics()) {
+      if (fCanvas)
+         TPad::Paint(option);
+   } else {
+      static Int_t wcnt = 0;
+      if (wcnt++ < 10)
+         Warning("Paint", "Deprecated in new graphics mode, use Modified()/Update() instead");
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////

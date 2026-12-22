@@ -3617,6 +3617,13 @@ void TPad::PerformPadPaintPS(TVirtualPS *ps)
 
 void TPad::Paint(Option_t * /* option */)
 {
+   if (fCanvas && !fCanvas->IsOldGraphics()) {
+      static Int_t wcnt = 0;
+      if (wcnt++ < 10)
+         Warning("Paint", "Deprecated in new graphics mode, use Modified()/Update() instead");
+      return;
+   }
+
    if (!fPrimitives)
       fPrimitives = new TList;
    if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
@@ -3879,6 +3886,13 @@ void TPad::PaintPadFrame(Double_t xmin, Double_t ymin, Double_t xmax, Double_t y
 
 void TPad::PaintModified()
 {
+   if (fCanvas && !fCanvas->IsOldGraphics()) {
+      static Int_t wcnt = 0;
+      if (wcnt++ < 10)
+         Warning("PaintModified", "Deprecated in new graphics mode, use Modified()/Update() instead");
+      return;
+   }
+
    if (fViewer3D && fViewer3D->CanLoopOnPrimitives()) {
       if (IsModified()) {
          fViewer3D->PadPaint(this);
