@@ -1441,10 +1441,12 @@ splitImpl(RooAbsData const &data, const RooAbsCategory &cloneCat, bool createEmp
 {
    std::vector<std::unique_ptr<RooAbsData>> dsetList;
 
+   std::unordered_map<RooAbsCategory::value_type, RooAbsData *> byIndex;
    // If createEmptyDataSets is true, prepopulate with empty sets corresponding to all states
    if (createEmptyDataSets) {
       for (const auto &nameIdx : cloneCat) {
-         dsetList.emplace_back(createEmptyData(nameIdx.first.c_str()).release());
+         dsetList.emplace_back(createEmptyData(nameIdx.first.c_str()));
+         byIndex.emplace(nameIdx.second, dsetList.back().get());
       }
    }
 
@@ -1453,10 +1455,7 @@ splitImpl(RooAbsData const &data, const RooAbsCategory &cloneCat, bool createEmp
    // Loop over dataset and copy event to matching subset
    for (int i = 0; i < data.numEntries(); ++i) {
       const RooArgSet *row = data.get(i);
-      auto found = std::find_if(dsetList.begin(), dsetList.end(), [&](auto const &item) {
-         return strcmp(item->GetName(), cloneCat.getCurrentLabel()) == 0;
-      });
-      RooAbsData *subset = found != dsetList.end() ? found->get() : nullptr;
+      auto &subset = byIndex[cloneCat.getCurrentIndex()];
       if (!subset) {
          dsetList.emplace_back(createEmptyData(cloneCat.getCurrentLabel()));
          subset = dsetList.back().get();
