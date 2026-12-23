@@ -109,8 +109,30 @@ Begin_Macro(source)
    hpxpy->Draw("COL Z CJUST");
 }
 End_Macro
-*/
 
+The tick marks of the palette axis are set with `SetTicks()`:
+
+  - `SetTicks(0)`: no tick marks
+  - `SetTicks(1)`: tick marks on one side of the palette (default)
+  - `SetTicks(2)`: tick marks on both sides of the palette
+
+The labels are the same in all three cases. This also works with the option "CJUST".
+
+Begin_Macro(source)
+{
+   auto h2t = new TH2F("h2t", "Tick marks on both sides of the palette", 40, -4, 4, 40, -20, 20);
+   Float_t px, py;
+   for (Int_t i = 0; i < 25000; i++) {
+      gRandom->Rannor(px, py);
+      h2t->Fill(px, 5 * py);
+   }
+   h2t->Draw("COLZ");
+   gPad->Update();
+   auto palette = (TPaletteAxis *)h2t->GetListOfFunctions()->FindObject("palette");
+   palette->SetTicks(2);
+}
+End_Macro
+*/
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Palette default constructor.
@@ -204,6 +226,7 @@ void TPaletteAxis::Copy(TObject &obj) const
    TPave::Copy(obj);
    ((TPaletteAxis&)obj).fH    = fH;
    ((TPaletteAxis &)obj).fLog = fLog;
+   ((TPaletteAxis &)obj).fTicks = fTicks;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -350,6 +373,24 @@ Int_t TPaletteAxis::GetLog() const
 {
    if (fLog == 0) return gPad->GetLogz();
    return fLog-1;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Set the tick marks of the palette axis.
+///
+///  - 0: no tick marks
+///  - 1: tick marks on one side of the palette (default)
+///  - 2: tick marks on both sides of the palette
+///
+/// The axis labels are not affected. Other values are ignored with a warning.
+
+void TPaletteAxis::SetTicks(Int_t ticks)
+{
+   if (ticks < 0 || ticks > 2) {
+      Warning("SetTicks", "invalid value %d, it must be 0, 1 or 2", ticks);
+      return;
+   }
+   fTicks = ticks;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -600,6 +641,22 @@ void TPaletteAxis::Paint(Option_t *)
          Double_t lof = fAxis.GetLabelOffset()*(gPad->GetUxmax()-gPad->GetUxmin());
          // the following assumes option "S"
          Double_t tlength = fAxis.GetTickSize() * (gPad->GetUxmax()-gPad->GetUxmin());
+         if (fTicks == 2)
+            tlength *= 0.5; // for the normal axis: ticks from both edges must not touch
+         // tick marks at position pos along the palette, following fTicks
+         auto paintTick = [&](Double_t pos) {
+            if (fTicks == 0)
+               return;
+            if (isHorizontal) {
+               line->PaintLine(pos, ymin + tlength, pos, ymin);
+               if (fTicks == 2)
+                  line->PaintLine(pos, ymax - tlength, pos, ymax);
+            } else {
+               line->PaintLine(xmax - tlength, pos, xmax, pos);
+               if (fTicks == 2)
+                  line->PaintLine(xmin, pos, xmin + tlength, pos);
+            }
+         };
          Double_t lsize = fAxis.GetLabelSize();
          Double_t lsize_user = lsize*(gPad->GetUymax()-gPad->GetUymin());
          Double_t zlab = fH->GetContourLevel(i);
@@ -614,10 +671,7 @@ void TPaletteAxis::Paint(Option_t *)
                label->PaintLatex(xmax + lof, b1, 0, lsize, TString::Format("%g", zlab));
             prevlab = b1;
          }
-         if (isHorizontal)
-            line->PaintLine(b2, ymin + tlength, b2, ymin);
-         else
-            line->PaintLine(xmax - tlength, b1, xmax, b1);
+         paintTick(isHorizontal ? b2 : b1);
          if (i == ndivz - 1) {
             // label + tick at top of axis
             if (fH && (b2 - prevlab > 1.5*lsize_user)) {
@@ -626,10 +680,7 @@ void TPaletteAxis::Paint(Option_t *)
                else
                   label->PaintLatex(xmax + lof, b2, 0, lsize, TString::Format("%g", fH->GetMaximum()));
             }
-            if (isHorizontal)
-               line->PaintLine(b1, ymin + tlength, b1, ymin);
-            else
-               line->PaintLine(xmax - tlength, b2, xmax, b2);
+            paintTick(isHorizontal ? b1 : b2);
          }
       }
    }
@@ -657,10 +708,41 @@ void TPaletteAxis::Paint(Option_t *)
       wmax = TMath::Power(10., wlmax);
       chopt.Append("G");
    }
-   if (isHorizontal)
+   // PaintAxis can change wmin, wmax and ndiv: keep the originals for the second axis
+   Double_t wmin2 = wmin, wmax2 = wmax;
+   Int_t ndiv2 = ndiv;
+
+   // fTicks: 0 = no tick marks, 2 = shorter tick marks on both edges
+   Float_t ticksize = fAxis.GetTickSize();
+   if (fTicks == 0) {
+      fAxis.SetTickSize(0.);
+   } else if (fTicks == 2) {
+      fAxis.SetTickSize(0.5 * ticksize); // ticks from both edges must not touch
+   }
+
+   if (isHorizontal) {
       fAxis.PaintAxis(xmin, ymin, xmax, ymin, wmin, wmax, ndiv, chopt);
-   else
+   } else {
       fAxis.PaintAxis(xmax, ymin, xmax, ymax, wmin, wmax, ndiv, chopt);
+   }
+
+   // fTicks == 2: same tick marks on the opposite edge, without labels and title
+   if (fTicks == 2) {
+      TString chopt2 = chopt;
+      chopt2.ReplaceAll("+", "-"); // ticks point into the palette from the other edge
+      chopt2.ReplaceAll("L", "");  // no label alignment needed
+      chopt2.Append("U");          // unlabelled axis
+      TString title = fAxis.GetTitle();
+      fAxis.SetTitle(""); // PaintAxis draws the title even with "U"
+      if (isHorizontal) {
+         fAxis.PaintAxis(xmin, ymax, xmax, ymax, wmin2, wmax2, ndiv2, chopt2);
+      } else {
+         fAxis.PaintAxis(xmin, ymin, xmin, ymax, wmin2, wmax2, ndiv2, chopt2);
+      }
+      fAxis.SetTitle(title);
+   }
+
+   fAxis.SetTickSize(ticksize); // restore: a palette without a histogram keeps its own settings
 }
 
 
@@ -686,6 +768,8 @@ void TPaletteAxis::SavePrimitive(std::ostream &out, Option_t * /*= ""*/)
    out << "   palette->SetTitleColor(" << TColor::SavePrimitiveColor(fH->GetZaxis()->GetTitleColor()) << ");\n";
    out << "   palette->SetTitleFont(" << fH->GetZaxis()->GetTitleFont() << ");\n";
    out << "   palette->SetTitle(\"" << TString(fH->GetZaxis()->GetTitle()).ReplaceSpecialCppChars() << "\");\n";
+   if (fTicks != 1)
+      out << " palette->SetTicks(" << fTicks << ");\n";
    SaveFillAttributes(out, "palette", -1, -1);
    SaveLineAttributes(out, "palette", 1, 1, 1);
 }
