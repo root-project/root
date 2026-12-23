@@ -84,13 +84,12 @@ TEST_F(ShapeInside, RotatedBoxCorners)
    const double half[3] = {1., 2., 3.};
    const double delta = 1.e-12;
    const double angles[][3] = {{45., 0., 0.}, {0., 45., 0.}, {45., 45., 0.}, {10., 20., 30.}, {45., 54.7356, 0.}};
+   TGeoBBox box(half[0], half[1], half[2]);
+   TGeoBBox other(1., 1., 1.);
    for (const auto &angle : angles) {
       auto position = new TGeoCombiTrans("box", 0., 0., 0., new TGeoRotation("", angle[0], angle[1], angle[2]));
-      position->RegisterYourself();
       auto away = new TGeoTranslation("away", 100., 0., 0.);
-      away->RegisterYourself();
-      TGeoCompositeShape shape(
-         "shape", new TGeoUnion(new TGeoBBox(half[0], half[1], half[2]), new TGeoBBox(1., 1., 1.), position, away));
+      TGeoCompositeShape shape("shape", new TGeoUnion(&box, &other, position, away));
       for (int corner = 0; corner < 8; ++corner) {
          for (int i = 0; i < 8; ++i) {
             double local[3], point[3];
@@ -110,9 +109,9 @@ TEST_F(ShapeInside, RotatedBoxCorners)
 TEST_F(ShapeInside, CoplanarSubtraction)
 {
    auto position = new TGeoTranslation("upper", 0., 0., 0.25);
-   position->RegisterYourself();
-   auto upper = new TGeoBBox(2., 2., std::nextafter(0.75, 0.));
-   TGeoCompositeShape shape("shape", new TGeoSubtraction(new TGeoBBox(1., 1., 1.), upper, nullptr, position));
+   TGeoBBox box(1., 1., 1.);
+   TGeoBBox upper(2., 2., std::nextafter(0.75, 0.));
+   TGeoCompositeShape shape("shape", new TGeoSubtraction(&box, &upper, nullptr, position));
    for (double x : {-0.7, 0., 0.3}) {
       for (double y : {-0.6, 0., 0.2}) {
          const double removed[3] = {x, y, 1.};
@@ -132,20 +131,18 @@ TEST_F(ShapeInside, CompositeCurvedEdge)
    const double halfAngle = std::asin(x / radius) * TMath::RadToDeg();
    const double delta = std::sqrt(radius * radius - x * x);
 
-   auto trd = new TGeoTrd2(x, 15., y, 10., z);
-   auto tube = new TGeoTubeSeg(0., radius, y, 270. - halfAngle, 270. + halfAngle);
+   TGeoTrd2 trd(x, 15., y, 10., z);
+   TGeoTubeSeg tube(0., radius, y, 270. - halfAngle, 270. + halfAngle);
    auto rotation = new TGeoRotation("rotation", 0., 90., 0.);
-   rotation->RegisterYourself();
-   auto cut = new TGeoBBox(1.1 * x, 1.1 * y, delta);
-   auto segment = new TGeoCompositeShape("segment", new TGeoSubtraction(tube, cut, nullptr, rotation));
+   TGeoBBox cut(1.1 * x, 1.1 * y, delta);
+   TGeoCompositeShape segment("segment", new TGeoSubtraction(&tube, &cut, nullptr, rotation));
    auto position = new TGeoCombiTrans("position", 0., 0., delta - z, rotation);
-   position->RegisterYourself();
-   TGeoCompositeShape shape("shape", new TGeoUnion(trd, segment, nullptr, position));
+   TGeoCompositeShape shape("shape", new TGeoUnion(&trd, &segment, nullptr, position));
 
    std::vector<double> mesh(3 * shape.GetNmeshVertices());
    shape.SetPoints(mesh.data());
-   std::vector<double> vertices(3 * tube->GetNmeshVertices());
-   tube->SetPoints(vertices.data());
+   std::vector<double> vertices(3 * tube.GetNmeshVertices());
+   tube.SetPoints(vertices.data());
 
    int onEdge = 0;
    for (std::size_t i = 0; i < vertices.size(); i += 3) {
