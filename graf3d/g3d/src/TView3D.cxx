@@ -650,7 +650,6 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
 
    // All coordinates transformation are from absolute to relative
    if (!gPad->IsEditable()) return;
-   gPad->AbsCoordinates(kTRUE);
 
    switch (event) {
 
@@ -670,8 +669,8 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
       ymin   = gPad->GetY1();
       xrange = gPad->GetX2() - xmin;
       yrange = gPad->GetY2() - ymin;
-      x      = gPad->PixeltoX(px);
-      y      = gPad->PixeltoY(py);
+      x      = gPad->AbsPixeltoX(px);
+      y      = gPad->AbsPixeltoY(py);
       system = GetSystem();
       framewasdrawn = 0;
       if (system == kCARTESIAN || system == kPOLAR || system == 11 || IsPerspective()) {
@@ -697,8 +696,8 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
       fChanged = kTRUE;
       if (framewasdrawn && !opaque) fOutline->Paint();
       framewasdrawn = 1;
-      x = gPad->PixeltoX(px);
-      y = gPad->PixeltoY(py);
+      x = gPad->AbsPixeltoX(px);
+      y = gPad->AbsPixeltoY(py);
       if (system == kCARTESIAN || system == kPOLAR || system == 11 || IsPerspective()) {
          longitude2 = 180*(x-xmin)/xrange;
          latitude2  =  90*(y-ymin)/yrange;
@@ -765,9 +764,6 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
          pp->SetAttLine({-1, -1, -1});
       break;
    }
-
-   // set back to default transformation mode
-   gPad->AbsCoordinates(kFALSE);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1541,9 +1537,6 @@ void TView3D::AdjustPad(TVirtualPad *pad)
    TVirtualPad *thisPad = pad;
    if (!thisPad) thisPad = gPad;
    if (thisPad) {
-#ifdef R__HAS_COCOA
-      thisPad->AbsCoordinates(kFALSE);
-#endif
       thisPad->Modified();
       thisPad->Update();
    }
