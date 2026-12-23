@@ -72,6 +72,8 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 
 ## Math
 
+* In Minuit2, HESSE no longer turns a minimum that did not converge into a valid one. `MnHesse` on a `FunctionMinimum`, and with it `Minuit2Minimizer::Hesse()`, used to reset the status, so MINOS and contours could run on a point that is not a minimum. This is visible for fits that end above the maximum EDM: MINOS and contours after HESSE are now refused. For example, `fitTo(..., Minos(true))` in RooFit then returns no MINOS errors. Run MIGRAD again to get a valid minimum.
+
 ## RooFit
 
 ### Removal of the legacy evaluation backend

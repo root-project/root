@@ -78,7 +78,9 @@ void MnHesse::operator()(const FCNBase &fcn, FunctionMinimum &min, unsigned int 
    // do not reset function calls and keep updating them
    MnFcn mfcn{fcn, min.UserState().Trafo(), min.NFcn()};
    MinimumState st = (*this)(mfcn, min.State(), min.UserState().Trafo(), maxcalls);
-   min.Add(st);
+   // HESSE computes the errors at the current point, it does not improve the minimum. So a minimum that did not
+   // converge keeps its status. The goal for the EDM is not known here, so the new EDM cannot be judged.
+   min.AddKeepingStatus(st);
 }
 
 MinimumState MnHesse::operator()(const MnFcn &mfcn, const MinimumState &st, const MnUserTransformation &trafo,

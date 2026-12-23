@@ -70,6 +70,13 @@ public:
       fPtr->fReachedCallLimit = status == MnReachedCallLimit;
    }
 
+   /// add a state that does not decide whether the minimization converged, and keep the status that the
+   /// minimizer has set (for example add the result of Hesse, called by the user after Migrad)
+   void AddKeepingStatus(const MinimumState &state)
+   {
+      Add(state, fPtr->fReachedCallLimit ? MnReachedCallLimit : fPtr->fAboveMaxEdm ? MnAboveMaxEdm : MnValid);
+   }
+
    const MinimumSeed &Seed() const { return fPtr->fSeed; }
    const std::vector<MinimumState> &States() const { return fPtr->fStates; }
 

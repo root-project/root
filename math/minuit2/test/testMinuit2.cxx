@@ -326,6 +326,85 @@ TEST(Minuit2, NoG2CallsWhenFCHasNoG2)
       << "The G2() method was called, even though we claim to not implement it!";
 }
 
+// HESSE computes the errors at the current point. It must not turn a minimum that did not converge into a valid
+// one. If HESSE itself fails, a later HESSE can still succeed.
+TEST(Minuit2, HesseKeepsStatusOfMinimum)
+{
+   using namespace ROOT::Minuit2;
+
+   struct Rosenbrock final : FCNBase {
+      mutable int fNCalls = 0;
+      int fNaNCall = 0; // number of the call that returns NaN, 0 for none
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         if (++fNCalls == fNaNCall)
+            return std::numeric_limits<double>::quiet_NaN();
+         const double a = p[1] - p[0] * p[0];
+         const double b = 1. - p[0];
+         return 100. * a * a + b * b;
+      }
+   } fcn;
+
+   MnUserParameterState state;
+   state.Add("x", -1.2, 0.1);
+   state.Add("y", 1., 0.1);
+
+   // MIGRAD stops at the call limit, far from the minimum.
+   FunctionMinimum limited = MnMigrad(fcn, state)(30);
+   ASSERT_TRUE(limited.HasReachedCallLimit());
+   ASSERT_FALSE(limited.IsValid());
+   const auto nStates = limited.States().size();
+   MnHesse{}(fcn, limited);
+   EXPECT_EQ(limited.States().size(), nStates + 1);
+   EXPECT_TRUE(limited.HasReachedCallLimit());
+   EXPECT_FALSE(limited.IsValid());
+   MnHesse{}(fcn, limited);
+   EXPECT_TRUE(limited.HasReachedCallLimit());
+   EXPECT_FALSE(limited.IsValid());
+
+   // A valid minimum stays valid.
+   FunctionMinimum converged = MnMigrad(fcn, state)();
+   ASSERT_TRUE(converged.IsValid());
+   MnHesse{}(fcn, converged);
+   EXPECT_TRUE(converged.IsValid());
+   EXPECT_FALSE(converged.HasReachedCallLimit());
+
+   // The same states, marked as above the maximum EDM.
+   FunctionMinimum aboveMaxEdm(converged.Seed(), converged.States(), converged.Up(), FunctionMinimum::MnAboveMaxEdm);
+   ASSERT_FALSE(aboveMaxEdm.IsValid());
+   fcn.fNCalls = 0;
+   MnHesse{}(fcn, aboveMaxEdm);
+   const int nCallsOfHesse = fcn.fNCalls;
+   EXPECT_TRUE(aboveMaxEdm.IsAboveMaxEdm());
+   EXPECT_FALSE(aboveMaxEdm.IsValid());
+
+   // HESSE runs out of calls on a converged minimum: the limit counts the calls of MIGRAD too. The minimum is invalid
+   // through its last state, and valid again after a HESSE with enough calls.
+   FunctionMinimum retried = MnMigrad(fcn, state)();
+   MnHesse{}(fcn, retried, retried.NFcn() + 3);
+   EXPECT_TRUE(retried.Error().HasReachedCallLimit());
+   EXPECT_FALSE(retried.HasReachedCallLimit());
+   EXPECT_FALSE(retried.IsValid());
+   MnHesse{}(fcn, retried, 100000);
+   EXPECT_TRUE(retried.HasAccurateCovar());
+   EXPECT_TRUE(retried.IsValid());
+
+   // The same if HESSE gets an EDM of NaN, here because its last function call returns NaN. A minimum above the
+   // maximum EDM stays so through both calls.
+   for (auto status : {FunctionMinimum::MnValid, FunctionMinimum::MnAboveMaxEdm}) {
+      FunctionMinimum min(converged.Seed(), converged.States(), converged.Up(), status);
+      Rosenbrock nanAtLastCall;
+      nanAtLastCall.fNaNCall = nCallsOfHesse;
+      MnHesse{}(nanAtLastCall, min);
+      EXPECT_TRUE(std::isnan(min.Edm()));
+      EXPECT_FALSE(min.IsValid());
+      MnHesse{}(fcn, min);
+      EXPECT_TRUE(min.HasAccurateCovar());
+      EXPECT_EQ(min.IsValid(), status == FunctionMinimum::MnValid);
+   }
+}
+
 // Least-squares fit of a simplified, piecewise binding-kinetics model with an
 // optional analytical Hessian. The model gradient and Hessian are exact. The
 // two rate parameters (ka, kd) have a physical lower limit of zero and are
