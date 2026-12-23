@@ -1086,6 +1086,71 @@ TEST(Minuit2, HessianStepWithFixedLimitedParameter)
    }
 }
 
+// With all parameters fixed, HESSE has nothing to compute. It used to read
+// from an empty matrix. The result is an empty covariance that counts as
+// accurate, so that the callers do not take it for a failed HESSE.
+TEST(Minuit2, HessianWithoutFreeParameters)
+{
+   using namespace ROOT::Minuit2;
+
+   struct NumericFCN : QuadraticFCNBase {
+      bool HasGradient() const override { return false; }
+   } numeric;
+   struct AnalyticFCN : QuadraticFCNBase {
+      bool HasHessian() const override { return true; }
+      std::vector<double> Hessian(const std::vector<double> &) const override { return {2, 2, 20, 4, 8, 200}; }
+   } analytic;
+
+   MnUserParameterState state;
+   for (auto name : {"x", "y", "z"}) {
+      state.Add(name, 1., 0.1);
+      state.Fix(name);
+   }
+
+   for (const FCNBase *fcn : {static_cast<const FCNBase *>(&numeric), static_cast<const FCNBase *>(&analytic)}) {
+      const auto result = MnHesse{}(*fcn, state);
+      EXPECT_TRUE(result.IsValid());
+      EXPECT_EQ(result.CovarianceStatus(), 3);
+      EXPECT_EQ(result.Covariance().Nrow(), 0u);
+      EXPECT_EQ(result.Edm(), 0.);
+      EXPECT_DOUBLE_EQ(result.Fval(), 125.);
+      EXPECT_EQ(result.Params(), state.Params());
+
+      // at strategy 2 the seed of the minimization runs HESSE as well
+      for (unsigned int strategy : {1u, 2u}) {
+         FunctionMinimum min = MnMigrad(*fcn, state, MnStrategy(strategy))();
+         ASSERT_TRUE(min.IsValid());
+         MnHesse{strategy}(*fcn, min);
+         EXPECT_TRUE(min.IsValid());
+         EXPECT_TRUE(min.HasAccurateCovar());
+         EXPECT_EQ(min.Edm(), 0.);
+         EXPECT_DOUBLE_EQ(min.Fval(), 125.);
+         EXPECT_EQ(min.UserState().Params(), state.Params());
+      }
+   }
+
+   // what the callers of Minuit2Minimizer::Hesse read, without and with a minimization before it
+   ROOT::Math::Functor func([&](const double *p) { return numeric({p[0], p[1], p[2]}); }, 3);
+   for (bool minimize : {false, true}) {
+      for (int strategy : {1, 2}) {
+         Minuit2Minimizer minimizer;
+         minimizer.SetFunction(func);
+         minimizer.SetStrategy(strategy);
+         for (unsigned int i = 0; i < 3; i++)
+            minimizer.SetFixedVariable(i, state.Name(i), 1.);
+         if (minimize) {
+            EXPECT_TRUE(minimizer.Minimize());
+         }
+         const int status = minimizer.Status();
+         EXPECT_TRUE(minimizer.Hesse());
+         EXPECT_EQ(minimizer.Status(), status);
+         EXPECT_EQ(minimizer.CovMatrixStatus(), 3);
+         double hessian[9];
+         EXPECT_TRUE(minimizer.GetHessianMatrix(hessian));
+      }
+   }
+}
+
 // With parameter "a" fixed, Minuit's internal parameter indices no longer
 // coincide with the external ones that the FCN advertises the vanishing
 // second derivative in. If MnHesse did not translate the indices via
