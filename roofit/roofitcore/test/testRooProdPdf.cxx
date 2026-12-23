@@ -11,6 +11,7 @@
 #include <RooGenericPdf.h>
 #include <RooProdPdf.h>
 #include <RooRealVar.h>
+#include <RooUniform.h>
 #include <RooWorkspace.h>
 #include <RooHelpers.h>
 #include <RooMinimizer.h>
@@ -367,6 +368,27 @@ INSTANTIATE_TEST_SUITE_P(RooProdPdf, ManyFactorsGradientTest,
                          });
 #endif
 
+TEST(RooProdPdf, ChangeProductNormRange)
+{
+   RooWorkspace ws;
+   ws.factory("PROD::flat(Uniform({x[0,4]}), Uniform({y[0,4]}))");
+   auto &pdf = *ws.pdf("flat");
+   RooArgSet obs{*ws.var("x"), *ws.var("y")};
+   for (auto *var : {ws.var("x"), ws.var("y")}) {
+      var->setRange("low", 0., 1.);
+      var->setRange("high", 2., 4.);
+      var->setVal(0.5);
+   }
+
+   EXPECT_DOUBLE_EQ(pdf.getVal(obs), 1. / 16.);
+   pdf.setNormRange("low,high");
+   EXPECT_DOUBLE_EQ(pdf.getVal(obs), 1. / 5.);
+   RooArgSet otherObs{obs};
+   EXPECT_DOUBLE_EQ(pdf.getVal(otherObs), 1. / 5.);
+   pdf.setNormRange(nullptr);
+   EXPECT_DOUBLE_EQ(pdf.getVal(obs), 1. / 16.);
+}
+
 TEST(RooProdPdf, MultiRangeProductNormalization)
 {
    RooWorkspace ws;
@@ -605,4 +627,21 @@ TEST(RooProdPdf, RangedFitWrappingRooAddPdf)
    // change the fitted yield.
    EXPECT_NEAR(yieldProd, yieldAdd, 1e-3 * yieldAdd);
    EXPECT_NEAR(yieldProdConstr, yieldAdd, 1e-3 * yieldAdd);
+}
+
+TEST(RooProdPdf, SelectionAfterFactorRemoval)
+{
+   using namespace RooFit;
+   RooRealVar x("x", "", .1, 0., 1.), y("y", "", .3, 0., 1.), z("z", "", .7, 0., 1.);
+   RooUniform u("u", "", x), v("v", "", y), w("w", "", z);
+   y.setRange("A", 0., .5);
+   y.setRange("B", .5, 1.);
+   z.setRange("A", 0., .6);
+   z.setRange("B", .6, 1.);
+   RooProdPdf plain("plain", "", {w}, Conditional(u, y, true));
+   RooProdPdf selected("selected", "", {v}, Conditional(w, y, true), Conditional(u, y, true));
+   plain.removePdfs(RooArgSet{u});
+   selected.removePdfs(RooArgSet{v, u});
+   EXPECT_FALSE(plain.dependsOnValue(y));
+   EXPECT_TRUE(selected.dependsOnValue(y));
 }

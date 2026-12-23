@@ -307,6 +307,11 @@ void RooProdPdf::initializeFromCmdArgList(const RooArgSet& fullPdfSet, const Roo
 
         _pdfNSetList.emplace_back(std::make_unique<RooArgSet>(0 == argType ? "nset" : "cset"));
         normSet->snapshot(*_pdfNSetList.back());
+        // Each declaration owns one server reference, independent of
+        // whether another (removable) factor also supplies this column.
+        if (argType != 0)
+           for (auto *axis : *normSet)
+              addServer(*axis);
 
         if (thePdf->canBeExtended()) {
           _extendedIndex = _pdfList.index(thePdf) ;
@@ -340,6 +345,25 @@ RooProdPdf::~RooProdPdf()
 {
 }
 
+void RooProdPdf::invalidateProductCache()
+{
+   // Neither range is in the cache key. Keep scenario codes held by live
+   // integrals, but force their values to be recomputed.
+   _cacheMgr.sterilize();
+   setValueDirty();
+   // RooRealIntegral tracks the integrand's parameters directly, not the
+   // integrand's value. A range change does not change any parameter.
+   for (auto *client : clients())
+      if (auto *integral = dynamic_cast<RooRealIntegral *>(client))
+         integral->setValueDirty();
+}
+
+void RooProdPdf::setNormRange(const char *rangeName)
+{
+   if (_normRange != (rangeName ? rangeName : ""))
+      invalidateProductCache();
+   RooAbsPdf::setNormRange(rangeName);
+}
 
 RooProdPdf::CacheElem* RooProdPdf::getCacheElem(RooArgSet const* nset) const {
   int code ;
@@ -1666,6 +1690,11 @@ void RooProdPdf::removePdfs(RooAbsCollection const& pdfs)
   // Actually remove the PDFs and associated nsets
   for(size_t i=0;i < _pdfList.size(); i++) {
      if(pdfs.contains(_pdfList[i])) {
+        auto const &set = *_pdfNSetList[i];
+        if (std::strcmp(set.GetName(), "cset") == 0)
+           for (auto *axis : set)
+              if (auto *server = findServer(*axis))
+                 removeServer(*server);
         _pdfList.remove(_pdfList[i]);
         _pdfNSetList.erase(_pdfNSetList.begin()+i);
         i--;
@@ -1680,7 +1709,7 @@ void RooProdPdf::removePdfs(RooAbsCollection const& pdfs)
   }
 
   // Reset cache
-  _cacheMgr.reset() ;
+  invalidateProductCache();
 }
 
 
@@ -1823,7 +1852,11 @@ void RooProdPdf::selectNormalizationRange(const char* rangeName, bool force)
 
 void RooProdPdf::fixRefRange(const char* rangeName)
 {
-  _refRangeName = const_cast<TNamed*>(RooNameReg::ptr(rangeName));
+   auto *ref = const_cast<TNamed *>(RooNameReg::ptr(rangeName));
+   if (_refRangeName != ref) {
+      _refRangeName = ref;
+      invalidateProductCache();
+   }
 }
 
 

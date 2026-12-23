@@ -242,7 +242,7 @@ public:
   double extendedTerm(double sumEntries, RooArgSet const* nset, double sumEntriesW2=0.0, bool doOffset=false) const;
   double extendedTerm(RooAbsData const& data, bool weightSquared, bool doOffset=false) const;
 
-  void setNormRange(const char* rangeName) ;
+  virtual void setNormRange(const char *rangeName);
   const char* normRange() const {
     return _normRange.Length()>0 ? _normRange.Data() : nullptr ;
   }

@@ -87,6 +87,7 @@ public:
 
   void printMetaArgs(std::ostream& os) const override ;
 
+  void setNormRange(const char *rangeName) override;
   void selectNormalizationRange(const char* rangeName=nullptr, bool force=false) override ;
   void fixRefRange(const char* rangeName) ;
 
@@ -171,6 +172,7 @@ private:
 
   std::unique_ptr<CacheElem> createCacheElem(const RooArgSet* nset, const RooArgSet* iset, const char* isetRangeName=nullptr) const;
 
+  void invalidateProductCache();
   mutable RooObjCacheManager _cacheMgr ; ///<! The cache manager
 
   CacheElem* getCacheElem(RooArgSet const* nset) const ;
