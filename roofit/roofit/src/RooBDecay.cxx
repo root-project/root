@@ -142,13 +142,13 @@ Int_t RooBDecay::getCoefAnalyticalIntegral(Int_t coef, RooArgSet &allVars, RooAr
                                            const char *rangeName) const
 {
    const auto *proxy = coefficientProxy(coef);
-   return proxy ? proxy->arg().getAnalyticalIntegral(allVars, analVars, rangeName) : 0;
+   return proxy ? proxy->arg().getAnalyticalIntegralWN(allVars, analVars, nullptr, rangeName) : 0;
 }
 
 double RooBDecay::coefAnalyticalIntegral(Int_t coef, Int_t code, const char *rangeName) const
 {
    const auto *proxy = coefficientProxy(coef);
-   return proxy ? proxy->arg().analyticalIntegral(code, rangeName) : 0.;
+   return proxy ? proxy->arg().analyticalIntegralWN(code, nullptr, rangeName) : 0.;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
