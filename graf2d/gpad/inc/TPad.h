@@ -135,7 +135,7 @@ protected:
    void          ExecuteEvent(Int_t event, Int_t px, Int_t py) override;
    virtual void  HideToolTip(Int_t event);
    void          PaintBorder(Color_t color, Bool_t tops);
-   void          PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) override;
+   void          R__DEPRECATED(7,00, "No longer used") PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) override;
    void          PaintDate();
    void          PaintOperations(Bool_t withXor = kFALSE);
    void          SavePrimitive(std::ostream &out, Option_t *option = "") override;
@@ -180,7 +180,7 @@ public:
         Double_t ylow, Double_t xup, Double_t yup,
         Color_t color=-1, Short_t bordersize=-1, Short_t bordermode=-2);
    ~TPad() override;
-   void              AbsCoordinates(Bool_t set) override { fAbsCoord = set; }
+   void              R__DEPRECATED(7,00, "Use direcly AbsPixeltoX/Y instead") AbsCoordinates(Bool_t set) override { fAbsCoord = set; }
    Double_t          AbsPixeltoX(Double_t px) override { return fAbsPixeltoXk + px*fPixeltoX; }
    Double_t          AbsPixeltoY(Double_t py) override { return fAbsPixeltoYk + py*fPixeltoY; }
    void              AbsPixeltoXY(Double_t xpixel, Double_t ypixel, Double_t &x, Double_t &y) override;
@@ -372,10 +372,10 @@ public:
                            Double_t yup, Color_t color=35,
                            Short_t bordersize=5, Short_t bordermode=-1) override;
    void              SetPad(Double_t xlow, Double_t ylow, Double_t xup, Double_t yup) override;
-   void              SetAttFillPS(Color_t color, Style_t style) override;
-   void              SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) override;
-   void              SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) override;
-   void              SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttFillPS(Color_t color, Style_t style) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) override;
    static  void      SetMaxPickDistance(Int_t maxPick=5);
    void              SetName(const char *name) override { fName = name; } // *MENU*
    void              SetSelected(TObject *obj) override;

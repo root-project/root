@@ -94,7 +94,7 @@ public:
                Double_t ylow, Double_t xup, Double_t yup,
                Color_t color=19, Short_t bordersize=4, Short_t bordermode=1);
    virtual ~TVirtualPad();
-   virtual void     AbsCoordinates(Bool_t set) = 0;
+   virtual void     R__DEPRECATED(7,00, "Use direcly AbsPixeltoX/Y instead") AbsCoordinates(Bool_t set) = 0;
    virtual Double_t AbsPixeltoX(Double_t px) = 0;
    virtual Double_t AbsPixeltoY(Double_t py) = 0;
    virtual void     AbsPixeltoXY(Double_t xpixel, Double_t ypixel, Double_t &x, Double_t &y) = 0;
@@ -196,7 +196,7 @@ public:
    virtual Double_t PadtoY(Double_t y) const = 0;
            void     Paint(Option_t *option="") override = 0;
    virtual void     PaintBorder(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize, Option_t *option="") = 0;
-   virtual void     PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) = 0;
+   virtual void     R__DEPRECATED(7,00, "No longer used") PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) = 0;
    virtual void     PaintBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Option_t *option="") = 0;
    virtual void     PaintFillArea(Int_t n, Float_t *x, Float_t *y, Option_t *option="") = 0;
    virtual void     PaintFillArea(Int_t n, Double_t *x, Double_t *y, Option_t *option="") = 0;
@@ -257,10 +257,10 @@ public:
                            Double_t yup, Color_t color=35,
                            Short_t bordersize=5, Short_t bordermode=-1) = 0;
    virtual void     SetPad(Double_t xlow, Double_t ylow, Double_t xup, Double_t yup) = 0;
-   virtual void     SetAttFillPS(Color_t color, Style_t style) = 0;
-   virtual void     SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) = 0;
-   virtual void     SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) = 0;
-   virtual void     SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) = 0;
+   virtual void     R__DEPRECATED(7,00, "No longer used") SetAttFillPS(Color_t color, Style_t style) = 0;
+   virtual void     R__DEPRECATED(7,00, "No longer used") SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) = 0;
+   virtual void     R__DEPRECATED(7,00, "No longer used") SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) = 0;
+   virtual void     R__DEPRECATED(7,00, "No longer used") SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) = 0;
    virtual void     SetName(const char *name) = 0;
    virtual void     SetSelected(TObject *obj) = 0;
    virtual void     SetTicks(Int_t valuex = 1, Int_t valuey = 1) = 0;
