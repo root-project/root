@@ -630,6 +630,39 @@ void TView3D::ExecuteEvent(Int_t event, Int_t px, Int_t py)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// helper class to store intermediate values for interactivity
+
+class TView3DInteractive : public TVirtualPad::TInteractive {
+   public:
+      Double_t xrange = 0, yrange = 0, xmin = 0, ymin = 0;
+      Double_t newlatitude = 0, newlongitude = 0, oldlatitude = 0, oldlongitude = 0;
+      Double_t longitude1 = 0, latitude1 = 0;
+      Int_t framewasdrawn = 0;
+      Bool_t use_perspective = 0;
+      TView3DInteractive(TVirtualPad &parent, Int_t system = 0, Bool_t persp = kFALSE)
+      {
+         use_perspective = system == kCARTESIAN || system == kPOLAR || system == 11 || persp;
+         xmin   = parent.GetX1();
+         ymin   = parent.GetY1();
+         xrange = parent.GetX2() - xmin;
+         yrange = parent.GetY2() - ymin;
+
+         newlongitude = oldlongitude = -90 - parent.GetPhi();
+         newlatitude  = oldlatitude  =  90 - parent.GetTheta();
+      }
+
+      Double_t CalcLatitude(Double_t x, Double_t y)
+      {
+         return use_perspective ? 90 * (y - ymin) / yrange : 90 * (x - xmin) / xrange;
+      }
+
+      Double_t CalcLongtitude(Double_t x, Double_t y)
+      {
+         return use_perspective ? 180 * (x - xmin) / xrange : 180 * (y - ymin) / yrange;
+      }
+};
+
+////////////////////////////////////////////////////////////////////////////////
 /// Execute action corresponding to one event.
 ///
 /// This member function is called when a object is clicked with the locator
@@ -640,16 +673,14 @@ void TView3D::ExecuteEvent(Int_t event, Int_t px, Int_t py)
 
 void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
 {
-   static Int_t system, framewasdrawn;
-   static Double_t xrange, yrange, xmin, ymin, longitude1, latitude1, longitude2, latitude2;
-   static Double_t newlatitude, newlongitude, oldlatitude, oldlongitude;
-   Double_t dlatitude, dlongitude, x, y;
-   Int_t irep = 0;
-   Double_t psideg;
-   Bool_t opaque  = gPad->OpaqueMoving();
+   if (!gPad) return;
 
-   // All coordinates transformation are from absolute to relative
-   if (!gPad->IsEditable()) return;
+   auto &parent = *gPad;
+   if (!parent.IsEditable()) return;
+
+   Bool_t opaque  = parent.OpaqueMoving();
+
+   auto inter = parent.GetInteractive<TView3DInteractive>(this);
 
    switch (event) {
 
@@ -659,79 +690,69 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
       break;
 
    case kMouseMotion:
-      gPad->SetCursor(kRotate);
+      parent.SetCursor(kRotate);
       break;
 
-   case kButton1Down:
+   case kButton1Down: {
+      inter = parent.MakeInteractive<TView3DInteractive>(this, parent, GetSystem(), IsPerspective());
 
-      // remember position of the cube
-      xmin   = gPad->GetX1();
-      ymin   = gPad->GetY1();
-      xrange = gPad->GetX2() - xmin;
-      yrange = gPad->GetY2() - ymin;
-      x      = gPad->AbsPixeltoX(px);
-      y      = gPad->AbsPixeltoY(py);
-      system = GetSystem();
-      framewasdrawn = 0;
-      if (system == kCARTESIAN || system == kPOLAR || system == 11 || IsPerspective()) {
-         longitude1 = 180*(x-xmin)/xrange;
-         latitude1  =  90*(y-ymin)/yrange;
-      } else {
-         latitude1  =  90*(x-xmin)/xrange;
-         longitude1 = 180*(y-ymin)/yrange;
-      }
-      newlongitude = oldlongitude = -90 - gPad->GetPhi();
-      newlatitude  = oldlatitude  =  90 - gPad->GetTheta();
-      psideg       = GetPsi();
+      Double_t x      = parent.AbsPixeltoX(px);
+      Double_t y      = parent.AbsPixeltoY(py);
+      inter->longitude1 = inter->CalcLongtitude(x, y);
+      inter->latitude1  =  inter->CalcLatitude(x, y);
 
       // if outline isn't set, make it look like a cube
       if(!fOutline)
          SetOutlineToCube();
       break;
+   }
 
    case kButton1Motion:
    {
       // draw the surrounding frame for the current mouse position
-      // first: Erase old frame
+      if (!inter)
+         break;
+
       fChanged = kTRUE;
-      if (framewasdrawn && !opaque) fOutline->Paint();
-      framewasdrawn = 1;
-      x = gPad->AbsPixeltoX(px);
-      y = gPad->AbsPixeltoY(py);
-      if (system == kCARTESIAN || system == kPOLAR || system == 11 || IsPerspective()) {
-         longitude2 = 180*(x-xmin)/xrange;
-         latitude2  =  90*(y-ymin)/yrange;
-      } else {
-         latitude2  =  90*(x-xmin)/xrange;
-         longitude2 = 180*(y-ymin)/yrange;
-      }
-      dlongitude   = longitude2   - longitude1;
-      dlatitude    = latitude2    - latitude1;
-      newlatitude  = oldlatitude  + dlatitude;
-      newlongitude = oldlongitude - dlongitude;
-      psideg       = GetPsi();
-      ResetView(newlongitude, newlatitude, psideg, irep);
+      // first: Erase old frame
+      if (inter->framewasdrawn && !opaque)
+         fOutline->Paint();
+      inter->framewasdrawn = 1;
+      Double_t x = parent.AbsPixeltoX(px);
+      Double_t y = parent.AbsPixeltoY(py);
+      Double_t longitude2 = inter->CalcLongtitude(x, y);
+      Double_t latitude2 = inter->CalcLatitude(x, y);
+      Double_t dlongitude   = longitude2   - inter->longitude1;
+      Double_t dlatitude    = latitude2    - inter->latitude1;
+      inter->newlatitude  = inter->oldlatitude  + dlatitude;
+      inter->newlongitude = inter->oldlongitude - dlongitude;
+      Double_t psideg       = GetPsi();
+      Int_t irep = 0;
+
+      ResetView(inter->newlongitude, inter->newlatitude, psideg, irep);
       if (!opaque) {
          fOutline->Paint();
       } else {
          psideg = GetPsi();
-         SetView(newlongitude, newlatitude, psideg, irep);
-         gPad->SetPhi(-90-newlongitude);
-         gPad->SetTheta(90-newlatitude);
-         gPad->Modified(kTRUE);
+         SetView(inter->newlongitude, inter->newlatitude, psideg, irep);
+         parent.SetPhi(-90 - inter->newlongitude);
+         parent.SetTheta(90 - inter->newlatitude);
+         parent.Modified(kTRUE);
       }
 
       break;
    }
-   case kButton1Up:
+   case kButton1Up: {
+      Int_t irep = 0;
+      Double_t psideg = GetPsi();
+
       if (gROOT->IsEscaped()) {
          gROOT->SetEscape(kFALSE);
-         if (opaque) {
-            psideg = GetPsi();
-            SetView(oldlongitude, oldlatitude, psideg, irep);
-            gPad->SetPhi(-90-oldlongitude);
-            gPad->SetTheta(90-oldlatitude);
-            gPad->Modified(kTRUE);
+         if (inter && opaque) {
+            SetView(inter->oldlongitude, inter->oldlatitude, psideg, irep);
+            parent.SetPhi(-90 - inter->oldlongitude);
+            parent.SetTheta(90 - inter->oldlatitude);
+            parent.Modified(kTRUE);
          }
          break;
       }
@@ -743,26 +764,25 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
       //
       // This is a TEMPORARY fix - will be removed when proper multiple viewers
       // on pad problems are resolved.
-      if (gPad) {
-         TVirtualViewer3D *viewer = gPad->GetViewer3D();
-         if (viewer && !strcmp(viewer->IsA()->GetName(),"TView3Der3DPad")) {
-            gPad->ReleaseViewer3D();
-            delete viewer;
-         }
+      TVirtualViewer3D *viewer = parent.GetViewer3D();
+      if (viewer && !strcmp(viewer->IsA()->GetName(),"TView3Der3DPad")) {
+         parent.ReleaseViewer3D();
+         delete viewer;
       }
       // End fix
 
       // Recompute new view matrix and redraw
-      psideg = GetPsi();
-      SetView(newlongitude, newlatitude, psideg, irep);
-      gPad->SetPhi(-90-newlongitude);
-      gPad->SetTheta(90-newlatitude);
-      gPad->Modified(kTRUE);
+      if (inter) {
+         SetView(inter->newlongitude, inter->newlatitude, psideg, irep);
+         parent.SetPhi(-90 - inter->newlongitude);
+         parent.SetTheta(90 - inter->newlatitude);
+      }
+      parent.Modified(kTRUE);
 
-      // reset line color, style and width
-      if (auto pp = gPad->GetPainter())
-         pp->SetAttLine({-1, -1, -1});
+      parent.FreeInteractive(this);
+
       break;
+   }
    }
 }
 
@@ -1729,9 +1749,8 @@ void TView3D::MoveFocus(Double_t *cov, Double_t dx, Double_t dy, Double_t dz, In
 ///  - 'a' increase scale factor (clip cube borders)
 ///  - 's' decrease scale factor (clip cube borders)
 
-void TView3D::MoveViewCommand(Char_t option, Int_t count)
+void TView3D::MoveViewCommand(Char_t option, Int_t)
 {
-   if (count <= 0) count = 1;
    switch (option) {
       case '+':
          ZoomView();
