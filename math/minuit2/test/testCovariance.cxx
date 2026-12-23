@@ -1,4 +1,4 @@
-// test of covariance matrix transformnation from internal to external representation and viceversa
+// test of covariance matrix transformation from internal to external representation and viceversa
 
 #include "Minuit2/MnUserCovariance.h"
 #include "Minuit2/MnUserParameters.h"
@@ -7,7 +7,8 @@
 #include "Minuit2/MnPrint.h"
 #include "Minuit2/MnMatrix.h"
 
-#include <cassert>
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <iostream>
 
@@ -57,20 +58,22 @@ int testCovariance(std::string boundType)
    MnUserCovariance intCov = st.IntCovariance();
    print.Info("Internal covariance:", intCov);
 
-   MnAlgebraicVector params(nrow);
-   for (unsigned int i = 0; i < nrow; i++)
-      params(i) = upar.Params()[i];
-
+   // Int2extCovariance takes internal coordinates. The state stores the
+   // inverse Hessian, i.e. half the covariance for an error definition of 1.
+   MnAlgebraicVector params(st.IntParameters());
    MnAlgebraicSymMatrix covmat(nrow);
    for (unsigned int i = 0; i < nrow; i++)
       for (unsigned int j = i; j < nrow; j++)
-         covmat(i, j) = intCov(i, j);
+         covmat(i, j) = 2. * intCov(i, j);
 
    MnUserCovariance extCov = trafo.Int2extCovariance(params, covmat);
-   // check result
-   for (unsigned int i = 0; i < nrow; i++)
-      for (unsigned int j = i; j < nrow; j++)
-         iret = iret | (std::fabs((cov(i, j) - extCov(i, j)) / cov(i, j)) <= eps);
+   for (unsigned int i = 0; i < nrow; i++) {
+      for (unsigned int j = i; j < nrow; j++) {
+         const double tolerance = 16. * eps * std::max(1., std::abs(cov(i, j)));
+         if (!(std::abs(cov(i, j) - extCov(i, j)) <= tolerance))
+            iret = 1;
+      }
+   }
 
    if (iret != 0)
       std::cerr << "testCovariance " << boundType << " bound :\t FAILED " << std::endl;
