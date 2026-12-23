@@ -699,7 +699,7 @@ void TPadPainter::DrawSegments(Int_t n, Double_t *x, Double_t *y)
    }
 
    std::vector<TPoint> xy(n*2);
-   Int_t cnt = 0;
+   std::size_t cnt = 0;
    for (Int_t i = 0; i < n*2; ++i) {
       if ((i % 2 == 0) && (x[i] == x[i+1]) && (y[i] == y[i+1])) {
          // exclude empty segment
@@ -711,6 +711,8 @@ void TPadPainter::DrawSegments(Int_t n, Double_t *x, Double_t *y)
       xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->YtoPixel(y[i]) : gPad->YtoAbsPixel(y[i]));
       cnt++;
    }
+
+   xy.resize(cnt);
 
    if (cnt > 1)
       fDrawable->DrawLinesSegments(xy);
@@ -730,7 +732,7 @@ void TPadPainter::DrawSegmentsNDC(Int_t n, Double_t *u, Double_t *v)
    }
 
    std::vector<TPoint> xy(n*2);
-   Int_t cnt = 0;
+   std::size_t cnt = 0;
    for (Int_t i = 0; i < n*2; ++i) {
       if ((i % 2 == 0) && (u[i] == u[i+1]) && (v[i] == v[i+1])) {
          // exclude empty segment
@@ -742,6 +744,7 @@ void TPadPainter::DrawSegmentsNDC(Int_t n, Double_t *u, Double_t *v)
       xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->VtoPixel(v[i]) : gPad->VtoAbsPixel(v[i]));
       cnt++;
    }
+   xy.resize(cnt);
 
    if (cnt > 1)
       fDrawable->DrawLinesSegments(xy);
