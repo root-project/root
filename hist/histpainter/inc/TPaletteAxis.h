@@ -30,7 +30,7 @@ class TPaletteAxis : public TPave {
 protected:
    TGaxis       fAxis;          ///<  Palette axis
    TH1         *fH;             ///<! Pointer to parent histogram
-   Int_t        fLog;           ///< Log option: 0 use Logz, 1 is linear, 2 is log
+   Int_t fLog = 0;              ///< Log option: 0 use Logz, 1 is linear, 2 is log
 
 public:
    // TPaletteAxis status bits

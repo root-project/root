@@ -203,6 +203,7 @@ void TPaletteAxis::Copy(TObject &obj) const
 {
    TPave::Copy(obj);
    ((TPaletteAxis&)obj).fH    = fH;
+   ((TPaletteAxis &)obj).fLog = fLog;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
