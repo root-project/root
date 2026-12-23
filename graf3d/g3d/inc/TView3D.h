@@ -55,8 +55,8 @@ protected:
    Bool_t          fAutoRange;        //Set to TRUE if range computed automatically
    Bool_t          fChanged;          ///<! Set to TRUE after ExecuteRotateView
 
-   TView3D(const TView3D&); // Not implemented
-   TView3D& operator=(const TView3D&); // Not implemented
+   TView3D(const TView3D&) = delete;
+   TView3D& operator=(const TView3D&) = delete;
 
    void            ResetView(Double_t longitude, Double_t latitude, Double_t psi, Int_t &irep);
 
@@ -113,7 +113,7 @@ public:
    void      NormalWCtoNDC(const Float_t *pw, Float_t *pn) override;
    void      NormalWCtoNDC(const Double_t *pw, Double_t *pn) override;
    void      PadRange(Int_t rback) override;
-   void      ResizePad() override;
+   void      PadResized(TVirtualPad &) override;
    void      SetAutoRange(Bool_t autorange=kTRUE) override {fAutoRange=autorange;}
    void      SetAxisNDC(const Double_t *x1, const Double_t *x2, const Double_t *y1, const Double_t *y2, const Double_t *z1, const Double_t *z2) override;
    void      SetDefaultWindow() override;

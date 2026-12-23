@@ -21,6 +21,7 @@
 
 class TVirtualViewer3D;
 class TVirtualPadPainter;
+class TVirtualPS;
 class TBrowser;
 class TBox;
 class TLegend;
@@ -32,6 +33,7 @@ class TPadDrawOperation;
 class TPad : public TVirtualPad, public TAttBBox2D {
 
 friend class TWebCanvas;
+friend class TCanvas;
 
 private:
    TObject      *fTip{nullptr};     ///<! tool tip associated with box
@@ -133,12 +135,17 @@ protected:
    void          ExecuteEvent(Int_t event, Int_t px, Int_t py) override;
    virtual void  HideToolTip(Int_t event);
    void          PaintBorder(Color_t color, Bool_t tops);
-   void          PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) override;
+   void          R__DEPRECATED(7,00, "No longer used") PaintBorderPS(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Int_t dark,Int_t light) override;
    void          PaintDate();
    void          PaintOperations(Bool_t withXor = kFALSE);
    void          SavePrimitive(std::ostream &out, Option_t *option = "") override;
    void          SetBatch(Bool_t batch=kTRUE) override;
    virtual Bool_t GetFraming() const { return kFALSE; }
+   void          PaintPadFillArea();
+   void          PaintPadBorder();
+   Bool_t        Paint3DObjects(Bool_t useps = kFALSE);
+   void          PerformPadPaint();
+   void          PerformPadPaintPS(TVirtualPS *ps);
 
    TInteractive *Interactive(TObject *obj = nullptr, TInteractive *init = nullptr) override;
 
@@ -173,7 +180,7 @@ public:
         Double_t ylow, Double_t xup, Double_t yup,
         Color_t color=-1, Short_t bordersize=-1, Short_t bordermode=-2);
    ~TPad() override;
-   void              AbsCoordinates(Bool_t set) override { fAbsCoord = set; }
+   void              R__DEPRECATED(7,00, "Use direcly AbsPixeltoX/Y instead") AbsCoordinates(Bool_t set) override { fAbsCoord = set; }
    Double_t          AbsPixeltoX(Double_t px) override { return fAbsPixeltoXk + px*fPixeltoX; }
    Double_t          AbsPixeltoY(Double_t py) override { return fAbsPixeltoYk + py*fPixeltoY; }
    void              AbsPixeltoXY(Double_t xpixel, Double_t ypixel, Double_t &x, Double_t &y) override;
@@ -299,6 +306,7 @@ public:
    Double_t          PadtoY(Double_t y) const override;
    void              Paint(Option_t *option="") override;
    void              PaintBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Option_t *option="") override;
+   void              PaintBorder(Double_t xl,Double_t yl,Double_t xt,Double_t yt,Int_t bmode,Int_t bsize,Option_t *option="") override;
    void              PaintFillArea(Int_t n, Float_t *x, Float_t *y, Option_t *option="") override; // Obsolete
    void              PaintFillArea(Int_t n, Double_t *x, Double_t *y, Option_t *option="") override;
    void              PaintFillAreaNDC(Int_t n, Double_t *x, Double_t *y, Option_t *option="") override;
@@ -364,10 +372,10 @@ public:
                            Double_t yup, Color_t color=35,
                            Short_t bordersize=5, Short_t bordermode=-1) override;
    void              SetPad(Double_t xlow, Double_t ylow, Double_t xup, Double_t yup) override;
-   void              SetAttFillPS(Color_t color, Style_t style) override;
-   void              SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) override;
-   void              SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) override;
-   void              SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttFillPS(Color_t color, Style_t style) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttLinePS(Color_t color, Style_t style, Width_t lwidth) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttMarkerPS(Color_t color, Style_t style, Size_t msize) override;
+   void              R__DEPRECATED(7,00, "No longer used") SetAttTextPS(Int_t align, Float_t angle, Color_t color, Style_t font, Float_t tsize) override;
    static  void      SetMaxPickDistance(Int_t maxPick=5);
    void              SetName(const char *name) override { fName = name; } // *MENU*
    void              SetSelected(TObject *obj) override;

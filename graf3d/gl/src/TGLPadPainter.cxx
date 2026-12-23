@@ -17,6 +17,7 @@
 
 #include "TAttMarker.h"
 #include "TVirtualX.h"
+#include "TVirtualGL.h"
 #include "TError.h"
 #include "TImage.h"
 #include "TROOT.h"
@@ -91,9 +92,12 @@ Float_t TGLPadPainter::GetTextMagnitude() const
 void TGLPadPainter::OnPad(TVirtualPad *pad)
 {
    // GL painter does not use proper id for sub-pads (see CreateDrawable)
-      // so one always use canvas ID to execute TVirtualX-specific commands
+   // so one always use canvas ID to execute TVirtualX-specific commands
    if (!fDrawable)
       fDrawable = gVirtualX->GetDrawable(pad->GetCanvasID());
+
+   // call base class to correctly use its methods
+   TPadPainterBase::OnPad(pad);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1390,3 +1394,29 @@ void TGLPadPainter::DrawTesselation(Int_t n, const Double_t *x, const Double_t *
    gluEndPolygon(t);
 }
 
+
+////////////////////////////////////////////////////////////////////////////////
+/// Handle stage change during canvas/pad painting
+
+void TGLPadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
+{
+   switch(stage) {
+      case kBeginCanvas:
+         gGLManager->MakeCurrent(pad.GetGLDevice());
+         gPad = &pad; // required for InitPainter
+         InitPainter();
+         break;
+      case kBeginPad:
+         gPad = &pad; // required for SelectDrawable
+         SelectDrawable(pad.GetCanvasID());
+         OnPad(&pad); // set TPadPainterBase::fPad pointer
+         break;
+      case kEndCanvas:
+         LockPainter();
+         gGLManager->Flush(pad.GetGLDevice());
+         break;
+      default:
+         Error("PaintStage", "Paint stage %d should never be used with GL painter", (int) stage);
+         break;
+   }
+}

@@ -129,6 +129,8 @@ public:
    Bool_t   IsCocoa() const override;
    Bool_t   IsSupportAlpha() const override { return kTRUE; }
 
+   void     PaintStage(TVirtualPad &pad, EPaintStage stage) override;
+
 private:
 
    //Attention! GL_PROJECTION will become

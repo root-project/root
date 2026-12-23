@@ -71,7 +71,8 @@ public:
    virtual void          NormalWCtoNDC(const Float_t *pw, Float_t *pn) = 0;
    virtual void          NormalWCtoNDC(const Double_t *pw, Double_t *pn) = 0;
    virtual void          PadRange(Int_t rback) = 0;
-   virtual void          ResizePad() = 0;
+   virtual void          PadResized(TVirtualPad &) {}
+   virtual void R__DEPRECATED(7,00, "Use TView::PadResized(pad) instead") ResizePad();
    virtual void          SetAutoRange(Bool_t autorange=kTRUE) = 0;
    virtual void          SetAxisNDC(const Double_t *x1, const Double_t *x2, const Double_t *y1, const Double_t *y2, const Double_t *z1, const Double_t *z2) = 0;
    virtual void          SetDefaultWindow() = 0;

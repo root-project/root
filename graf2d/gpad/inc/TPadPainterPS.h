@@ -20,7 +20,11 @@ class TVirtualPS;
 class TPadPainterPS : public TPadPainterBase {
 private:
    TVirtualPS    *fPS = nullptr;
-   TVirtualPad   *fPad = nullptr;
+
+protected:
+
+   void GetBorderSize(Int_t bsize, Double_t &realX, Double_t &realY) override;
+
 public:
    TPadPainterPS(TVirtualPS *ps);
 

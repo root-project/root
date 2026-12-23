@@ -25,6 +25,8 @@ class TQt6Canvas : public TCanvasImp {
 
 protected:
 
+   friend class ::QPaintWidget; // to let invoke PerformCanvasUpdate
+
    QCanvasWidget *fCanvasWidget = nullptr;
    QPaintWidget *fPaintWidget = nullptr;
 
