@@ -612,6 +612,41 @@ TEST_P(FitTest, OutOfRangeDataThrows)
    EXPECT_NEAR(mean.getVal(), 1.5, 0.2);
 }
 
+// A dataset read separately from the model can have an observable with the
+// same name but independent range definitions.
+TEST_P(FitTest, FitRangeWithIndependentDataObservable)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 0., 10.};
+   RooRealVar slope{"slope", "slope", 0., -1., 1.};
+   RooExponential pdf{"pdf", "pdf", x, slope};
+   x.setRange("left", 0., 4.);
+   x.setRange("right", 6., 10.);
+
+   RooRealVar column{"x", "x", 0., 10.};
+   column.setBins(10);
+   RooDataSet data{"data", "data", column};
+   for (double value : {1.5, 5.5, 9.5}) {
+      column.setVal(value);
+      data.add(column);
+   }
+   RooDataHist hist{"hist", "hist", column, data};
+
+   RooDataSet excluded{"excluded", "excluded", column};
+   column.setVal(5.);
+   excluded.add(column);
+
+   // At zero slope each selected event contributes log(total range width).
+   std::unique_ptr<RooAbsReal> sidebands{pdf.createNLL(data, Range("left,right"), _evalBackend)};
+   EXPECT_NEAR(sidebands->getVal(), 2 * std::log(8.), 1e-12);
+   std::unique_ptr<RooAbsReal> central{pdf.createNLL(hist, Range(4., 6.), _evalBackend)};
+   EXPECT_NEAR(central->getVal(), std::log(2.), 1e-12);
+
+   ASSERT_TRUE(sidebands->setData(excluded));
+   EXPECT_DOUBLE_EQ(sidebands->getVal(), 0.);
+}
+
 // Verifies that a server pdf gets correctly reevaluated when the normalization
 // set is changed.
 TEST(RooAbsPdf, NormSetChange)
