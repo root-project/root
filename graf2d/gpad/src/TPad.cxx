@@ -2915,13 +2915,11 @@ void TPad::GetRangeAxis(Double_t &xmin, Double_t &ymin, Double_t &xmax, Double_t
 void TPad::HighLight(Color_t color, Bool_t set)
 {
    if (auto pp = GetPainter())
-      if(!pp->IsNative())
+      if(!pp->IsNative() || pp->GetPS())
          return;
 
    if (color <= 0)
       return;
-
-   AbsCoordinates(kTRUE);
 
    // We do not want to have active(executable) buttons, etc highlighted
    // in this manner, unless we want to edit'em
@@ -2941,8 +2939,6 @@ void TPad::HighLight(Color_t color, Bool_t set)
       if (GetBorderMode() > 0)
          PaintBorder(set ? -color : -GetFillColor(), kFALSE);
    }
-
-   AbsCoordinates(kFALSE);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -3756,6 +3752,8 @@ void TPad::PaintBorder(Color_t color, Bool_t /* tops */)
 
    pp->OnPad(this);
 
+   TString opt;
+
    if (color >= 0) {
 
       Bool_t do_paint_box = kTRUE;
@@ -3789,8 +3787,10 @@ void TPad::PaintBorder(Color_t color, Bool_t /* tops */)
          pp->SetAttLine(*this);
          PaintBox(fX1, fY1, fX2, fY2);
       }
-   } else
+   } else {
       color = -color;
+      opt = "active"; // used by TPadPainter only
+   }
 
    if (IsTransparent() || (fBorderMode == 0))
       return;
@@ -3801,13 +3801,12 @@ void TPad::PaintBorder(Color_t color, Bool_t /* tops */)
    TAttFill att(color, GetFillStyle());
    att.ModifyOn(*this);
 
-   const char *opt = "";
    if (InheritsFrom(TButton::Class()) && (GetBorderMode() == -1) && GetFraming()) {
-      opt = GetFillColor() != 2 ? "frame2" : "frame4";
+      opt.Prepend(GetFillColor() != 2 ? "frame2" : "frame4");
       TAttLine::ModifyOn(*this);
    }
 
-   PaintBorder(GetX1(), GetY1(), GetX2(), GetY2(), GetBorderMode(), GetBorderSize(), opt);
+   PaintBorder(GetX1(), GetY1(), GetX2(), GetY2(), GetBorderMode(), GetBorderSize(), opt.Data());
 }
 
 ////////////////////////////////////////////////////////////////////////////////

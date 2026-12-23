@@ -72,6 +72,9 @@ public:
 
    void     DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EBoxMode mode) override;
 
+   void     DrawBorder(Double_t x1, Double_t y1, Double_t x2, Double_t y2,
+                       Int_t bmode, Int_t bsize, Option_t *option = "") override;
+
    //TPad needs double and float versions.
    void     DrawFillArea(Int_t n, const Double_t *x, const Double_t *y) override;
    void     DrawFillArea(Int_t n, const Float_t *x, const Float_t *y) override;

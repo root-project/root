@@ -548,6 +548,20 @@ void TPadPainter::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EB
    fDrawable->DrawBox(px1, py1, px2, py2, (TVirtualX::EBoxMode)mode);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Paint a frame border
+/// Handle workaround for old graphics where active pad frame has
+/// to be always painted in global coordinates
+
+void TPadPainter::DrawBorder(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Int_t bmode, Int_t bsize,
+                             Option_t *option)
+{
+   auto old = fDoubleBuffer;
+   if (option && strstr(option, "active"))
+      fDoubleBuffer = false; // switch to global coordinates
+   TPadPainterBase::DrawBorder(x1, y1, x2, y2, bmode, bsize, option);
+   fDoubleBuffer = old;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint filled area aux.
