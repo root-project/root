@@ -18,6 +18,7 @@
 #include <RooLandau.h>
 #include <RooNumIntConfig.h>
 #include <RooParametricStepFunction.h>
+#include <RooPoisson.h>
 #include <RooProdPdf.h>
 #include <RooProduct.h>
 #include <RooRandom.h>
@@ -639,9 +640,56 @@ TEST_P(FitTest, OutOfRangeDataThrows)
    EXPECT_NEAR(mean.getVal(), 1.5, 0.2);
 }
 
+// In a combined dataset, the row of a channel also carries a value for the
+// observables of the other channels. That value means nothing and must not
+// decide whether the row is in the fit range.
+TEST_P(FitTest, FitRangeWithCountingChannel)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 0., 10.};
+   RooRealVar n{"n", "n", 0., 100.};
+   x.setRange("low", 0., 4.);
+
+   RooRealVar slope{"slope", "slope", 0., -1., 1.};
+   RooExponential pdfSR{"pdfSR", "pdfSR", x, slope};
+   RooRealVar mu{"mu", "mu", 20., 0., 100.};
+   RooPoisson pdfCR{"pdfCR", "pdfCR", n, mu};
+
+   RooCategory cat{"cat", "cat", {{"SR", 0}, {"CR", 1}}};
+   RooSimultaneous simPdf{"simPdf", "simPdf", {{"SR", &pdfSR}, {"CR", &pdfCR}}, cat};
+
+   RooDataSet dataSR{"dataSR", "dataSR", x};
+   for (double value : {1.5, 5.5, 9.5}) {
+      x.setVal(value);
+      dataSR.add(x);
+   }
+   RooDataSet dataCR{"dataCR", "dataCR", n};
+   n.setVal(25.);
+   dataCR.add(n);
+
+   // The row of the counting channel gets the value that x has at this point
+   auto nllVal = [&](double xInCountingRow) {
+      x.setVal(xInCountingRow);
+      RooDataSet data{"data", "data", {x, n}, Index(cat), Import({{"SR", &dataSR}, {"CR", &dataCR}})};
+      std::unique_ptr<RooAbsReal> nll{simPdf.createNLL(data, Range("low"), _evalBackend)};
+      return nll->getVal();
+   };
+
+   EXPECT_DOUBLE_EQ(nllVal(5.), nllVal(2.));
+
+   dataCR.add(n);
+   EXPECT_DOUBLE_EQ(nllVal(5.), nllVal(2.));
+}
+
+using FitRangeTest = RooFitEvalBackendTest;
+INSTANTIATE_TEST_SUITE_P(RooAbsPdf, FitRangeTest,
+                         testing::Values(ROOFIT_EVAL_BACKENDS, RooFit::EvalBackend::CodegenNoGrad()),
+                         EvalBackendParamName{});
+
 // A dataset read separately from the model can have an observable with the
 // same name but independent range definitions.
-TEST_P(FitTest, FitRangeWithIndependentDataObservable)
+TEST_P(FitRangeTest, FitRangeWithIndependentDataObservable)
 {
    using namespace RooFit;
 
@@ -670,8 +718,35 @@ TEST_P(FitTest, FitRangeWithIndependentDataObservable)
    std::unique_ptr<RooAbsReal> central{pdf.createNLL(hist, Range(4., 6.), _evalBackend)};
    EXPECT_NEAR(central->getVal(), std::log(2.), 1e-12);
 
+   RooCategory cat{"cat", "cat", {{"A", 0}, {"B", 1}}};
+   RooExponential other{"other", "other", x, slope};
+   RooSimultaneous simPdf{"simPdf", "simPdf", {{"A", &pdf}, {"B", &other}}, cat};
+   RooDataSet combined{"combined", "combined", column, Index(cat), Import({{"A", &data}, {"B", &data}})};
+   std::unique_ptr<RooAbsReal> simNll{simPdf.createNLL(combined, Range("left,right"), _evalBackend)};
+   // Two selected events per channel, each with channel probability 1/2.
+   EXPECT_NEAR(simNll->getVal(), 4 * std::log(16.), 1e-12);
+
    ASSERT_TRUE(sidebands->setData(excluded));
    EXPECT_DOUBLE_EQ(sidebands->getVal(), 0.);
+}
+
+TEST_P(FitTest, FitRangeWithChi2Function)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 0., 2.};
+   x.setRange("low", 0., 1.);
+   RooFormulaVar func{"func", "2*x", {x}};
+
+   RooRealVar column{"x", "x", 0., 2.};
+   column.setBins(2);
+   RooDataHist hist{"hist", "hist", column};
+   hist.add(*hist.get(0), 1.);
+   hist.add(*hist.get(1), 1.);
+
+   // Only the first bin agrees with the function.
+   std::unique_ptr<RooAbsReal> chi2{func.createChi2(hist, Range("low"), _evalBackend)};
+   EXPECT_DOUBLE_EQ(chi2->getVal(), 0.);
 }
 
 // Verifies that a server pdf gets correctly reevaluated when the normalization

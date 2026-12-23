@@ -24,6 +24,7 @@
 
 #include <ROOT/StringUtils.hxx>
 
+#include <algorithm>
 #include <numeric>
 
 namespace {
@@ -35,9 +36,12 @@ void assignSpan(std::span<T> &to, std::span<T> const &from)
    to = from;
 }
 
+using ChannelData = std::vector<std::pair<std::string, RooAbsData const *>>;
+
 std::map<RooFit::Detail::DataKey, std::span<const double>>
 getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet const &modelVars,
-                   std::string const &prefix, std::stack<std::vector<double>> &buffers, bool skipZeroWeights)
+                   std::string const &prefix, ChannelData const &datasets, std::stack<std::vector<double>> &buffers,
+                   bool skipZeroWeights)
 {
    std::map<RooFit::Detail::DataKey, std::span<const double>> dataSpans; // output variable
 
@@ -170,8 +174,15 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
                continue;
             const std::string name = prefix + column->GetName();
             auto *observable = dynamic_cast<RooAbsRealLValue *>(modelVars.find(name.c_str()));
-            if (!observable)
+            if (!observable) {
+               // Other channels' observables contain placeholders in this channel.
+               // A column used by no channel can still define a cut on the data.
+               if (std::any_of(datasets.begin(), datasets.end(), [&](auto const &channel) {
+                      return modelVars.find((channel.first + column->GetName()).c_str()) != nullptr;
+                   }))
+                  continue;
                observable = column;
+            }
             observable->inRange(dataSpans.at(nameReg.constPtr(name.c_str())), range, isInSubRange);
          }
          for (std::size_t i = 0; i < isInSubRange.size(); ++i) {
@@ -208,8 +219,7 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
 /// Extract all content from a RooFit datasets as a map of spans.
 /// Spans with the weights and squared weights will be also stored in the map,
 /// keyed with the names `_weight` and the `_weight_sumW2`. If the dataset is
-/// unweighted, these weight spans will only contain the single value `1.0`.
-/// Entries with zero weight will be skipped.
+/// unweighted, both weight spans contain `1.0` for each selected entry.
 ///
 /// \return A `std::map` with spans keyed to name pointers.
 /// \param[in] data The input dataset.
@@ -245,7 +255,7 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
       simPdf = nullptr;
    }
 
-   std::vector<std::pair<std::string, RooAbsData const *>> datasets;
+   ChannelData datasets;
    std::vector<bool> isBinnedL;
    bool splitRange = false;
 
@@ -275,7 +285,7 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
       auto const &toAdd = datasets[iData];
       auto spans = getSingleDataSpans(
          *toAdd.second, RooHelpers::getRangeNameForSimComponent(rangeName, splitRange, toAdd.second->GetName()),
-         modelVars, toAdd.first, buffers, skipZeroWeights && !isBinnedL[iData]);
+         modelVars, toAdd.first, datasets, buffers, skipZeroWeights && !isBinnedL[iData]);
       for (auto const &item : spans) {
          dataSpans.insert(item);
       }

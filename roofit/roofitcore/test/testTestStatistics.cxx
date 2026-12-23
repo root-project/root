@@ -896,6 +896,16 @@ TEST_P(TestStatisticTest, BinnedLikelihood)
    // with the one of the RooSimultaneous.
    EXPECT_DOUBLE_EQ(realSumNllVal, simNllVal);
    EXPECT_DOUBLE_EQ(prodNllVal, simNllVal);
+
+   // Bin validation must use the model range even if the data column has no such range.
+   x.setRange("upper", 2., numBins);
+   RooRealVar column{"x", "x", 0., static_cast<double>(numBins)};
+   column.setBins(numBins);
+   RooDataHist independent{"independent", "independent", column};
+   for (int i = 0; i < numBins; ++i)
+      independent.set(i, 1., -1.);
+   std::unique_ptr<RooAbsReal> ranged{realSumPdf.createNLL(independent, Range("upper"), _evalBackend)};
+   EXPECT_TRUE(std::isfinite(ranged->getVal()));
 }
 
 // The binned likelihood optimization takes each data entry as a bin, so the
