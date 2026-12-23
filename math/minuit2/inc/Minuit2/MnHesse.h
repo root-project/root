@@ -55,7 +55,11 @@ public:
    ///
    /// API to use MnHesse after minimization when function minimum is avalilable, otherwise information on the last
    /// state will be lost. (It would be needed to re-call the gradient and spend extra useless function calls) The
-   /// Function Minimum is updated (modified) by adding the Hesse results as last state of minimization
+   /// Function Minimum is updated (modified) by adding the Hesse results as last state of minimization.
+   /// A minimum that reached the call limit or is above the maximum EDM keeps that status: Hesse computes the
+   /// errors at the current point and cannot make such a minimum valid. If Hesse itself runs out of calls, the
+   /// minimum is invalid until a later Hesse succeeds. Until then, Error().HasReachedCallLimit() is true, while
+   /// FunctionMinimum::HasReachedCallLimit() only tells about the minimization.
    ///
    void operator()(const FCNBase &, FunctionMinimum &, unsigned int maxcalls = 0) const;
 
