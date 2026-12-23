@@ -29,6 +29,7 @@ public:
    RooArgList containedArgs(Action) override;
 
    inline double suppNormVal(std::size_t idx) const { return _suppNormList[idx] ? _suppNormList[idx]->getVal() : 1.0; }
+   double supplementalVolume(std::size_t idx, const char *rangeName) const;
 
    inline bool doProjection() const { return !_projList.empty(); }
 
@@ -57,6 +58,7 @@ private:
    using OwningArgVector = std::vector<std::unique_ptr<RooAbsReal>>;
 
    OwningArgVector _suppNormList; ///< Supplemental normalization list
+   std::vector<std::vector<RooAbsArg const *>> _suppIntDeps; ///< Integrated observables absent from each component
    OwningArgVector _projList;     ///< Projection integrals to be multiplied with coefficients
    OwningArgVector _suppProjList; ///< Projection integrals to multiply with coefficients for supplemental normalization
    OwningArgVector _rangeProjList; ///< Range integrals to be multiplied with coefficients (reference to target range)

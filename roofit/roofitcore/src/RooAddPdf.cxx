@@ -644,9 +644,11 @@ Int_t RooAddPdf::getAnalyticalIntegralWN(RooArgSet& allVars, RooArgSet& analVars
 
     // Observables that cannot be integrated analytically by this component are dropped from the common list
     for (const auto arg : allVars) {
-      if (!subAnalVars.find(arg->GetName()) && pdf->dependsOn(*arg)) {
-        allAnalVars.remove(*arg,true,true) ;
-      }
+       // A compiled normalization integral can depend on an observable's
+       // bounds without the component depending on its event value.
+       if (!subAnalVars.find(arg->GetName()) && pdf->dependsOnValue(*arg)) {
+          allAnalVars.remove(*arg, true, true);
+       }
     }
     n++ ;
   }
@@ -736,7 +738,7 @@ double RooAddPdf::analyticalIntegralWN(Int_t code, const RooArgSet* normSet, con
       // WVE swap this?
       double val = pdf->analyticalIntegralWN(subCode[i],normSet,rangeName) ;
       if (pdf->isSelectedComp()) {
-        value += val*_coefCache[i]/snormVal ;
+         value += val * _coefCache[i] * cache->supplementalVolume(i, rangeName) / snormVal;
       }
     }
   }

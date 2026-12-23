@@ -74,6 +74,14 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 
 ## RooFit
 
+### Integrals of RooAddPdf components with different observables
+
+When a component of a `RooAddPdf` is independent of an observable of the sum,
+analytical integration now includes the volume of that dimension in the requested range.
+This can change sub-range integrals, plots using `ProjectionRange` or `NormRange`,
+and the normalization of products containing such a sum. The volume is included
+even when the integrated observable is outside the normalization set.
+
 ### Removal of the legacy evaluation backend
 
 The `legacy` evaluation backend for likelihood and chi-square fits is removed.

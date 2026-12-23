@@ -2,10 +2,12 @@
 // Authors: Jonas Rembser, CERN 07/2022
 
 #include <RooAddPdf.h>
+#include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
+#include <RooEfficiency.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
 #include <RooFit/Evaluator.h>
@@ -27,12 +29,157 @@
 
 #include <RooStats/SPlot.h>
 
+#include "../src/RooAddHelpers.h"
 #include "gtest_wrapper.h"
 
 #include <cmath>
 #include <memory>
 #include <string>
 #include <vector>
+
+/// A component independent of a normalized observable is uniform in it.
+/// Its integral over a subrange still includes that observable's range fraction (#24805).
+TEST(RooAddPdf, SupplementalRangeFractions)
+{
+   using namespace RooFit;
+   RooRealVar x("x", "", 0., 4.);
+   RooRealVar y("y", "", 0., 8.);
+   x.setRange("A", 0., 1.);
+   y.setRange("A", 0., 4.);
+   x.setRange("B", 1., 4.);
+   y.setRange("B", 4., 8.);
+   RooUniform px("px", "", x);
+   RooUniform py("py", "", y);
+   RooRealVar f("f", "", 0.5, 0., 1.);
+   RooAddPdf mix("mix", "", {px, py}, {f});
+   RooArgSet xy{x, y};
+   std::unique_ptr<RooAbsReal> full{mix.createIntegral(xy, NormSet(xy))};
+   std::unique_ptr<RooAbsReal> box{mix.createIntegral(xy, NormSet(xy), Range("A"))};
+   std::unique_ptr<RooAbsReal> other{mix.createIntegral(xy, NormSet(xy), Range("B"))};
+   std::unique_ptr<RooAbsReal> dx{mix.createIntegral(x, NormSet(xy), Range("A"))};
+   std::unique_ptr<RooAbsReal> dy{mix.createIntegral(y, NormSet(xy), Range("A"))};
+   for (double fraction : {0.5, 0.8, 0., 1.}) {
+      f.setVal(fraction);
+      EXPECT_DOUBLE_EQ(mix.getVal(xy), 1. / 32.);
+      EXPECT_DOUBLE_EQ(full->getVal(), 1.);
+      EXPECT_DOUBLE_EQ(box->getVal(), 1. / 8.);
+      EXPECT_DOUBLE_EQ(other->getVal(), 3. / 8.);
+      EXPECT_DOUBLE_EQ(dx->getVal(), 1. / 32.);
+      EXPECT_DOUBLE_EQ(dy->getVal(), 1. / 8.);
+   }
+}
+
+/// Compiled components have shape dependencies on the other observables
+/// through their normalization integrals, not event-value dependencies.
+TEST(RooAddPdf, SupplementalCompiledIntegral)
+{
+   using namespace RooFit;
+   RooRealVar x("x", "", 0., 4.);
+   RooRealVar y("y", "", 0., 8.);
+   x.setRange("A", 0., 1.);
+   y.setRange("A", 0., 4.);
+   RooUniform u("u", "", x);
+   RooPolynomial p("p", "", y, {RooConst(0.5)});
+   RooAddPdf mix("mix", "", {u, p}, {RooConst(0.4)});
+   RooArgSet xy{x, y};
+   std::unique_ptr<RooAbsReal> compiled{RooFit::Detail::compileForNormSet(mix, xy)};
+   RooArgSet analytic;
+   int code = compiled->getAnalyticalIntegralWN(xy, analytic, nullptr, "A");
+   ASSERT_NE(code, 0);
+   EXPECT_TRUE(analytic.equals(xy));
+   // The polynomial integrates to 8 over [0,4], and to 24 over [0,8].
+   EXPECT_NEAR(compiled->analyticalIntegralWN(code, nullptr, "A"), 0.4 / 8. + 0.6 / 12., 1.e-12);
+}
+
+TEST(RooAddPdf, SupplementalCoefficientDependency)
+{
+   RooRealVar x{"x", "", 0., 4.}, y{"y", "", 0., 8.};
+   RooUniform px{"px", "", x}, py{"py", "", y};
+   RooFormulaVar f{"f", "0.1*@0", y};
+   RooAddPdf mix{"mix", "", {px, py}, {f}};
+   RooArgSet xy{x, y};
+   // The coefficient depends on y: the first term isn't constant in y.
+   AddCacheElem cache{mix, mix.pdfList(), mix.coefList(), &xy, &xy, {}, "", 0};
+   EXPECT_DOUBLE_EQ(cache.supplementalVolume(0, nullptr), 1.);
+   EXPECT_DOUBLE_EQ(cache.supplementalVolume(1, nullptr), 4.);
+}
+
+TEST(RooAddPdf, SupplementalProductNormalization)
+{
+   RooWorkspace w;
+   w.factory("PROD::p(Gaussian::px(x[0,10],3,1.5),Gaussian::pz(z[-5,5],-1,1))");
+   w.factory("Exponential::q(x,-0.1)");
+   w.factory("SUM::model(f[0.3,0,1]*p,q)");
+   w.factory("SUM::reference(f*p,PROD::qe(q,Uniform::uz(z)))");
+   w.factory("Gaussian::weight(x,4,2)");
+   auto *model = w.factory("PROD::prodModel(weight,model)");
+   auto *reference = w.factory("PROD::prodReference(weight,reference)");
+   ASSERT_TRUE(model && reference);
+   auto &x = *w.var("x");
+   auto &z = *w.var("z");
+   RooArgSet obs{x, z};
+   // The product integrates z with only x in the normalization set.
+   // Its missing dimension must still contribute the full width.
+   for (double v : {1., 3., 5., 8.}) {
+      x.setVal(v);
+      z.setVal(v - 4.);
+      EXPECT_NEAR(w.pdf("prodModel")->getVal(obs), w.pdf("prodReference")->getVal(obs), 1.e-8);
+   }
+}
+
+TEST(RooAddPdf, SupplementalCategoryIntegral)
+{
+   using namespace RooFit;
+   RooRealVar x("x", "", 0., 4.);
+   RooCategory cat("cat", "", {{"pass", 1}, {"fail", 0}, {"other", 2}});
+   cat.setRange("A", "pass,fail");
+   x.setRange("A", 0., 1.);
+   RooUniform u("u", "", x);
+   RooEfficiency tag("tag", "", RooConst(0.7), cat, "pass");
+   // Select the component uniform in the category, independently of
+   // how RooEfficiency itself integrates a subset of its states.
+   RooAddPdf mix("mix", "", {u, tag}, {RooConst(1.)});
+   RooArgSet obs{x, cat};
+   std::unique_ptr<RooAbsReal> box{mix.createIntegral(obs, NormSet(obs), Range("A"))};
+   EXPECT_NEAR(box->getVal(), 1. / 6., 1.e-12);
+}
+
+/// Compare implicit and explicit uniform factors as the shape and yields change.
+TEST(RooAddPdf, SupplementalRangeYields)
+{
+   using namespace RooFit;
+   RooRealVar x("x", "", 0., 4.);
+   RooRealVar y("y", "", 0., 4.);
+   for (auto *v : {&x, &y}) {
+      v->setRange("A", 0., 1.);
+      v->setRange("B", 2., 4.);
+   }
+   RooUniform u("u", "", x);
+   RooUniform v("v", "", y);
+   RooRealVar slope("slope", "", 0.5, 0., 4.);
+   RooPolynomial p("p", "", y, {slope});
+   RooRealVar a("a", "", 300., 0., 2000.);
+   RooRealVar b("b", "", 500., 0., 2000.);
+   RooAddPdf mix("mix", "", {u, p}, {a, b});
+   RooProdPdf uv("uv", "", {u, v});
+   RooProdPdf up("up", "", {u, p});
+   RooAddPdf expanded("expanded", "", {uv, up}, {a, b});
+   RooArgSet xy{x, y};
+   mix.fixCoefNormalization(xy);
+   std::unique_ptr<RooAbsReal> boxes{mix.createIntegral(xy, NormSet(xy), Range("A,B"))};
+   std::unique_ptr<RooAbsReal> reference{expanded.createIntegral(xy, NormSet(xy), Range("A,B"))};
+   for (double k : {0.5, 3., 0.}) {
+      slope.setVal(k);
+      for (double yield : {300., 900.}) {
+         a.setVal(yield);
+         // The uniform component accepts 5/16. Integrate 1+k*y in
+         // each y window, weighted by the corresponding x width fraction.
+         const double accepted = yield * 5. / 16. + 500. * ((1. + k / 2.) / 4. + (2. + 6. * k) / 2.) / (4. + 8. * k);
+         EXPECT_NEAR((yield + 500.) * boxes->getVal(), accepted, 1.e-10);
+         EXPECT_NEAR(boxes->getVal(), reference->getVal(), 1.e-12);
+      }
+   }
+}
 
 /// Verify that sPlot does work with a RooAddPdf. This reproduces GitHub issue
 /// #10869, where creating an SPlot from a RooAdPdf unreasonably changed the
