@@ -53,6 +53,11 @@ MnHesse::operator()(const FCNBase &fcn, const MnUserParameterState &state, unsig
    MnAlgebraicVector x(state.IntParameters());
    double amin = MnFcnCaller{mfcn}(x);
    MinimumParameters par(x, amin);
+   // without free parameters there is no Hessian to compute: the covariance is empty, and exact
+   if (n == 0)
+      return MnUserParameterState(
+         MinimumState(par, MinimumError(MnAlgebraicSymMatrix(0), 0.), FunctionGradient(0), 0., mfcn.NumOfCalls()),
+         fcn.Up(), state.Trafo());
    // check if we can use analytical gradient
    if (fcn.HasGradient() && fcn.HasHessian()) {
       // no need to compute gradient here
@@ -84,6 +89,9 @@ void MnHesse::operator()(const FCNBase &fcn, FunctionMinimum &min, unsigned int 
 MinimumState MnHesse::operator()(const MnFcn &mfcn, const MinimumState &st, const MnUserTransformation &trafo,
                                  unsigned int maxcalls) const
 {
+   // without free parameters there is no Hessian to compute: the covariance is empty, and exact
+   if (st.size() == 0)
+      return MinimumState(st.Parameters(), MinimumError(MnAlgebraicSymMatrix(0), 0.), st.Gradient(), 0., st.NFcn());
    // check first if we have an analytical gradient
    if (st.Gradient().IsAnalytical()) {
       // check if we can compute analytical Hessian
