@@ -200,6 +200,24 @@ getValueAndShapeServers(RooAbsReal const &function, RooArgSet const &depList, co
       }
    }
 
+   // A nested normalization can scan an event coordinate while evaluating
+   // this integral. Pass the coordinate itself, not precomputed functions
+   // of it: those functions must vary at the quadrature points.
+   for (auto *arg : allArgs) {
+      auto *inner = dynamic_cast<RooRealIntegral const *>(arg);
+      if (!inner)
+         continue;
+      for (auto *axis : inner->numIntRealVars()) {
+         if (!axis->isFundamental() || depList.contains(*axis) || allValueArgs.find(*axis) != axis)
+            continue;
+         auto pos = indexMap.find(axis);
+         if (pos == indexMap.end())
+            continue;
+         unmarkDepValueClients(*axis, indexMap, marked);
+         marked[pos->second] = MarkedState::Independent;
+      }
+   }
+
    auto addIndependentServer = [&](RooAbsArg &server) {
       auto found = indexMapByName.find(server.namePtr());
       if (found != indexMapByName.end() && marked[found->second] == MarkedState::Independent) {

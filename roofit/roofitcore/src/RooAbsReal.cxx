@@ -4112,7 +4112,7 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
   std::span<double> output = ctx.output();
 
   // Find all servers that are serving real numbers to us, retrieve their batch data,
-  // and switch them into "always clean" operating mode, so they return always the last-set value.
+  // and keep precomputed expressions fixed while evaluating each row.
   struct ServerData {
     RooAbsArg* server;
     std::span<const double> batch;
@@ -4120,17 +4120,21 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
     RooAbsArg::OperMode oldOperMode;
     bool oldValueDirty;
     bool oldShapeDirty;
-    bool invalidateClients;
+    bool isIntegral;
+    double currentValue = oldValue;
 
-    // Integrals can evaluate cached subexpressions outside the batch graph.
-    // AClean suppresses dirty propagation, so notify value clients explicitly
-    // both when injecting a row and when restoring the original value.
-    void invalidateIntegralCaches() const
+    // Integral subexpressions outside the batch graph need notification even
+    // for a single row. Leave unchanged inputs (e.g. parameters) alone: their
+    // clients can include a normalization that must not be evaluated per row.
+    void setValue(double value, bool restoring)
     {
-       if (invalidateClients) {
+       const bool changed = value != currentValue;
+       server->setCachedValue(value, restoring && (!isIntegral || changed));
+       if (isIntegral && changed) {
           for (auto *client : server->valueClients())
              client->setValueDirty();
        }
+       currentValue = value;
     }
   };
   std::vector<ServerData> ourServers;
@@ -4143,18 +4147,15 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
 
     if(!server->isValueServer(*this)) continue;
 
-    // maybe we are still missing inhibit dirty here
     auto oldOperMode = server->operMode();
-    // See note at the bottom of this function to learn why we can only set
-    // the operation mode to "always clean" if there are no other value
-    // clients.
-    server->setOperMode(RooAbsArg::AClean);
+    // A nested integral may move an event coordinate between row updates.
+    // AClean would suppress the notifications to its value clients.
+    if (!isIntegral || !server->isFundamental())
+       server->setOperMode(RooAbsArg::AClean);
     ourServers.push_back({server, serverValues,
                           server->isCategory() ? static_cast<RooAbsCategory const *>(server)->getCurrentIndex()
                                                : static_cast<RooAbsReal const *>(server)->_value,
-                          oldOperMode, server->_valueDirty, server->_shapeDirty,
-                          isIntegral && serverValues.size() > 1});
-    // Prevent the server from evaluating; just return cached result, which we will side load:
+                          oldOperMode, server->_valueDirty, server->_shapeDirty, isIntegral});
   }
 
 
@@ -4165,11 +4166,10 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
 
     ~RestoreStateRAII() {
       for (auto& serverData : _servers) {
-        serverData.server->setCachedValue(serverData.oldValue, true);
-        serverData.invalidateIntegralCaches();
-        serverData.server->setOperMode(serverData.oldOperMode);
-        serverData.server->_valueDirty = serverData.oldValueDirty;
-        serverData.server->_shapeDirty = serverData.oldShapeDirty;
+         serverData.setValue(serverData.oldValue, true);
+         serverData.server->setOperMode(serverData.oldOperMode);
+         serverData.server->_valueDirty = serverData.oldValueDirty;
+         serverData.server->_shapeDirty = serverData.oldShapeDirty;
       }
     }
 
@@ -4195,8 +4195,7 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
 
   for (std::size_t i=0; i < output.size(); ++i) {
     for (auto& serv : ourServers) {
-      serv.server->setCachedValue(serv.batch[std::min(i, serv.batch.size()-1)], false);
-      serv.invalidateIntegralCaches();
+       serv.setValue(serv.batch[std::min(i, serv.batch.size() - 1)], false);
     }
 
     output[i] = evaluate();
