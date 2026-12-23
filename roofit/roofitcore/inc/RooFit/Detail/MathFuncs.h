@@ -324,8 +324,11 @@ inline double flexibleInterpSingle(unsigned int code, double low, double high, d
          // GHL: Swagato's suggestions
          double logHi = std::log(high);
          double logLo = std::log(low);
-         double powUp = std::exp(x0 * logHi);
-         double powDown = std::exp(x0 * logLo);
+         // For a ratio <= 0 there is no logarithm: the log terms below are dropped
+         // and the power is taken directly. For positive ratios, reusing the
+         // logarithm is much faster than std::pow.
+         double powUp = high > 0.0 ? std::exp(x0 * logHi) : std::pow(high, x0);
+         double powDown = low > 0.0 ? std::exp(x0 * logLo) : std::pow(low, x0);
          double powUpLog = high <= 0.0 ? 0.0 : powUp * logHi;
          double powDownLog = low <= 0.0 ? 0.0 : -powDown * logLo;
          double powUpLog2 = high <= 0.0 ? 0.0 : powUpLog * logHi;
