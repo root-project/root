@@ -64,6 +64,7 @@
 #include "RooParamBinning.h"
 #include "RooPlot.h"
 #include "RooProduct.h"
+#include "RooProdPdf.h"
 #include "RooProfileLL.h"
 #include "RooRealBinding.h"
 #include "RooRealIntegral.h"
@@ -545,10 +546,17 @@ RooFit::OwningPtr<RooAbsReal> RooAbsReal::createIntegral(const RooArgSet& iset, 
 RooFit::OwningPtr<RooAbsReal> RooAbsReal::createIntegral(const RooArgSet& iset, const RooArgSet* nset,
                    const RooNumIntConfig* cfg, const char* rangeName) const
 {
-  if (!rangeName || strchr(rangeName,',')==nullptr) {
-    // Simple case: integral over full range or single limited range
-    return createIntObj(iset,nset,cfg,rangeName);
-  }
+   if (!rangeName || !strchr(rangeName, ','))
+      return createIntObj(iset, nset, cfg, rangeName);
+
+   // Keep conditional projections together only if the product handles
+   // the entire integral. A numerical outer integral needs one range at a
+   // time, not a binning whose name contains a comma.
+   if (nset && !nset->empty() && dynamic_cast<RooProdPdf const *>(this) && !getForceNumInt()) {
+      RooArgSet requested{iset}, analytical;
+      if (getAnalyticalIntegralWN(requested, analytical, nset, rangeName) && analytical.equals(iset))
+         return createIntObj(iset, nset, cfg, rangeName);
+   }
 
   // Integral over multiple ranges
   std::vector<std::string> tokens = ROOT::Split(rangeName, ",");

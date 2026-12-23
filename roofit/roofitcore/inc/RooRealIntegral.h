@@ -83,13 +83,19 @@ public:
   int mode() const { return _mode; }
 
 protected:
+   // A retained yield integral can follow a changing coefficient reference.
+   virtual const char *rangeForDependencies() const { return intRange(); }
 
-  mutable bool _valid = false;
-  bool _respectCompSelect = true;
+   mutable bool _valid = false;
+   bool _respectCompSelect = true;
 
-  const RooArgSet& parameters() const ;
+   const RooArgSet &parameters() const;
 
-  enum IntOperMode { Hybrid, Analytic, PassThrough } ;
+   enum IntOperMode {
+      Hybrid,
+      Analytic,
+      PassThrough
+   };
   //friend class RooAbsPdf ;
 
   bool initNumIntegrator() const;
@@ -146,8 +152,10 @@ protected:
 
 private:
   void addNumIntDep(RooAbsArg const &arg);
+  void updateRangeParameters();
+  RooSetProxy _rangeParams{"!rangeParams", "External normalization limits", this};
 
-  ClassDefOverride(RooRealIntegral,5) // Real-valued function representing an integral over a RooAbsReal object
+  ClassDefOverride(RooRealIntegral, 6) // Real-valued function representing an integral over a RooAbsReal object
 };
 
 #endif

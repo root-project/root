@@ -80,7 +80,7 @@ RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const ch
    for (auto *axis : axes)
       watch(axis);
    auto *prod = dynamic_cast<RooProdPdf const *>(&pdf);
-   if (prod && (pdf.normRange() || reference)) {
+   if (prod && (pdf.normRange() || reference || prod->refRange())) {
       // Outside a fit only Conditional(pdf, conditions, true) identifies
       // omitted axes. A parameter can have the same ranges as the data.
       RooArgSet declared;
@@ -95,7 +95,7 @@ RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const ch
       };
       collect(collect, *prod);
       std::vector<std::string> ranges;
-      for (auto name : {pdf.normRange(), reference})
+      for (auto name : {pdf.normRange(), reference, prod->refRange()})
          if (name)
             for (auto const &r : ROOT::Split(name, ",", true))
                ranges.push_back(r);
@@ -113,6 +113,19 @@ RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const ch
       }
    }
    return axes;
+}
+
+/// A conditional factor can use a reference domain different from both
+/// the requested integral and the product's normalization domain.
+RooArgSet
+normalizationParameters(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *region, RooAbsArg &watcher)
+{
+   auto *product = dynamic_cast<RooProdPdf const *>(&pdf);
+   auto axes = selectionAxes(pdf, normSet, region, &watcher);
+   RooArgSet params;
+   for (auto *range : {pdf.normRange(), region, product ? product->refRange() : nullptr})
+      params.add(rangeParameters(axes, range), true);
+   return params;
 }
 
 /// Changing a parameterized normalization limit changes the integral even

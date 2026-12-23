@@ -29,6 +29,10 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 **/
 
 #include <RooRealIntegral.h>
+#include <RooProdPdf.h>
+#include <cstring>
+#include <RooAbsPdf.h>
+#include <RooFitImplHelpers.h>
 
 #include <RooAbsCategoryLValue.h>
 #include <RooAbsRealLValue.h>
@@ -95,7 +99,7 @@ void addObservableToServers(RooAbsReal const &function, RooAbsArg &leaf, std::ve
                             const char *rangeName)
 {
    auto leaflv = dynamic_cast<RooAbsRealLValue *>(&leaf);
-   if (leaflv && leaflv->getBinning(rangeName).isParameterized()) {
+   if (leaflv && !(rangeName && std::strchr(rangeName, ',')) && leaflv->getBinning(rangeName).isParameterized()) {
       oocxcoutD(&function, Integration)
          << function.GetName() << " : Observable " << leaf.GetName()
          << " has parameterized binning, add value dependence of boundary objects rather than shape of leaf"
@@ -540,8 +544,10 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
      }
   }
 
-  // Register servers only after ruling out pass-through mode.
-  auto serversToAdd = getValueAndShapeServers(function, depList, rangeName);
+  // Register servers only after ruling out pass-through mode. Product
+  // limits are replaceable: track their value links in _rangeParams.
+  const bool liveLimits = _funcNormSet && !_funcNormSet->empty() && dynamic_cast<RooProdPdf const *>(&function);
+  auto serversToAdd = getValueAndShapeServers(function, depList, liveLimits ? nullptr : rangeName);
 
   if (_mode!=0) {
     oocxcoutI(&function,Integration) << function.GetName() << ": Function integrated observables " << _anaList << " internally with code " << _mode << std::endl ;
@@ -650,8 +656,34 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
     for(auto const& toAdd : serversToAdd) {
       addServer(*toAdd.arg, !toAdd.isShapeServer, toAdd.isShapeServer);
     }
+    updateRangeParameters();
   }
 
+}
+
+void RooRealIntegral::updateRangeParameters()
+{
+   // Only replace links introduced by the normalization limits. In
+   // particular, a bound may also be a parameter of the integrand.
+   _rangeParams.removeAll();
+   auto *pdf = dynamic_cast<RooAbsPdf const *>(&_function.arg());
+   if (!pdf || !_funcNormSet || _funcNormSet->empty())
+      return;
+   auto *product = dynamic_cast<RooProdPdf const *>(pdf);
+   const char *reference = product ? product->refRange() : nullptr;
+   const char *region = product ? rangeForDependencies() : nullptr;
+   if (!pdf->normRange() && !reference && !region)
+      return;
+   // A partial integral still divides by the full normalization. The
+   // normalization set stores snapshots, so subscribe to the live lvalues.
+   RooArgSet axes{*_funcNormSet};
+   // A named integral can also span coordinates outside the normalization set.
+   if (region)
+      axes.add(intVars(), true);
+   for (auto *arg : RooHelpers::normalizationParameters(*pdf, axes, region, *this))
+      // Clones can have identical names but need independent links.
+      if (!arg->valueClients().containsByPointer(this))
+         _rangeParams.add(*arg);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -749,7 +781,8 @@ RooRealIntegral::RooRealIntegral(const RooRealIntegral &other, const char *name)
      _sumCat("!sumCat", this, other._sumCat),
      _mode(other._mode),
      _intOperMode(other._intOperMode),
-     _rangeName(other._rangeName)
+     _rangeName(other._rangeName),
+     _rangeParams(this, other._rangeParams)
 {
    // The factorized observables are clones owned by the original integral, so
    // the copy needs its own clones to stay valid when the original is deleted.
@@ -824,6 +857,8 @@ double RooRealIntegral::getValV(const RooArgSet* nset) const
     _lastNormSetId = nset->uniqueId().value();
   }
 
+  if (isShapeDirty() && _funcNormSet && _intOperMode != PassThrough)
+     const_cast<RooRealIntegral *>(this)->updateRangeParameters();
   if (isValueOrShapeDirtyAndClear()) {
     _value = traceEval(nset) ;
   }

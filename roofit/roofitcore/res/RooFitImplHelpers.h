@@ -100,6 +100,8 @@ std::pair<double, double> getRangeOrBinningInterval(RooAbsArg const *arg, const 
 RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *reference = nullptr,
                         RooAbsArg *watcher = nullptr);
 RooArgSet rangeParameters(RooArgSet const &obs, const char *ranges);
+RooArgSet
+normalizationParameters(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *region, RooAbsArg &watcher);
 bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string> const &rangeNames,
                           bool encloseMovingBounds = false, RooArgSet const *inclusiveAxes = nullptr,
                           bool encloseParameters = false);
