@@ -198,11 +198,10 @@ void checkBinnedLikelihoodData(RooAbsPdf const &pdf, RooArgSet const &observable
       Dim &dim = dims.back();
       dim.tol = 8 * std::numeric_limits<double>::epsilon() *
                 std::max(std::abs(dim.boundaries.front()), std::abs(dim.boundaries.back()));
-      // The range selection is done with the ranges of the data variables
       for (std::string const &subRange : subRanges) {
          dim.inSubRange.emplace_back();
-         const double rangeLo = dataVar->getMin(subRange.c_str());
-         const double rangeHi = dataVar->getMax(subRange.c_str());
+         const double rangeLo = obs->getMin(subRange.c_str());
+         const double rangeHi = obs->getMax(subRange.c_str());
          for (std::size_t i = 0; i < dim.nBins(); ++i) {
             const double lo = dim.boundaries[i];
             const double hi = dim.boundaries[i + 1];
@@ -222,8 +221,7 @@ void checkBinnedLikelihoodData(RooAbsPdf const &pdf, RooArgSet const &observable
 
    const std::size_t nEntries = dims.front().values.size();
 
-   // The range selection is not applied to data with a single entry
-   const bool isRanged = !subRanges.empty() && !(nBins == 1 && nEntries == 1);
+   const bool isRanged = !subRanges.empty();
 
    // No entries is only a mismatch if the range selection removed all of them
    if (nEntries == 0 && (!isRanged || !hasEntries()))
@@ -502,7 +500,7 @@ bool RooEvaluatorWrapper::getParameters(const RooArgSet *observables, RooArgSet 
 /// represents the data entry.
 class RooFuncWrapper {
 public:
-   RooFuncWrapper(RooAbsReal &obj, const RooAbsData *data, RooSimultaneous const *simPdf, RooArgSet const &paramSet,
+   RooFuncWrapper(RooAbsReal &obj, const RooAbsData *data, RooAbsReal const *model, RooArgSet const &paramSet,
                   std::string const &rangeName, bool skipZeroWeights);
 
    bool hasGradient() const { return _hasGradient; }
@@ -535,8 +533,7 @@ public:
       return _func(_varBuffer.data(), _observables.data(), _xlArr.data());
    }
 
-   void
-   loadData(RooAbsData const &data, RooSimultaneous const *simPdf, std::string const &rangeName, bool skipZeroWeights);
+   void loadData(RooAbsData const &data, RooAbsReal const *model, std::string const &rangeName, bool skipZeroWeights);
 
 private:
    static void checkOutputSize(const char *funcName, std::size_t size, std::size_t expected)
@@ -613,12 +610,12 @@ auto getDependsOnData(RooAbsReal &obj, RooArgSet const &dataObs)
 
 } // namespace
 
-RooFuncWrapper::RooFuncWrapper(RooAbsReal &obj, const RooAbsData *data, RooSimultaneous const *simPdf,
+RooFuncWrapper::RooFuncWrapper(RooAbsReal &obj, const RooAbsData *data, RooAbsReal const *model,
                                RooArgSet const &paramSet, std::string const &rangeName, bool skipZeroWeights)
 {
    // Load the observables from the dataset
    if (data) {
-      loadData(*data, simPdf, rangeName, skipZeroWeights);
+      loadData(*data, model, rangeName, skipZeroWeights);
    }
 
    // Define the parameters
@@ -679,13 +676,13 @@ RooFuncWrapper::RooFuncWrapper(RooAbsReal &obj, const RooAbsData *data, RooSimul
    _collectedFunctions = ctx.collectedFunctions();
 }
 
-void RooFuncWrapper::loadData(RooAbsData const &data, RooSimultaneous const *simPdf, std::string const &rangeName,
+void RooFuncWrapper::loadData(RooAbsData const &data, RooAbsReal const *model, std::string const &rangeName,
                               bool skipZeroWeights)
 {
    // Extract observables
    std::stack<std::vector<double>> vectorBuffers; // for data loading
    auto spans =
-      RooFit::BatchModeDataHelpers::getDataSpans(data, rangeName, simPdf, skipZeroWeights, false, vectorBuffers);
+      RooFit::BatchModeDataHelpers::getDataSpans(data, rangeName, model, skipZeroWeights, false, vectorBuffers);
 
    _observables.clear();
    // The first elements contain the sizes of the packed observable arrays
@@ -1055,8 +1052,8 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
    _vectorBuffers = std::make_shared<std::stack<std::vector<double>>>();
    const bool isChi2 = _topNode->getAttribute("Chi2EvaluationActive");
    bool skipZeroWeights = !isChi2 && (!_pdf || !_pdf->getAttribute("BinnedLikelihoodActive"));
-   auto simPdf = dynamic_cast<RooSimultaneous const *>(_pdf);
-   _dataSpans = RooFit::BatchModeDataHelpers::getDataSpans(*_data, _rangeName, simPdf, skipZeroWeights,
+   RooAbsReal const *model = _pdf ? _pdf : &*_topNode;
+   _dataSpans = RooFit::BatchModeDataHelpers::getDataSpans(*_data, _rangeName, model, skipZeroWeights,
                                                            _takeGlobalObservablesFromData, *_vectorBuffers);
    if (_rangeName.empty()) {
       validateObservableRanges(_pdf, *_data, _dataSpans);
@@ -1078,7 +1075,7 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
       }
    }
    if (_funcWrapper) {
-      _funcWrapper->loadData(*_data, simPdf, _rangeName, skipZeroWeights);
+      _funcWrapper->loadData(*_data, model, _rangeName, skipZeroWeights);
    }
    return true;
 }
@@ -1091,8 +1088,8 @@ void RooEvaluatorWrapper::createFuncWrapper()
 
    const bool isChi2 = _topNode->getAttribute("Chi2EvaluationActive");
    const bool skipZeroWeights = !isChi2 && (!_pdf || !_pdf->getAttribute("BinnedLikelihoodActive"));
-   _funcWrapper = std::make_unique<RooFuncWrapper>(*_topNode, _data, dynamic_cast<RooSimultaneous const *>(_pdf),
-                                                   paramSet, _rangeName, skipZeroWeights);
+   _funcWrapper = std::make_unique<RooFuncWrapper>(*_topNode, _data, _pdf ? _pdf : &*_topNode, paramSet, _rangeName,
+                                                   skipZeroWeights);
 }
 
 void RooEvaluatorWrapper::generateGradient()
