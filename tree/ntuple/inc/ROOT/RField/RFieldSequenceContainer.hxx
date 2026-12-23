@@ -43,7 +43,7 @@ std::unique_ptr<RFieldBase> CreateEmulatedVectorField(std::string_view fieldName
 ////////////////////////////////////////////////////////////////////////////////
 
 /// The generic field for fixed size arrays, which do not need an offset column
-class RArrayField : public RFieldBase {
+class RArrayField : public RUnaryField {
 private:
    class RArrayDeleter : public RDeleter {
    private:
@@ -85,7 +85,7 @@ public:
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetLength() const { return fArrayLength; }
    size_t GetValueSize() const final { return fItemSize * fArrayLength; }
-   size_t GetAlignment() const final { return fSubfields[0]->GetAlignment(); }
+   size_t GetAlignment() const final { return fSubfield->GetAlignment(); }
    size_t GetNRepetitions() const final { return fArrayLength; }
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 };
@@ -114,7 +114,7 @@ public:
 ////////////////////////////////////////////////////////////////////////////////
 
 /// The type-erased field for a RVec<Type>
-class RRVecField : public RFieldBase {
+class RRVecField : public RUnaryField {
    friend class RArrayAsRVecField; // to use the RRVecDeleter and to call ResizeRVec()
    friend class ROOT::RSoAField;   // to call ResizeRVec()
 
@@ -181,6 +181,8 @@ public:
    RRVecField &operator=(RRVecField &) = delete;
    ~RRVecField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetValueSize() const final;
    size_t GetAlignment() const final;
@@ -209,7 +211,7 @@ public:
 
 /// The generic field for a (nested) `std::vector<Type>` except for `std::vector<bool>`
 /// The field can be constructed as untyped collection through CreateUntyped().
-class RVectorField : public RFieldBase {
+class RVectorField : public RUnaryField {
    friend class RArrayAsVectorField; // to get access to the RVectorDeleter
    friend std::unique_ptr<RFieldBase> Internal::CreateEmulatedVectorField(std::string_view fieldName,
                                                                           std::unique_ptr<RFieldBase> itemField,
@@ -274,6 +276,8 @@ public:
    static std::unique_ptr<RVectorField>
    CreateUntyped(std::string_view fieldName, std::unique_ptr<RFieldBase> itemField);
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;
@@ -292,7 +296,7 @@ public:
 
 // `std::vector<bool>` is a template specialization and needs special treatment
 template <>
-class RField<std::vector<bool>> final : public RFieldBase {
+class RField<std::vector<bool>> final : public RUnaryField {
 private:
    ROOT::Internal::RColumnIndex fNWritten{0};
    /// If schema-evolved from an std::array, fOnDiskNRepetition is > 0 and there will be no
@@ -327,6 +331,8 @@ public:
    RField &operator=(RField &&other) = default;
    ~RField() final = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
 
    std::size_t GetValueSize() const final { return sizeof(std::vector<bool>); }
@@ -345,7 +351,7 @@ public:
 This class is used only for reading. In particular, it helps exposing
 arbitrarily-nested `std::array` on-disk fields as RVecs for usage in RDataFrame.
 */
-class RArrayAsRVecField final : public RFieldBase {
+class RArrayAsRVecField final : public RUnaryField {
 private:
    std::unique_ptr<RDeleter> fItemDeleter; /// Sub field deleter or nullptr for simple fields
    std::size_t fItemSize;                  /// The size of a child field's item
@@ -380,6 +386,8 @@ public:
    RArrayAsRVecField &operator=(RArrayAsRVecField &&other) = default;
    ~RArrayAsRVecField() final = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::size_t GetValueSize() const final { return fValueSize; }
    std::size_t GetAlignment() const final;
 
@@ -393,7 +401,7 @@ public:
 \ingroup NTuple
 This class is used only for reading. In particular, it helps for schema evolution of fixed-size arrays into vectors.
 */
-class RArrayAsVectorField final : public RFieldBase {
+class RArrayAsVectorField final : public RUnaryField {
 private:
    std::unique_ptr<RDeleter> fItemDeleter; /// Sub field deleter or nullptr for simple fields
    std::size_t fItemSize;                  /// The size of a child field's item
@@ -423,6 +431,8 @@ public:
    RArrayAsVectorField(RArrayAsVectorField &&other) = default;
    RArrayAsVectorField &operator=(RArrayAsVectorField &&other) = default;
    ~RArrayAsVectorField() final = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
 
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;

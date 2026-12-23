@@ -21,7 +21,7 @@ protected:
    void ReconcileOnDiskField(const RNTupleDescriptor &) final {}
 
    RRDFCardinalityFieldBase(std::string_view name, std::string_view type)
-      : ROOT::RFieldBase(name, type, ROOT::ENTupleStructure::kPlain, false /* isSimple */)
+      : ROOT::RFieldBase(name, type, false /* isSimple */)
    {
    }
 
@@ -152,8 +152,7 @@ private:
 
 public:
    RArraySizeField(std::string_view name, std::size_t arrayLength)
-      : ROOT::RFieldBase(name, ROOT::Internal::GetRenormalizedTypeName(typeid(std::size_t)),
-                         ROOT::ENTupleStructure::kPlain, false /* isSimple */),
+      : ROOT::RFieldBase(name, ROOT::Internal::GetRenormalizedTypeName(typeid(std::size_t)), false /* isSimple */),
         fArrayLength(arrayLength)
    {
    }
