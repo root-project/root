@@ -250,6 +250,41 @@ TEST(RooPolyVar, DependentDecayCoefficient)
    EXPECT_NEAR(integral->getVal(), expected, 1.e-9);
 }
 
+/// A symmetric interval alone would hide errors in the odd sinh term.
+TEST(RooTruthModel, HyperbolicDecayIntegral)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", -6., 6.};
+   t.setRange("positive", 0.3, 6.);
+   t.setRange("negative", -6., -0.3);
+   t.setRange("asymmetric", -0.3, 6.);
+   RooRealVar dg{"dg", "", 0.1, -1., 1.};
+   RooTruthModel model{"model", "", t};
+
+   for (auto type : {RooBDecay::SingleSided, RooBDecay::Flipped, RooBDecay::DoubleSided}) {
+      RooBDecay pdf{"pdf",          "",          t,           RooConst(1.52), dg,    RooConst(1),
+                    RooConst(0.17), RooConst(0), RooConst(0), RooConst(1),    model, type};
+      const char *range = type == RooBDecay::SingleSided ? "positive"
+                          : type == RooBDecay::Flipped   ? "negative"
+                                                         : "asymmetric";
+      std::unique_ptr<RooAbsReal> integral{pdf.createIntegral({t}, range)};
+      for (double delta : {0.1, 0., -0.1}) {
+         dg.setVal(delta);
+         // Expand cosh + 0.17 sinh into two exponentials. Reflection exchanges their weights.
+         auto area = [](double rate) { return (std::exp(-0.3 * rate) - std::exp(-6. * rate)) / rate; };
+         const double slow = area(1. / 1.52 - delta / 2);
+         const double fast = area(1. / 1.52 + delta / 2);
+         double expected = type == RooBDecay::Flipped ? 0.415 * slow + 0.585 * fast : 0.585 * slow + 0.415 * fast;
+         if (type == RooBDecay::DoubleSided) {
+            // The central interval [-0.3, 0.3] contributes only the even part.
+            for (double rate : {1. / 1.52 - delta / 2, 1. / 1.52 + delta / 2})
+               expected += -std::expm1(-0.3 * rate) / rate;
+         }
+         EXPECT_NEAR(integral->getVal(), expected, 1.e-12) << range << ", dg = " << delta;
+      }
+   }
+}
+
 /// Check that the integration over a subrange works when using an analytical
 /// convolution with the RooTruthModel.
 TEST(RooTruthModel, IntegrateSubrange)

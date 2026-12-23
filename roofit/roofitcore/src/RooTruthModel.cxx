@@ -414,7 +414,7 @@ inline double indefiniteIntegralSinhBasisPlus(double x, double tau, double dm)
    x = std::max(x, 0.0);
    const double fac = commonFactorHyperbolicPlus(x, tau, dm);
    const double arg = 0.5 * dm * x;
-   return fac != 0.0 ? fac * (tau * dm * std::cosh(arg) - 2. * std::sinh(arg)) : 0.0;
+   return fac != 0.0 ? fac * (tau * dm * std::cosh(arg) + 2. * std::sinh(arg)) : 0.0;
 }
 
 // From asking WolframAlpha: integrate exp(-x/tau)*cosh(x*m/2) over x.
