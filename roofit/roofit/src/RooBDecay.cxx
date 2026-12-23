@@ -25,6 +25,9 @@ be analytically convolved with any RooResolutionModel implementation.
 **/
 
 #include "RooBDecay.h"
+#include "RooAbsPdf.h"
+#include "RooProduct.h"
+#include "RooRealIntegral.h"
 #include "RooRealVar.h"
 #include "RooRandom.h"
 
@@ -138,11 +141,60 @@ RooFit::OwningPtr<RooArgSet> RooBDecay::coefVars(Int_t basisIndex) const
    return proxy ? RooFit::makeOwningPtr(std::make_unique<RooArgSet>(proxy->arg())) : nullptr;
 }
 
+namespace {
+
+/// RooConvCoefVar offers every coefficient the same integration variables,
+/// without a normalization set. Only opt into RooProduct factorization when
+/// that is also a valid integration request for the product.
+bool canFactorize(const RooProduct &product, const RooArgSet &allVars)
+{
+   // A variable used only by another coefficient contributes a volume, but
+   // has no factor in this product and is absent from its integral cache key.
+   RooArgSet observables;
+   product.getObservables(&allVars, observables, false);
+   if (!observables.equals(allVars))
+      return false;
+
+   RooArgSet nodes;
+   product.branchNodeServerList(&nodes);
+   for (auto *node : nodes) {
+      // A PDF needs its normalization context; an existing integral needs
+      // its own range. Neither is preserved by integrating the factor anew.
+      if (dynamic_cast<RooAbsPdf *>(node) || dynamic_cast<RooRealIntegral *>(node))
+         return false;
+      if (auto *prod = dynamic_cast<RooProduct *>(node)) {
+         // Partial products omit category factors and cannot integrate an
+         // observable directly as a function of itself.
+         if (!prod->categoricalComponents().empty())
+            return false;
+         for (auto *factor : prod->realComponents()) {
+            if (dynamic_cast<RooAbsRealLValue *>(factor) && factor->dependsOn(allVars))
+               return false;
+         }
+      } else if (auto *real = dynamic_cast<RooAbsReal *>(node)) {
+         // A forced integral (e.g. a cached function) can require a
+         // normalization set or take over the requested range.
+         for (auto *var : allVars) {
+            if (real->dependsOn(*var) && real->forceAnalyticalInt(*var))
+               return false;
+         }
+      }
+   }
+   return true;
+}
+
+} // namespace
+
 Int_t RooBDecay::getCoefAnalyticalIntegral(Int_t coef, RooArgSet &allVars, RooArgSet &analVars,
                                            const char *rangeName) const
 {
    const auto *proxy = coefficientProxy(coef);
-   return proxy ? proxy->arg().getAnalyticalIntegral(allVars, analVars, rangeName) : 0;
+   if (!proxy)
+      return 0;
+   const auto &arg = proxy->arg();
+   if (auto *product = dynamic_cast<const RooProduct *>(&arg); product && canFactorize(*product, allVars))
+      return product->getAnalyticalIntegralWN(allVars, analVars, nullptr, rangeName);
+   return arg.getAnalyticalIntegral(allVars, analVars, rangeName);
 }
 
 double RooBDecay::coefAnalyticalIntegral(Int_t coef, Int_t code, const char *rangeName) const
