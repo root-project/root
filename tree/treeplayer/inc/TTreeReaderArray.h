@@ -84,6 +84,9 @@ public:
 
    std::size_t GetContentSize() const { return GetContentSizeImpl(); }
 
+   TDictionary *GetOnFileDictionary() const { return GetOnFileDictionaryImpl(); }
+   TBranch *GetBranch() { return GetBranchImpl(); }
+
 protected:
    const char *GetDerivedTypeName() const final { return fArrayElementTypeName.c_str(); }
 };

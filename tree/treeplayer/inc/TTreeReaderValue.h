@@ -129,6 +129,9 @@ protected:
 
    void ErrorAboutMissingProxyIfNeeded();
 
+   TBranch *GetBranchImpl();
+   TDictionary *GetOnFileDictionaryImpl() const;
+
    bool fHaveLeaf : 1;                         ///< Whether the data is in a leaf
    bool fHaveStaticClassOffsets : 1;           ///< Whether !fStaticClassOffsets.empty()
    /**
@@ -209,7 +212,9 @@ class R__CLING_PTRCHECK(off) TTreeReaderUntypedValue final : public TTreeReaderV
 
 public:
    TTreeReaderUntypedValue(TTreeReader &tr, std::string_view branchName, std::string_view typeName)
-      : TTreeReaderValueBase(&tr, branchName.data(), TDictionary::GetDictionary(typeName.data())),
+      : TTreeReaderValueBase(&tr, branchName.data(),
+                             /*dict*/ typeName.empty() ? nullptr : TDictionary::GetDictionary(typeName.data()),
+                             /*opaqueRead*/ typeName.empty() ? true : false),
         fElementTypeName(typeName)
    {
    }
@@ -234,6 +239,9 @@ public:
    /// When wanting to read a bulk of values into an external memory buffer using the combination of GetContentSize,
    /// GetDeleter, SetAddress, SetEntry, Get, one can first call this function to check whether that would be possible.
    bool SupportsBulkReading() const { return fSupportsBulkReading; }
+
+   TDictionary *GetOnFileDictionary() const { return GetOnFileDictionaryImpl(); }
+   TBranch *GetBranch() { return GetBranchImpl(); }
 
 protected:
    const char *GetDerivedTypeName() const final { return fElementTypeName.c_str(); }

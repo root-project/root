@@ -81,36 +81,38 @@ public:
       fHelper.InitTask(r, slot);
    }
 
-   void *GetValue(unsigned int slot, std::size_t readerIdx, Long64_t entry)
+   void *GetValue(unsigned int slot, std::size_t readerIdx, Long64_t bulkBeginEntry, std::size_t entryInBulk)
    {
       assert(slot < fValues.size());
       assert(readerIdx < fValues[slot].size());
-      if (auto *val = fValues[slot][readerIdx]->template TryGet<void>(entry))
+      if (auto *val = fValues[slot][readerIdx]->template TryGet<void>(entryInBulk))
          return val;
 
-      throw std::out_of_range{"RDataFrame: Action (" + fHelper.GetActionName() +
-                              ") could not retrieve value for column '" + fColumnNames[readerIdx] + "' for entry " +
-                              std::to_string(entry) +
-                              ". You can use the DefaultValueFor operation to provide a default value, or "
-                              "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+      ROOT::Internal::RDF::ThrowMissingValueError("Action (" + fHelper.GetActionName() + ")", fColumnNames[readerIdx],
+                                                  std::to_string(bulkBeginEntry + entryInBulk));
    }
 
-   void CallExec(unsigned int slot, Long64_t entry)
+   void CallExec(unsigned int slot, Long64_t bulkBeginEntry, std::size_t entryInBulk)
    {
       auto &untypedValues = fValueAddresses[slot];
       auto nReaders = fValues[slot].size();
       untypedValues.resize(nReaders);
       for (decltype(nReaders) readerIdx{}; readerIdx < nReaders; readerIdx++)
-         untypedValues[readerIdx] = GetValue(slot, readerIdx, entry);
+         untypedValues[readerIdx] = GetValue(slot, readerIdx, bulkBeginEntry, entryInBulk);
 
       fHelper.Exec(slot, untypedValues);
    }
 
-   void Run(unsigned int slot, Long64_t entry) final
+   void Run(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize) final
    {
-
-      if (fPrevNodes.front()->CheckFilters(slot, entry))
-         CallExec(slot, entry);
+      const auto mask = fPrevNodes.front()->CheckFilters(slot, bulkBeginEntry, bulkSize);
+      std::for_each(fValues[slot].begin(), fValues[slot].end(), [&mask](auto *v) { v->Load(mask); });
+      for (decltype(bulkSize) i = 0; i < bulkSize; i++) {
+         if (mask[i])
+            CallExec(slot, bulkBeginEntry, i);
+         for (auto &callback : fCallbacksEveryNEntries)
+            callback(slot);
+      }
    }
 
    void TriggerChildrenCount() final

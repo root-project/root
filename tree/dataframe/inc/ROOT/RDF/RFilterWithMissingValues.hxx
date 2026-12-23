@@ -96,30 +96,40 @@ public:
       fLoopManager->EraseSuppressErrorsForMissingBranch(fColumnNames[0]);
    }
 
-   bool CheckFilters(unsigned int slot, Long64_t entry) final
+   const ROOT::Internal::RDF::RMaskedEntryRange &
+   CheckFilters(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize) final
    {
-      constexpr static auto cacheLineStepLong64_t = RDFInternal::CacheLineStep<Long64_t>();
-      constexpr static auto cacheLineStepint = RDFInternal::CacheLineStep<int>();
-      constexpr static auto cacheLineStepULong64_t = RDFInternal::CacheLineStep<ULong64_t>();
+      const auto mask = fPrevNodePtr->CheckFilters(slot, bulkBeginEntry, bulkSize);
 
-      if (entry != fLastCheckedEntry[slot * cacheLineStepLong64_t]) {
-         if (!fPrevNodePtr->CheckFilters(slot, entry)) {
-            // a filter upstream returned false, cache the result
-            fLastResult[slot * cacheLineStepint] = false;
-         } else {
-            // evaluate this filter, cache the result
-            const bool valueIsMissing = fValues[slot]->template TryGet<void>(entry) == nullptr;
+      auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+      if (thisNodeMask.GetFirstEntry() == mask.GetFirstEntry()) {
+         return thisNodeMask;
+      }
+
+      // New bulk of entries
+      thisNodeMask.SetFirstEntry(mask.GetFirstEntry());
+      thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(mask.GetBulkSize(), false));
+
+      fValues[slot]->Load(mask);
+      std::size_t accepted{0};
+      std::size_t rejected{0};
+      for (std::size_t i = 0; i < bulkSize; i++) {
+         if (mask[i]) {
+            const bool valueIsMissing = fValues[slot]->template TryGet<void>(i) == nullptr;
             if (fDiscardEntryWithMissingValue) {
-               valueIsMissing ? ++fRejected[slot * cacheLineStepULong64_t] : ++fAccepted[slot * cacheLineStepULong64_t];
-               fLastResult[slot * cacheLineStepint] = !valueIsMissing;
+               valueIsMissing ? ++rejected : ++accepted;
+               thisNodeMask[i] = !valueIsMissing;
             } else {
-               valueIsMissing ? ++fAccepted[slot * cacheLineStepULong64_t] : ++fRejected[slot * cacheLineStepULong64_t];
-               fLastResult[slot * cacheLineStepint] = valueIsMissing;
+               valueIsMissing ? ++accepted : ++rejected;
+               thisNodeMask[i] = valueIsMissing;
             }
          }
-         fLastCheckedEntry[slot * cacheLineStepLong64_t] = entry;
       }
-      return fLastResult[slot * cacheLineStepint];
+      constexpr static auto cacheLineStepULong64_t = RDFInternal::CacheLineStep<ULong64_t>();
+      fAccepted[slot * cacheLineStepULong64_t] += accepted;
+      fRejected[slot * cacheLineStepULong64_t] += rejected;
+
+      return thisNodeMask;
    }
 
    void InitSlot(TTreeReader *r, unsigned int slot) final
@@ -127,7 +137,8 @@ public:
       fValues[slot] =
          RDFInternal::GetColumnReader(slot, fColRegister.GetReaderUnchecked(slot, fColumnNames[0], fVariation),
                                       *fLoopManager, r, fColumnNames[0], typeid(void));
-      fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = -1;
+      fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()] =
+         ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
    // recursive chain of `Report`s
