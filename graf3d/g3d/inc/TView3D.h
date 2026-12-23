@@ -55,8 +55,8 @@ protected:
    Bool_t          fAutoRange;        //Set to TRUE if range computed automatically
    Bool_t          fChanged;          ///<! Set to TRUE after ExecuteRotateView
 
-   TView3D(const TView3D&); // Not implemented
-   TView3D& operator=(const TView3D&); // Not implemented
+   TView3D(const TView3D&) = delete;
+   TView3D& operator=(const TView3D&) = delete;
 
    void            ResetView(Double_t longitude, Double_t latitude, Double_t psi, Int_t &irep);
 

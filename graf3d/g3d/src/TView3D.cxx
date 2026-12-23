@@ -191,85 +191,6 @@ TView3D::TView3D(Int_t system, const Double_t *rmin, const Double_t *rmax) : TVi
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Copy constructor.
-
-TView3D::TView3D(const TView3D& tv)
-  :TView(tv),
-   fLatitude(tv.fLatitude),
-   fLongitude(tv.fLongitude),
-   fPsi(tv.fPsi),
-   fDview(tv.fDview),
-   fDproj(tv.fDproj),
-   fUpix(tv.fUpix),
-   fVpix(tv.fVpix),
-   fSystem(tv.fSystem),
-   fOutline(tv.fOutline),
-   fDefaultOutline(tv.fDefaultOutline),
-   fAutoRange(tv.fAutoRange),
-   fChanged(tv.fChanged)
-{
-   for (Int_t i=0; i<16; i++) {
-      fTN[i]=tv.fTN[i];
-      fTB[i]=tv.fTB[i];
-      fTnorm[i]=tv.fTnorm[i];
-      fTback[i]=tv.fTback[i];
-   }
-   for(Int_t i=0; i<3; i++) {
-      fRmax[i]=tv.fRmax[i];
-      fRmin[i]=tv.fRmin[i];
-      fX1[i]=tv.fX1[i];
-      fX2[i]=tv.fX2[i];
-      fY1[i]=tv.fY1[i];
-      fY2[i]=tv.fY2[i];
-      fZ1[i]=tv.fZ1[i];
-      fZ2[i]=tv.fZ2[i];
-   }
-   for(Int_t i=0; i<4; i++)
-      fUVcoord[i]=tv.fUVcoord[i];
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Assignment operator.
-
-TView3D& TView3D::operator=(const TView3D& tv)
-{
-   if (this!=&tv) {
-      TView::operator=(tv);
-      fLatitude=tv.fLatitude;
-      fLongitude=tv.fLongitude;
-      fPsi=tv.fPsi;
-      fDview=tv.fDview;
-      fDproj=tv.fDproj;
-      fUpix=tv.fUpix;
-      fVpix=tv.fVpix;
-      fSystem=tv.fSystem;
-      fOutline=tv.fOutline;
-      fDefaultOutline=tv.fDefaultOutline;
-      fAutoRange=tv.fAutoRange;
-      fChanged=tv.fChanged;
-      for(Int_t i=0; i<16; i++) {
-         fTN[i]=tv.fTN[i];
-         fTB[i]=tv.fTB[i];
-         fTnorm[i]=tv.fTnorm[i];
-         fTback[i]=tv.fTback[i];
-      }
-      for(Int_t i=0; i<3; i++) {
-         fRmax[i]=tv.fRmax[i];
-         fRmin[i]=tv.fRmin[i];
-         fX1[i]=tv.fX1[i];
-         fX2[i]=tv.fX2[i];
-         fY1[i]=tv.fY1[i];
-         fY2[i]=tv.fY2[i];
-         fZ1[i]=tv.fZ1[i];
-         fZ2[i]=tv.fZ2[i];
-      }
-      for(Int_t i=0; i<4; i++)
-         fUVcoord[i]=tv.fUVcoord[i];
-   }
-   return *this;
-}
-
-////////////////////////////////////////////////////////////////////////////////
 /// TView3D default destructor.
 
 TView3D::~TView3D()
@@ -637,8 +558,7 @@ class TView3DInteractive : public TVirtualPad::TInteractive {
       Double_t xrange = 0, yrange = 0, xmin = 0, ymin = 0;
       Double_t newlatitude = 0, newlongitude = 0, oldlatitude = 0, oldlongitude = 0;
       Double_t longitude1 = 0, latitude1 = 0;
-      Int_t framewasdrawn = 0;
-      Bool_t use_perspective = 0;
+      Bool_t use_perspective = kFALSE;
       TView3DInteractive(TVirtualPad &parent, Int_t system = 0, Bool_t persp = kFALSE)
       {
          use_perspective = system == kCARTESIAN || system == kPOLAR || system == 11 || persp;
@@ -700,10 +620,6 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
       Double_t y      = parent.AbsPixeltoY(py);
       inter->longitude1 = inter->CalcLongtitude(x, y);
       inter->latitude1  =  inter->CalcLatitude(x, y);
-
-      // if outline isn't set, make it look like a cube
-      if(!fOutline)
-         SetOutlineToCube();
       break;
    }
 
@@ -714,30 +630,43 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
          break;
 
       fChanged = kTRUE;
-      // first: Erase old frame
-      if (inter->framewasdrawn && !opaque)
-         fOutline->Paint();
-      inter->framewasdrawn = 1;
       Double_t x = parent.AbsPixeltoX(px);
       Double_t y = parent.AbsPixeltoY(py);
-      Double_t longitude2 = inter->CalcLongtitude(x, y);
-      Double_t latitude2 = inter->CalcLatitude(x, y);
-      Double_t dlongitude   = longitude2   - inter->longitude1;
-      Double_t dlatitude    = latitude2    - inter->latitude1;
+      Double_t dlongitude = inter->CalcLongtitude(x, y) - inter->longitude1;
+      Double_t dlatitude  = inter->CalcLatitude(x, y) - inter->latitude1;
       inter->newlatitude  = inter->oldlatitude  + dlatitude;
       inter->newlongitude = inter->oldlongitude - dlongitude;
       Double_t psideg       = GetPsi();
       Int_t irep = 0;
 
       ResetView(inter->newlongitude, inter->newlatitude, psideg, irep);
-      if (!opaque) {
-         fOutline->Paint();
-      } else {
+      if (opaque) {
          psideg = GetPsi();
          SetView(inter->newlongitude, inter->newlatitude, psideg, irep);
          parent.SetPhi(-90 - inter->newlongitude);
          parent.SetTheta(90 - inter->newlatitude);
          parent.Modified(kTRUE);
+      } else {
+         TList lst;
+         lst.SetOwner(kTRUE);
+         DrawOutlineCube(&lst, fRmin, fRmax);
+         TIter next(&lst);
+         Int_t cnt = 0;
+         // instead paint of TPolyLine3D - convert to 2D and use interactive painting
+         while(auto pl = dynamic_cast<TPolyLine3D *>(next())) {
+            const Int_t sz = pl->Size();
+            std::vector<Double_t> xx(sz), yy(sz);
+            for (Int_t i = 0; i < sz; ++i) {
+               Float_t pn[3];
+               WCtoNDC(pl->GetP() + i*3, pn);
+               xx[i] = pn[0];
+               yy[i] = pn[1];
+            }
+            pl->TAttLine::ModifyOn(parent);
+            parent.PaintPolyLine(sz, xx.data(), yy.data(), TString::Format("iview3d%d", cnt++).Data());
+         }
+         parent.Modified(kTRUE);
+         parent.UpdateAsync();
       }
 
       break;
@@ -756,20 +685,6 @@ void TView3D::ExecuteRotateView(Int_t event, Int_t px, Int_t py)
          }
          break;
       }
-
-      // Temporary fix for 2D drawing problems on pad. fOutline contains
-      // a TPolyLine3D object for the rotation box. This will be painted
-      // through a newly created TView3Der3DPad instance, which is left
-      // behind on pad. This remaining creates 2D drawing problems.
-      //
-      // This is a TEMPORARY fix - will be removed when proper multiple viewers
-      // on pad problems are resolved.
-      TVirtualViewer3D *viewer = parent.GetViewer3D();
-      if (viewer && !strcmp(viewer->IsA()->GetName(),"TView3Der3DPad")) {
-         parent.ReleaseViewer3D();
-         delete viewer;
-      }
-      // End fix
 
       // Recompute new view matrix and redraw
       if (inter) {
