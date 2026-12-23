@@ -1074,6 +1074,12 @@ RooAddPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileCo
    // a conditional pdf and we don't need to do any transformation.
    if (_refCoefNorm.empty() || normSet.equals(_refCoefNorm)) {
       ctx.compileServers(*newArg, normSet);
+      // A component's normalization integral may own a copy of an observable
+      // absent from its density. Keep the live observables as direct servers
+      // of the sum so the evaluator binds event data to them, not the copies.
+      RooArgSet mixtureObs;
+      getObservables(&normSet, mixtureObs);
+      newArg->fixCoefNormalization(ctx.mapToCompiled(mixtureObs));
       return newArg;
    }
 

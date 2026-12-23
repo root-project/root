@@ -5,6 +5,7 @@
 #include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
+#include <RooCurve.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooEfficiency.h>
@@ -18,6 +19,7 @@
 #include <RooHelpers.h>
 #include <RooHistPdf.h>
 #include <RooMsgService.h>
+#include <RooPlot.h>
 #include <RooPolynomial.h>
 #include <RooProdPdf.h>
 #include <RooRandom.h>
@@ -89,6 +91,107 @@ TEST(RooAddPdf, SupplementalCompiledIntegral)
    EXPECT_TRUE(analytic.equals(xy));
    // The polynomial integrates to 8 over [0,4], and to 24 over [0,8].
    EXPECT_NEAR(compiled->analyticalIntegralWN(code, nullptr, "A"), 0.4 / 8. + 0.6 / 12., 1.e-12);
+}
+
+TEST(RooAddPdf, SupplementalRangedLikelihood)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "", 0., 4.}, y{"y", "", 0., 8.};
+   x.setRange("A", 0., 1.);
+   y.setRange("A", 0., 4.);
+   x.setRange("B", 2., 4.);
+   y.setRange("B", 5., 8.);
+   RooUniform px{"px", "", x}, py{"py", "", y};
+   RooRealVar f{"f", "", 0.5, 0., 1.};
+   RooAddPdf mix{"mix", "", {px, py}, {f}};
+   RooArgSet xy{x, y};
+   RooDataSet data{"data", "", xy};
+   for (double v : {0.25, 0.75, 3.}) {
+      x.setVal(v);
+      y.setVal(2. * v);
+      data.add(xy);
+   }
+
+   // The union is not a Cartesian product. Both components are uniform
+   // over the selected area, independently of the mixture fraction.
+   for (auto range : {"A", "A,B"}) {
+      const bool single = std::string{range} == "A";
+      std::unique_ptr<RooAbsReal> nll{mix.createNLL(data, Range(range), EvalBackend::Cpu())};
+      for (double fraction : {0.2, 0.5, 0.8}) {
+         f.setVal(fraction);
+         EXPECT_NEAR(nll->getVal(), single ? 2 * std::log(4.) : 3 * std::log(10.), 1.e-12);
+      }
+   }
+}
+
+TEST(RooAddPdf, SupplementalDataProjection)
+{
+   using namespace RooFit;
+   RooWorkspace w;
+   w.factory("PROD::p(Gaussian::px(x[0,10],3,1.5),Gaussian::pz(z[-5,5],-1,1))");
+   w.factory("Exponential::q(x,-0.1)");
+   w.factory("SUM::model(f[0.3,0,1]*p,q)");
+   w.factory("SUM::reference(f*p,PROD::qe(q,Uniform::uz(z)))");
+   auto &x = *w.var("x");
+   auto &z = *w.var("z");
+   RooArgSet obs{x, z};
+   RooDataSet data{"data", "", obs};
+   for (double v : {1., 3., 5., 8.}) {
+      x.setVal(v);
+      z.setVal(v - 4.);
+      data.add(obs);
+   }
+
+   std::unique_ptr<RooPlot> frame{z.frame()};
+   data.plotOn(frame.get());
+   w.pdf("reference")->plotOn(frame.get(), ProjWData(x, data), Name("explicit"));
+   w.pdf("model")->plotOn(frame.get(), ProjWData(x, data), Name("implicit"));
+   auto *reference = frame->getCurve("explicit");
+   auto *model = frame->getCurve("implicit");
+   ASSERT_NE(reference, nullptr);
+   ASSERT_NE(model, nullptr);
+   for (double v : {-1., 0., 3.})
+      EXPECT_NEAR(model->Eval(v), reference->Eval(v), 1.e-10);
+}
+
+/// q(x) is uniform in z. Its density needs exactly one factor of 1 / width(z),
+/// both in the compiled density and in the CPU likelihood.
+TEST(RooAddPdf, SupplementalCpuNormalization)
+{
+   RooRealVar x{"x", "", 0., 10.}, z{"z", "", -5., 5.};
+   RooRealVar f{"f", "", 0.3, 0., 1.};
+   RooGaussian px{"px", "", x, 3., 1.5}, pz{"pz", "", z, -1., 1.};
+   RooProdPdf p{"p", "", {px, pz}};
+   RooExponential q{"q", "", x, RooFit::RooConst(-0.1)};
+   RooAddPdf mix{"mix", "", {p, q}, {f}};
+   RooArgSet obs{x, z};
+   std::vector<double> xs{3., 1., 5., 8.}, zs{0., 2., -3., 1.};
+   RooDataSet data{"data", "", obs};
+   for (std::size_t i = 0; i < xs.size(); ++i) {
+      x.setVal(xs[i]);
+      z.setVal(zs[i]);
+      data.add(obs);
+   }
+
+   auto compiled = RooFit::Detail::compileForNormSet<RooAbsReal>(mix, obs);
+   RooFit::Evaluator evaluator{*compiled};
+   evaluator.setInput("x", xs, false);
+   evaluator.setInput("z", zs, false);
+   std::unique_ptr<RooAbsReal> nll{mix.createNLL(data, RooFit::EvalBackend::Cpu())};
+   for (double fraction : {0.3, 0.8, 0.3}) {
+      f.setVal(fraction);
+      const auto values = evaluator.run();
+      ASSERT_EQ(values.size(), xs.size());
+      double expectedNll = 0.;
+      for (std::size_t i = 0; i < xs.size(); ++i) {
+         x.setVal(xs[i]);
+         z.setVal(zs[i]);
+         const double expected = fraction * p.getVal(obs) + (1. - fraction) * q.getVal(obs) / (z.getMax() - z.getMin());
+         EXPECT_NEAR(values[i], expected, 1.e-12);
+         expectedNll -= std::log(expected);
+      }
+      EXPECT_NEAR(nll->getVal(), expectedNll, 1.e-12);
+   }
 }
 
 TEST(RooAddPdf, SupplementalCoefficientDependency)
