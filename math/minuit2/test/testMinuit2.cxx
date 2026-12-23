@@ -3,6 +3,8 @@
 // Author: Jonas Rembser, CERN 01/2026
 
 #include <Minuit2/FCNBase.h>
+#include <Minuit2/FumiliFCNBase.h>
+#include <Minuit2/FumiliMinimizer.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
 #include <Minuit2/MnParameterTransformation.h>
@@ -23,6 +25,8 @@
 #include <Minuit2/MnPosDef.h>
 #include <Minuit2/MnMachinePrecision.h>
 #include <Minuit2/MinimumError.h>
+#include <Minuit2/SimplexMinimizer.h>
+#include <Minuit2/VariableMetricMinimizer.h>
 
 #include <gtest/gtest.h>
 
@@ -690,6 +694,142 @@ TEST(Minuit2, MigradNearOneSidedLimit)
       EXPECT_GE(fcn({x + 0.01 * scale, y}), observed);
       ASSERT_GT(y, 1.21);
       EXPECT_GE(fcn({x, y - 0.01}), observed);
+   }
+}
+
+TEST(Minuit2, TwoSidedTransformationNearLimit)
+{
+   using namespace ROOT::Minuit2;
+
+   const SinParameterTransformation trafo;
+   const MnMachinePrecision prec;
+   constexpr double range = 1e9;
+
+   // The internal value is an angle next to -pi/2 or pi/2, which limits the precision of small distances.
+   constexpr double tolerance = 1e-8;
+   for (double fraction : {1e-3, 1e-9, 1e-12}) {
+      SCOPED_TRACE(fraction);
+      const double distance = fraction * range;
+      const long double lowInternal = trafo.Ext2int(distance, range, 0., prec);
+      const long double upInternal = trafo.Ext2int(-distance, 0., -range, prec);
+      EXPECT_NEAR(trafo.Int2ext(lowInternal, range, 0.) / distance, 1., tolerance);
+      EXPECT_NEAR(trafo.Int2ext(upInternal, 0., -range) / distance, -1., tolerance);
+      // At the fraction f of the range, the derivative of the external value is range * sqrt(f * (1 - f)).
+      const double derivative = range * std::sqrt(fraction * (1. - fraction));
+      EXPECT_NEAR(trafo.DInt2Ext(lowInternal, range, 0.) / derivative, 1., tolerance);
+      EXPECT_NEAR(trafo.DInt2Ext(upInternal, 0., -range) / derivative, 1., tolerance);
+   }
+
+   // Use the double precision angle stored by MnUserParameterState.
+   // At this distance the old guard did not trigger, but 1 - |sin(u)|
+   // can already lose about six digits in double precision.
+   constexpr double d = 1.e-6;
+   const double low = trafo.Ext2int(d, 1., 0., prec);
+   const double high = trafo.Ext2int(-d, 0., -1., prec);
+   EXPECT_NEAR(trafo.Int2ext(low, 1., 0.) / d, 1., 1.e-12);
+   EXPECT_NEAR(trafo.Int2ext(high, 0., -1.) / d, -1., 1.e-12);
+
+   // The derivative vanishes at the limits, so values on or outside them map to a point slightly inside.
+   const long double inside = 2. * std::atan(1.) - 8. * std::sqrt(prec.Eps2());
+   for (double value : {0., -1.})
+      EXPECT_NEAR(trafo.Ext2int(value, range, 0., prec), -inside, 1e-15);
+   for (double value : {range, 2. * range})
+      EXPECT_NEAR(trafo.Ext2int(value, range, 0., prec), inside, 1e-15);
+
+   // Compare with the plain formula away from the limits. Use the same sine
+   // overload as Int2ext since argument reduction can differ for large angles.
+   for (long double internal : {-2e9, -7., -1.2, 0.3, 1.2, 4., 1e8, 1e12}) {
+      SCOPED_TRACE(internal);
+      EXPECT_NEAR(trafo.Int2ext(internal, 3., -1.), 1. + 2. * std::sin(internal), 1e-14);
+   }
+}
+
+namespace {
+
+// Parabola that records where it is evaluated first. Only Fumili uses the derivatives from EvaluateAll.
+class ParabolaFCN final : public ROOT::Minuit2::FumiliFCNBase {
+public:
+   ParabolaFCN(double minimum, double sigma) : FumiliFCNBase(1), fMinimum(minimum), fSigma(sigma) {}
+
+   double operator()(const std::vector<double> &p) const override
+   {
+      if (std::isnan(fFirst))
+         fFirst = p[0];
+      return (p[0] - fMinimum) * (p[0] - fMinimum) / (fSigma * fSigma);
+   }
+
+   double Up() const override { return 1.; }
+   bool HasGradient() const override { return false; }
+
+   void EvaluateAll(const std::vector<double> &p) override
+   {
+      SetFCNValue((*this)(p));
+      Gradient()[0] = 2. * (p[0] - fMinimum) / (fSigma * fSigma);
+      Hessian()[0] = 2. / (fSigma * fSigma);
+   }
+
+   double First() const { return fFirst; }
+
+private:
+   double fMinimum;
+   double fSigma;
+   mutable double fFirst = std::numeric_limits<double>::quiet_NaN();
+};
+
+} // namespace
+
+TEST(Minuit2, HesseNearTwoSidedLimit)
+{
+   using namespace ROOT::Minuit2;
+
+   // The minimum is 1e-9 of the range away from the lower limit.
+   constexpr double minimum = 1.;
+   constexpr double sigma = 0.1;
+   ParabolaFCN fcn(minimum, sigma);
+   MnUserParameters params;
+   params.Add("x", minimum, 0.3 * sigma, 0., 1e9);
+
+   const MnUserParameterState state = MnHesse{}(fcn, MnUserParameterState{params});
+   ASSERT_TRUE(state.IsValid());
+   EXPECT_NEAR(fcn.First(), minimum, 1e-8);
+   EXPECT_NEAR(state.Value(0), minimum, 1e-8);
+   EXPECT_NEAR(state.Error(0), sigma, 1e-3 * sigma);
+}
+
+TEST(Minuit2, MinimizersStartAwayFromTwoSidedLimit)
+{
+   using namespace ROOT::Minuit2;
+
+   // The internal gradient vanishes at a two-sided limit. A start closer than Eps2 / 4 of the range to a limit
+   // therefore moves to 16 * Eps2 of the range away from it.
+   const double eps2 = MnMachinePrecision{}.Eps2();
+   const VariableMetricMinimizer migrad;
+   const SimplexMinimizer simplex;
+   const FumiliMinimizer fumili;
+   const std::vector<const ModularFunctionMinimizer *> minimizers{&migrad, &simplex, &fumili};
+   for (const ModularFunctionMinimizer *minimizer : minimizers) {
+      for (double start : {0., 1e-12, 0.2 * eps2, 0.3 * eps2}) {
+         SCOPED_TRACE(start);
+         const double expected = start < 0.25 * eps2 ? 16. * eps2 : start;
+         for (bool upper : {false, true}) {
+            ParabolaFCN fcn(0.5, 0.1);
+            MnUserParameters params;
+            params.Add("x", upper ? 1. - start : start, 0.1, 0., 1.);
+            minimizer->Minimize(fcn, MnUserParameterState{params});
+            EXPECT_NEAR((upper ? 1. - fcn.First() : fcn.First()) / expected, 1., 1e-5);
+         }
+      }
+      // SetLimits keeps the internal value of a parameter on a limit 0.1 * error away from it, for example in the
+      // state of a minimum. The minimizers start from that internal value.
+      for (bool upper : {false, true}) {
+         SCOPED_TRACE(upper);
+         ParabolaFCN fcn(0.5, 0.1);
+         MnUserParameterState state;
+         state.Add("x", upper ? 1. : 0., 0.1);
+         state.SetLimits("x", 0., 1.);
+         minimizer->Minimize(fcn, state);
+         EXPECT_NEAR(upper ? 1. - fcn.First() : fcn.First(), 0.01, 1e-12);
+      }
    }
 }
 
