@@ -164,7 +164,8 @@ struct NodeInfo {
 /// list and not in the NodeInfo structs. The pointer is only read for
 /// variables that are computed: setInput() removes array inputs from the
 /// list. The Evaluator is not registered for variables, so the pointer in
-/// the NodeInfo is not reset for them either.
+/// the NodeInfo is not reset for them either. A variable has one entry for each
+/// instance that the clients read its value from.
 struct VariableInfo {
    RooRealVar const *var = nullptr;
    std::size_t iNode = 0;
@@ -235,6 +236,15 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
       ++iNode;
    }
 
+   // The clients read the value of a variable from their own server, which can
+   // be another instance than the one in the node list: a RooRealIntegral, for
+   // example, owns copies of the integration variables that its integrand
+   // doesn't depend on. These instances are checked for changed values too.
+   std::unordered_set<RooAbsArg const *> checkedVariables;
+   for (VariableInfo const &info : _variables) {
+      checkedVariables.insert(info.var);
+   }
+
    for (NodeInfo &info : _nodes) {
       info.serverInfos.reserve(info.absArg->servers().size());
       for (RooAbsArg *server : info.absArg->servers()) {
@@ -242,6 +252,11 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
             auto *serverInfo = nodeInfos.at(server);
             info.serverInfos.emplace_back(serverInfo);
             serverInfo->clientInfos.emplace_back(&info);
+            if (serverInfo->isVariable && checkedVariables.insert(server).second) {
+               if (auto *var = dynamic_cast<RooRealVar const *>(server)) {
+                  _variables.push_back({var, serverInfo->iNode});
+               }
+            }
          }
       }
    }
