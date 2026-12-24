@@ -126,7 +126,9 @@ public:
   } ;
 
 private:
+   class LogAcceptance;
    CacheElem const &integralCache(Int_t code, RooArgSet const *normSet, const char *rangeName) const;
+   double logAcceptance(CacheElem const &cache) const;
 
    std::unique_ptr<RooArgSet> fillNormSetForServer(RooArgSet const &normSet, RooAbsArg const &server) const;
 
@@ -171,6 +173,8 @@ private:
   std::unique_ptr<CacheElem> createCacheElem(const RooArgSet* nset, const RooArgSet* iset, const char* isetRangeName=nullptr) const;
 
   void invalidateProductCache();
+  RooAbsPdf const &extendedFactor() const;
+  RooAbsPdf const &yieldSource() const;
   mutable RooObjCacheManager _cacheMgr ; ///<! The cache manager
 
   CacheElem* getCacheElem(RooArgSet const* nset) const ;

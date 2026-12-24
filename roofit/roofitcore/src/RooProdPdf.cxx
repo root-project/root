@@ -748,7 +748,7 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
   }
 
   // Group irreducible terms that need to be (partially) integrated together
-  std::list<std::vector<RooArgSet*>> groupedList;
+  std::list<std::vector<RooArgSet *>> groupedList;
   RooArgSet outerIntDeps;
   groupProductTerms(groupedList, outerIntDeps, factorized);
 
@@ -1642,26 +1642,187 @@ RooAbsPdf::ExtendMode RooProdPdf::extendMode() const
 
 
 ////////////////////////////////////////////////////////////////////////////////
-double RooProdPdf::expectedEvents(const RooArgSet* nset) const
+RooAbsPdf const &RooProdPdf::extendedFactor() const
 {
-  if (_extendedIndex<0) {
-    coutF(Generation) << "Requesting expected number of events from a RooProdPdf that does not contain an extended p.d.f" << std::endl ;
-    throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
-  }
+   if (_extendedIndex < 0)
+      throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
 
-  return static_cast<RooAbsPdf*>(_pdfList.at(_extendedIndex))->expectedEvents(nset) ;
+   return static_cast<RooAbsPdf const &>(_pdfList[_extendedIndex]);
 }
 
-std::unique_ptr<RooAbsReal> RooProdPdf::createExpectedEventsFunc(const RooArgSet* nset) const
+/// Only the innermost extendable factor defines the yield. The selection
+/// of an intermediate product must not be applied a second time.
+RooAbsPdf const &RooProdPdf::yieldSource() const
 {
-  if (_extendedIndex<0) {
-    coutF(Generation) << "Requesting expected number of events from a RooProdPdf that does not contain an extended p.d.f" << std::endl ;
-    throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
-  }
-
-  return static_cast<RooAbsPdf*>(_pdfList.at(_extendedIndex))->createExpectedEventsFunc(nset);
+   auto const &pdf = extendedFactor();
+   if (auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(&pdf))
+      return fixed->product().yieldSource();
+   if (auto *prod = dynamic_cast<RooProdPdf const *>(&pdf))
+      return prod->yieldSource();
+   return pdf;
 }
 
+namespace {
+/// Obtain the yield before the product selection. Keep the coefficient or
+/// yield reference range, but not a component's own fit range.
+struct ReferenceYield {
+   ReferenceYield(RooAbsPdf const &source, RooArgSet const &obs) : pdf{&source}
+   {
+      source.getObservables(&obs, observables);
+      owned = referenceCopy(source, true);
+      if (owned)
+         pdf = owned.get();
+      if (auto *sum = dynamic_cast<RooAddPdf const *>(pdf);
+          sum && *sum->getCoefRange() && sum->coefList().size() == sum->pdfList().size()) {
+         // The coefficients count events in the reference region. Project
+         // the joint shape, not the mixture alone, to the fit region.
+         range = sum->getCoefRange();
+         if (!owned)
+            owned.reset(static_cast<RooAddPdf *>(sum->Clone()));
+         static_cast<RooAddPdf &>(*owned).fixCoefRange(nullptr);
+         pdf = owned.get();
+      } else if (auto *ext = dynamic_cast<RooExtendPdf const *>(pdf)) {
+         if (!ext->getRangeName()) {
+            inFitRange = true;
+         } else {
+            range = RooNameReg::str(ext->getRangeName());
+            auto unscaled =
+               std::make_unique<RooExtendPdf>(ext->GetName(), ext->GetTitle(), const_cast<RooAbsPdf &>(ext->pdf()),
+                                              const_cast<RooAbsReal &>(ext->getN()));
+            if (owned)
+               unscaled->addOwnedComponents(std::move(owned));
+            owned = std::move(unscaled);
+            pdf = owned.get();
+         }
+      }
+   }
+
+   // The extension fixes a count in its reference region, not a
+   // full-domain count extrapolated using just the wrapped shape.
+   const char *range = nullptr;
+   bool inFitRange = false;
+
+   RooAbsPdf const *pdf;
+   std::unique_ptr<RooAbsPdf> owned;
+   RooArgSet observables;
+};
+} // namespace
+
+// The analytical integral is reference mass / fit mass. Keep the two
+// masses separate: their ratio can overflow even for a finite yield.
+double RooProdPdf::logAcceptance(CacheElem const &cache) const
+{
+   if (!cache._isRearranged)
+      return -std::log(calculate(cache));
+   double fit = cache._rearrangedDen->getVal();
+   double ref = cache._rearrangedNum->getVal();
+   return cache._logMass ? fit - ref : std::log(fit) - std::log(ref);
+}
+
+// Reuse RooRealIntegral's live parameter and shape links, but consume
+// the analytical plan before its masses are divided or exponentiated.
+class RooProdPdf::LogAcceptance final : public RooRealIntegral {
+public:
+   using RooRealIntegral::RooRealIntegral;
+   TObject *clone(const char *name = nullptr) const override { return new LogAcceptance(*this, name); }
+   LogAcceptance(LogAcceptance const &other, const char *name) : RooRealIntegral(other, name) {}
+
+private:
+   RooProdPdf const &product() const
+   {
+      // Compiling a mixture can redirect its yield integrals to a fixed
+      // product. Integral codes belong to the product that issued them.
+      auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(&integrand());
+      return fixed ? fixed->product() : dynamic_cast<RooProdPdf const &>(integrand());
+   }
+   const char *rangeForDependencies() const override
+   {
+      auto *sum = dynamic_cast<RooAddPdf const *>(&product().yieldSource());
+      return sum && sum->coefList().size() == sum->pdfList().size()
+                ? (*sum->getCoefRange() ? sum->getCoefRange() : nullptr)
+                : intRange();
+   }
+   double evaluate() const override
+   {
+      auto const &pdf = product();
+      auto *range = rangeForDependencies();
+      if (!mode()) {
+         if (RooNameReg::ptr(range) == _rangeName)
+            return -std::log(RooRealIntegral::evaluate());
+         // A numerical integrator binds its limits at construction.
+         // Rebind after fixCoefRange() changes the reference region.
+         RooArgSet axes{_intList};
+         axes.add(_sumList, true);
+         std::unique_ptr<RooAbsReal> current{pdf.createIntegral(axes, funcNormSet(), nullptr, range)};
+         return -std::log(current->getVal());
+      }
+      auto code = pdf.getPartIntList(funcNormSet(), &anaIntVars(), range) + 1;
+      return pdf.logAcceptance(pdf.integralCache(code, funcNormSet(), range));
+   }
+};
+
+double RooProdPdf::expectedEvents(const RooArgSet *nset) const
+{
+   if (!nset || nset->empty())
+      return extendedFactor().expectedEvents(nset);
+
+   // A scalar PDF need not implement createExpectedEventsFunc().
+   ReferenceYield source{yieldSource(), *nset};
+   double yield = source.pdf->expectedEvents(&source.observables);
+   if (!yield || source.inFitRange || (!normRange() && !source.range))
+      return yield;
+   auto const &cache = integralCache(getPartIntList(nset, nset, source.range) + 1, nset, source.range);
+   return std::copysign(std::exp(std::log(std::abs(yield)) + logAcceptance(cache)), yield);
+}
+
+std::unique_ptr<RooAbsReal> RooProdPdf::createExpectedEventsFunc(const RooArgSet *nset) const
+{
+   if (!nset || nset->empty())
+      return extendedFactor().createExpectedEventsFunc(nset);
+
+   ReferenceYield source{yieldSource(), *nset};
+   auto yield = source.pdf->createExpectedEventsFunc(&source.observables);
+   if (!yield)
+      throw std::logic_error(std::string{source.pdf->GetName()} + " does not provide an expected-events function");
+   if (source.owned)
+      yield->addOwnedComponents(std::move(source.owned));
+   const bool compiled = getAttribute("_COMPILED");
+   if (source.inFitRange || (compiled && !normRange() && !source.range))
+      return yield;
+
+   auto name = std::string{GetName()} + "_expectedEvents";
+   auto logName = name + "_logAcceptance";
+   std::unique_ptr<RooAbsReal> correction;
+   if (!compiled) {
+      // Keep the link even if the current selection is unrestricted:
+      // setNormRange() can change both the geometry and integration order.
+      Factorized terms;
+      factorizeProduct(*nset, {}, terms);
+      RooArgSet modeled;
+      for (int i = 0; i < terms.terms.GetSize(); ++i)
+         modeled.add(*terms.termNormDeps(i), true);
+      auto joint = std::make_unique<LogAcceptance>(logName.c_str(), "", *this, modeled, nset, nullptr, source.range);
+      if ((!joint->mode() || !joint->anaIntVars().equals(modeled)) && source.range && std::strchr(source.range, ','))
+         throw std::logic_error("A joint yield reference requires analytical range decomposition");
+      if (auto *sum = dynamic_cast<RooAddPdf const *>(&yieldSource()))
+         joint->addServer(*const_cast<RooAddPdf *>(sum), false, true);
+      correction = std::move(joint);
+   } else {
+      auto cache = createCacheElem(nset, nset, source.range);
+      if (!cache->_isRearranged)
+         return yield;
+      correction = std::make_unique<RooFormulaVar>(logName.c_str(), cache->_logMass ? "@0-@1" : "log(@0)-log(@1)",
+                                                   RooArgList{*cache->_rearrangedDen, *cache->_rearrangedNum});
+      correction->addOwnedComponents(std::move(cache->_rearrangedDen));
+      correction->addOwnedComponents(std::move(cache->_rearrangedNum));
+      correction->addOwnedComponents(std::move(cache->_ownedList));
+   }
+   auto result = std::make_unique<RooFormulaVar>(name.c_str(), "@0==0 ? 0. : (@0<0 ? -1. : 1.)*exp(log(abs(@0))+@1)",
+                                                 RooArgList{*yield, *correction});
+   result->addOwnedComponents(std::move(yield));
+   result->addOwnedComponents(std::move(correction));
+   return result;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return generator context optimized for generating events from product p.d.f.s
@@ -2240,41 +2401,23 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
    std::unique_ptr<RooProdPdf> prodPdfClone{static_cast<RooProdPdf *>(Clone())};
    ctx.markAsCompiled(*prodPdfClone);
 
-   // If this RooProdPdf has a normalization range (e.g. the fit range in a
-   // ranged fit), propagate it to the component pdfs while they are compiled,
-   // so that a nested RooAddPdf reinterprets its coefficients with respect to
-   // the full range exactly like a top-level RooAddPdf would. Otherwise, a
-   // RooProdPdf wrapping an extended RooAddPdf (the common way to attach
-   // constraint terms) gives a different yield than the bare RooAddPdf in a
-   // ranged fit (GitHub issue #16673).
-   //
-   // This must not change how constraint terms are normalized, so the range is
-   // only set on components whose normalization observables define it.
-   // Constraint pdfs are normalized over the nuisance parameters, which don't
-   // define the fit range, so they are skipped. Forcing the range on them would
-   // be wrong, and for a multi-range fit it even throws, because each undefined
-   // sub-range falls back to the parameter's full range and the sub-ranges then
-   // overlap.
-   std::vector<std::pair<RooAbsPdf *, std::string>> restoreNormRanges;
-   if (const char *prodNormRange = normRange()) {
-      std::vector<std::string> rangeTokens = ROOT::Split(prodNormRange, ",", /*skipEmpty=*/true);
-      for (auto *pdf : static_range_cast<RooAbsPdf *>(prodPdfClone->_pdfList)) {
-         RooArgSet pdfObs;
-         pdf->getObservables(&normSet, pdfObs);
-         bool rangeDefined = !pdfObs.empty();
-         for (RooAbsArg *obs : pdfObs) {
-            auto *lval = dynamic_cast<RooAbsRealLValue *>(obs);
-            for (auto const &token : rangeTokens) {
-               if (!lval || !lval->hasRange(token.c_str())) {
-                  rangeDefined = false;
-               }
-            }
-         }
-         if (rangeDefined && std::string(pdf->normRange() ? pdf->normRange() : "") != prodNormRange) {
-            restoreNormRanges.emplace_back(pdf, pdf->normRange() ? pdf->normRange() : "");
-            pdf->setNormRange(prodNormRange);
-         }
+   // The compiler owns its clones. Clear component selections while it
+   // builds them, restoring the shared inputs even if compilation fails.
+   struct NormRangeGuard {
+      std::vector<std::pair<RooAbsPdf *, std::string>> saved;
+      ~NormRangeGuard()
+      {
+         for (auto const &[pdf, range] : saved)
+            pdf->setNormRange(range.c_str());
       }
+   } guard;
+   if (normRange()) {
+      visitFactors(*this, [&](RooAbsPdf &pdf) {
+         if (pdf.normRange() && pdf.dependsOn(normSet)) {
+            guard.saved.emplace_back(&pdf, pdf.normRange());
+            pdf.setNormRange(nullptr);
+         }
+      });
    }
 
    // Pdfs with overlapping normalization observables end up in the same term,
@@ -2305,10 +2448,6 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       server->getObservables(&nset, depList);
 
       ctx.compileServer(*server, *prodPdfClone, depList);
-   }
-
-   for (auto const &[pdf, oldRange] : restoreNormRanges) {
-      pdf->setNormRange(oldRange.empty() ? nullptr : oldRange.c_str());
    }
 
    // Only the unrestricted RooGenProdProj path needs a separate shallow

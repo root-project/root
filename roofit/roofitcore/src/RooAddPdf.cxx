@@ -384,8 +384,10 @@ void RooAddPdf::fixCoefRange(const char* rangeName)
   auto* newNamePtr = const_cast<TNamed*>(RooNameReg::ptr(rangeName));
   if(newNamePtr != _refCoefRangeName) {
     _projCacheMgr.reset() ;
+    _refCoefRangeName = newNamePtr;
+    setShapeDirty();
+    setValueDirty();
   }
-  _refCoefRangeName = newNamePtr;
 }
 
 
@@ -849,13 +851,15 @@ std::unique_ptr<RooAbsReal> RooAddPdf::createExpectedEventsFunc(const RooArgSet 
    if (!_allExtendable) {
       // Optionally multiply with fractional normalization. In this case, we
       // replace the original factor stored in "out".
-      if (!_normRange.IsNull()) {
+      // The full domain is also a projection if the coefficients were
+      // defined in a named subrange.
+      if (!_normRange.IsNull() || _refCoefRangeName) {
          // Weight each coefficient with the fraction of the component inside
          // the norm range, relative to the coefficient reference range
          // (default range, unless fixed with selectNormalizationRange()).
          // The ratio is invariant under constant rescaling of the
          // components, e.g. by internal compilation normalization choices.
-         const char *const normRangeName = _normRange.Data();
+         const char *const normRangeName = normRange();
          std::string const refRangeName = _refCoefRangeName ? _refCoefRangeName->GetName() : "";
          RooArgList terms;
          std::unique_ptr<RooAbsReal> owner;

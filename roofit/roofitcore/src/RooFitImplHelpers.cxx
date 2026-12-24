@@ -23,6 +23,7 @@
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooProdPdf.h>
+#include <RooAddPdf.h>
 #include <RooRealSumPdf.h>
 #include <RooSimultaneous.h>
 
@@ -86,6 +87,10 @@ RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const ch
       RooArgSet declared;
       auto collect = [&](auto &self, RooProdPdf const &product) -> void {
          for (auto *factor : product.pdfList()) {
+            // Changing the coefficient reference changes the shape of the
+            // projected mixture even if all yields and observables stay fixed.
+            if (dynamic_cast<RooAddPdf *>(factor))
+               watch(factor);
             auto *set = product.findPdfNSet(static_cast<RooAbsPdf const &>(*factor));
             if (set && std::strcmp(set->GetName(), "cset") == 0)
                declared.add(*set, true);

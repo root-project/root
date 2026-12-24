@@ -74,6 +74,42 @@ The new build option `forbid_downloads` is OFF by default. If enabled, the confi
 
 ## RooFit
 
+### Product PDFs in named ranges
+
+`RooProdPdf` now normalizes over the joint fit region, including unions
+of disjoint boxes whose projections overlap. The integral over the selected
+region is one; the integral over the full domain need not be.
+
+**Existing fits can change even for one named range:**
+
+* In an extended sum of products, the expected count now includes the
+  fraction of each product inside the fit region. Fitted full-range yields
+  can therefore change even when the likelihood minimum is unchanged.
+* In a product containing an extended sum, the acceptance is that of the
+  entire product, not just the observables of the sum. A mass selection
+  and a decay-time selection, for example, can both affect the yields.
+* A `RooExtendPdf` factor with a named reference range now scales its yield
+  by the ratio of joint product integrals over the fit and reference
+  regions. A yield already defined in the fit region is not rescaled.
+* In a conditional product such as `g(dt) p(t | dt)`, selecting a range of
+  `t` can change the distribution of `dt`. Accounting for this dependence
+  can change fitted shape parameters, not just yields.
+
+For scalar evaluation, include conditional columns in the observable set
+or declare them with `Conditional(f, conditions, true)`. Range names alone
+do not identify observables. Disjoint category states can separate boxes;
+a missing category range imposes no cut on that category. Shared boundaries
+of overlapping fixed projections are counted once. Disjointness must be
+provable without sampling a moving boundary at the current event. A
+conditional selection bound depending on an integrated coordinate is
+rejected rather than evaluated at one event.
+
+`RooAbsPdf::setNormRange()` is now virtual so changing the range through
+a base-class pointer also invalidates cached product integrals.
+`RooRealIntegral` tracks external parameters of normalization limits
+separately from the integrand's parameters. Rebuild dependent binaries
+against the updated virtual interface and class layout.
+
 ### Removal of the legacy evaluation backend
 
 The `legacy` evaluation backend for likelihood and chi-square fits is removed.
