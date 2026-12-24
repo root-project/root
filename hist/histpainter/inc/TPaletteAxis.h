@@ -30,7 +30,8 @@ class TPaletteAxis : public TPave {
 protected:
    TGaxis       fAxis;          ///<  Palette axis
    TH1         *fH;             ///<! Pointer to parent histogram
-   Int_t        fLog;           ///< Log option: 0 use Logz, 1 is linear, 2 is log
+   Int_t fLog = 0;              ///< Log option: 0 use Logz, 1 is linear, 2 is log
+   Int_t fTicks = 1;            ///< Tick marks: 0 none, 1 one side, 2 both sides
 
 public:
    // TPaletteAxis status bits
@@ -55,6 +56,8 @@ public:
    void  Paint(Option_t *option="") override;
    void  SavePrimitive(std::ostream &out, Option_t *option = "") override;
    Int_t         GetLog() const;
+   Int_t GetTicks() const { return fTicks; }
+   void SetTicks(Int_t ticks = 1);
    void          SetLog(Int_t log) {fLog = log;}
    void          SetHistogram(TH1* h) {fH = h;}
    virtual void  SetNdivisions(Int_t ndiv=10)                 {if (fH) fH->GetZaxis()->SetNdivisions(ndiv);       else fAxis.SetNdivisions(ndiv);}     // *MENU*
@@ -74,7 +77,7 @@ public:
 
    virtual void  UnZoom();  // *MENU*
 
-   ClassDefOverride(TPaletteAxis, 5)  //class used to display a color palette axis for 2-d plots
+   ClassDefOverride(TPaletteAxis, 6) // class used to display a color palette axis for 2-d plots
 };
 
 #endif
