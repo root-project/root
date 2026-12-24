@@ -12,6 +12,7 @@
  */
 
 #include <RooAddPdf.h>
+#include <RooBernstein.h>
 #include <RooBinWidthFunction.h>
 #include <RooCategory.h>
 #include <RooClassFactory.h>
@@ -20,6 +21,7 @@
 #include <RooEvaluatorWrapper.h>
 #include <RooExponential.h>
 #include <RooFitResult.h>
+#include <RooFormulaVar.h>
 #include <RooFunctor1DBinding.h>
 #include <RooFunctorBinding.h>
 #include <RooGaussian.h>
@@ -33,6 +35,7 @@
 #include <RooRealSumPdf.h>
 #include <RooRealVar.h>
 #include <RooSimultaneous.h>
+#include <RooUniform.h>
 #include <RooWorkspace.h>
 
 #include <Math/Functor.h>
@@ -739,6 +742,64 @@ INSTANTIATE_TEST_SUITE_P(RooFuncWrapper, FactoryTest, testValues,
                          [](testing::TestParamInfo<FactoryTest::ParamType> const &paramInfo) {
                             return paramInfo.param._name;
                          });
+
+// Regression for https://github.com/root-project/root/issues/24833.
+TEST(RooFuncWrapper, MovingIntegrationLimits)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl{WARNING};
+
+   RooRealVar x{"x", "x", 5., 0., 10.};
+   RooRealVar lo{"lo", "lo", 2., 0., 4.};
+   RooRealVar hi{"hi", "hi", 7., 6., 8.5};
+   // Exercise the chain rule as well as a direct parameter.
+   RooFormulaVar upper{"upper", "2*@0 - 7", hi};
+   x.setRange("R", lo, upper);
+   RooDataSet data{"data", "data", x};
+   data.add(x); // The event stays inside every range. Only the normalization changes.
+
+   auto check = [&](RooAbsPdf &pdf) {
+      SCOPED_TRACE(pdf.GetName());
+
+      auto makeNLL = [&](EvalBackend backend) {
+         return std::unique_ptr<RooAbsReal>{pdf.createNLL(data, Range("R"), backend)};
+      };
+      auto cpu = makeNLL(EvalBackend::Cpu());
+      // Codegen uses the CPU evaluator for values, so exercise the generated function separately.
+      auto values = makeNLL(EvalBackend::CodegenNoGrad());
+      auto gradients = makeNLL(EvalBackend::Codegen());
+      RooArgSet params;
+      gradients->getParameters(data.get(), params, false);
+      ASSERT_TRUE(params.contains(lo) && params.contains(hi));
+      std::vector<double> grad(params.size());
+      for (auto [lower, h] : {std::pair{2., 7.}, {2., 8.}, {3., 8.}, {2., 7.}}) {
+         lo.setVal(lower);
+         hi.setVal(h);
+         EXPECT_NEAR(values->getVal(), cpu->getVal(), 1e-10);
+         gradients->gradient(grad);
+         for (std::size_t i = 0; i < params.size(); ++i) {
+            auto &param = static_cast<RooRealVar &>(*params[i]);
+            EXPECT_NEAR(grad[i], getNumDerivative(*cpu, param, {}, 1e-5), 1e-8) << param.GetName();
+         }
+      }
+   };
+
+   RooRealVar mean{"mean", "mean", 5., 2., 8.};
+   RooRealVar sigma{"sigma", "sigma", 1.5, 0.5, 4.};
+   RooRealVar k{"k", "k", 0.2, 0.1, 1.};
+   RooGaussian gaussian{"gaussian", "", x, mean, sigma};
+   RooExponential exponential{"exponential", "", x, k};
+   RooExponential reversed{"reversed", "", k, x, true};
+   RooPolynomial polynomial{"polynomial", "", x, {k}};
+   RooBernstein bernstein{"bernstein", "", x, {k, sigma}};
+   RooUniform uniform{"uniform", "", x};
+   check(gaussian);
+   check(exponential);
+   check(reversed);
+   check(polynomial);
+   check(bernstein);
+   check(uniform);
+}
 
 // https://github.com/root-project/root/issues/23724: the slope derivative of
 // the RooExponential normalization integral was inaccurate for small slopes

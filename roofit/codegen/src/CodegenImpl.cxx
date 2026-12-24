@@ -99,6 +99,17 @@ std::string doubleToString(double val)
    return ss.str();
 }
 
+// Keep parameterized limits in the generated expression so Clad also sees their derivatives.
+std::pair<std::string, std::string>
+integrationLimits(RooAbsRealLValue const &var, const char *rangeName, CodegenContext &ctx)
+{
+   auto const &bin = var.getBinning(rangeName);
+   auto *lo = bin.lowBoundFunc();
+   auto *hi = bin.highBoundFunc();
+   return {lo ? ctx.getResult(*lo) : doubleToString(var.getMin(rangeName)),
+           hi ? ctx.getResult(*hi) : doubleToString(var.getMax(rangeName))};
+}
+
 std::string mathFunc(std::string const &name)
 {
    return "RooFit::Detail::MathFuncs::" + name;
@@ -407,9 +418,9 @@ void codegenImpl(RooAddition &arg, CodegenContext &ctx)
 
 void codegenImpl(RooBernstein &arg, CodegenContext &ctx)
 {
-   arg.fillBuffer();
-   ctx.addResult(&arg, ctx.buildCall(mathFunc("bernstein"), arg.x(), arg.xmin(), arg.xmax(), arg.coefList(),
-                                     arg.coefList().size()));
+   auto [xmin, xmax] = integrationLimits(arg.x(), arg.refRangeName(), ctx);
+   ctx.addResult(&arg,
+                 ctx.buildCall(mathFunc("bernstein"), arg.x(), xmin, xmax, arg.coefList(), arg.coefList().size()));
 }
 
 void codegenImpl(RooBifurGauss &arg, CodegenContext &ctx)
@@ -429,8 +440,7 @@ void codegenImpl(RooChebychev &arg, CodegenContext &ctx)
    // first bring the range of the variable _x to the normalised range [-1, 1]
    // calculate sum_k c_k T_k(x) where x is given in the normalised range,
    // c_0 = 1, and the higher coefficients are given in _coefList
-   double xmax = static_cast<RooAbsRealLValue const &>(arg.x()).getMax(arg.refRangeName());
-   double xmin = static_cast<RooAbsRealLValue const &>(arg.x()).getMin(arg.refRangeName());
+   auto [xmin, xmax] = integrationLimits(static_cast<RooAbsRealLValue const &>(arg.x()), arg.refRangeName(), ctx);
 
    ctx.addResult(&arg,
                  ctx.buildCall(mathFunc("chebychev"), arg.coefList(), arg.coefList().size(), arg.x(), xmin, xmax));
@@ -988,37 +998,35 @@ std::string codegenIntegralImpl(RooAbsReal &arg, int, const char *, CodegenConte
 
 std::string codegenIntegralImpl(RooBernstein &arg, int, const char *rangeName, CodegenContext &ctx)
 {
-   arg.fillBuffer(); // to get the right xmin() and xmax()
-   auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.x());
-   return ctx.buildCall(mathFunc("bernsteinIntegral"), x.getMin(rangeName), x.getMax(rangeName), arg.xmin(), arg.xmax(),
-                        arg.coefList(), arg.coefList().size());
+   auto [lo, hi] = integrationLimits(arg.x(), rangeName, ctx);
+   auto [xmin, xmax] = integrationLimits(arg.x(), arg.refRangeName(), ctx);
+   return ctx.buildCall(mathFunc("bernsteinIntegral"), lo, hi, xmin, xmax, arg.coefList(), arg.coefList().size());
 }
 
 std::string codegenIntegralImpl(RooBifurGauss &arg, int code, const char *rangeName, CodegenContext &ctx)
 {
    auto &constant = code == 1 ? arg.getMean() : arg.getX();
    auto &integrand = dynamic_cast<RooAbsRealLValue const &>(code == 1 ? arg.getX() : arg.getMean());
+   auto [lo, hi] = integrationLimits(integrand, rangeName, ctx);
 
-   return ctx.buildCall(mathFunc("bifurGaussIntegral"), integrand.getMin(rangeName), integrand.getMax(rangeName),
-                        constant, arg.getSigmaL(), arg.getSigmaR());
+   return ctx.buildCall(mathFunc("bifurGaussIntegral"), lo, hi, constant, arg.getSigmaL(), arg.getSigmaR());
 }
 
 std::string codegenIntegralImpl(RooCBShape &arg, int /*code*/, const char *rangeName, CodegenContext &ctx)
 {
    auto &m = dynamic_cast<RooAbsRealLValue const &>(arg.getM());
-   return ctx.buildCall(mathFunc("cbShapeIntegral"), m.getMin(rangeName), m.getMax(rangeName), arg.getM0(),
-                        arg.getSigma(), arg.getAlpha(), arg.getN());
+   auto [lo, hi] = integrationLimits(m, rangeName, ctx);
+   return ctx.buildCall(mathFunc("cbShapeIntegral"), lo, hi, arg.getM0(), arg.getSigma(), arg.getAlpha(), arg.getN());
 }
 
 std::string codegenIntegralImpl(RooChebychev &arg, int, const char *rangeName, CodegenContext &ctx)
 {
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.x());
-   double xmax = x.getMax(arg.refRangeName());
-   double xmin = x.getMin(arg.refRangeName());
+   auto [lo, hi] = integrationLimits(x, rangeName, ctx);
+   auto [xmin, xmax] = integrationLimits(x, arg.refRangeName(), ctx);
    unsigned int sz = arg.coefList().size();
 
-   return ctx.buildCall(mathFunc("chebychevIntegral"), arg.coefList(), sz, xmin, xmax, x.getMin(rangeName),
-                        x.getMax(rangeName));
+   return ctx.buildCall(mathFunc("chebychevIntegral"), arg.coefList(), sz, xmin, xmax, lo, hi);
 }
 
 std::string codegenIntegralImpl(RooEfficiency &, int, const char *, CodegenContext &)
@@ -1038,13 +1046,12 @@ std::string codegenIntegralImpl(RooExponential &arg, int code, const char *range
 
    auto &integrand = dynamic_cast<RooAbsRealLValue const &>(isOverX ? arg.variable() : arg.coefficient());
 
-   double min = integrand.getMin(rangeName);
-   double max = integrand.getMax(rangeName);
+   auto [min, max] = integrationLimits(integrand, rangeName, ctx);
 
    if (!isOverX && arg.negateCoefficient()) {
       std::swap(min, max);
-      min = -min;
-      max = -max;
+      min = "-(" + min + ")";
+      max = "-(" + max + ")";
    }
 
    return ctx.buildCall(mathFunc("exponentialIntegral"), min, max, constant);
@@ -1053,10 +1060,9 @@ std::string codegenIntegralImpl(RooExponential &arg, int code, const char *range
 std::string codegenIntegralImpl(RooGamma &arg, int, const char *rangeName, CodegenContext &ctx)
 {
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.getX());
-   const std::string a =
-      ctx.buildCall("ROOT::Math::gamma_cdf", x.getMax(rangeName), arg.getGamma(), arg.getBeta(), arg.getMu());
-   const std::string b =
-      ctx.buildCall("ROOT::Math::gamma_cdf", x.getMin(rangeName), arg.getGamma(), arg.getBeta(), arg.getMu());
+   auto [lo, hi] = integrationLimits(x, rangeName, ctx);
+   const std::string a = ctx.buildCall("ROOT::Math::gamma_cdf", hi, arg.getGamma(), arg.getBeta(), arg.getMu());
+   const std::string b = ctx.buildCall("ROOT::Math::gamma_cdf", lo, arg.getGamma(), arg.getBeta(), arg.getMu());
    return a + " - " + b;
 }
 
@@ -1064,9 +1070,9 @@ std::string codegenIntegralImpl(RooGaussian &arg, int code, const char *rangeNam
 {
    auto &constant = code == 1 ? arg.getMean() : arg.getX();
    auto &integrand = dynamic_cast<RooAbsRealLValue const &>(code == 1 ? arg.getX() : arg.getMean());
+   auto [lo, hi] = integrationLimits(integrand, rangeName, ctx);
 
-   return ctx.buildCall(mathFunc("gaussianIntegral"), integrand.getMin(rangeName), integrand.getMax(rangeName),
-                        constant, arg.getSigma());
+   return ctx.buildCall(mathFunc("gaussianIntegral"), lo, hi, constant, arg.getSigma());
 }
 
 namespace {
@@ -1100,8 +1106,9 @@ std::string codegenIntegralImpl(RooLandau &arg, int, const char *rangeName, Code
    // Don't do anything with "code". It can only be "1" anyway (see
    // implementation of getAnalyticalIntegral).
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.getX());
-   const std::string a = ctx.buildCall("ROOT::Math::landau_cdf", x.getMax(rangeName), arg.getSigma(), arg.getMean());
-   const std::string b = ctx.buildCall("ROOT::Math::landau_cdf", x.getMin(rangeName), arg.getSigma(), arg.getMean());
+   auto [lo, hi] = integrationLimits(x, rangeName, ctx);
+   const std::string a = ctx.buildCall("ROOT::Math::landau_cdf", hi, arg.getSigma(), arg.getMean());
+   const std::string b = ctx.buildCall("ROOT::Math::landau_cdf", lo, arg.getSigma(), arg.getMean());
    return ctx.getResult(arg.getSigma()) + " * " + "(" + a + " - " + b + ")";
 }
 
@@ -1109,7 +1116,8 @@ std::string codegenIntegralImpl(RooLognormal &arg, int, const char *rangeName, C
 {
    std::string funcName = arg.useStandardParametrization() ? "logNormalIntegralStandard" : "logNormalIntegral";
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.getX());
-   return ctx.buildCall(mathFunc(funcName), x.getMin(rangeName), x.getMax(rangeName), arg.getMedian(), arg.getShapeK());
+   auto [lo, hi] = integrationLimits(x, rangeName, ctx);
+   return ctx.buildCall(mathFunc(funcName), lo, hi, arg.getMedian(), arg.getShapeK());
 }
 
 std::string codegenIntegralImpl(RooMultiVarGaussian &arg, int code, const char *rangeName, CodegenContext &)
@@ -1147,21 +1155,20 @@ std::string codegenIntegralImpl(RooPoisson &arg, int code, const char *rangeName
       xName = "std::floor(" + xName + ")";
 
    auto &integrand = dynamic_cast<RooAbsRealLValue const &>(code == 1 ? arg.getX() : arg.getMean());
+   auto [lo, hi] = integrationLimits(integrand, rangeName, ctx);
    // Since the integral function is the same for both codes, we need to make sure the indexed observables do not appear
    // in the function if they are not required.
    xName = code == 1 ? "0" : xName;
-   return ctx.buildCall(mathFunc("poissonIntegral"), code, arg.getMean(), xName, integrand.getMin(rangeName),
-                        integrand.getMax(rangeName), arg.getProtectNegativeMean());
+   return ctx.buildCall(mathFunc("poissonIntegral"), code, arg.getMean(), xName, lo, hi, arg.getProtectNegativeMean());
 }
 
 std::string codegenIntegralImpl(RooPolyVar &arg, int, const char *rangeName, CodegenContext &ctx)
 {
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.x());
-   const double xmin = x.getMin(rangeName);
-   const double xmax = x.getMax(rangeName);
+   auto [xmin, xmax] = integrationLimits(x, rangeName, ctx);
    const unsigned sz = arg.coefList().size();
    if (!sz)
-      return std::to_string(arg.lowestOrder() ? xmax - xmin : 0.0);
+      return arg.lowestOrder() ? "((" + xmax + ") - (" + xmin + "))" : "0.0";
 
    return ctx.buildCall(mathFunc("polynomialIntegral"), arg.coefList(), sz, arg.lowestOrder(), xmin, xmax);
 }
@@ -1169,11 +1176,10 @@ std::string codegenIntegralImpl(RooPolyVar &arg, int, const char *rangeName, Cod
 std::string codegenIntegralImpl(RooPolynomial &arg, int, const char *rangeName, CodegenContext &ctx)
 {
    auto &x = dynamic_cast<RooAbsRealLValue const &>(arg.x());
-   const double xmin = x.getMin(rangeName);
-   const double xmax = x.getMax(rangeName);
+   auto [xmin, xmax] = integrationLimits(x, rangeName, ctx);
    const unsigned sz = arg.coefList().size();
    if (!sz)
-      return std::to_string(arg.lowestOrder() ? xmax - xmin : 0.0);
+      return arg.lowestOrder() ? "((" + xmax + ") - (" + xmin + "))" : "0.0";
 
    return ctx.buildCall(mathFunc("polynomialIntegral<true>"), arg.coefList(), sz, arg.lowestOrder(), xmin, xmax);
 }
@@ -1184,11 +1190,18 @@ std::string codegenIntegralImpl(RooRealSumPdf &arg, int code, const char *rangeN
    return realSumPdfTranslateImpl(ctx, arg.funcIntListFromCache(code, rangeName), arg.coefList(), false);
 }
 
-std::string codegenIntegralImpl(RooUniform &arg, int code, const char *rangeName, CodegenContext &)
+std::string codegenIntegralImpl(RooUniform &arg, int code, const char *rangeName, CodegenContext &ctx)
 {
-   // The integral of a uniform distribution is static, so we can just hardcode
-   // the result in a string.
-   return doubleToString(arg.analyticalIntegral(code, rangeName));
+   std::string result = "1.0";
+   unsigned int mask = code;
+   for (std::size_t i = 0; mask; ++i, mask >>= 1) {
+      if (mask & 1u) {
+         auto const &var = static_cast<RooAbsRealLValue const &>(arg.observables()[i]);
+         auto [lo, hi] = integrationLimits(var, rangeName, ctx);
+         result += " * ((" + hi + ") - (" + lo + "))";
+      }
+   }
+   return result;
 }
 
 } // namespace RooFit::Experimental
