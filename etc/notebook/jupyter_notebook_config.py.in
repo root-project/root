@@ -1,4 +1,18 @@
 import os
+
+from traitlets.config.loader import LazyConfigValue
+
+
+class _StaticPaths(LazyConfigValue):
+    # traitlets merges a value into itself on every kernel restart, which doubles its list:
+    # https://github.com/ipython/traitlets/issues/1023
+    def merge_into(self, other):
+        return self if other is self else super().merge_into(other)
+
+
+c.NotebookApp.extra_static_paths = _StaticPaths()
+c.ServerApp.extra_static_paths = _StaticPaths()
+
 if 'JSROOTSYS' in os.environ:
     # Let use localy installed JSROOT as THttpServer does
     c.NotebookApp.extra_static_paths.append(os.environ['JSROOTSYS'])
