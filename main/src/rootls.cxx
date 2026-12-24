@@ -314,6 +314,8 @@ static void PrintNodesDetailed(std::ostream &stream, const RootObjTree &tree,
          if (ClassInheritsFrom(child.fClassName.c_str(), "TTree")) {
             TTree *ttree = child.fKey->ReadObject<TTree>();
             if (ttree) {
+               PrintIndent(stream, indent + 2);
+               stream << "Entries: " << ttree->GetEntries() << '\n';
                PrintTTree(stream, *ttree, indent + 2);
                PrintClusters(stream, *ttree, indent + 2);
             }
@@ -585,7 +587,7 @@ static RootLsArgs ParseArgs(const char **args, int nArgs)
    opts.AddFlag({"-h", "--help"}, FT::kSwitch, "show this help message and exit");
    opts.AddFlag({"-1", "--oneColumn"}, FT::kSwitch, "Print content in one column");
    opts.AddFlag({"-l", "--longListing"}, FT::kSwitch, "Use a long listing format");
-   opts.AddFlag({"-t", "--treeListing"}, FT::kSwitch, "Print tree recursively and use a long listing format");
+   opts.AddFlag({"-t", "--treeListing"}, FT::kSwitch, "List tree entries and branches recursively in long format");
    opts.AddFlag({"-R", "--rntupleListing"}, FT::kSwitch, "Print RNTuples recursively and use a long listing format.");
    opts.AddFlag({"-r", "--recursiveListing"}, FT::kSwitch, "Traverse file recursively entering any TDirectory");
    opts.AddFlag({"-c", "--allCycles"}, FT::kSwitch, "Force display of all objects' cycles");
