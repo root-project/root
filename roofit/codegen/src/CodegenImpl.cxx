@@ -885,6 +885,7 @@ void codegenImpl(RooRealIntegral &arg, CodegenContext &ctx)
 
    auto &intVar = static_cast<RooAbsRealLValue &>(*arg.numIntRealVars()[0]);
 
+   auto [lo, hi] = integrationLimits(intVar, arg.intRange(), ctx);
    std::string obsName = ctx.getTmpVarName();
    std::string oldIntVarResult = ctx.getResult(intVar);
    ctx.addResult(&intVar, "obs[0]");
@@ -897,26 +898,28 @@ void codegenImpl(RooRealIntegral &arg, CodegenContext &ctx)
 
    std::string resName = RooFit::Detail::makeValidVarName(arg.GetName()) + "Result";
    ctx.addResult(&arg, resName);
-   ctx.addToGlobalScope("double " + resName + " = 0.0;\n");
+   ss << "double " << resName << " = 0.0;\n";
 
    // TODO: once Clad has support for higher-order functions (follow also the
    // Clad issue #637), we could refactor this code into an actual function
    // instead of hardcoding it here as a string.
    ss << "{\n"
       << "   const int n = 1000; // number of sampling points\n"
-      << "   double d = " << intVar.getMax(arg.intRange()) << " - " << intVar.getMin(arg.intRange()) << ";\n"
+      << "   double lower = " << lo << ";\n"
+      << "   double d = (" << hi << ") - lower;\n"
       << "   double eps = d / n;\n"
       << "   #pragma clad checkpoint loop\n"
       << "   for (int i = 0; i < n; ++i) {\n"
-      << "      " << obsName << "[0] = " << intVar.getMin(arg.intRange()) << " + eps * i;\n"
+      << "      " << obsName << "[0] = lower + eps * i;\n"
       << "      double tmpA = " << funcName << "(params, " << obsName << ", xlArr);\n"
-      << "      " << obsName << "[0] = " << intVar.getMin(arg.intRange()) << " + eps * (i + 1);\n"
+      << "      " << obsName << "[0] = lower + eps * (i + 1);\n"
       << "      double tmpB = " << funcName << "(params, " << obsName << ", xlArr);\n"
       << "      " << resName << " += (tmpA + tmpB) * 0.5 * eps;\n"
       << "   }\n"
       << "}\n";
 
-   ctx.addToGlobalScope(ss.str());
+   // Emit the loop after any temporaries needed by the bounds, outside the event loop when possible.
+   ctx.addToCodeBody(&arg, ss.str());
 
    ctx.addResult(&intVar, oldIntVarResult);
 }

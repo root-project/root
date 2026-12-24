@@ -758,13 +758,16 @@ TEST(RooFuncWrapper, MovingIntegrationLimits)
    RooDataSet data{"data", "data", x};
    data.add(x); // The event stays inside every range. Only the normalization changes.
 
-   auto check = [&](RooAbsPdf &pdf) {
+   auto check = [&](RooAbsPdf &pdf, bool numerical = false) {
       SCOPED_TRACE(pdf.GetName());
+      SCOPED_TRACE(numerical);
 
       auto makeNLL = [&](EvalBackend backend) {
          return std::unique_ptr<RooAbsReal>{pdf.createNLL(data, Range("R"), backend)};
       };
       auto cpu = makeNLL(EvalBackend::Cpu());
+      // Keep the analytical reference. Only force numerical integration on the generated paths.
+      pdf.forceNumInt(numerical);
       // Codegen uses the CPU evaluator for values, so exercise the generated function separately.
       auto values = makeNLL(EvalBackend::CodegenNoGrad());
       auto gradients = makeNLL(EvalBackend::Codegen());
@@ -775,11 +778,11 @@ TEST(RooFuncWrapper, MovingIntegrationLimits)
       for (auto [lower, h] : {std::pair{2., 7.}, {2., 8.}, {3., 8.}, {2., 7.}}) {
          lo.setVal(lower);
          hi.setVal(h);
-         EXPECT_NEAR(values->getVal(), cpu->getVal(), 1e-10);
+         EXPECT_NEAR(values->getVal(), cpu->getVal(), numerical ? 1e-6 : 1e-10);
          gradients->gradient(grad);
          for (std::size_t i = 0; i < params.size(); ++i) {
             auto &param = static_cast<RooRealVar &>(*params[i]);
-            EXPECT_NEAR(grad[i], getNumDerivative(*cpu, param, {}, 1e-5), 1e-8) << param.GetName();
+            EXPECT_NEAR(grad[i], getNumDerivative(*cpu, param, {}, 1e-5), numerical ? 1e-6 : 1e-8) << param.GetName();
          }
       }
    };
@@ -799,6 +802,9 @@ TEST(RooFuncWrapper, MovingIntegrationLimits)
    check(polynomial);
    check(bernstein);
    check(uniform);
+
+   // Allow for the discretization error of the generated 1000-panel trapezoid rule.
+   check(gaussian, /*numerical=*/true);
 }
 
 // https://github.com/root-project/root/issues/23724: the slope derivative of
