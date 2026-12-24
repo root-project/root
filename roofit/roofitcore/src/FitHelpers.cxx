@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <optional>
 #include <sstream>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -603,8 +604,7 @@ private:
 };
 
 /// RAII helper that sets the `__conditional__` attribute on the conditional
-/// observables in the normalization set. RooAddPdf uses them for per-event
-/// range projections. RooSimultaneous::compileForNormSet()
+/// observables in the normalization set. RooSimultaneous::compileForNormSet()
 /// reads this attribute to remove them from the normalization sets of its
 /// channels. These are the variables of the user, so the attribute is removed
 /// again on destruction: otherwise, they would still be conditional
@@ -755,17 +755,24 @@ std::unique_ptr<RooAbsReal> createNLLNew(RooAbsPdf &pdf, RooAbsData &data, std::
                             << "\n";
    pdf.fixAddCoefNormalization(observables, false);
 
-   // A component's acceptance can depend on conditional observables. Only
-   // after applying SumCoefRange do we know which mixtures need the row
-   // values as direct inputs to their coefficient projection integrals.
+   // A conditional component can have a different acceptance in each row.
+   // Feed its conditional inputs to the range projection as well as the shape.
    if (!projDeps.empty()) {
       std::unique_ptr<RooArgSet> components{pdf.getComponents()};
       for (auto *mixture : dynamic_range_cast<RooAddPdf *>(*components)) {
-         if (!mixture || (!mixture->normRange() && !*mixture->getCoefRange()))
+         if (!mixture)
             continue;
-         std::unique_ptr<RooArgSet> variables{mixture->getVariables()};
-         for (auto *arg : *variables) {
-            if (arg->getAttribute("__conditional__")) {
+         std::string_view range = mixture->normRange() ? mixture->normRange() : "";
+         if (range == mixture->getCoefRange())
+            continue;
+
+         RooArgSet inputs;
+         for (auto *component : mixture->pdfList())
+            component->leafNodeServerList(&inputs);
+         for (auto *arg : inputs) {
+            // Simultaneous channels prefix their conditional columns during compilation.
+            const bool channelInput = arg->getStringAttribute("__prefix__") && arg->getAttribute("__conditional__");
+            if (channelInput || projDeps.find(arg->GetName())) {
                mixture->setAttribute("__perEventProjection");
                mixture->addServer(*arg);
             }
@@ -1157,8 +1164,9 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
 
    std::optional<ConditionalObsScope> conditionalObsScope;
    auto *simPdfForProjDeps = dynamic_cast<RooSimultaneous const *>(&pdf);
-   conditionalObsScope.emplace(normSet, projDeps);
-   if (!simPdfForProjDeps || !simPdfForProjDeps->indexCatIsObservable(normSet)) {
+   if (simPdfForProjDeps && simPdfForProjDeps->indexCatIsObservable(normSet)) {
+      conditionalObsScope.emplace(normSet, projDeps);
+   } else {
       normSet.remove(projDeps);
    }
 

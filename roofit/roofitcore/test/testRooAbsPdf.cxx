@@ -252,7 +252,7 @@ TEST_P(FitTest, ConditionalMixtureRangeProjection)
    RooRealVar x{"x", "x", -8., 8.};
    RooRealVar y{"y", "y", -2., 2.};
    x.setRange("sel", -1., 2.);
-   RooRealVar mean{"mean", "mean", 0.2, -3., 3.};
+   RooRealVar mean{"mean", "mean", 0.2};
    RooRealVar fraction{"fraction", "fraction", 0.7, 0., 1.};
    RooFormulaVar center{"center", "@0+@1", {mean, y}};
    RooGaussian signal{"signal", "signal", x, center, RooConst(0.65)};
@@ -264,7 +264,7 @@ TEST_P(FitTest, ConditionalMixtureRangeProjection)
    std::unique_ptr<RooAbsReal> bkgIntegral{background.createIntegral(norm, norm, "sel")};
    double fitRangeNll = 0., coefRangeNll = 0.;
    for (double value : {-0.6, 0.6}) {
-      x.setVal(value + 0.5);
+      x.setVal(value < 0. ? -0.1 : 1.65);
       y.setVal(value);
       data.add(obs, 2.);
       double sig = signal.getVal(norm), bkg = background.getVal(norm);
@@ -272,7 +272,17 @@ TEST_P(FitTest, ConditionalMixtureRangeProjection)
       fitRangeNll -= 2. * std::log((0.7 * sig + 0.3 * bkg) / (0.7 * a + 0.3 * b));
       coefRangeNll -= 2. * std::log((0.7 * sig / a + 0.3 * bkg / b) / (0.7 / a + 0.3 / b));
    }
+   // For a floating fraction the score is the log derivative of the
+   // mixture density minus that of its acceptance in the selected range.
+   auto fit = [&](RooCmdArg const &errors) {
+      fraction.setVal(0.7);
+      fraction.setError(0.1);
+      return std::unique_ptr<RooFitResult>{mixture.fitTo(data, Range("sel"), ConditionalObservables(y), errors,
+                                                       _evalBackend, Save(), PrintLevel(-1))};
+   };
+   double firstVariance = 0.;
    for (double initial : {-0.6, 0.6}) {
+      fraction.setVal(0.7);
       y.setVal(initial);
       auto check = [&](RooCmdArg const &option, double expected) {
          std::unique_ptr<RooAbsReal> nll{mixture.createNLL(data, option, ConditionalObservables(y), _evalBackend)};
@@ -280,6 +290,29 @@ TEST_P(FitTest, ConditionalMixtureRangeProjection)
       };
       check(Range("sel"), fitRangeNll);
       check(SumCoefRange("sel"), coefRangeNll);
+      auto hesse = fit(SumW2Error(false));
+      auto result = fit(AsymptoticError(true));
+      ASSERT_TRUE(hesse);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(hesse->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      double f = fraction.getVal();
+      ASSERT_GT(f, 0.01);
+      ASSERT_LT(f, 0.99);
+      auto score = [f](double a, double b) { return (a - b) / (f * a + (1. - f) * b); };
+      double sum = 0.;
+      for (int i = 0; i < data.numEntries(); ++i) {
+         obs.assign(*data.get(i));
+         double diff = score(signal.getVal(norm), background.getVal(norm)) -
+                       score(sigIntegral->getVal(), bkgIntegral->getVal());
+         sum += data.weightSquared() * diff * diff;
+      }
+      double variance = result->covarianceMatrix()(0, 0);
+      EXPECT_NEAR(variance, std::pow(hesse->covarianceMatrix()(0, 0), 2) * sum, 1e-6);
+      if (initial < 0.)
+         firstVariance = variance;
+      else
+         EXPECT_NEAR(variance, firstVariance, 1e-7);
    }
 }
 
@@ -423,6 +456,49 @@ TEST_P(FitTest, AsymptoticErrorsMixtureCovariance)
                EXPECT_NEAR(reference->covarianceMatrix()(i, j), result->covarianceMatrix()(i, j), 1e-7);
       }
    }
+}
+
+// A coefficient range on the PDF must have the same effect as SumCoefRange,
+// even when the fit itself covers the full domain of a conditional mixture.
+TEST_P(FitTest, AsymptoticErrorsConditionalCoefRange)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   RooRealVar y{"y", "y", -2., 2.};
+   x.setRange("ref", -0.6, 1.6);
+   RooDataSet data{"data", "data", {x, y}, WeightVar()};
+   int i = 0;
+   for (double value : {-0.8, -0.35, 0.05, 0.45, 0.65, 0.85, 1.25, 1.65, 1.55, 1.45}) {
+      x.setVal(value);
+      y.setVal(i % 2 ? 0.6 : -0.6);
+      double weight = i++ % 3 == 0 ? 1. : 2.;
+      for (int j = 0; j < 12; ++j)
+         data.add({x, y}, weight);
+   }
+
+   auto fit = [&](bool fixed) {
+      RooRealVar mean{"mean", "mean", 0.2, -3., 3.};
+      RooRealVar fraction{"fraction", "fraction", 0.7, 0., 1.};
+      RooFormulaVar center{"center", "@0+@1", {mean, y}};
+      RooGaussian signal{"signal", "signal", x, center, RooConst(0.65)};
+      RooGaussian background{"background", "background", x, RooConst(1.55), RooConst(0.28)};
+      RooAddPdf mixture{"mixture", "mixture", {signal, background}, fraction};
+      if (fixed)
+         mixture.fixCoefRange("ref");
+      return std::unique_ptr<RooFitResult>{mixture.fitTo(data, ConditionalObservables(y),
+                                                         fixed ? RooCmdArg::none() : SumCoefRange("ref"),
+                                                         AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto reference = fit(false);
+   auto result = fit(true);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(result);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(result->status(), 0);
+   EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-7);
+   for (int row = 0; row < 2; ++row)
+      for (int col = 0; col <= row; ++col)
+         EXPECT_NEAR(reference->covarianceMatrix()(row, col), result->covarianceMatrix()(row, col), 1e-7);
 }
 
 // Sharing a Gaussian between two equally populated channels must give the
@@ -577,11 +653,29 @@ TEST_P(FitTest, AsymptoticErrorsRespectMixedChannelYields)
       x.setVal(i % 2 ? -0.3 : -1.3);
       data.add({x, channel}, 1.);
    }
-   std::unique_ptr<RooFitResult> result{
-      sim.fitTo(data, Range("signal"), SplitRange(true), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
-   ASSERT_TRUE(result);
-   ASSERT_EQ(result->status(), 0);
-   EXPECT_NEAR(yield.getError(), std::sqrt(50. * 4.), 1e-2);
+   x.setRange("full", x.getMin(), x.getMax());
+   auto fit = [&](RooCmdArg const &range, bool split) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      yield.setVal(100.);
+      yield.setError(10.);
+      return std::unique_ptr<RooFitResult>{
+         sim.fitTo(data, range, SplitRange(split), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto restricted = fit(Range("signal"), true);
+   auto full = fit(Range("full"), false);
+   auto unrestricted = fit(RooCmdArg::none(), false);
+   for (auto *result : {restricted.get(), full.get(), unrestricted.get()}) {
+      ASSERT_TRUE(result);
+      ASSERT_EQ(result->status(), 0);
+      auto *fittedYield = dynamic_cast<RooRealVar *>(result->floatParsFinal().find("yield"));
+      ASSERT_TRUE(fittedYield);
+      EXPECT_NEAR(fittedYield->getError(), std::sqrt(50. * 4.), 1e-2);
+   }
+   EXPECT_NEAR(full->minNll(), unrestricted->minNll(), 1e-7);
+   for (int row = 0; row < 2; ++row)
+      for (int col = 0; col <= row; ++col)
+         EXPECT_NEAR(full->covarianceMatrix()(row, col), unrestricted->covarianceMatrix()(row, col), 1e-5);
 }
 
 // AsymptoticError() must not add the extended term for a non-extended
