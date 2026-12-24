@@ -81,6 +81,7 @@ if(imt)
   ROOTTEST_ADD_TEST(threadExecutor EXEC ${CMAKE_CURRENT_BINARY_DIR}/threadExecutor)
 endif()
 
+# TExecutor is part of the MultiProc library, which is not available on Windows.
 if(NOT MSVC)
    ROOT_EXECUTABLE(tExecutorMP
                    tExecutorMP.cxx
@@ -88,17 +89,12 @@ if(NOT MSVC)
 
    ROOTTEST_ADD_TEST(tExecutorMP EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMP)
 
-   set(MULTIPROCLIB MultiProc)
-else()
-   # TProcessExecutor and the MultiProc library are not available on windows
-   set(MULTIPROCLIB "")
+   ROOT_EXECUTABLE(tExecutorMT
+                   tExecutorMT.cxx
+                   LIBRARIES Core MultiProc Imt Net TreePlayer RIO Hist MathCore)
+
+   ROOTTEST_ADD_TEST(tExecutorMT EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMT)
 endif()
-
-ROOT_EXECUTABLE(tExecutorMT
-                tExecutorMT.cxx
-                LIBRARIES Core ${MULTIPROCLIB} Imt Net TreePlayer RIO Hist MathCore)
-
-ROOTTEST_ADD_TEST(tExecutorMT EXEC ${CMAKE_CURRENT_BINARY_DIR}/tExecutorMT)
 
 ROOT_EXECUTABLE(current_dir current_dir.cpp LIBRARIES Core RIO Thread)
 
