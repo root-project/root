@@ -469,7 +469,12 @@ std::pair<const RooArgSet*, AddCacheElem*> RooAddPdf::getNormAndCache(const RooA
     materializeRefCoefNormFromAttribute();
 
     if (!_refCoefNorm.empty()) {
-      nset = &_refCoefNorm ;
+       // A compiled mixture already has normalized components. As in doEval(),
+       // use the reference set for the coefficients without adding integrals
+       // for conditional observables missing from individual components.
+       if (getAttribute("_COMPILED"))
+          return {&_refCoefNorm, getProjCache(nullptr)};
+       nset = &_refCoefNorm;
     }
   }
 
@@ -553,6 +558,10 @@ double RooAddPdf::getValV(const RooArgSet* normSet) const
 /// Compute addition of PDFs in batches.
 void RooAddPdf::doEval(RooFit::EvalContext & ctx) const
 {
+   if (getAttribute("__perEventProjection")) {
+      RooAbsReal::doEval(ctx);
+      return;
+   }
   std::span<double> output = ctx.output();
 
   RooBatchCompute::Config config = ctx.config(this);

@@ -4136,7 +4136,8 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
   std::vector<ServerData> ourServers;
   ourServers.reserve(servers().size());
 
-  const bool isIntegral = dynamic_cast<const RooRealIntegral *>(this) != nullptr;
+  const bool hasIntegrals =
+     dynamic_cast<const RooRealIntegral *>(this) != nullptr || getAttribute("__perEventProjection");
   for (auto server : servers()) {
     auto serverValues = ctx.at(server);
     if(serverValues.empty()) continue;
@@ -4153,7 +4154,7 @@ void RooAbsReal::doEval(RooFit::EvalContext & ctx) const
                           server->isCategory() ? static_cast<RooAbsCategory const *>(server)->getCurrentIndex()
                                                : static_cast<RooAbsReal const *>(server)->_value,
                           oldOperMode, server->_valueDirty, server->_shapeDirty,
-                          isIntegral && serverValues.size() > 1});
+                          hasIntegrals && serverValues.size() > 1});
     // Prevent the server from evaluating; just return cached result, which we will side load:
   }
 

@@ -18,6 +18,7 @@
 #include <RooAbsPdf.h>
 #include <RooAbsReal.h>
 #include <RooAddition.h>
+#include <RooAddPdf.h>
 #include <RooBinSamplingPdf.h>
 #include <RooCategory.h>
 #include <RooCmdConfig.h>
@@ -61,6 +62,13 @@ namespace {
 
 constexpr int extendedFitDefault = 2;
 
+void defineEventProbabilityOptions(RooCmdConfig &pc)
+{
+   pc.defineSet("projDepSet", "ProjectedObservables", 0, nullptr);
+   pc.defineString("addCoefRange", "SumCoefRange", 0, "");
+   pc.defineInt("ext", "Extended", 0, extendedFitDefault);
+}
+
 /// Nested RooSimultaneous are only supported in "switch mode", i.e., if their
 /// index category is not an observable. Throw an error otherwise.
 void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
@@ -90,7 +98,8 @@ void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
    }
 }
 
-std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooAbsData const &data,
+std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooArgSet const &normSet,
+                                                      const char *addCoefRangeName,
                                                       RooFit::Experimental::RooEvaluatorWrapper const &evaluator);
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -105,13 +114,21 @@ std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooAbsData
 ///            RooMinimizer::applyCovarianceMatrix().
 /// \param[in] data The dataset that was used for the fit.
 /// \param[in] nll The likelihood that selected the events and defined the normalization range.
+/// \param[in] pc Fit options controlling conditional observables, coefficient ranges and extended terms.
 int calcAsymptoticCorrectedCovariance(RooAbsReal &model, RooMinimizer &minimizer, RooAbsData const &data,
-                                      RooAbsReal const &nll)
+                                      RooAbsReal const &nll, RooCmdConfig const &pc)
 {
+   // Conditional observables receive event values but are excluded from normalization.
+   RooArgSet normSet;
+   model.getObservables(data.get(), normSet);
+   auto *conditional = pc.getSet("projDepSet");
+   if (conditional)
+      normSet.remove(*conditional, true, true);
+   const char *coefRange = pc.getString("addCoefRange", nullptr, true);
    auto const *evaluator = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper const *>(&nll);
    std::unique_ptr<RooAbsPdf> normalized;
-   if (evaluator && !evaluator->rangeName().empty())
-      normalized = compileForAsymptoticErrors(dynamic_cast<RooAbsPdf &>(model), data, *evaluator);
+   if (evaluator && (!evaluator->rangeName().empty() || conditional || coefRange))
+      normalized = compileForAsymptoticErrors(dynamic_cast<RooAbsPdf &>(model), normSet, coefRange, *evaluator);
    RooAbsReal &pdf = normalized ? *normalized : model;
 
    RooFormulaVar logpdf("logpdf", "log(pdf)", "log(@0)", pdf);
@@ -156,21 +173,53 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &model, RooMinimizer &minimizer
 
    const double eps = 1.0e-4;
 
-   // Calculate derivatives of logpdf
-   for (const auto paramresult : floated) {
-      auto paraminternal = static_cast<RooRealVar *>(floatingparams->find(*paramresult));
-      assert(floatingparams->find(*paramresult)->IsA() == RooRealVar::Class());
-      double error = static_cast<RooRealVar *>(paramresult)->getError();
-      derivatives.emplace_back(logpdf.derivative(*paraminternal, obs, 1, eps * error));
+   // The simultaneous likelihood fits each channel separately. Use the index
+   // only to select the shape, without weighting it by the relative yield.
+   auto *sim = dynamic_cast<RooSimultaneous *>(&pdf);
+   if (sim && sim->indexCatIsObservable(normSet)) {
+      RooArgSet indexVars;
+      sim->indexCat().getObservables(&normSet, indexVars);
+      normSet.remove(indexVars);
+   } else {
+      sim = nullptr;
    }
 
-   // Calculate derivatives for number of expected events, needed for extended ML fit
-   RooAbsPdf *extended_pdf = dynamic_cast<RooAbsPdf *>(&pdf);
-   std::vector<double> diffs_expected(floated.size(), 0.0);
-   if (extended_pdf && extended_pdf->canBeExtended() && extended_pdf->expectedEvents(obs) != 0.0) {
+   // Parameters appearing only in constraints have zero event score. Keep
+   // their rows in the matrix so the full Hessian propagates correlations.
+   std::vector<RooRealVar *> eventParams;
+   for (const auto paramresult : floated) {
+      auto *paraminternal = dynamic_cast<RooRealVar *>(floatingparams->find(*paramresult));
+      eventParams.push_back(paraminternal);
+      if (!paraminternal) {
+         derivatives.emplace_back(nullptr);
+         continue;
+      }
+      double error = static_cast<RooRealVar *>(paramresult)->getError();
+      derivatives.emplace_back(logpdf.derivative(*paraminternal, normSet, 1, eps * error));
+   }
+
+   // The expected count is constant across events in a channel. Different
+   // channels can have different yields or no extended term at all.
+   auto *fittedPdf = dynamic_cast<RooAbsPdf *>(&pdf);
+   const bool extended = fittedPdf && pc.getInt("ext", extendedFitDefault) != 0 && fittedPdf->canBeExtended();
+   auto yieldDerivatives = [&](RooAbsPdf *component) {
+      std::vector<double> diffs(floated.size(), 0.0);
+      if (!component || !component->canBeExtended())
+         return diffs;
+
+      RooArgSet channelObs;
+      component->getObservables(&normSet, channelObs);
+      // Match RooNLLVarNew's coefficient range projections.
+      auto yield = evaluator ? component->createExpectedEventsFunc(&channelObs) : nullptr;
+      auto expectedEvents = [&] { return yield ? yield->getVal() : component->expectedEvents(channelObs); };
+      if (expectedEvents() == 0.0)
+         return diffs;
+
       for (std::size_t k = 0; k < floated.size(); k++) {
          const auto paramresult = static_cast<RooRealVar *>(floated.at(k));
-         auto paraminternal = static_cast<RooRealVar *>(floatingparams->find(*paramresult));
+         auto *paraminternal = eventParams[k];
+         if (!paraminternal)
+            continue;
 
          double value = paramresult->getVal();
          double step = eps * paramresult->getError();
@@ -180,13 +229,17 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &model, RooMinimizer &minimizer
             continue;
 
          paraminternal->setVal(upper);
-         double expected_plus = log(extended_pdf->expectedEvents(obs));
+         double expected_plus = log(expectedEvents());
          paraminternal->setVal(lower);
-         double expected_minus = log(extended_pdf->expectedEvents(obs));
+         double expected_minus = log(expectedEvents());
          *paraminternal = value;
-         diffs_expected[k] = (expected_plus - expected_minus) / (upper - lower);
+         diffs[k] = (expected_plus - expected_minus) / (upper - lower);
       }
-   }
+      return diffs;
+   };
+
+   std::unordered_map<int, std::vector<double>> channelDiffs;
+   auto const defaultDiffs = yieldDerivatives(extended && !sim ? fittedPdf : nullptr);
 
    // Loop over data
    for (int j = 0; j < data.numEntries(); j++) {
@@ -194,22 +247,31 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &model, RooMinimizer &minimizer
          continue;
       // Sets obs to current data point, this is where the pdf will be evaluated
       obs.assign(*data.get(j));
+      auto const *yieldDiffs = &defaultDiffs;
+      if (extended && sim) {
+         auto [it, inserted] = channelDiffs.try_emplace(sim->indexCat().getCurrentIndex());
+         if (inserted)
+            it->second = yieldDerivatives(sim->getPdf(sim->indexCat().getCurrentLabel()));
+         yieldDiffs = &it->second;
+      }
       // Determine first derivatives
       std::vector<double> diffs(floated.size(), 0.0);
       for (std::size_t k = 0; k < floated.size(); k++) {
          const auto paramresult = static_cast<RooRealVar *>(floated.at(k));
-         auto paraminternal = static_cast<RooRealVar *>(floatingparams->find(*paramresult));
+         auto *paraminternal = eventParams[k];
+         if (!paraminternal)
+            continue;
          // first derivative to parameter k at best estimate point for this measurement
          double diff = derivatives[k]->getVal();
          // need to reset to best fit point after differentiation
          *paraminternal = paramresult->getVal();
-         diffs[k] = diff;
+         diffs[k] = diff + (*yieldDiffs)[k];
       }
 
       // Fill numerator matrix
       for (std::size_t k = 0; k < floated.size(); k++) {
          for (std::size_t l = 0; l < floated.size(); l++) {
-            num(k, l) += data.weightSquared() * (diffs[k] + diffs_expected[k]) * (diffs[l] + diffs_expected[l]);
+            num(k, l) += data.weightSquared() * diffs[k] * diffs[l];
          }
       }
    }
@@ -541,7 +603,8 @@ private:
 };
 
 /// RAII helper that sets the `__conditional__` attribute on the conditional
-/// observables in the normalization set. RooSimultaneous::compileForNormSet()
+/// observables in the normalization set. RooAddPdf uses them for per-event
+/// range projections. RooSimultaneous::compileForNormSet()
 /// reads this attribute to remove them from the normalization sets of its
 /// channels. These are the variables of the user, so the attribute is removed
 /// again on destruction: otherwise, they would still be conditional
@@ -606,20 +669,26 @@ std::unique_ptr<RooAbsPdf> compilePdfForFit(RooAbsPdf &pdf, RooArgSet const &obs
 // The covariance correction evaluates individual events. Compile a separate
 // scalar model so nested PDFs use the same normalization as in the likelihood
 // and the batch evaluator's observable values and caches are left alone.
-std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooAbsData const &data,
+std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooArgSet const &normSet,
+                                                      const char *addCoefRangeName,
                                                       RooFit::Experimental::RooEvaluatorWrapper const &evaluator)
 {
    auto compile = [&](RooAbsPdf &component, std::string const &range) {
       RooArgSet obs;
-      component.getObservables(data.get(), obs);
+      component.getObservables(&normSet, obs);
       // Keep the original observables so obs.assign() updates every channel
       // sharing a column. The third argument still defines the normalization set.
-      return compilePdfForFit(component, /*observables to clone=*/{}, obs, range.c_str(), /*splitRange=*/false,
-                              /*addCoefRangeName=*/nullptr, /*likelihoodMode=*/true);
+      auto compiled =
+         compilePdfForFit(component, /*observables to clone=*/{}, obs, range.empty() ? nullptr : range.c_str(),
+                          /*splitRange=*/false, addCoefRangeName, /*likelihoodMode=*/true);
+      // As in createNLLNew, fix the coefficient normalization even for mixtures
+      // evaluated inside a product without an explicit normalization set.
+      compiled->fixAddCoefNormalization(obs, false);
+      return compiled;
    };
 
    auto *sim = dynamic_cast<RooSimultaneous *>(&pdf);
-   if (!sim || !sim->indexCatIsObservable(*data.get()))
+   if (!sim || !sim->indexCatIsObservable(normSet))
       return compile(pdf, evaluator.rangeName());
 
    // The scalar loop reads the original column names. Compile each channel
@@ -685,6 +754,24 @@ std::unique_ptr<RooAbsReal> createNLLNew(RooAbsPdf &pdf, RooAbsData &data, std::
                             << ") fixing normalization set for coefficient determination to observables in data"
                             << "\n";
    pdf.fixAddCoefNormalization(observables, false);
+
+   // A component's acceptance can depend on conditional observables. Only
+   // after applying SumCoefRange do we know which mixtures need the row
+   // values as direct inputs to their coefficient projection integrals.
+   if (!projDeps.empty()) {
+      std::unique_ptr<RooArgSet> components{pdf.getComponents()};
+      for (auto *mixture : dynamic_range_cast<RooAddPdf *>(*components)) {
+         if (!mixture || (!mixture->normRange() && !*mixture->getCoefRange()))
+            continue;
+         std::unique_ptr<RooArgSet> variables{mixture->getVariables()};
+         for (auto *arg : *variables) {
+            if (arg->getAttribute("__conditional__")) {
+               mixture->setAttribute("__perEventProjection");
+               mixture->addServer(*arg);
+            }
+         }
+      }
+   }
 
    RooArgList binSamplingPdfs;
    RooAbsPdf &finalPdf = applyIntegrateBinsWrapping(pdf, data, integrateOverBinsPrecision, binSamplingPdfs);
@@ -886,7 +973,7 @@ minimize(RooAbsReal &model, RooAbsReal &nll, RooAbsData const &data, RooCmdConfi
 
    if (!isChi2 && m.getNPar() > 0) {
       if (cfg.doAsymptotic == 1)
-         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data, nll);
+         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data, nll, pc);
       if (cfg.doSumW2 == 1)
          corrCovQual = calcSumW2CorrectedCovariance(model, m, nll);
    }
@@ -921,18 +1008,16 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
 
    pc.defineInt("asymptoticError", "AsymptoticError", 0, 0);
    pc.defineString("rangeName", "RangeWithName", 0, "", true);
-   pc.defineString("addCoefRange", "SumCoefRange", 0, "");
    pc.defineString("globstag", "GlobalObservablesTag", 0, "");
    pc.defineString("globssource", "GlobalObservablesSource", 0, "data");
    pc.defineDouble("rangeLo", "Range", 0, -999.);
    pc.defineDouble("rangeHi", "Range", 1, -999.);
    pc.defineInt("splitRange", "SplitRange", 0, 0);
-   pc.defineInt("ext", "Extended", 0, extendedFitDefault);
    pc.defineInt("numcpu", "NumCPU", 0, 1);
    pc.defineInt("interleave", "NumCPU", 1, 0);
    pc.defineInt("verbose", "Verbose", 0, 0);
    pc.defineInt("cloneData", "CloneData", 0, 0);
-   pc.defineSet("projDepSet", "ProjectedObservables", 0, nullptr);
+   defineEventProbabilityOptions(pc);
    pc.defineSet("cPars", "Constrain", 0, nullptr);
    pc.defineSet("glObs", "GlobalObservables", 0, nullptr);
    pc.defineInt("doOffset", "OffsetLikelihood", 0, 0);
@@ -1072,9 +1157,8 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
 
    std::optional<ConditionalObsScope> conditionalObsScope;
    auto *simPdfForProjDeps = dynamic_cast<RooSimultaneous const *>(&pdf);
-   if (simPdfForProjDeps && simPdfForProjDeps->indexCatIsObservable(normSet)) {
-      conditionalObsScope.emplace(normSet, projDeps);
-   } else {
+   conditionalObsScope.emplace(normSet, projDeps);
+   if (!simPdfForProjDeps || !simPdfForProjDeps->indexCatIsObservable(normSet)) {
       normSet.remove(projDeps);
    }
 
@@ -1372,9 +1456,13 @@ std::unique_ptr<RooFitResult> fitTo(RooAbsReal &real, RooAbsData &data, const Ro
       }
    }
 
-   // Record the row selection while loading the likelihood data, before minimization.
-   if (!chi2 && pc.getInt("doAsymptoticError") == 1)
+   if (!chi2 && pc.getInt("doAsymptoticError") == 1) {
+      // Record the row selection when loading the data, and keep the likelihood
+      // options needed to evaluate the same event probabilities after the fit.
       nllCmdList.Add(fitCmdList.FindObject("AsymptoticError"));
+      defineEventProbabilityOptions(pc);
+      pc.process(pc.filterCmdList(nllCmdList, "ProjectedObservables,SumCoefRange,Extended", false));
+   }
 
    RooCmdArg modularL_option;
    if (parallelRequested) {
