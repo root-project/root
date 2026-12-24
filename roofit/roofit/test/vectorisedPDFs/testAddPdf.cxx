@@ -19,6 +19,7 @@
 #include "RooAddPdf.h"
 #include "RooGaussian.h"
 #include "RooPoisson.h"
+#include "RooProdPdf.h"
 #include "RooExponential.h"
 
 class TestGaussPlusPoisson : public PDFTest {
@@ -63,8 +64,7 @@ protected:
    }
 };
 
-// In all three RooAddPdf fixtures, batch evaluation with an empty normalisation set returns 1 for every event.
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusPoisson, DISABLED_CompareFixedValuesUnnorm)
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusPoisson, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusPoisson, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusPoisson, CompareFixedValuesNormLog)
 
@@ -136,7 +136,7 @@ protected:
    }
 };
 
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp, DISABLED_CompareFixedValuesUnnorm)
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp, CompareFixedValuesNormLog)
 
@@ -153,7 +153,7 @@ public:
    TestGaussPlusGaussPlusExp_MP() { _multiProcess = 2; }
 };
 
-COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp_MP, DISABLED_CompareFixedValuesUnnorm)
+COMPARE_FIXED_VALUES_UNNORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesUnnorm)
 COMPARE_FIXED_VALUES_NORM(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNorm)
 COMPARE_FIXED_VALUES_NORM_LOG(TestGaussPlusGaussPlusExp_MP, CompareFixedValuesNormLog)
 
@@ -164,3 +164,45 @@ TEST_F(TestGaussPlusGaussPlusExp_MP, Batch)
 
 FIT_TEST_BATCH_CONVERGES(TestGaussPlusGaussPlusExp_MP, BatchConverges)
 #endif // !defined(_MSC_VER)
+
+TEST(RooAddPdf, ReferenceAndConditionalNormalisation)
+{
+   RooRealVar x{"x", "x", -5., 5.};
+   RooRealVar y{"y", "y", -5., 5.};
+   RooGaussian x1{"x1", "x1", x, -1., 1.};
+   RooGaussian x2{"x2", "x2", x, 1., 1.5};
+   RooGaussian y1{"y1", "y1", y, 0., 1.};
+   RooGaussian y2{"y2", "y2", y, 1., 2.};
+   RooProdPdf first{"first", "first", RooArgSet{x1, y1}};
+   RooProdPdf second{"second", "second", RooArgSet{x2, y2}};
+   RooRealVar fraction{"fraction", "fraction", 0.3};
+   RooAddPdf model{"model", "model", first, second, fraction};
+   const RooArgSet xy{x, y};
+   const RooArgSet normX{x};
+   const RooArgSet normY{y};
+   const RooArgSet empty;
+   model.fixCoefNormalization(xy);
+
+   RooDataSet data{"data", "data", xy};
+   std::vector<double> joint;
+   std::vector<double> conditional;
+   for (double value : {-1., 0., 2.}) {
+      x.setVal(value);
+      y.setVal(1. - value);
+      data.add(xy);
+      const double w1 = fraction.getVal() * y1.getVal(normY);
+      const double w2 = (1. - fraction.getVal()) * y2.getVal(normY);
+      joint.push_back(w1 * x1.getVal(normX) + w2 * x2.getVal(normX));
+      conditional.push_back(joint.back() / (w1 + w2));
+      EXPECT_NEAR(model.getVal(), joint.back(), 1.e-12);
+   }
+
+   const auto raw = getValues(model, data, &empty);
+   const auto givenY = getValues(model, data, &normX);
+   ASSERT_EQ(raw.size(), joint.size());
+   ASSERT_EQ(givenY.size(), conditional.size());
+   for (std::size_t i = 0; i < raw.size(); ++i) {
+      EXPECT_NEAR(raw[i], joint[i], 1.e-12);
+      EXPECT_NEAR(givenY[i], conditional[i], 1.e-12);
+   }
+}
