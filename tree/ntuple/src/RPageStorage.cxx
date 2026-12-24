@@ -27,12 +27,11 @@
 #ifdef R__ENABLE_DAOS
 #include <ROOT/RPageStorageDaos.hxx>
 #endif
-#ifdef R__ENABLE_S3
-#include <ROOT/RPageStorageS3.hxx>
-#endif
 
 #include <Compression.h>
 #include <TError.h>
+#include <TPluginManager.h>
+#include <TROOT.h>
 
 #include <algorithm>
 #include <atomic>
@@ -61,6 +60,29 @@ using ROOT::Experimental::Detail::RNTupleAtomicTimer;
 using ROOT::Experimental::Detail::RNTupleCalcPerf;
 using ROOT::Experimental::Detail::RNTupleMetrics;
 using ROOT::Experimental::Detail::RNTupleTickCounter;
+
+namespace {
+
+/// The S3 page source and sink live in libROOTNTupleS3, which the plugin manager loads on the first S3 location,
+/// so that libROOTNTuple does not link libcurl.
+template <typename StorageT, typename OptionsT>
+std::unique_ptr<StorageT>
+CreateS3Storage(const char *base, std::string_view ntupleName, std::string_view location, const OptionsT &options)
+{
+   auto handler = gROOT->GetPluginManager()->FindHandler(base, std::string(location).c_str());
+   if (!handler) {
+      throw ROOT::RException(R__FAIL("This RNTuple build does not support S3. Rebuild ROOT with the 'curl' "
+                                     "cmake option enabled (-Dcurl=ON) to enable the S3 backend."));
+   }
+   StorageT *storage = nullptr;
+   if (handler->LoadPlugin() == 0)
+      storage = reinterpret_cast<StorageT *>(handler->ExecPlugin(3, &ntupleName, &location, &options));
+   if (!storage)
+      throw ROOT::RException(R__FAIL("cannot load the RNTuple S3 backend from libROOTNTupleS3"));
+   return std::unique_ptr<StorageT>(storage);
+}
+
+} // anonymous namespace
 
 void ROOT::Internal::RPageSource::RActivePhysicalColumns::Insert(ROOT::DescriptorId_t physicalColumnId,
                                                                  RColumnElementBase::RIdentifier elementId)
@@ -147,14 +169,8 @@ ROOT::Internal::RPageSource::Create(std::string_view ntupleName, std::string_vie
       throw RException(R__FAIL("This RNTuple build does not support DAOS."));
 #endif
 
-   if (ROOT::StartsWith(location, "ntpl+s3+http://") || ROOT::StartsWith(location, "ntpl+s3+https://")) {
-#ifdef R__ENABLE_S3
-      return std::make_unique<ROOT::Experimental::Internal::RPageSourceS3>(ntupleName, location, options);
-#else
-      throw RException(R__FAIL("This RNTuple build does not support S3. Rebuild ROOT with the 'curl' "
-                               "cmake option enabled (-Dcurl=ON) to enable the S3 backend."));
-#endif
-   }
+   if (ROOT::StartsWith(location, "ntpl+s3+http://") || ROOT::StartsWith(location, "ntpl+s3+https://"))
+      return CreateS3Storage<RPageSource>("ROOT::Internal::RPageSource", ntupleName, location, options);
 
    return std::make_unique<ROOT::Internal::RPageSourceFile>(ntupleName, location, options);
 }
@@ -1357,14 +1373,8 @@ ROOT::Internal::RPagePersistentSink::Create(std::string_view ntupleName, std::st
 #endif
    }
 
-   if (ROOT::StartsWith(location, "ntpl+s3+http://") || ROOT::StartsWith(location, "ntpl+s3+https://")) {
-#ifdef R__ENABLE_S3
-      return std::make_unique<ROOT::Experimental::Internal::RPageSinkS3>(ntupleName, location, options);
-#else
-      throw RException(R__FAIL("This RNTuple build does not support S3. Rebuild ROOT with the 'curl' "
-                               "cmake option enabled (-Dcurl=ON) to enable the S3 backend."));
-#endif
-   }
+   if (ROOT::StartsWith(location, "ntpl+s3+http://") || ROOT::StartsWith(location, "ntpl+s3+https://"))
+      return CreateS3Storage<RPageSink>("ROOT::Internal::RPageSink", ntupleName, location, options);
 
    // Otherwise assume that the user wants us to create a file.
    return std::make_unique<ROOT::Internal::RPageSinkFile>(ntupleName, location, options);
