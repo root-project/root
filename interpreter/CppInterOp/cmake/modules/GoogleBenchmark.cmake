@@ -11,7 +11,9 @@ set(_benchmark_byproducts
   )
 
 if(APPLE)
-  set(EXTRA_BENCHMARK_OPTS -DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT})
+  set(EXTRA_BENCHMARK_OPTS -DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}
+    -DCMAKE_SYSTEM_NAME=${CMAKE_SYSTEM_NAME}
+    -DCMAKE_SYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR})
 endif()
 
 include(ExternalProject)
@@ -33,7 +35,7 @@ ExternalProject_Add(
   googlebenchmark
   GIT_REPOSITORY https://github.com/google/benchmark.git
   GIT_SHALLOW FALSE
-  GIT_TAG v1.9.5
+  GIT_TAG v1.10.0
   UPDATE_COMMAND ""
   CMAKE_ARGS    -DCMAKE_BUILD_TYPE=$<CONFIG>
                 -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}

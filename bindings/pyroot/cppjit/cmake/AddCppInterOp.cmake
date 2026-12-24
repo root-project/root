@@ -6,6 +6,7 @@
 # CPPJIT_USE_CLING builds against a provided cling. Coordinates exported to
 # the parent scope, relative ones anchored at the runtime layout and
 # absolute ones standing on their own (see cppinterop_paths()):
+#   CPPJIT_INTEROP_BUNDLED            built here, as opposed to external
 #   CPPJIT_INTEROP_LIBRARY            runtime library
 #   CPPJIT_INTEROP_RUNTIME_INCLUDES   runtime include dirs, ':'-joined
 #   CPPJIT_INTEROP_COMPILE_INCLUDES   include dirs for building the wrapper
@@ -100,8 +101,8 @@ function(cppjit_add_cppinterop)
         if(LLVM_VERSION_MAJOR LESS CPPJIT_LLVM_VERSION_MIN OR
            LLVM_VERSION_MAJOR GREATER CPPJIT_LLVM_VERSION_MAX)
             message(FATAL_ERROR
-                "LLVM ${LLVM_VERSION} is unsupported: the currently supported "
-                "CppInterOp version (${CPPINTEROP_GIT_TAG}) only supports LLVM "
+                "LLVM ${LLVM_VERSION} is unsupported: CppInterOp "
+                "${CPPINTEROP_GIT_TAG} only supports LLVM "
                 "${CPPJIT_LLVM_VERSION_MIN}-${CPPJIT_LLVM_VERSION_MAX}")
         endif()
 
@@ -132,7 +133,7 @@ function(cppjit_add_cppinterop)
             -DCMAKE_INSTALL_PREFIX=${CPPINTEROP_STAGE_DIR}
             -DCMAKE_INSTALL_LIBDIR=lib
             -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
-            -DCMAKE_CXX_STANDARD=17
+            -DCMAKE_CXX_STANDARD=${CMAKE_CXX_STANDARD}
         )
 
         if(CPPJIT_USE_CLING)
@@ -168,9 +169,14 @@ function(cppjit_add_cppinterop)
             list(APPEND _args -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER})
         endif()
 
+        # A branch is fetched when the build tree is configured, not on every
+        # build: `cmake --build <build> --target CppInterOp-update` fetches it
+        # again.
         set(_source_args
             GIT_REPOSITORY ${CPPINTEROP_GIT_REPOSITORY}
             GIT_TAG        ${CPPINTEROP_GIT_TAG}
+            UPDATE_DISCONNECTED ON
+            STEP_TARGETS   update
         )
         set(_log_args
             LOG_DOWNLOAD   ON
@@ -181,9 +187,9 @@ function(cppjit_add_cppinterop)
         )
         if(CPPINTEROP_SOURCE_DIR)
             message(STATUS "CppInterOp: building from local source at ${CPPINTEROP_SOURCE_DIR} "
-                           "over the currently supported version ${CPPINTEROP_GIT_TAG}")
+                           "instead of ${CPPINTEROP_GIT_TAG}")
             # BUILD_ALWAYS recompiles uncommitted edits and refreshes the installed
-            # libclangCppInterOp on every build; the sub-build keeps this incremental.
+            # libCppInterOp on every build; the sub-build keeps this incremental.
             set(_source_args
                 SOURCE_DIR   "${CPPINTEROP_SOURCE_DIR}"
                 BUILD_ALWAYS ON
@@ -195,7 +201,7 @@ function(cppjit_add_cppinterop)
         # Keep the symbol table in debug-info builds; .dynsym alone
         # suffices for the dlsym-based dispatch everywhere else.
         string(TOUPPER "${CMAKE_BUILD_TYPE}" uppercase_CMAKE_BUILD_TYPE)
-        set(_install_lib_target install-clangCppInterOp)
+        set(_install_lib_target install-CppInterOp)
         if(NOT uppercase_CMAKE_BUILD_TYPE STREQUAL "DEBUG" AND
            NOT uppercase_CMAKE_BUILD_TYPE STREQUAL "RELWITHDEBINFO")
             string(APPEND _install_lib_target "-stripped")
@@ -209,7 +215,7 @@ function(cppjit_add_cppinterop)
             INSTALL_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR>
                             --target ${_install_lib_target} install-cppinterop-headers
             BUILD_BYPRODUCTS
-                "${CPPINTEROP_STAGE_DIR}/lib/libclangCppInterOp${CMAKE_SHARED_LIBRARY_SUFFIX}"
+                "${CPPINTEROP_STAGE_DIR}/lib/libCppInterOp${CMAKE_SHARED_LIBRARY_SUFFIX}"
             ${_log_args}
         )
 
@@ -230,7 +236,7 @@ function(cppjit_add_cppinterop)
                 "${LLVM_DIR} carries no clang resource directory")
         endif()
 
-        set(_library "interop/lib/libclangCppInterOp${CMAKE_SHARED_LIBRARY_SUFFIX}")
+        set(_library "interop/lib/libCppInterOp${CMAKE_SHARED_LIBRARY_SUFFIX}")
         set(_compile_includes "${CPPINTEROP_STAGE_DIR}/include")
         set(_runtime_includes "interop/include")
         set(_clang_major "${LLVM_VERSION_MAJOR}")
@@ -243,6 +249,12 @@ function(cppjit_add_cppinterop)
         endif()
     endif()
 
+    # Not if(TARGET CppInterOp): an external package imports a target of that name.
+    if(CppInterOp_FOUND)
+        set(CPPJIT_INTEROP_BUNDLED OFF PARENT_SCOPE)
+    else()
+        set(CPPJIT_INTEROP_BUNDLED ON PARENT_SCOPE)
+    endif()
     set(CPPJIT_INTEROP_LIBRARY "${_library}" PARENT_SCOPE)
     set(CPPJIT_INTEROP_RUNTIME_INCLUDES "${_runtime_includes}" PARENT_SCOPE)
     set(CPPJIT_INTEROP_COMPILE_INCLUDES "${_compile_includes}" PARENT_SCOPE)

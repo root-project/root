@@ -19,8 +19,9 @@ _NO_TOOLCHAIN = "no make and C++ compiler to build the test dictionaries"
 # a build system that supplies the dictionaries itself sets CPPJIT_TEST_SKIP_MAKE
 _PREBUILT = bool(os.getenv("CPPJIT_TEST_SKIP_MAKE", False))
 # otherwise test/Makefile builds them with make and its default $(CXX)
+#   when checking for the compiler in $(CXX), get rid of compiler options, if any
 _HAS_TOOLCHAIN = bool(
-    shutil.which("make") and shutil.which(os.environ.get("CXX") or "g++")
+    shutil.which("make") and shutil.which((os.environ.get("CXX") or "c++").split()[0])
 )
 
 # for a test that loads a dictionary in a module whose other tests need none
@@ -129,6 +130,8 @@ IS_CLANG_DEBUG = (
     == 1
 )
 IS_CLING = not IS_CLANG_REPL
+# The interpreter's clang major, which tracks the LLVM major.
+CLANG_MAJOR = cppjit.evaluate("__clang_major__")
 IS_CPP23 = (
     cppjit.evaluate("""#if __cplusplus >= 202302L
                                             true
@@ -164,3 +167,4 @@ def _jit_resolves_std_filesystem():
 
 CAN_JIT_STD_FILESYSTEM = _jit_resolves_std_filesystem()
 IS_VALGRIND = True if os.getenv("IS_VALGRIND") else False
+IS_FREE_THREADED = not getattr(sys, "_is_gil_enabled", lambda: True)()

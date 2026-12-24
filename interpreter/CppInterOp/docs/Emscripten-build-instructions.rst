@@ -2,8 +2,7 @@
  Wasm Build Instructions
 #########################
 
-It should be noted that the wasm build of CppInterOp is still
-experimental and subject to change. Try a Jupyter Lite demo of xeus-cpp by clicking
+Try a Jupyter Lite demo of xeus-cpp by clicking
 
 .. image:: https://jupyterlite.rtfd.io/en/latest/_static/badge.svg
    :target: https://compiler-research.github.io/CppInterOp/lab/index.html
@@ -32,40 +31,36 @@ Now move into this directory using the following command
 
 To create a wasm build of CppInterOp we make use of the emsdk toolchain.
 This can be installed by executing (we only currently support version
-4.0.9)
+6.0.8)
 
 .. code:: bash
 
-   git clone https://github.com/emscripten-core/emsdk.git
-   ./emsdk/emsdk install  4.0.9
+   git clone --depth=1 https://github.com/emscripten-core/emsdk.git
+   ./emsdk/emsdk install  6.0.8
 
 and to activate the emsdk environment on Linux and osx execute 
 (we are defining SYSROOT_PATH for use later)
 
 .. code:: bash
 
-   ./emsdk/emsdk activate 4.0.9
+   ./emsdk/emsdk activate 6.0.8
    source ./emsdk/emsdk_env.sh
-   export SYSROOT_PATH=$PWD/emsdk/upstream/emscripten/cache/sysroot
+   export SYSROOT_PATH=$EMSDK/emsdk/upstream/emscripten/cache/sysroot
 
 and on Windows execute in Powershell
 
 .. code:: powershell
 
-   .\emsdk\emsdk activate 4.0.9
+   .\emsdk\emsdk activate 6.0.8
    .\emsdk\emsdk_env.ps1
-   $env:PWD_DIR= $PWD.Path
    $env:SYSROOT_PATH="$env:EMSDK/upstream/emscripten/cache/sysroot"
 
-Now clone the 22.x release of the LLVM project repository and CppInterOp
-(the building of the emscripten version of llvm can be avoided by
-executing micromamba install llvm -c
-<https://repo.mamba.pm/emscripten-forge> and setting the LLVM_BUILD_DIR/$env:LLVM_BUILD_DIR
-appropriately)
+Now clone the 23.x release of the LLVM project repository and CppInterOp
 
 .. code:: bash
 
-   git clone --depth=1 --branch release/22.x https://github.com/llvm/llvm-project.git
+   git clone --depth=1 --branch release/23.x https://github.com/llvm/llvm-project.git
+   git clone --depth=1 git@github.com:compiler-research/ci-workflows.git
    git clone --depth=1 https://github.com/compiler-research/CppInterOp.git
 
 Now move into the cloned llvm-project folder and apply the required patches. On Linux and osx this
@@ -74,32 +69,24 @@ executing
 .. code:: bash
 
    cd ./llvm-project/
-   git apply -v ../CppInterOp/patches/llvm/emscripten-clang22-*.patch
+   git apply -v ../ci-workflows/recipes/llvm-wasm/patches/emscripten-clang23-*.patch
 
 On Windows execute the following
 
 .. code:: powershell
 
    cd .\llvm-project\
-   cp -r ..\patches\llvm\emscripten-clang22*
-   git apply -v emscripten-clang22-1-enable_exception_handling.patch
-   git apply -v emscripten-clang22-2-webassembly_target_machine_reordering.patch
+   cp -r ..\ci-workflows\recipes\llvm-wasm\patches\emscripten-clang23*
+   git apply -v emscripten-clang23-1-enable_exception_handling.patch
 
 We are now in a position to build an emscripten build of llvm by executing the following on Linux
 and osx
 
 .. code:: bash
 
-   mkdir native_build
-   cd native_build
-   cmake -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=host -DCMAKE_BUILD_TYPE=Release ../llvm/
-   cmake --build . --target llvm-tblgen clang-tblgen --parallel $(nproc --all)
-   export NATIVE_LLVM_BUILD_DIR==$PWD
-   export NATIVE_LLVM_BIN_DIR=$PWD/bin/
-   cd ..
    mkdir build
    cd build
-   emcmake cmake -DCMAKE_BUILD_TYPE=Release \
+   emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release \
                  -DLLVM_HOST_TRIPLE=wasm32-unknown-emscripten \
                  -DLLVM_TARGETS_TO_BUILD="WebAssembly" \
                  -DLLVM_ENABLE_LIBEDIT=OFF \
@@ -112,33 +99,26 @@ and osx
                  -DCMAKE_CXX_FLAGS="-Dwait4=__syscall_wait4" \
                  -DLLVM_INCLUDE_BENCHMARKS=OFF                   \
                  -DLLVM_INCLUDE_EXAMPLES=OFF                     \
-                 -DLLVM_INCLUDE_TESTS=OFF                        \
                  -DLLVM_ENABLE_THREADS=OFF                       \
                  -DLLVM_BUILD_TOOLS=OFF                          \
                  -DLLVM_ENABLE_LIBPFM=OFF                        \
                  -DCLANG_BUILD_TOOLS=OFF                         \
-                 -DLLVM_NATIVE_TOOL_DIR=$NATIVE_LLVM_BIN_DIR 		\
-                 -DCMAKE_C_FLAGS_RELEASE="-Oz -g0 -DNDEBUG" \
-                 -DCMAKE_CXX_FLAGS_RELEASE="-Oz -g0 -DNDEBUG" \
+                 -DCMAKE_C_FLAGS_RELEASE="-Oz -g0 -DNDEBUG -mno-tail-call" \
+                 -DCMAKE_CXX_FLAGS_RELEASE="-Oz -g0 -DNDEBUG -mno-tail-call" \
+		 -DCMAKE_EXE_LINKER_FLAGS="-mno-tail-call" \
                  -DLLVM_ENABLE_LTO=Full \
+                 -DCROSS_TOOLCHAIN_FLAGS_NATIVE="-DCMAKE_C_COMPILER=clang;-DCMAKE_CXX_COMPILER=clang++" \
                  ../llvm
-   EMCC_CFLAGS="-sSUPPORT_LONGJMP=wasm -fwasm-exceptions" emmake make libclang clangInterpreter clangStaticAnalyzerCore -j $(nproc --all)
+   EMCC_CFLAGS=" -fwasm-exceptions" emmake ninja ClangReplInterpreterTests
+   node ./tools/clang/unittests/Interpreter/ClangReplInterpreterTests.js
 
 or executing
 
 .. code:: powershell
 
-   mkdir native_build
-   cd native_build
-   cmake -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=host -DCMAKE_BUILD_TYPE=Release -G Ninja ../llvm/
-   cmake --build . --target llvm-tblgen clang-tblgen --parallel $(nproc --all)
-   $env:PWD_DIR= $PWD.Path
-   $env:NATIVE_LLVM_BUILD_DIR=="$env:PWD_DIR"
-   $env:NATIVE_LLVM_BIN_DIR=="$env:PWD_DIR/bin/"
-   cd ..
    mkdir build
    cd build
-   emcmake cmake -DCMAKE_BUILD_TYPE=Release `
+   emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release `
                         -DLLVM_HOST_TRIPLE=wasm32-unknown-emscripten `
                         -DLLVM_TARGETS_TO_BUILD="WebAssembly" `
                         -DLLVM_ENABLE_LIBEDIT=OFF `
@@ -151,19 +131,19 @@ or executing
                         -DCMAKE_CXX_FLAGS="-Dwait4=__syscall_wait4" `
                         -DLLVM_INCLUDE_BENCHMARKS=OFF                   `
                         -DLLVM_INCLUDE_EXAMPLES=OFF                     `
-                        -DLLVM_INCLUDE_TESTS=OFF                        `
                         -DLLVM_ENABLE_THREADS=OFF                       `
                         -DLLVM_BUILD_TOOLS=OFF                          `
                         -DLLVM_ENABLE_LIBPFM=OFF                        `
                         -DCLANG_BUILD_TOOLS=OFF                         `
-                        -DLLVM_NATIVE_TOOL_DIR="$env:NATIVE_BIN_DIR" 		    `
-                        -G Ninja `
-                        -DCMAKE_C_FLAGS_RELEASE="-Oz -g0 -DNDEBUG" `
-                        -DCMAKE_CXX_FLAGS_RELEASE="-Oz -g0 -DNDEBUG" `
+                        -DCMAKE_C_FLAGS_RELEASE="-Oz -g0 -DNDEBUG -mno-tail-call" `
+                        -DCMAKE_CXX_FLAGS_RELEASE="-Oz -g0 -DNDEBUG -mno-tail-call" `
+			-DCMAKE_EXE_LINKER_FLAGS="-mno-tail-call" `
                         -DLLVM_ENABLE_LTO=Full `
+                        -DCROSS_TOOLCHAIN_FLAGS_NATIVE="-DCMAKE_C_COMPILER=clang;-DCMAKE_CXX_COMPILER=clang++" `
                         ..\llvm
-   $env:EMCC_CFLAGS="-sSUPPORT_LONGJMP=wasm -fwasm-exceptions"
-   emmake ninja libclang clangInterpreter clangStaticAnalyzerCore
+   $env:EMCC_CFLAGS="-fwasm-exceptions"
+   emmake ninja ClangReplInterpreterTests
+   node ./tools/clang/unittests/Interpreter/ClangReplInterpreterTests.js
    $env:EMCC_CFLAGS=""
 
 on Windows. Once this finishes building we need to take note of where we built our llvm build.
@@ -179,7 +159,7 @@ and
 .. code:: powershell
 
    $env:PWD_DIR= $PWD.Path
-   $env:LLVM_BUILD_DIR="$env:PWD_DIR\llvm-project\build"
+   $env:LLVM_BUILD_DIR="$env:PWD_DIR"
 
 
 on Windows. We can move onto building the wasm version of CppInterOp. We will do
@@ -190,7 +170,7 @@ initialised for the micromamba install)
 .. code:: bash
 
    cd ../../CppInterOp/
-   micromamba create -f environment-wasm.yml --platform=emscripten-wasm32 -c https://prefix.dev/emscripten-forge-4x -c https://prefix.dev/conda-forge
+   micromamba create -f environment-wasm.yml --platform=emscripten-wasm32 -c https://prefix.dev/emscripten-forge/6x -c https://prefix.dev/conda-forge
    micromamba activate CppInterOp-wasm
 
 You will also want to set a few environment variables. On Linux and osx you define them as follows
@@ -209,40 +189,7 @@ and
    $env:CMAKE_PREFIX_PATH=$env:PREFIX
    $env:CMAKE_SYSTEM_PREFIX_PATH=$env:PREFIX
 
-on Windows. Before building the Emscripten version of CppInterOp, we need
-to build ``cppinterop-tblgen`` natively. This tool generates ``.inc`` files
-from ``.td`` definitions and must run on the host (not under Emscripten).
-We use the native LLVM build from the earlier step since it has the required
-``libLLVMTableGen`` library.
-
-On Linux and osx:
-
-.. code:: bash
-
-   mkdir -p native_cppinterop_build && cd native_cppinterop_build
-   cmake -DCMAKE_BUILD_TYPE=Release \
-         -DLLVM_DIR=$NATIVE_LLVM_BUILD_DIR/lib/cmake/llvm \
-	     -DCMAKE_CXX_STANDARD=17 \
-         -DCPPINTEROP_BUILD_TABLEGEN_ONLY=ON \
-         ../
-   cmake --build . --target cppinterop-tblgen -j $(nproc --all)
-   export CPPINTEROP_TBLGEN_EXE=$(find $PWD -name cppinterop-tblgen -type f | head -1)
-   cd ..
-
-On Windows:
-
-.. code:: powershell
-
-   mkdir native_cppinterop_build
-   cd native_cppinterop_build
-   cmake -DCMAKE_BUILD_TYPE=Release `
-         -DLLVM_DIR="$env:NATIVE_LLVM_BUILD_DIR\lib\cmake\llvm" `
-	     -DCMAKE_CXX_STANDARD=17 `
-         -DCPPINTEROP_BUILD_TABLEGEN_ONLY=ON `
-         ..\
-   cmake --build . --target cppinterop-tblgen -j $(nproc --all)
-   $env:CPPINTEROP_TBLGEN_EXE = (Get-ChildItem -Recurse -Filter "cppinterop-tblgen.exe" | Select-Object -First 1).FullName
-   cd ..
+on Windows.
 
 Now to build and test your Emscripten build of CppInterOp on Linux and osx execute the following
 (BUILD_SHARED_LIBS=ON is only needed if building xeus-cpp, as CppInterOp can be built as an Emscripten static library)
@@ -251,7 +198,7 @@ Now to build and test your Emscripten build of CppInterOp on Linux and osx execu
 
    mkdir build
    cd ./build/
-   emcmake cmake -DCMAKE_BUILD_TYPE=Release    \
+   emcmake cmake -G Ninja  -DCMAKE_BUILD_TYPE=Release    \
                  -DLLVM_DIR=$LLVM_BUILD_DIR/lib/cmake/llvm      \
                  -DLLD_DIR=$LLVM_BUILD_DIR/lib/cmake/lld     \
                  -DClang_DIR=$LLVM_BUILD_DIR/lib/cmake/clang     \
@@ -259,17 +206,17 @@ Now to build and test your Emscripten build of CppInterOp on Linux and osx execu
                  -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ON            \
                  -DCMAKE_INSTALL_PREFIX=$PREFIX         \
                  -DSYSROOT_PATH=$SYSROOT_PATH                                   \
-                 -DCPPINTEROP_TABLEGEN_EXE=$CPPINTEROP_TBLGEN_EXE \
                  ../
-   emmake make -j $(nproc --all) check-cppinterop
+   emmake ninja check-cppinterop
 
 To build and test your Emscripten build of CppInterOp on Windows execute the following
 (BUILD_SHARED_LIBS=ON is only needed if building xeus-cpp, as CppInterOp can be built as an Emscripten static library)
 
 .. code:: powershell
 
-   emcmake cmake -DCMAKE_BUILD_TYPE=Release    `
-                -DCMAKE_PREFIX_PATH="$env:PREFIX"                      `
+   mkdir build
+   cd ./build/
+   emcmake cmake -G Ninja -DCMAKE_BUILD_TYPE=Release    `
                 -DLLVM_DIR="$env:LLVM_BUILD_DIR\lib\cmake\llvm"        `
                 -DLLD_DIR="$env:LLVM_BUILD_DIR\lib\cmake\lld"        `
                 -DClang_DIR="$env:LLVM_BUILD_DIR\lib\cmake\clang"    `
@@ -278,9 +225,8 @@ To build and test your Emscripten build of CppInterOp on Windows execute the fol
                 -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ON            `
                 -DLLVM_ENABLE_WERROR=On                      `
                 -DSYSROOT_PATH="$env:SYSROOT_PATH"                     `
-                -DCPPINTEROP_TABLEGEN_EXE="$env:CPPINTEROP_TBLGEN_EXE" `
                 ..\
-   emmake make -j $(nproc --all) check-cppinterop
+   emmake ninja check-cppinterop
 
 It is possible to run the Emscripten tests in a headless browser. To do this we will first move to the tests directory
 
@@ -379,19 +325,19 @@ To do this on Windows x86 execute the following
    & "C:\Program Files\7-Zip\7z.exe" x "firefox-setup.exe"
    $env:PATH="$PWD\core;$PWD\chrome-win;$env:PATH"
    echo "Running CppInterOpTests in Firefox"
-   emrun.bat --browser="firefox.exe" --kill_exit --timeout 60 --browser-args="--headless"  CppInterOpTests.html
+   python.exe $env:EMSDK/upstream/emscripten/emrun.py --browser="firefox.exe" --kill_exit --timeout 60 --browser-args="--headless"  CppInterOpTests.html
    echo "Running DynamicLibraryManagerTests in Firefox"
-   emrun.bat --browser="firefox.exe" --kill_exit --timeout 60 --browser-args="--headless"  DynamicLibraryManagerTests.html
+   python.exe $env:EMSDK/upstream/emscripten/emrun.py --browser="firefox.exe" --kill_exit --timeout 60 --browser-args="--headless"  DynamicLibraryManagerTests.html
    echo "Running CppInterOpTests in Chromium"
-   emrun.bat --browser="chrome.exe" --kill_exit --timeout 60 --browser-args="--headless --no-sandbox"  CppInterOpTests.html
+   python.exe $env:EMSDK/upstream/emscripten/emrun.py --browser="chrome.exe" --kill_exit --timeout 60 --browser-args="--headless --no-sandbox"  CppInterOpTests.html
    echo "Running DynamicLibraryManagerTests in Chromium"
-   emrun.bat --browser="chrome.exe" --kill_exit --timeout 60 --browser-args="--headless --no-sandbox"  DynamicLibraryManagerTests.html
+   python.exe $env:EMSDK/upstream/emscripten/emrun.py --browser="chrome.exe" --kill_exit --timeout 60 --browser-args="--headless --no-sandbox"  DynamicLibraryManagerTests.html
 
 Assuming it passes all test you can install by executing the following. 
 
 .. code:: bash
 
-   emmake make -j $(nproc --all) install
+   emmake ninja install
 
 ## Xeus-cpp-lite Wasm Build Instructions
 
@@ -404,20 +350,19 @@ by executing (replace LLVM_VERSION with the version of llvm you are building aga
 
    cd ../..
    git clone --depth=1 https://github.com/compiler-research/xeus-cpp.git
-   export LLVM_VERSION=22
+   export LLVM_VERSION=23
    cd ./xeus-cpp
    mkdir build
    cd build
-   emcmake cmake \
+   emcmake cmake -G Ninja \
            -DCMAKE_BUILD_TYPE=Release                                     \
            -DCMAKE_PREFIX_PATH=$PREFIX                                    \
            -DCMAKE_INSTALL_PREFIX=$PREFIX                                 \
-           -DXEUS_CPP_EMSCRIPTEN_WASM_BUILD=ON                            \
            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ON                         \
 	   -DXEUS_CPP_RESOURCE_DIR="$LLVM_BUILD_DIR/lib/clang/$LLVM_VERSION" \
            -DSYSROOT_PATH=$SYSROOT_PATH                                   \
            ..
-   emmake make -j $(nproc --all) install
+   emmake ninja install
 
 and on Windows by executing 
 
@@ -425,20 +370,19 @@ and on Windows by executing
 
    cd ..\..
    git clone --depth=1 https://github.com/compiler-research/xeus-cpp.git
-   $env:LLVM_VERSION=22
+   $env:LLVM_VERSION=23
    cd .\xeus-cpp
    mkdir build
    cd build
-   emcmake cmake `
+   emcmake cmake -G Ninja`
            -DCMAKE_BUILD_TYPE=Release                                     `
            -DCMAKE_PREFIX_PATH="$env:PREFIX"                              `
            -DCMAKE_INSTALL_PREFIX="$env:PREFIX"                           `
-           -DXEUS_CPP_EMSCRIPTEN_WASM_BUILD=ON                            `
            -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ON                         `
-	        -DXEUS_CPP_RESOURCE_DIR="$env:LLVM_BUILD_DIR/lib/clang/$env:LLVM_VERSION" `
+	   -DXEUS_CPP_RESOURCE_DIR="$env:LLVM_BUILD_DIR/lib/clang/$env:LLVM_VERSION" `
            -DSYSROOT_PATH="$env:SYSROOT_PATH"                              `
            ..
-   emmake make -j $(nproc --all) install
+   emmake ninja install
 
 To build and test Jupyter Lite with this kernel locally on Linux/MacOS you can execute the following
 

@@ -722,24 +722,24 @@ static PyObject* meta_dir(CPPScope* klass) {
 
 //-----------------------------------------------------------------------------
 static PyMethodDef meta_methods[] = {
-    {(char*)"__cpp_reflex__", (PyCFunction)meta_reflex, METH_VARARGS,
-     (char*)"C++ datamember reflection information"},
-    {(char*)"__dir__", (PyCFunction)meta_dir, METH_NOARGS, nullptr},
-    {(char*)nullptr, nullptr, 0, nullptr}};
+    {"__cpp_reflex__", (PyCFunction)meta_reflex, METH_VARARGS,
+     "C++ datamember reflection information"},
+    {"__dir__", (PyCFunction)meta_dir, METH_NOARGS, nullptr},
+    {nullptr, nullptr, 0, nullptr}};
 
 //-----------------------------------------------------------------------------
 static PyGetSetDef meta_getset[] = {
-    {(char*)"__cpp_name__", (getter)meta_getcppname, nullptr, nullptr, nullptr},
-    {(char*)"__module__", (getter)meta_getmodule, (setter)meta_setmodule,
-     nullptr, nullptr},
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
+    {"__cpp_name__", (getter)meta_getcppname, nullptr, nullptr, nullptr},
+    {"__module__", (getter)meta_getmodule, (setter)meta_setmodule, nullptr,
+     nullptr},
+    {nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 //= cpyrt object proxy type type ==========================================
 PyTypeObject CPPScope_Type = {
-    PyVarObject_HEAD_INIT(&PyType_Type, 0)(char*) "cppjit.CPPScope", // tp_name
-    sizeof(cpyrt::CPPScope),     // tp_basicsize
-    0,                           // tp_itemsize
-    0,                           // tp_dealloc
+    PyVarObject_HEAD_INIT(&PyType_Type, 0) "cppjit.CPPScope", // tp_name
+    sizeof(cpyrt::CPPScope),                                  // tp_basicsize
+    0,                                                        // tp_itemsize
+    0,                                                        // tp_dealloc
     0,                           // tp_vectorcall_offset / tp_print
     0,                           // tp_getattr
     0,                           // tp_setattr
@@ -755,36 +755,36 @@ PyTypeObject CPPScope_Type = {
     (setattrofunc)meta_setattro, // tp_setattro
     0,                           // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE |
-        Py_TPFLAGS_TYPE_SUBCLASS,       // tp_flags
-    (char*)"cpyrt metatype (internal)", // tp_doc
-    0,                                  // tp_traverse
-    0,                                  // tp_clear
-    0,                                  // tp_richcompare
-    0,                                  // tp_weaklistoffset
-    0,                                  // tp_iter
-    0,                                  // tp_iternext
-    meta_methods,                       // tp_methods
-    0,                                  // tp_members
-    meta_getset,                        // tp_getset
-    &PyType_Type,                       // tp_base
-    0,                                  // tp_dict
-    0,                                  // tp_descr_get
-    0,                                  // tp_descr_set
-    0,                                  // tp_dictoffset
-    0,                                  // tp_init
-    0,                                  // tp_alloc
-    (newfunc)pt_new,                    // tp_new
-    0,                                  // tp_free
-    0,                                  // tp_is_gc
-    0,                                  // tp_bases
-    0,                                  // tp_mro
-    0,                                  // tp_cache
-    0,                                  // tp_subclasses
-    0,                                  // tp_weaklist
-    0,                                  // tp_del
-    0,                                  // tp_version_tag
-    0,                                  // tp_finalize
-    0                                   // tp_vectorcall
+        Py_TPFLAGS_TYPE_SUBCLASS, // tp_flags
+    "cpyrt metatype (internal)",  // tp_doc
+    0,                            // tp_traverse
+    0,                            // tp_clear
+    0,                            // tp_richcompare
+    0,                            // tp_weaklistoffset
+    0,                            // tp_iter
+    0,                            // tp_iternext
+    meta_methods,                 // tp_methods
+    0,                            // tp_members
+    meta_getset,                  // tp_getset
+    &PyType_Type,                 // tp_base
+    0,                            // tp_dict
+    0,                            // tp_descr_get
+    0,                            // tp_descr_set
+    0,                            // tp_dictoffset
+    0,                            // tp_init
+    0,                            // tp_alloc
+    (newfunc)pt_new,              // tp_new
+    0,                            // tp_free
+    0,                            // tp_is_gc
+    0,                            // tp_bases
+    0,                            // tp_mro
+    0,                            // tp_cache
+    0,                            // tp_subclasses
+    0,                            // tp_weaklist
+    0,                            // tp_del
+    0,                            // tp_version_tag
+    0,                            // tp_finalize
+    0                             // tp_vectorcall
     CPYRT_PYTYPE_TAIL};
 
 } // namespace cppjit::cpyrt

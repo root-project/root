@@ -78,7 +78,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DebugFlag) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -118,7 +118,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate) {
 // both: fundamentals copy independently, K_PtrOrObj copy shares the payload
 // pointer and survives the original going out of scope.
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_Copy) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -205,7 +205,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_Copy) {
 // (b) Kind known only at runtime -- the GenericExecutor pattern, where
 // the visitor must accept every fundamental T.
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_VisitDispatch) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -243,7 +243,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_VisitDispatch) {
 // Evaluate. Each line exercises a distinct branch of the switch in
 // CppInterOp.cpp's classifyByQualType.
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_AllFundamentals) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -281,7 +281,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_AllFundamentals) {
 // convertTo. A pure class decl is no-Value across all clang-repl
 // versions; `int x = 5;` is bound on newer ones.
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_Evaluate_NonValueStatement) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -316,7 +316,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DeleteInterpreter) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_StaticDtorsRunOnDelete) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -360,7 +360,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_StaticDtorsRunOnDelete) {
 // ShutdownDoesNotMaterializeAgainstDestroyedGlobals test.
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            Interpreter_ShutdownDoesNotMaterializeAgainstDestroyedGlobals) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -754,7 +754,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DeclareReportsParseErrors) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_EmscriptenExceptionHandling) {
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
   GTEST_SKIP() << "This test is intended to check exception handling for Emscripten builds.";
 #endif
     std::vector<const char*> Args = {
@@ -805,7 +805,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_CreateInterpreter) {
 
 #ifdef LLVM_BINARY_DIR
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DetectResourceDir) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #else
@@ -839,7 +839,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DISABLED_DetectResourceDir) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DetectSystemCompilerIncludePaths) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #ifdef _WIN32
@@ -853,6 +853,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DetectSystemCompilerIncludePaths) {
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_IncludePaths) {
   if (TypeParam::isOutOfProcess)
     GTEST_SKIP() << "Test fails for OOP JIT builds";
+  TestFixture::CreateInterpreter();
   std::vector<std::string> includes;
   Cpp::GetIncludePaths(includes);
   EXPECT_FALSE(includes.empty());
@@ -955,7 +956,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_GetLanguageStandardGNU) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_ExternalInterpreter) {
-
+  // UseExternalInterpreter must refuse while an interpreter is registered.
+  TestFixture::CreateInterpreter();
 
 #ifndef CPPINTEROP_USE_CLING
   llvm::ExitOnError ExitOnErr;
@@ -1056,7 +1058,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, SignalHandler_MultipleInterpreters) {
 }
 #endif // GTEST_HAS_DEATH_TEST
 
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_WrapperCacheIsPerInterpreter) {
   if (TypeParam::isOutOfProcess)
     GTEST_SKIP() << "Test fails for OOP JIT builds";
@@ -1155,3 +1157,26 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_DLMIsPerInterpreter) {
                     << R2 << "', pristine baseline: '" << R0 << "'";
 }
 #endif // !EMSCRIPTEN
+
+// A null string is no code, no name and no path.
+TYPED_TEST(CPPINTEROP_TEST_MODE, Interpreter_NullString) {
+  TestFixture::CreateInterpreter();
+  int x = 5;
+  std::string err;
+  std::vector<std::string> Paths;
+  EXPECT_EQ(Cpp::Declare(nullptr), 1);
+  EXPECT_EQ(Cpp::Process(nullptr), 1);
+  EXPECT_EQ(Cpp::Evaluate(nullptr).getKind(), Cpp::Box::K_Unspecified);
+  EXPECT_EQ(Cpp::DetectResourceDir(nullptr), "");
+  Cpp::DetectSystemCompilerIncludePaths(Paths, nullptr);
+  EXPECT_TRUE(Paths.empty());
+  EXPECT_EQ(Cpp::GetFunctionAddress(static_cast<const char*>(nullptr)),
+            nullptr);
+  EXPECT_TRUE(Cpp::InsertOrReplaceJitSymbol(nullptr, 0));
+  EXPECT_FALSE(Cpp::InstantiateTemplateFunctionFromString(nullptr));
+  EXPECT_FALSE(Cpp::LoadLibrary(nullptr, /*lookup=*/true, &err));
+  EXPECT_FALSE(err.empty());
+  EXPECT_EQ(Cpp::ObjToString(nullptr, &x), "");
+  EXPECT_EQ(Cpp::SearchLibrariesForSymbol(nullptr), "");
+  EXPECT_EQ(Cpp::Declare("int after_null = 1;"), 0);
+}

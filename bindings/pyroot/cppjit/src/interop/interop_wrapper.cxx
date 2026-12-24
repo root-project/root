@@ -23,6 +23,10 @@ typedef cppjit::cpyrt::Parameter Parameter;
 
 static inline size_t CALL_NARGS(size_t nargs) { return nargs & ~DIRECT_CALL; }
 
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
+
 // Standard
 #include <algorithm> // for std::count, std::remove
 #include <array>
@@ -30,6 +34,7 @@ static inline size_t CALL_NARGS(size_t nargs) { return nargs & ~DIRECT_CALL; }
 #include <csignal>
 #include <cstdlib> // for getenv
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -99,9 +104,6 @@ static std::set<std::string> g_builtins = {"bool",
                                            "long double",
                                            "void"};
 
-// configuration
-static bool gEnableFastPath = true;
-
 // global initialization -----------------------------------------------------
 namespace {
 
@@ -141,7 +143,7 @@ static InterOpPaths cppinterop_paths() {
 
 // The one place the dispatch source is dlopen'd. In ROOT, CppInterOp is
 // compiled into libCling, so the dispatch API is loaded from there instead of
-// from a standalone libclangCppInterOp.
+// from a standalone libCppInterOp.
 static bool loadDispatchAPI(const InterOpPaths& /*Paths*/) {
   (void)gROOT;
   char* libcling = gSystem->DynamicPathName("libCling");
@@ -157,14 +159,65 @@ static bool loadDispatchAPI(const InterOpPaths& /*Paths*/) {
   return true;
 }
 
+// The directory this library was loaded from, absolutized and lexically
+// normalized: dladdr can report a relative or dotted path, which some
+// consumers of a derived path reject. Not realpath(): resolving the symlink
+// would escape a relocatable install layout.
+static std::string self_lib_dir() {
+#ifndef _WIN32
+  Dl_info info;
+  if (!dladdr((void*)&self_lib_dir, &info) || !info.dli_fname)
+    return "";
+  std::error_code ec;
+  std::filesystem::path p(info.dli_fname);
+  if (p.is_relative()) {
+    const std::filesystem::path cwd = std::filesystem::current_path(ec);
+    if (ec)
+      return "";
+    p = cwd / p;
+  }
+  return p.parent_path().lexically_normal().string();
+#else
+  return "";
+#endif
+}
+
+// ${ORIGIN} in CPPINTEROP_EXTRA_INTERPRETER_ARGS stands for this library's own
+// directory (see bazel/ORIGIN.md). Rewrite the variable in place: CppInterOp
+// re-reads it inside CreateInterpreter.
+static void expandOriginInInterpreterArgs() {
+  static const std::string PH = "${ORIGIN}";
+  const char* raw = getenv("CPPINTEROP_EXTRA_INTERPRETER_ARGS");
+  if (!raw)
+    return;
+  std::string args(raw);
+  if (args.find(PH) == std::string::npos)
+    return;
+  const std::string origin = self_lib_dir();
+  if (origin.empty()) {
+    std::cerr << "[cppjit-backend] cannot resolve ${ORIGIN} in "
+                 "CPPINTEROP_EXTRA_INTERPRETER_ARGS"
+              << std::endl;
+    return;
+  }
+  for (std::string::size_type pos = 0;
+       (pos = args.find(PH, pos)) != std::string::npos; pos += origin.size())
+    args.replace(pos, PH.size(), origin);
+#ifndef _WIN32
+  setenv("CPPINTEROP_EXTRA_INTERPRETER_ARGS", args.c_str(), 1);
+#endif
+}
+
 // CppInterOp itself appends CPPINTEROP_EXTRA_INTERPRETER_ARGS inside
 // CreateInterpreter, so nothing needs to be forwarded from here.
-static interop::TInterp_t
-acquireOrCreateInterpreter(const InterOpPaths& Paths) {
+static interop::TInterp_t acquireOrCreateInterpreter(const InterOpPaths& Paths,
+                                                     const char* CxxStd) {
   if (auto existingInterp = Cpp::GetInterpreter())
     return existingInterp;
 
-  std::vector<const char*> args = {"-std=c++17"};
+  expandOriginInInterpreterArgs();
+
+  std::vector<const char*> args = {CxxStd ? CxxStd : "-std=c++17"};
 #if !(defined(__arm64__) && defined(__APPLE__))
   // apple silicon clang rejects -march=native
   args.push_back("-march=native");
@@ -189,9 +242,6 @@ static void configureInterpreter(const InterOpPaths& Paths) {
     for (const char* a : {"*", "&", "*&", "[]", "*[]"})
       g_builtins.insert(name + a);
   }
-
-  if (getenv("CPPJIT_DISABLE_FASTPATH"))
-    gEnableFastPath = false;
 
   // set opt level (default to 2 if not given; Cling itself defaults to 0)
   int optLevel = 2;
@@ -257,22 +307,23 @@ static void defineRuntimeHelpers() {
 
 // Load CppInterOp and set up the interpreter. A dlopen during static
 // initialization is unsafe, so _cpython_cppjit.py calls this explicitly
-// before the first libcppjit use. Thread-safe and idempotent; returns 1 on
+// before the first libcppjit use. CxxStd, e.g. "-std=c++20", replaces the
+// default standard when non-null. Thread-safe and idempotent; returns 1 on
 // success.
 extern "C" {
-RPY_EXPORTED int LoadCppInterOp();
+RPY_EXPORTED int LoadCppInterOp(const char* CxxStd);
 }
 
-extern "C" int LoadCppInterOp() {
+extern "C" int LoadCppInterOp(const char* CxxStd) {
   static std::once_flag Once;
   static int Loaded = 0;
-  std::call_once(Once, [] {
+  std::call_once(Once, [CxxStd] {
     std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
     const InterOpPaths Paths = cppinterop_paths();
     if (!loadDispatchAPI(Paths))
       return;
 
-    if (!acquireOrCreateInterpreter(Paths)) {
+    if (!acquireOrCreateInterpreter(Paths, CxxStd)) {
       std::cerr << "[cppjit] Failed to create the C++ interpreter" << std::endl;
       return;
     }
@@ -1131,9 +1182,10 @@ static Cpp::JitCall destructor_callable(interop::TCppScope_t scope) {
   return Cpp::MakeFunctionCallable(Cpp::GetDestructor(scope));
 }
 
-void interop::Destruct(TCppScope_t scope, TCppObject_t instance) {
+void interop::Destruct(TCppScope_t scope, TCppObject_t instance,
+                       size_t count /*=0*/) {
   if (Cpp::JitCall JC = destructor_callable(scope))
-    JC.InvokeDestructor(instance.data, /*nary=*/0, /*withFree=*/true);
+    JC.InvokeDestructor(instance.data, /*nary=*/count, /*withFree=*/true);
 }
 
 static inline bool copy_args(Parameter* args, size_t nargs, void** vargs) {
@@ -1512,8 +1564,11 @@ bool interop::GetSmartPtrInfo(TCppScope_t klass, TCppScope_t* raw,
     // type not being an array. Its return type is dependent, so it has
     // to be instantiated (it takes no arguments) before the pointee
     // type can be determined - and before it can be called.
-    if (Cpp::IsTemplatedFunction(ops[0]))
-      ops[0] = Cpp::BestOverloadFunctionMatch(ops, {}, {});
+    if (Cpp::IsTemplatedFunction(ops[0])) {
+      std::vector<Cpp::FuncRef> ambiguous_candidates;
+      ops[0] =
+          Cpp::BestOverloadFunctionMatch(ops, {}, {}, ambiguous_candidates);
+    }
     if (!ops[0])
       return false;
   }
@@ -1609,6 +1664,17 @@ std::string interop::GetFullName(TCppScope_t method) {
 interop::TCppType_t interop::GetMethodReturnType(TCppMethod_t method) {
   std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
   return Cpp::GetFunctionReturnType(method);
+}
+
+bool interop::IsDeallocator(TCppMethod_t method,
+                            std::vector<DeallocType>& VPP) {
+  std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
+  return Cpp::IsDeallocator(method, VPP);
+}
+
+interop::AllocType interop::IsAllocator(TCppMethod_t method) {
+  std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
+  return Cpp::IsAllocator(method);
 }
 
 std::string interop::GetMethodReturnTypeAsString(TCppMethod_t method) {
@@ -1848,9 +1914,29 @@ bool interop::IsTemplatedMethod(TCppMethod_t method) {
   return Cpp::IsTemplatedFunction(method);
 }
 
+static void ResolveMethodsFromName(
+    interop::TCppScope_t scope, const std::string& name, std::string& pureName,
+    std::string& explicitParams,
+    std::vector<interop::TCppMethod_t>& unresolved_candidate_methods) {
+  if ((name.find("operator<") != 0) && (name.find('<') != std::string::npos)) {
+    pureName = name.substr(0, name.find('<'));
+    size_t start = name.find('<');
+    size_t end = name.rfind('>');
+    explicitParams = name.substr(start + 1, end - start - 1);
+  } else {
+    pureName = name;
+  }
+
+  std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
+  Cpp::GetClassTemplatedMethods(pureName, scope, unresolved_candidate_methods);
+}
+
 bool interop::IsStaticTemplate(TCppScope_t scope, const std::string& name) {
   std::vector<TCppMethod_t> candidate_methods;
-  Cpp::GetClassTemplatedMethods(name, scope, candidate_methods);
+  std::string pureName;
+  std::string explicit_params;
+  ResolveMethodsFromName(scope, name, pureName, explicit_params,
+                         candidate_methods);
   bool is_static = true;
   for (auto i : candidate_methods) {
     if (!Cpp::IsStaticMethod(i)) {
@@ -1866,20 +1952,11 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
                                                  const std::string& proto) {
   std::string pureName;
   std::string explicit_params;
-
-  if ((name.find("operator<") != 0) && (name.find('<') != std::string::npos)) {
-    pureName = name.substr(0, name.find('<'));
-    size_t start = name.find('<');
-    size_t end = name.rfind('>');
-    explicit_params = name.substr(start + 1, end - start - 1);
-  } else {
-    pureName = name;
-  }
+  std::vector<interop::TCppMethod_t> unresolved_candidate_methods;
+  ResolveMethodsFromName(scope, name, pureName, explicit_params,
+                         unresolved_candidate_methods);
 
   std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
-
-  std::vector<interop::TCppMethod_t> unresolved_candidate_methods;
-  Cpp::GetClassTemplatedMethods(pureName, scope, unresolved_candidate_methods);
   if (unresolved_candidate_methods.empty() && name.find("operator") == 0) {
     // try operators
     interop::GetClassOperators(scope, pureName, unresolved_candidate_methods);
@@ -1891,8 +1968,10 @@ interop::TCppMethod_t interop::GetMethodTemplate(TCppScope_t scope,
   interop::AppendTypesSlow(proto, arg_types, scope);
   interop::AppendTypesSlow(explicit_params, templ_params, scope);
   interop::TCppMethod_t cppmeth = nullptr;
-  cppmeth = Cpp::BestOverloadFunctionMatch(unresolved_candidate_methods,
-                                           templ_params, arg_types);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
+  cppmeth =
+      Cpp::BestOverloadFunctionMatch(unresolved_candidate_methods, templ_params,
+                                     arg_types, ambiguous_candidates);
 
   // If overload resolution failed but explicit template arguments were
   // supplied, fall back to direct template-argument substitution: ask Sema
@@ -1990,8 +2069,9 @@ interop::TCppMethod_t interop::GetGlobalOperator(TCppScope_t scope,
     else
       return nullptr;
   }
-  interop::TCppMethod_t cppmeth =
-      Cpp::BestOverloadFunctionMatch(overloads, {}, arg_types);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
+  interop::TCppMethod_t cppmeth = Cpp::BestOverloadFunctionMatch(
+      overloads, {}, arg_types, ambiguous_candidates);
   if (cppmeth)
     return cppmeth;
   return nullptr;

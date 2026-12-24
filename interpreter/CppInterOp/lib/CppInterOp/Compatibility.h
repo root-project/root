@@ -359,7 +359,7 @@ inline bool detectNVPTXArch(std::string& Arch) {
 }
 
 #if LLVM_VERSION_MAJOR > 21
-/// Directory containing libclangCppInterOp itself, derived via
+/// Directory containing libCppInterOp itself, derived via
 /// `dladdr` of an in-library function pointer. Returns empty when the
 /// platform has no self-DSO discovery (Windows -- a `GetModuleHandleEx`
 /// port can be added when Windows OOP support arrives).
@@ -380,7 +380,7 @@ inline std::string findOwnLibraryDir() {
 /// Wire CppInterOp's bundled OOP runtime parts into `B`. Probes a
 /// layered list of candidate directories, in priority order:
 ///   1. `$CPPINTEROP_RUNTIME_DIR` -- sysadmin override.
-///   2. `<dir of libclangCppInterOp>/cppinterop-rt` -- relocatable, follows
+///   2. `<dir of libCppInterOp>/cppinterop-rt` -- relocatable, follows
 ///      the .so wherever a package manager moved it.
 ///   3. `CPPINTEROP_RUNTIME_BUILD_DIR` -- in-tree test runs.
 ///   4. `CPPINTEROP_RUNTIME_INSTALL_DIR` -- baked install path; last
@@ -425,9 +425,12 @@ inline bool configureBundledOOPRuntime(clang::IncrementalExecutorBuilder& B) {
 }
 #endif // LLVM_VERSION_MAJOR > 21
 
+/// \param[out] DeviceCIOut the device-side CompilerInstance under --cuda,
+/// null otherwise. The returned interpreter owns it.
 inline std::unique_ptr<clang::Interpreter>
 createClangInterpreter(std::vector<const char*>& args, int stdin_fd = -1,
-                       int stdout_fd = -1, int stderr_fd = -1) {
+                       int stdout_fd = -1, int stderr_fd = -1,
+                       clang::CompilerInstance** DeviceCIOut = nullptr) {
   bool CudaEnabled = false;
   std::string OffloadArch;
   std::string CudaPath;
@@ -508,6 +511,7 @@ createClangInterpreter(std::vector<const char*>& args, int stdin_fd = -1,
   (*ciOrErr)->LoadRequestedPlugins();
   if (CudaEnabled)
     DeviceCI->LoadRequestedPlugins();
+  clang::CompilerInstance* DeviceCIPtr = DeviceCI.get();
 
 #if LLVM_VERSION_MAJOR > 21 && !defined(_WIN32)
   if (outOfProcess) {
@@ -542,6 +546,8 @@ createClangInterpreter(std::vector<const char*>& args, int stdin_fd = -1,
                                 "Failed to build Interpreter:");
     return nullptr;
   }
+  if (DeviceCIOut)
+    *DeviceCIOut = DeviceCIPtr;
   if (CudaEnabled) {
     if (auto Err = (*innerOrErr)->LoadDynamicLibrary("libcudart.so")) {
       llvm::logAllUnhandledErrors(std::move(Err), llvm::errs(),
@@ -800,16 +806,9 @@ getSymbolAddress(clang::Interpreter& I, clang::GlobalDecl GD) {
 inline llvm::Expected<llvm::JITTargetAddress>
 getSymbolAddressFromLinkerName(clang::Interpreter& I,
                                llvm::StringRef LinkerName) {
-  const auto& DL = getExecutionEngine(I)->getDataLayout();
-  char GlobalPrefix = DL.getGlobalPrefix();
-  std::string LinkerNameTmp(LinkerName);
-  if (GlobalPrefix != '\0') {
-    LinkerNameTmp = std::string(1, GlobalPrefix) + LinkerNameTmp;
-  }
-  auto AddrOrErr = I.getSymbolAddressFromLinkerName(LinkerNameTmp);
-  if (llvm::Error Err = AddrOrErr.takeError())
-    return std::move(Err);
-  return AddrOrErr->getValue();
+  // The executor adds its own global prefix. Reading it from
+  // getExecutionEngine() is wrong for the Wasm executor, which has no LLJIT.
+  return getSymbolAddress(I, LinkerName);
 }
 
 inline llvm::Error Undo(clang::Interpreter& I, unsigned N = 1) {

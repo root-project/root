@@ -1,6 +1,7 @@
 #include "Utils.h"
 
 #include "CppInterOp/CppInterOp.h"
+#include "CppInterOp/CppInterOpTypes.h"
 
 #include "clang/AST/ASTContext.h"
 #include "clang/Basic/Version.h"
@@ -81,6 +82,22 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, TypeReflection_GetSizeOfType) {
   EXPECT_EQ(Cpp::GetSizeOfType(Cpp::GetTypeFromScope(Decls[5])), 0);
   EXPECT_EQ(Cpp::GetSizeOfType(Cpp::GetVariableType(Decls[6])),
             sizeof(intptr_t));
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE, TypeReflection_GetSizeOfTypeEnum) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare(R"(
+    enum E { e };
+    enum E8 : long long { e8 };
+    enum class E1 : char { e1 };
+  )"),
+            0);
+  auto SizeOfEnum = [](const char* Name) {
+    return Cpp::GetSizeOfType(Cpp::GetTypeFromScope(Cpp::GetNamed(Name)));
+  };
+  EXPECT_EQ(SizeOfEnum("E"), sizeof(int));
+  EXPECT_EQ(SizeOfEnum("E8"), sizeof(long long));
+  EXPECT_EQ(SizeOfEnum("E1"), sizeof(char));
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, TypeReflection_GetCanonicalType) {
@@ -865,4 +882,32 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, TypeReflection_IsSameType) {
                               Cpp::GetVariableType(Decls[4])));
   EXPECT_TRUE(Cpp::IsSameType(Cpp::GetVariableType(Decls[5]),
                               Cpp::GetVariableType(Decls[6])));
+}
+
+// A null type is of no kind and has no related type.
+TYPED_TEST(CPPINTEROP_TEST_MODE, TypeReflection_NullType) {
+  TestFixture::CreateInterpreter();
+  Cpp::TypeRef Null = nullptr;
+  Cpp::TypeRef Int = Cpp::GetType("int");
+  EXPECT_FALSE(Cpp::IsPointerType(Null));
+  EXPECT_FALSE(Cpp::IsReferenceType(Null));
+  EXPECT_FALSE(Cpp::IsRecordType(Null));
+  EXPECT_FALSE(Cpp::IsEnumType(Null));
+  EXPECT_FALSE(Cpp::IsSmartPtrType(Null));
+  EXPECT_FALSE(Cpp::IsFunctionPointerType(Null));
+  EXPECT_FALSE(Cpp::IsFunctionProtoType(Null));
+  EXPECT_FALSE(Cpp::IsLambdaClass(Null));
+  EXPECT_FALSE(Cpp::IsTemplateParmType(Null));
+  EXPECT_FALSE(Cpp::IsBuiltin(Null));
+  EXPECT_FALSE(Cpp::IsTypeDerivedFrom(Null, Int));
+  EXPECT_FALSE(Cpp::IsTypeDerivedFrom(Int, Null));
+  EXPECT_EQ(Cpp::GetValueKind(Null), Cpp::ValueKind::None);
+  EXPECT_FALSE(Cpp::GetPointerType(Null));
+  EXPECT_FALSE(Cpp::GetReferencedType(Null));
+  EXPECT_FALSE(Cpp::GetComplexType(Null));
+  EXPECT_FALSE(Cpp::GetScopeFromType(Null));
+  EXPECT_EQ(Cpp::GetSizeOfType(Null), 0U);
+  std::vector<Cpp::TypeRef> sig;
+  Cpp::GetFnTypeSignature(Null, sig);
+  EXPECT_TRUE(sig.empty());
 }

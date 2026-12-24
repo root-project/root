@@ -1,13 +1,13 @@
 name: CppInterOp-wasm
 channels:
-  - https://prefix.dev/emscripten-forge-4x
+  - https://prefix.dev/emscripten-forge/6x
   - https://prefix.dev/conda-forge
 dependencies:
-  - emscripten-abi==4.0.9
+  - emscripten-abi==6.0.8
   - nlohmann_json
   - nlohmann_json-abi
-  - xeus-lite
+  - xeus-lite-static
   - xeus
   - cpp-argparse
-  - pugixml
+  - pugixml-static
   - doctest

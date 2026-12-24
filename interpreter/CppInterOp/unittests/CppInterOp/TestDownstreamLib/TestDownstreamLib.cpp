@@ -20,14 +20,6 @@ void downstream_link_probe(Cpp::JitCall* JC) {
   JC->InvokeDestructor(nullptr);
 }
 
-int downstream_verify_trace_slots(const char* libpath) {
-  if (!Cpp::LoadDispatchAPI(libpath))
-    return 1;
-  if (!CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeImpl)
-    return 2;
-  if (!CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeDestructorImpl)
-    return 3;
-  if (!CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeReturnImpl)
-    return 4;
-  return 0;
+int downstream_load_dispatch_api(const char* libpath) {
+  return Cpp::LoadDispatchAPI(libpath) ? 0 : 1;
 }

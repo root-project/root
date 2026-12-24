@@ -42,7 +42,7 @@ cppjit::cpyrt::PyException::PyException() {
   if (pytype && pyvalue) {
     const char* tname = PyExceptionClass_Name(pytype);
     if (tname) {
-      char* dot = strrchr((char*)tname, '.');
+      const char* dot = strrchr(tname, '.');
       if (dot)
         tname = dot + 1;
       fMsg += tname;

@@ -1,5 +1,11 @@
 codecov:
   require_ci_to_pass: no
+  notify:
+    # Report once both coverage jobs have uploaded: osx26-arm-clang-llvm23-cov
+    # and the self-hosted CUDA row measure different code, and a report from
+    # one of them alone reads as a drop in project coverage. Keep this the
+    # number of rows with `coverage: true` in main.yml.
+    after_n_builds: 2
 
 coverage:
   precision: 2

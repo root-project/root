@@ -4,10 +4,15 @@
 #include "gtest/gtest.h"
 
 #include <string>
+#include <vector>
+
+#ifndef _WIN32
+#include <dlfcn.h>
+#endif
 
 // These tests verify the dispatch mechanism itself (dlGetProcAddress,
 // LoadDispatchAPI, UnloadDispatchAPI). They must NOT link against
-// libclangCppInterOp to ensure true RTLD_LOCAL isolation.
+// libCppInterOp to ensure true RTLD_LOCAL isolation.
 
 // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
 
@@ -57,5 +62,33 @@ TEST(DispatchTest, LoadUnloadCycle) {
   // and other test may depend on this being loaded
   EXPECT_TRUE(Cpp::LoadDispatchAPI(libPath.c_str()));
 }
+
+#ifndef _WIN32
+// The API slots of a Dispatch.h client are its own. If the library defined
+// one too, a client in a process that has the library loaded globally would
+// bind its slot to the library's. Nor does the library export the switch of
+// JitCall tracing.
+TEST(DispatchTest, LibraryDefinesNoClientSymbol) {
+  std::string LibPath = TestUtils::GetCppInterOpLibPath();
+  void* Lib = dlopen(LibPath.c_str(), RTLD_LAZY | RTLD_LOCAL);
+  ASSERT_NE(Lib, nullptr) << dlerror();
+  std::vector<std::string> Exported;
+  auto Check = [&](const std::string& Symbol) {
+    if (dlsym(Lib, Symbol.c_str()))
+      Exported.push_back(Symbol);
+  };
+  // CppInternal::DispatchRaw::<DN>, mangled.
+#define CPPINTEROP_API_FUNC(DN, CN, Ret, DeclArgs, CallArgs, RawTypes)         \
+  Check("_ZN11CppInternal11DispatchRaw" + std::to_string(sizeof(#DN) - 1) +    \
+        #DN "E");
+#include "CppInterOp/CppInterOpAPI.inc"
+  Check("_ZN3Cpp20EnableJitCallTracingEv");
+  dlclose(Lib);
+  std::string List;
+  for (const std::string& Symbol : Exported)
+    List += " " + Symbol;
+  EXPECT_TRUE(Exported.empty()) << "exported:" << List;
+}
+#endif
 
 // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)

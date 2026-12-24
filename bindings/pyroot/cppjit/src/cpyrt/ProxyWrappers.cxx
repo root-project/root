@@ -65,8 +65,7 @@ static PyObject* CreateNewCppProxyClass(interop::TCppScope_t klass,
   std::string name = interop::GetFinalName(klass);
 
   // create meta-class, add a dummy __module__ to pre-empt the default setting
-  PyObject* args =
-      Py_BuildValue((char*)"sO{}", (name + "_meta").c_str(), pymetabases);
+  PyObject* args = Py_BuildValue("sO{}", (name + "_meta").c_str(), pymetabases);
   PyDict_SetItem(PyTuple_GET_ITEM(args, 2), PyStrings::gModule, Py_True);
   Py_DECREF(pymetabases);
 
@@ -80,7 +79,7 @@ static PyObject* CreateNewCppProxyClass(interop::TCppScope_t klass,
   PyDict_DelItem(((proxyobject*)dictproxy)->dict, PyStrings::gModule);
 
   // create actual class
-  args = Py_BuildValue((char*)"sO{}", name.c_str(), pybases);
+  args = Py_BuildValue("sO{}", name.c_str(), pybases);
   PyObject* pyclass =
       ((PyTypeObject*)pymeta)->tp_new((PyTypeObject*)pymeta, args, nullptr);
 
@@ -121,7 +120,7 @@ static inline void AddPropertyToClass(PyObject* pyclass,
 
 static inline void AddScopeToParent(PyObject* parent, const std::string& name,
                                     PyObject* newscope) {
-  PyObject* pyname = PyUnicode_InternFromString((char*)name.c_str());
+  PyObject* pyname = PyUnicode_InternFromString(name.c_str());
   if (CPPScope_Check(parent))
     PyType_Type.tp_setattro(parent, pyname, newscope);
   else
@@ -577,9 +576,8 @@ PyObject* CppType_To_PyObject(interop::TCppType_t type, std::string name,
         PyDict_GetItemString(gPyTypeMap, resolved.c_str()); // borrowed
     if (tc && PyCallable_Check(tc)) {
       const std::string& scName = interop::GetScopedFinalName(parent_scope);
-      PyObject* nt =
-          PyObject_CallFunction(tc, (char*)"ss", name.c_str(),
-                                scName != "<unnamed>" ? scName.c_str() : "");
+      PyObject* nt = PyObject_CallFunction(
+          tc, "ss", name.c_str(), scName != "<unnamed>" ? scName.c_str() : "");
       if (nt) {
         if (parent) {
           AddScopeToParent(parent, name, nt);
@@ -863,7 +861,7 @@ PyObject* cpyrt::CreateExcScopeProxy(PyObject* pyscope, PyObject* pyname,
     PyTuple_SET_ITEM(pybases, 0, best_base);
   }
 
-  PyObject* args = Py_BuildValue((char*)"OO{}", pyname, pybases);
+  PyObject* args = Py_BuildValue("OO{}", pyname, pybases);
 
   // meta-class attributes (__cpp_name__, etc.) can not be resolved lazily so
   // add them directly instead in case they are needed

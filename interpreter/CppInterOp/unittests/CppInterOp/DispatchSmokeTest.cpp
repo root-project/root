@@ -78,6 +78,28 @@ TEST(DispatchSmokeTest, FunctionReflection) {
   EXPECT_EQ(Cpp::GetName(Cpp::DeclRef{fns[0].data}), "add");
 }
 
+// JitCall checks the arguments of a call without the library, so a Dispatch.h
+// client built with assertions links, invokes, and has a call with too few
+// arguments refused.
+TEST(DispatchSmokeTest, JitCallInvoke) {
+  Cpp::CreateInterpreter({});
+  Cpp::Declare("#include <new>");
+  Cpp::Declare("int dispatch_twice(int x) { return 2 * x; }");
+  auto JC = Cpp::MakeFunctionCallable(
+      Cpp::FuncRef{Cpp::GetNamed("dispatch_twice").data});
+  ASSERT_TRUE(JC.isValid());
+  int Arg = 21;
+  int Result = 0;
+  void* ArgP = &Arg;
+  JC.Invoke(&Result, {&ArgP, 1});
+  EXPECT_EQ(Result, 42);
+#if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
+  ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+  EXPECT_DEATH(JC.Invoke(&Result, {}),
+               "Must pass at least the minimal number of args!");
+#endif
+}
+
 // --- Variable reflection ---
 
 TEST(DispatchSmokeTest, VariableReflection) {
@@ -146,7 +168,7 @@ TEST(DispatchSmokeTest, GetVersion) {
 
 // --- C API through dlsym ---
 // The cppinterop_* functions are extern "C" symbols exported from
-// libclangCppInterOp. A real C consumer would dlopen the library and
+// libCppInterOp. A real C consumer would dlopen the library and
 // dlsym them directly — that is what these tests verify. They open a
 // separate handle (RTLD_LOCAL) to prove the symbols are accessible
 // without linking the library.

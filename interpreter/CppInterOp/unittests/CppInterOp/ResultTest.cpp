@@ -161,6 +161,47 @@ TEST(ResultTest, Result_NonTrivialT_PlacementNewAndDtor) {
   EXPECT_EQ(B.value(), "world");
 }
 
+namespace {
+// Counts live objects, so a destructor run on a T that was never
+// constructed shows up without a sanitizer. The non-zero default tells a
+// constructed T apart from the zeroed bytes of an Ok ErrorRef.
+struct Tracked {
+  static int Live;
+  int Value = 42;
+  Tracked() { ++Live; }
+  Tracked(const Tracked& O) : Value(O.Value) { ++Live; }
+  Tracked& operator=(const Tracked&) = default;
+  ~Tracked() { --Live; }
+};
+int Tracked::Live = 0;
+} // namespace
+
+TEST(ResultTest, Result_OkErrorRefHoldsDefaultValue) {
+  Tracked::Live = 0;
+  {
+    Cpp::Result<Tracked> R{Cpp::ErrorRef::makeInline(Cpp::Status::Ok)};
+    EXPECT_EQ(Tracked::Live, 1);
+    EXPECT_TRUE(R.ok());
+    EXPECT_EQ(R.status(), Cpp::Status::Ok);
+    EXPECT_EQ(R.value().Value, 42);
+  }
+  EXPECT_EQ(Tracked::Live, 0);
+}
+
+TEST(ResultTest, MoveCtor_ErrorSourceDestroysNoValue) {
+  Tracked::Live = 0;
+  {
+    Cpp::Result<Tracked> A{MakeErr()};
+    Cpp::Result<Tracked> B{std::move(A)};
+    EXPECT_EQ(B.status(), Cpp::Status::NotFound);
+    // NOLINTBEGIN(bugprone-use-after-move)
+    EXPECT_FALSE(A.ok());
+    EXPECT_EQ(A.status(), Cpp::Status::NotFound);
+    // NOLINTEND(bugprone-use-after-move)
+  }
+  EXPECT_EQ(Tracked::Live, 0);
+}
+
 // .ignore() silences the dropped-error abort. Without it, the inner
 // blocks would die at scope exit.
 TEST(ResultTest, Ignore_SuppressesDroppedErrorAbort) {
@@ -175,7 +216,7 @@ TEST(ResultTest, Ignore_SuppressesDroppedErrorAbort) {
   SUCCEED();
 }
 
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 
 #ifndef NDEBUG
 TEST(ResultDeathTest, DroppedError_Aborts) {
