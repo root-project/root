@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <random>
 #include <sstream>
@@ -79,6 +80,80 @@ TEST_F(RooBatchComputeMT, ComputeGaussian)
    for (int nThreads : {2, 4, 7}) {
       auto parallel = run(nThreads);
       EXPECT_EQ(serial, parallel) << "with " << nThreads << " threads";
+   }
+}
+
+/// The AddPdf and ProdPdf kernels process several inputs per pass over the
+/// output, so check every way in which the number of inputs can be split up,
+/// and that the NaN payload of a single invalid input is propagated.
+TEST_F(RooBatchComputeMT, ComputeAddPdfAndProdPdf)
+{
+   // An empty product is the multiplicative identity.
+   std::vector<std::span<const double>> noInputs;
+   std::vector<double> zeroFactors{0.0};
+   std::vector<double> identity(nEvents);
+   for (int nThreads : {1, 2, 4, 7}) {
+      RooBatchCompute::compute(makeConfig(nThreads), RooBatchCompute::ProdPdf, identity, noInputs, zeroFactors);
+      EXPECT_TRUE(std::all_of(identity.begin(), identity.end(), [](double value) { return value == 1.0; }))
+         << "with " << nThreads << " threads";
+   }
+
+   for (std::size_t nInputs = 1; nInputs <= 13; ++nInputs) {
+      std::vector<std::vector<double>> inputs;
+      inputs.reserve(nInputs);
+      for (std::size_t j = 0; j < nInputs; ++j) {
+         inputs.emplace_back(makeRandomVector(nEvents, 0.5, 1.5, 200 + j));
+      }
+      // One invalid value in a different input each time.
+      inputs[nInputs / 2][3] = RooNaNPacker::packFloatIntoNaN(3.f);
+      std::vector<std::span<const double>> vars;
+      vars.reserve(nInputs);
+      for (auto const &input : inputs) {
+         vars.emplace_back(input);
+      }
+
+      std::vector<double> coefs(nInputs);
+      for (std::size_t j = 0; j < nInputs; ++j) {
+         coefs[j] = 0.1 * (j + 1);
+      }
+      std::vector<double> nFactors{static_cast<double>(nInputs)};
+
+      auto run = [&](RooBatchCompute::Computer computer, std::vector<double> &extraArgs, int nThreads) {
+         std::vector<double> output(nEvents);
+         RooBatchCompute::compute(makeConfig(nThreads), computer, output, vars, extraArgs);
+         return output;
+      };
+      const auto sum = run(RooBatchCompute::AddPdf, coefs, 1);
+      const auto prod = run(RooBatchCompute::ProdPdf, nFactors, 1);
+
+      for (std::size_t i = 0; i < nEvents; ++i) {
+         double refSum = coefs[0] * inputs[0][i];
+         double refProd = inputs[0][i];
+         for (std::size_t j = 1; j < nInputs; ++j) {
+            refSum += coefs[j] * inputs[j][i];
+            refProd *= inputs[j][i];
+         }
+         if (i == 3) {
+            // Like in testNaNPacker, payloads don't survive arithmetic in this configuration.
+#if !defined(_MSC_VER) || defined(_WIN64) || defined(NDEBUG) || defined(R__ENABLE_BROKEN_WIN_TESTS)
+            ASSERT_EQ(RooNaNPacker::unpackNaN(sum[i]), 3.f) << "with " << nInputs << " inputs";
+            ASSERT_EQ(RooNaNPacker::unpackNaN(prod[i]), 3.f) << "with " << nInputs << " inputs";
+#endif
+            continue;
+         }
+         ASSERT_DOUBLE_EQ(sum[i], refSum) << "for event " << i << " with " << nInputs << " inputs";
+         ASSERT_DOUBLE_EQ(prod[i], refProd) << "for event " << i << " with " << nInputs << " inputs";
+      }
+
+      for (int nThreads : {2, 4, 7}) {
+         const auto parallelSum = run(RooBatchCompute::AddPdf, coefs, nThreads);
+         const auto parallelProd = run(RooBatchCompute::ProdPdf, nFactors, nThreads);
+         // Compare the bytes, because NaN values don't compare equal.
+         EXPECT_EQ(std::memcmp(sum.data(), parallelSum.data(), nEvents * sizeof(double)), 0)
+            << "with " << nInputs << " inputs and " << nThreads << " threads";
+         EXPECT_EQ(std::memcmp(prod.data(), parallelProd.data(), nEvents * sizeof(double)), 0)
+            << "with " << nInputs << " inputs and " << nThreads << " threads";
+      }
    }
 }
 
