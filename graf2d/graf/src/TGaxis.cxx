@@ -791,28 +791,29 @@ TGaxis::TGaxis(Double_t xmin, Double_t ymin, Double_t xmax, Double_t ymax,
 ////////////////////////////////////////////////////////////////////////////////
 /// Copy constructor.
 
-TGaxis::TGaxis(const TGaxis& ax) :
-  TLine(ax),
-  TAttText(ax),
-  fWmin(ax.fWmin),
-  fWmax(ax.fWmax),
-  fGridLength(ax.fGridLength),
-  fTickSize(ax.fTickSize),
-  fLabelOffset(ax.fLabelOffset),
-  fLabelSize(ax.fLabelSize),
-  fTitleOffset(ax.fTitleOffset),
-  fTitleSize(ax.fTitleSize),
-  fNdiv(ax.fNdiv),
-  fLabelColor(ax.fLabelColor),
-  fLabelFont(ax.fLabelFont),
-  fNModLabs(ax.fNModLabs),
-  fChopt(ax.fChopt),
-  fName(ax.fName),
-  fTitle(ax.fTitle),
-  fTimeFormat(ax.fTimeFormat),
-  fFunctionName(ax.fFunctionName),
-  fFunction(ax.fFunction),
-  fAxis(ax.fAxis)
+TGaxis::TGaxis(const TGaxis &ax)
+   : TLine(ax),
+     TAttText(ax),
+     fWmin(ax.fWmin),
+     fWmax(ax.fWmax),
+     fGridLength(ax.fGridLength),
+     fTickSize(ax.fTickSize),
+     fLabelOffset(ax.fLabelOffset),
+     fLabelSize(ax.fLabelSize),
+     fTitleOffset(ax.fTitleOffset),
+     fTitleSize(ax.fTitleSize),
+     fNdiv(ax.fNdiv),
+     fLabelColor(ax.fLabelColor),
+     fLabelFont(ax.fLabelFont),
+     fNModLabs(ax.fNModLabs),
+     fLineBit(ax.fLineBit),
+     fChopt(ax.fChopt),
+     fName(ax.fName),
+     fTitle(ax.fTitle),
+     fTimeFormat(ax.fTimeFormat),
+     fFunctionName(ax.fFunctionName),
+     fFunction(ax.fFunction),
+     fAxis(ax.fAxis)
 {
    if (ax.IsOwnedModLabs())
       fModLabs = (TList *) ax.fModLabs->Clone();
@@ -848,6 +849,7 @@ TGaxis& TGaxis::operator=(const TGaxis& ax)
       fFunction=ax.fFunction;
       fAxis=ax.fAxis;
       fNModLabs=ax.fNModLabs;
+      fLineBit = ax.fLineBit;
       fModLabs = ax.IsOwnedModLabs() ? (TList *) ax.fModLabs->Clone() : ax.fModLabs;
    }
    return *this;
@@ -2894,6 +2896,74 @@ void TGaxis::SetNoExponent(Bool_t noExponent)
 {
    if (noExponent) SetBit(TAxis::kNoExponent);
    else            ResetBit(TAxis::kNoExponent);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Check whether this axis is to be drawn horizontally.
+/// TGaxis keeps the TLine bits in fLineBit and not in fBits,
+/// because there the same bits are used for TAxis::kCenterLabels,
+/// TAxis::kRotateTitle and TAxis::kPalette.
+
+Bool_t TGaxis::IsHorizontal() const
+{
+   return (fLineBit & TLine::kHorizontal) != 0;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Check whether the axis coordinates are in NDC.
+
+Bool_t TGaxis::IsNDC() const
+{
+   return (fLineBit & TLine::kLineNDC) != 0;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Check whether this axis is to be drawn vertically.
+
+Bool_t TGaxis::IsVertical() const
+{
+   return (fLineBit & TLine::kVertical) != 0;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Force the axis to be drawn horizontally, see TLine::SetHorizontal().
+
+void TGaxis::SetHorizontal(Bool_t set)
+{
+   if (set)
+      fLineBit |= TLine::kHorizontal;
+   else
+      fLineBit &= ~TLine::kHorizontal;
+   if (set && gPad) {
+      SetVertical(kFALSE);
+      AlignHorizontal();
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Set NDC mode on if isNDC = kTRUE, off otherwise.
+
+void TGaxis::SetNDC(Bool_t isNDC)
+{
+   if (isNDC)
+      fLineBit |= TLine::kLineNDC;
+   else
+      fLineBit &= ~TLine::kLineNDC;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Force the axis to be drawn vertically, see TLine::SetVertical().
+
+void TGaxis::SetVertical(Bool_t set)
+{
+   if (set)
+      fLineBit |= TLine::kVertical;
+   else
+      fLineBit &= ~TLine::kVertical;
+   if (set && gPad) {
+      SetHorizontal(kFALSE);
+      AlignVertical();
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
