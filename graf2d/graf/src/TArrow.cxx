@@ -152,7 +152,7 @@ void TArrow::Paint(Option_t *option)
 {
    if (!gPad) return;
    Option_t *opt = option && *option ? option : GetOption();
-   if (TestBit(kLineNDC))
+   if (IsNDC())
       PaintArrowNDC(fX1, fY1, fX2, fY2, fArrowSize, opt);
    else
       PaintArrow(gPad->XtoPad(fX1), gPad->YtoPad(fY1), gPad->XtoPad(fX2), gPad->YtoPad(fY2), fArrowSize, opt);
@@ -355,7 +355,7 @@ void TArrow::SavePrimitive(std::ostream &out, Option_t *option)
    SaveFillAttributes(out, "arrow", 0, 1001);
    SaveLineAttributes(out, "arrow", 1, 1, 1);
 
-   if (TestBit(kLineNDC))
+   if (IsNDC())
       out << "   arrow->SetNDC();\n";
 
    if (GetAngle() != 60)
