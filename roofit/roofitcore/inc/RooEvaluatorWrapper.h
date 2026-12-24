@@ -50,7 +50,9 @@ public:
 
    bool setData(RooAbsData &data, bool cloneData) override;
 
-   std::vector<bool> getRangeSelection() const;
+   std::vector<bool> const &getRangeSelection() const { return _selectedRows; }
+   std::string const &rangeName() const { return _rangeName; }
+   bool splitRange() const;
 
    double getValV(const RooArgSet *) const override { return evaluate(); }
 
@@ -90,6 +92,7 @@ private:
    RooAbsData *_data = nullptr;
    RooSetProxy _paramSet;
    std::string _rangeName;
+   std::vector<bool> _selectedRows;
    RooAbsPdf const *_pdf = nullptr;
    const bool _takeGlobalObservablesFromData;
    const bool _useGPU;

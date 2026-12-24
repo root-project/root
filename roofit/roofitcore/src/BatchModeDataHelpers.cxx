@@ -198,7 +198,6 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
             if (!hasZeroWeight[i])
                (*selectedRows)[i] = isInRange[filteredIndex++];
          }
-         return {};
       }
 
       // reset the number of events
@@ -226,17 +225,13 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
 
 } // namespace
 
-static std::map<RooFit::Detail::DataKey, std::span<const double>>
-getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights,
-                 bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers,
-                 std::vector<bool> *selectedRows);
-
 ////////////////////////////////////////////////////////////////////////////////
 /// Extract all content from a RooFit datasets as a map of spans.
 /// Spans with the weights and squared weights will be also stored in the map,
 /// keyed with the names `_weight` and the `_weight_sumW2`. If the dataset is
 /// unweighted, both weight spans contain `1.0` for each selected entry.
 ///
+/// \param[out] selectedRows Optional mask of retained events in original dataset order for ranged fits.
 /// \return A `std::map` with spans keyed to name pointers.
 /// \param[in] data The input dataset.
 /// \param[in] rangeName Select only entries from the data in a given range
@@ -256,15 +251,8 @@ getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsRea
 std::map<RooFit::Detail::DataKey, std::span<const double>>
 RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string const &rangeName,
                                            RooAbsReal const *model, bool skipZeroWeights,
-                                           bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers)
-{
-   return getDataSpansImpl(data, rangeName, model, skipZeroWeights, takeGlobalObservablesFromData, buffers, nullptr);
-}
-
-static std::map<RooFit::Detail::DataKey, std::span<const double>>
-getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights,
-                 bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers,
-                 std::vector<bool> *selectedRows)
+                                           bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers,
+                                           std::vector<bool> *selectedRows)
 {
    RooArgSet modelVars;
    if (model && !rangeName.empty())
@@ -311,11 +299,10 @@ getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsRea
    for (std::size_t iData = 0; iData < datasets.size(); ++iData) {
       auto const &toAdd = datasets[iData];
       std::vector<bool> selectedSubsetRows;
-      std::stack<std::vector<double>> selectionBuffers;
       auto spans = getSingleDataSpans(
          *toAdd.second, RooHelpers::getRangeNameForSimComponent(rangeName, splitRange, toAdd.second->GetName()),
-         modelVars, toAdd.first, datasets, selectedRows ? selectionBuffers : buffers,
-         skipZeroWeights && !isBinnedL[iData], selectedRows && simPdf ? &selectedSubsetRows : selectedRows);
+         modelVars, toAdd.first, datasets, buffers, skipZeroWeights && !isBinnedL[iData],
+         selectedRows && simPdf ? &selectedSubsetRows : selectedRows);
       if (selectedRows && simPdf) {
          // The likelihood has no term for channels excluded by a category range.
          const auto *category = dynamic_cast<RooCategory const *>(&simPdf->indexCat());
@@ -344,17 +331,6 @@ getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsRea
    }
 
    return dataSpans;
-}
-
-std::vector<bool> RooFit::BatchModeDataHelpers::getRangeSelection(RooAbsData const &data, std::string const &rangeName,
-                                                                  RooAbsReal const *model, bool skipZeroWeights)
-{
-   std::vector<bool> selectedRows;
-   if (!rangeName.empty()) {
-      std::stack<std::vector<double>> buffers;
-      getDataSpansImpl(data, rangeName, model, skipZeroWeights, false, buffers, &selectedRows);
-   }
-   return selectedRows;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

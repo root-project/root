@@ -73,8 +73,6 @@ TEST_P(FitTest, AsymptoticallyCorrectErrors)
       << "Asymptotically correct errors should be significantly larger.";
 }
 
-// AsymptoticError() must not add the extended term for a non-extended
-// RooAddPdf, even if its expectedEvents() returns the sum of the coefficients.
 // The covariance correction must use the same events as the likelihood.
 TEST_P(FitTest, AsymptoticErrorsRespectFitRange)
 {
@@ -117,6 +115,38 @@ TEST_P(FitTest, AsymptoticErrorsRespectFitRange)
       EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-10);
       EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-10);
    }
+}
+
+// An asymmetric range makes the derivative of the normalization depend on the fit limits.
+TEST_P(FitTest, AsymptoticErrorsUseFitNormalization)
+{
+   using namespace RooFit;
+
+   auto fit = [&](bool useRange) {
+      RooRealVar x{"x", "x", useRange ? -10. : 0., useRange ? 10. : 3.};
+      RooRealVar mean{"mean", "mean", 0., -2., 2.};
+      RooGaussian pdf{"pdf", "pdf", x, mean, RooConst(1.)};
+      RooDataSet data{"data", "data", x, WeightVar()};
+      for (int i = 0; i < 50; ++i) {
+         for (double value : {0.3, 1.3}) {
+            x.setVal(value);
+            data.add(x, 2.);
+         }
+      }
+      std::unique_ptr<RooFitResult> result{pdf.fitTo(data, useRange ? Range(0., 3.) : RooCmdArg::none(),
+                                                     AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+      EXPECT_FALSE(pdf.normRange());
+      return result;
+   };
+
+   auto reference = fit(false);
+   auto ranged = fit(true);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(ranged);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(ranged->status(), 0);
+   EXPECT_NEAR(reference->minNll(), ranged->minNll(), 1e-8);
+   EXPECT_NEAR(reference->covarianceMatrix()(0, 0), ranged->covarianceMatrix()(0, 0), 1e-7);
 }
 
 TEST_P(FitTest, AsymptoticErrorsRespectSimultaneousFitRange)
@@ -173,6 +203,8 @@ TEST_P(FitTest, AsymptoticErrorsRespectSimultaneousFitRange)
    }
 }
 
+// AsymptoticError() must not add the extended term for a non-extended
+// RooAddPdf, even if its expectedEvents() returns the sum of the coefficients.
 TEST_P(FitTest, AsymptoticErrorsNonExtendedAddPdf)
 {
    using namespace RooFit;

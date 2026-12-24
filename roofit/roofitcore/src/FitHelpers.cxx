@@ -101,10 +101,49 @@ void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
 ///            matrix caltulated here will be applied to it via
 ///            RooMinimizer::applyCovarianceMatrix().
 /// \param[in] data The dataset that was used for the fit.
-/// \param[in] selectedRows The rows used in the ranged likelihood, in dataset order. Empty means all rows.
+/// \param[in] nll The likelihood that selected the events and defined the normalization range.
 int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, RooAbsData const &data,
-                                      std::vector<bool> const &selectedRows)
+                                      RooAbsReal const &nll)
 {
+   auto const *evaluator = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper const *>(&nll);
+   const bool ranged = evaluator && !evaluator->rangeName().empty();
+   auto *simPdf = dynamic_cast<RooSimultaneous *>(&pdf);
+   if (simPdf && !simPdf->indexCatIsObservable(*data.get()))
+      simPdf = nullptr;
+
+   // The fit compiles a normalized clone. Apply its limits while differentiating
+   // the original model, then restore any normalization ranges set by the user.
+   struct NormRanges {
+      std::unordered_map<RooAbsPdf *, std::string> saved;
+      void set(RooAbsPdf &model, std::string const &range)
+      {
+         if (model.normRange() && range == model.normRange())
+            return;
+         saved.try_emplace(&model, model.normRange() ? model.normRange() : "");
+         model.setNormRange(range.c_str());
+      }
+      ~NormRanges()
+      {
+         for (auto const &[model, range] : saved)
+            model->setNormRange(range.empty() ? nullptr : range.c_str());
+      }
+   } ranges;
+   struct ChannelRange {
+      RooAbsPdf *pdf;
+      std::string name;
+   };
+   std::unordered_map<int, ChannelRange> channelRanges;
+   if (ranged && simPdf) {
+      for (auto const &[label, index] : simPdf->indexCat()) {
+         if (auto *channel = simPdf->getPdf(label.c_str())) {
+            auto name = RooHelpers::getRangeNameForSimComponent(evaluator->rangeName(), evaluator->splitRange(), label);
+            channelRanges.emplace(index, ChannelRange{channel, std::move(name)});
+         }
+      }
+   } else if (ranged) {
+      ranges.set(dynamic_cast<RooAbsPdf &>(pdf), evaluator->rangeName());
+   }
+
    RooFormulaVar logpdf("logpdf", "log(pdf)", "log(@0)", pdf);
    RooArgSet obs;
    logpdf.getObservables(data.get(), obs);
@@ -181,10 +220,15 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, 
 
    // Loop over data
    for (int j = 0; j < data.numEntries(); j++) {
-      if (!selectedRows.empty() && !selectedRows[j])
+      if (evaluator && !evaluator->getRangeSelection().empty() && !evaluator->getRangeSelection()[j])
          continue;
       // Sets obs to current data point, this is where the pdf will be evaluated
       obs.assign(*data.get(j));
+      if (!channelRanges.empty()) {
+         // Several channels can share a PDF but have different split ranges.
+         auto const &channel = channelRanges.at(simPdf->indexCat().getCurrentIndex());
+         ranges.set(*channel.pdf, channel.name);
+      }
       // Determine first derivatives
       std::vector<double> diffs(floated.size(), 0.0);
       for (std::size_t k = 0; k < floated.size(); k++) {
@@ -808,13 +852,6 @@ minimize(RooAbsReal &model, RooAbsReal &nll, RooAbsData const &data, RooCmdConfi
 #endif
    }
 
-   std::vector<bool> selectedRows;
-   if (!isChi2 && cfg.doAsymptotic == 1) {
-      // Resolve the fit range before minimization changes any parameters it depends on.
-      if (auto const *evaluator = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper const *>(&nll))
-         selectedRows = evaluator->getRangeSelection();
-   }
-
    // Instantiate RooMinimizer
    RooMinimizer::Config minimizerConfig;
    minimizerConfig.enableParallelGradient = cfg.enableParallelGradient;
@@ -848,7 +885,7 @@ minimize(RooAbsReal &model, RooAbsReal &nll, RooAbsData const &data, RooCmdConfi
 
    if (!isChi2 && m.getNPar() > 0) {
       if (cfg.doAsymptotic == 1)
-         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data, selectedRows);
+         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data, nll);
       if (cfg.doSumW2 == 1)
          corrCovQual = calcSumW2CorrectedCovariance(model, m, nll);
    }
@@ -881,6 +918,7 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
    // Select the pdf-specific commands
    RooCmdConfig pc("RooAbsPdf::createNLL(" + std::string(pdf.GetName()) + ")");
 
+   pc.defineInt("asymptoticError", "AsymptoticError", 0, 0);
    pc.defineString("rangeName", "RangeWithName", 0, "", true);
    pc.defineString("addCoefRange", "SumCoefRange", 0, "");
    pc.defineString("globstag", "GlobalObservablesTag", 0, "");
@@ -1083,6 +1121,9 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
    }
 
    const int nWorkers = effectiveNumWorkers(pdf, evalBackend, pc.getInt("numcpu"));
+
+   if (pc.getInt("asymptoticError"))
+      nll->setAttribute("AsymptoticError");
 
    auto nllWrapper = std::make_unique<RooFit::Experimental::RooEvaluatorWrapper>(
       *nll, &data, evalBackend == RooFit::EvalBackend::Value::Cuda, rangeName ? rangeName : "", pdfClone.get(),
@@ -1329,6 +1370,10 @@ std::unique_ptr<RooFitResult> fitTo(RooAbsReal &real, RooAbsData &data, const Ro
          fitTo(real, tiny, tinyCmdList, chi2);
       }
    }
+
+   // Record the row selection while loading the likelihood data, before minimization.
+   if (!chi2 && pc.getInt("doAsymptoticError") == 1)
+      nllCmdList.Add(fitCmdList.FindObject("AsymptoticError"));
 
    RooCmdArg modularL_option;
    if (parallelRequested) {
