@@ -149,6 +149,87 @@ TEST_P(FitTest, AsymptoticErrorsUseFitNormalization)
    EXPECT_NEAR(reference->covarianceMatrix()(0, 0), ranged->covarianceMatrix()(0, 0), 1e-7);
 }
 
+// Products and extended PDFs delegate the shape normalization to their components.
+TEST_P(FitTest, AsymptoticErrorsUseComponentFitRanges)
+{
+   using namespace RooFit;
+
+   auto fit = [&](bool useRange, bool extended) {
+      RooRealVar x{"x", "x", useRange ? -10. : 0., useRange ? 10. : 3.};
+      RooRealVar y{"y", "y", -5., 5.};
+      RooRealVar mean{"mean", "mean", 0., -2., 2.};
+      RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+      RooGaussian other{"other", "other", y, RooConst(0.), RooConst(1.)};
+      RooProdPdf product{"product", "product", RooArgSet{shape, other}};
+      RooExtendPdf ext{"ext", "ext", shape, RooConst(200.)};
+      RooAbsPdf &pdf = extended ? static_cast<RooAbsPdf &>(ext) : static_cast<RooAbsPdf &>(product);
+      x.setRange("signal", 0., 3.);
+      RooArgSet columns{x};
+      if (!extended)
+         columns.add(y);
+      RooDataSet data{"data", "data", columns, WeightVar()};
+      for (int i = 0; i < 50; ++i) {
+         for (double value : {0.3, 1.3}) {
+            x.setVal(value);
+            data.add(columns, 2.);
+         }
+      }
+      std::unique_ptr<RooFitResult> result{pdf.fitTo(data, useRange ? Range("signal") : RooCmdArg::none(),
+                                                     AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+      EXPECT_FALSE(shape.normRange());
+      EXPECT_FALSE(other.normRange());
+      return result;
+   };
+
+   for (bool extended : {false, true}) {
+      SCOPED_TRACE(extended);
+      auto reference = fit(false, extended);
+      auto ranged = fit(true, extended);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(ranged);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(ranged->status(), 0);
+      EXPECT_NEAR(reference->minNll(), ranged->minNll(), 1e-8);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), ranged->covarianceMatrix()(0, 0), 1e-7);
+   }
+}
+
+// Sharing a Gaussian between two equally populated channels must give the
+// same uncertainty as pooling their events when both have the same limits.
+TEST_P(FitTest, AsymptoticErrorsSharedObservable)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -2., 2.};
+   RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+   RooCategory channel{"channel", "channel", {{"A", 3}, {"B", 7}}};
+   RooSimultaneous sim{"sim", "sim", {{"A", &shape}, {"B", &shape}}, channel};
+   x.setRange("signal", 0., 3.);
+   RooDataSet pooled{"pooled", "pooled", x, WeightVar()};
+   RooDataSet split{"split", "split", {x, channel}, WeightVar()};
+   for (int i = 0; i < 50; ++i) {
+      channel.setLabel(i % 2 ? "A" : "B");
+      for (double value : {0.3, 1.3}) {
+         x.setVal(value);
+         pooled.add(x, 2.);
+         split.add({x, channel}, 2.);
+      }
+   }
+   auto fit = [&](RooAbsPdf &pdf, RooDataSet &data) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(data, Range("signal"), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto reference = fit(shape, pooled);
+   auto result = fit(sim, split);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(result);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(result->status(), 0);
+   EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-6);
+}
+
 TEST_P(FitTest, AsymptoticErrorsRespectSimultaneousFitRange)
 {
    using namespace RooFit;

@@ -90,6 +90,9 @@ void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
    }
 }
 
+std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooAbsData const &data,
+                                                      RooFit::Experimental::RooEvaluatorWrapper const &evaluator);
+
 ////////////////////////////////////////////////////////////////////////////////
 /// Use the asymptotically correct approach to estimate errors in the presence of weights.
 /// This is slower but more accurate than `SumW2Error`. See also https://arxiv.org/abs/1911.01303).
@@ -102,47 +105,14 @@ void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
 ///            RooMinimizer::applyCovarianceMatrix().
 /// \param[in] data The dataset that was used for the fit.
 /// \param[in] nll The likelihood that selected the events and defined the normalization range.
-int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, RooAbsData const &data,
+int calcAsymptoticCorrectedCovariance(RooAbsReal &model, RooMinimizer &minimizer, RooAbsData const &data,
                                       RooAbsReal const &nll)
 {
    auto const *evaluator = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper const *>(&nll);
-   const bool ranged = evaluator && !evaluator->rangeName().empty();
-   auto *simPdf = dynamic_cast<RooSimultaneous *>(&pdf);
-   if (simPdf && !simPdf->indexCatIsObservable(*data.get()))
-      simPdf = nullptr;
-
-   // The fit compiles a normalized clone. Apply its limits while differentiating
-   // the original model, then restore any normalization ranges set by the user.
-   struct NormRanges {
-      std::unordered_map<RooAbsPdf *, std::string> saved;
-      void set(RooAbsPdf &model, std::string const &range)
-      {
-         if (model.normRange() && range == model.normRange())
-            return;
-         saved.try_emplace(&model, model.normRange() ? model.normRange() : "");
-         model.setNormRange(range.c_str());
-      }
-      ~NormRanges()
-      {
-         for (auto const &[model, range] : saved)
-            model->setNormRange(range.empty() ? nullptr : range.c_str());
-      }
-   } ranges;
-   struct ChannelRange {
-      RooAbsPdf *pdf;
-      std::string name;
-   };
-   std::unordered_map<int, ChannelRange> channelRanges;
-   if (ranged && simPdf) {
-      for (auto const &[label, index] : simPdf->indexCat()) {
-         if (auto *channel = simPdf->getPdf(label.c_str())) {
-            auto name = RooHelpers::getRangeNameForSimComponent(evaluator->rangeName(), evaluator->splitRange(), label);
-            channelRanges.emplace(index, ChannelRange{channel, std::move(name)});
-         }
-      }
-   } else if (ranged) {
-      ranges.set(dynamic_cast<RooAbsPdf &>(pdf), evaluator->rangeName());
-   }
+   std::unique_ptr<RooAbsPdf> normalized;
+   if (evaluator && !evaluator->rangeName().empty())
+      normalized = compileForAsymptoticErrors(dynamic_cast<RooAbsPdf &>(model), data, *evaluator);
+   RooAbsReal &pdf = normalized ? *normalized : model;
 
    RooFormulaVar logpdf("logpdf", "log(pdf)", "log(@0)", pdf);
    RooArgSet obs;
@@ -224,11 +194,6 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, 
          continue;
       // Sets obs to current data point, this is where the pdf will be evaluated
       obs.assign(*data.get(j));
-      if (!channelRanges.empty()) {
-         // Several channels can share a PDF but have different split ranges.
-         auto const &channel = channelRanges.at(simPdf->indexCat().getCurrentIndex());
-         ranges.set(*channel.pdf, channel.name);
-      }
       // Determine first derivatives
       std::vector<double> diffs(floated.size(), 0.0);
       for (std::size_t k = 0; k < floated.size(); k++) {
@@ -636,6 +601,42 @@ std::unique_ptr<RooAbsPdf> compilePdfForFit(RooAbsPdf &pdf, RooArgSet const &obs
       pdfClone->fixAddCoefRange(addCoefRangeName, false);
    }
    return pdfClone;
+}
+
+// The covariance correction evaluates individual events. Compile a separate
+// scalar model so nested PDFs use the same normalization as in the likelihood
+// and the batch evaluator's observable values and caches are left alone.
+std::unique_ptr<RooAbsPdf> compileForAsymptoticErrors(RooAbsPdf &pdf, RooAbsData const &data,
+                                                      RooFit::Experimental::RooEvaluatorWrapper const &evaluator)
+{
+   auto compile = [&](RooAbsPdf &component, std::string const &range) {
+      RooArgSet obs;
+      component.getObservables(data.get(), obs);
+      // Keep the original observables so obs.assign() updates every channel
+      // sharing a column. The third argument still defines the normalization set.
+      return compilePdfForFit(component, /*observables to clone=*/{}, obs, range.c_str(), /*splitRange=*/false,
+                              /*addCoefRangeName=*/nullptr, /*likelihoodMode=*/true);
+   };
+
+   auto *sim = dynamic_cast<RooSimultaneous *>(&pdf);
+   if (!sim || !sim->indexCatIsObservable(*data.get()))
+      return compile(pdf, evaluator.rangeName());
+
+   // The scalar loop reads the original column names. Compile each channel
+   // separately to avoid the prefixes used by the batch evaluator.
+   auto result = std::make_unique<RooSimultaneous>(sim->GetName(), sim->GetTitle(),
+                                                   const_cast<RooAbsCategoryLValue &>(sim->indexCat()));
+   for (auto const &[label, index] : sim->indexCat()) {
+      if (auto *channel = sim->getPdf(label.c_str())) {
+         auto range = RooHelpers::getRangeNameForSimComponent(evaluator.rangeName(), evaluator.splitRange(), label);
+         auto compiled = compile(*channel, range);
+         // The owned components need unique names even for a shared channel PDF.
+         compiled->SetName(("_" + label + "_" + compiled->GetName()).c_str());
+         result->addPdf(*compiled, label.c_str());
+         result->addOwnedComponents(std::move(compiled));
+      }
+   }
+   return result;
 }
 
 /// Replace the global observables in the computation graph of `nll` by clones
