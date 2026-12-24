@@ -137,13 +137,15 @@ public:
       fLastEntry = -1;
    }
 
-   void *GetImpl(Long64_t entry) final
+   void *GetImpl(std::size_t) final { return fValue->GetPtr<void>().get(); }
+
+   void LoadImpl(const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
-      if (entry != fLastEntry) {
-         fValue->Read(entry - fEntryOffset);
-         fLastEntry = entry;
+      const Long64_t bulkBeginEntry = mask.GetFirstEntry();
+      if (bulkBeginEntry != fLastEntry) {
+         fValue->Read(bulkBeginEntry - fEntryOffset);
+         fLastEntry = bulkBeginEntry;
       }
-      return fValue->GetPtr<void>().get();
    }
 };
 } // namespace ROOT::Internal::RDF

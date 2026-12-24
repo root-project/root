@@ -71,39 +71,42 @@ class R__CLING_PTRCHECK(off) RDefine final : public RDefineBase {
    std::unordered_map<std::string, std::unique_ptr<RDefineBase>> fVariedDefines;
 
    template <typename ColType>
-   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, Long64_t entry) -> ColType &
+   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, std::size_t entryInBulk, Long64_t rdfEntry)
+      -> ColType &
    {
-      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entry))
+      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entryInBulk))
          return *val;
-
-      throw std::out_of_range{"RDataFrame: Define could not retrieve value for column '" + fColumnNames[readerIdx] +
-                              "' for entry " + std::to_string(entry) +
-                              ". You can use the DefaultValueFor operation to provide a default value, or "
-                              "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+      ROOT::Internal::RDF::ThrowMissingValueError("Define", fColumnNames[readerIdx], std::to_string(rdfEntry));
    }
 
    template <typename... ColTypes, std::size_t... S>
-   void UpdateHelper(unsigned int slot, Long64_t entry, TypeList<ColTypes...>, std::index_sequence<S...>, NoneTag)
+   auto UpdateHelper(unsigned int slot, std::size_t entryInBulk, Long64_t rdfEntry, TypeList<ColTypes...>,
+                     std::index_sequence<S...>, NoneTag)
    {
-      fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()] =
-         fExpression(GetValueChecked<ColTypes>(slot, S, entry)...);
-      (void)entry; // avoid unused parameter warning (gcc 12.1)
+      return fExpression(GetValueChecked<ColTypes>(slot, S, entryInBulk, rdfEntry)...);
+      (void)slot;        // avoid unused parameter warning
+      (void)entryInBulk; // avoid unused parameter warning
+      (void)rdfEntry;
    }
 
    template <typename... ColTypes, std::size_t... S>
-   void UpdateHelper(unsigned int slot, Long64_t entry, TypeList<ColTypes...>, std::index_sequence<S...>, SlotTag)
+   auto UpdateHelper(unsigned int slot, std::size_t entryInBulk, Long64_t rdfEntry, TypeList<ColTypes...>,
+                     std::index_sequence<S...>, SlotTag)
    {
-      fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()] =
-         fExpression(slot, GetValueChecked<ColTypes>(slot, S, entry)...);
-      (void)entry; // avoid unused parameter warning (gcc 12.1)
+      return fExpression(slot, GetValueChecked<ColTypes>(slot, S, entryInBulk, rdfEntry)...);
+      (void)slot;        // avoid unused parameter warning
+      (void)entryInBulk; // avoid unused parameter warning
+      (void)rdfEntry;
    }
 
    template <typename... ColTypes, std::size_t... S>
-   void
-   UpdateHelper(unsigned int slot, Long64_t entry, TypeList<ColTypes...>, std::index_sequence<S...>, SlotAndEntryTag)
+   auto UpdateHelper(unsigned int slot, std::size_t entryInBulk, Long64_t rdfEntry, TypeList<ColTypes...>,
+                     std::index_sequence<S...>, SlotAndEntryTag)
    {
-      fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()] =
-         fExpression(slot, entry, GetValueChecked<ColTypes>(slot, S, entry)...);
+      return fExpression(slot, rdfEntry, GetValueChecked<ColTypes>(slot, S, entryInBulk, rdfEntry)...);
+      (void)slot;        // avoid unused parameter warning
+      (void)entryInBulk; // avoid unused parameter warning
+      (void)rdfEntry;    // avoid unused parameter warning
    }
 
 public:
@@ -124,7 +127,8 @@ public:
    {
       RDFInternal::RColumnReadersInfo info{fColumnNames, fColRegister, fIsDefine.data(), *fLoopManager};
       fValues[slot] = RDFInternal::GetColumnReaders(slot, r, ColumnTypes_t{}, info, fVariation);
-      fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = -1;
+      fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()] =
+         ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
    /// Return the (type-erased) address of the Define'd value for the given processing slot.
@@ -134,13 +138,27 @@ public:
    }
 
    /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
-   void Update(unsigned int slot, Long64_t entry) final
+   void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
-      if (entry != fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()]) {
-         // evaluate this define expression, cache the result
-         UpdateHelper(slot, entry, ColumnTypes_t{}, TypeInd_t{}, ExtraArgsTag{});
-         fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = entry;
+      auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+      // New bulk of entries
+      if (thisNodeMask.GetFirstEntry() != mask.GetFirstEntry()) {
+         thisNodeMask.SetFirstEntry(mask.GetFirstEntry());
+         thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(mask.GetBulkSize(), false));
       }
+
+      // Early return if this node has loaded all values contained in the input mask
+      if (thisNodeMask.Mismatch(mask) == std::numeric_limits<std::size_t>::max())
+         return;
+
+      auto bulkSize = mask.GetBulkSize();
+      std::for_each(fValues[slot].begin(), fValues[slot].end(), [&mask](auto *v) { v->Load(mask); });
+      const auto rdfEntry = fLoopManager->GetUniqueRDFEntry(slot);
+      for (std::size_t i = 0; i < bulkSize; ++i)
+         if (mask[i] && !thisNodeMask[i])
+            fLastResults[slot * RDFInternal::CacheLineStep<ret_type>()] =
+               UpdateHelper(slot, i, rdfEntry + i, ColumnTypes_t{}, TypeInd_t{}, ExtraArgsTag{});
+      thisNodeMask.Union(mask);
    }
 
    void Update(unsigned int /*slot*/, const ROOT::RDF::RSampleInfo &/*id*/) final {}

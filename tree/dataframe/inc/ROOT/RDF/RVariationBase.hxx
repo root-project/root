@@ -14,6 +14,7 @@
 #include <ROOT/RDF/RColumnRegister.hxx>
 #include <ROOT/RDF/Utils.hxx> // ColumnNames_t
 #include <ROOT/RVec.hxx>
+#include <ROOT/RDF/RMaskedEntryRange.hxx>
 
 #include <array>
 #include <deque>
@@ -42,12 +43,13 @@ protected:
    std::vector<std::string> fVariationNames; ///< The tags of the systematic variation.
    std::string fVariationName;               ///< The name of the systematic variation.
    std::string fType;                        ///< The type of the custom column as a text string.
-   std::vector<Long64_t> fLastCheckedEntry;
    RColumnRegister fColumnRegister;
    RLoopManager *fLoopManager;
    ColumnNames_t fInputColumns;
    /// The nth flag signals whether the nth input column is a custom column or not.
    ROOT::RVecB fIsDefine;
+   /// Which entries in the current bulk are valid, per slot
+   std::vector<ROOT::Internal::RDF::RMaskedEntryRange> fMaskPerSlot;
 
 public:
    RVariationBase(const std::vector<std::string> &colNames, std::string_view variationName,
@@ -70,7 +72,7 @@ public:
    const std::string &GetVariationName() const;
    std::string GetTypeName() const;
    /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
-   virtual void Update(unsigned int slot, Long64_t entry) = 0;
+   virtual void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) = 0;
    /// Clean-up operations to be performed at the end of a task.
    virtual void FinalizeSlot(unsigned int slot) = 0;
 };

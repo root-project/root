@@ -349,7 +349,9 @@ ROOT::Detail::RDF::RLoopManager::RLoopManager(const ROOT::Detail::RDF::ColumnNam
      fNSlots(RDFInternal::GetNSlots()),
      fNewSampleNotifier(fNSlots),
      fSampleInfos(fNSlots),
-     fDatasetColumnReaders(fNSlots)
+     fDatasetColumnReaders(fNSlots),
+     fMaskPerSlot(fNSlots * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+                  ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()})
 {
 }
 
@@ -360,7 +362,9 @@ RLoopManager::RLoopManager(TTree *tree, const ColumnNames_t &defaultBranches)
      fDataSource(std::make_unique<ROOT::Internal::RDF::RTTreeDS>(ROOT::Internal::RDF::MakeAliasedSharedPtr(tree))),
      fNewSampleNotifier(fNSlots),
      fSampleInfos(fNSlots),
-     fDatasetColumnReaders(fNSlots)
+     fDatasetColumnReaders(fNSlots),
+     fMaskPerSlot(fNSlots * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+                  ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()})
 {
    fDataSource->SetNSlots(fNSlots);
 }
@@ -371,7 +375,9 @@ RLoopManager::RLoopManager(ULong64_t nEmptyEntries)
      fLoopType(ROOT::IsImplicitMTEnabled() ? ELoopType::kNoFilesMT : ELoopType::kNoFiles),
      fNewSampleNotifier(fNSlots),
      fSampleInfos(fNSlots),
-     fDatasetColumnReaders(fNSlots)
+     fDatasetColumnReaders(fNSlots),
+     fMaskPerSlot(fNSlots * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+                  ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()})
 {
 }
 
@@ -382,7 +388,9 @@ RLoopManager::RLoopManager(std::unique_ptr<RDataSource> ds, const ColumnNames_t 
      fDataSource(std::move(ds)),
      fNewSampleNotifier(fNSlots),
      fSampleInfos(fNSlots),
-     fDatasetColumnReaders(fNSlots)
+     fDatasetColumnReaders(fNSlots),
+     fMaskPerSlot(fNSlots * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+                  ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()})
 {
    fDataSource->SetNSlots(fNSlots);
 }
@@ -392,7 +400,9 @@ RLoopManager::RLoopManager(ROOT::RDF::Experimental::RDatasetSpec &&spec)
      fLoopType(ROOT::IsImplicitMTEnabled() ? ELoopType::kDataSourceMT : ELoopType::kDataSource),
      fNewSampleNotifier(fNSlots),
      fSampleInfos(fNSlots),
-     fDatasetColumnReaders(fNSlots)
+     fDatasetColumnReaders(fNSlots),
+     fMaskPerSlot(fNSlots * RDFInternal::CacheLineStep<ROOT::Internal::RDF::RMaskedEntryRange>(),
+                  ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()})
 {
    ChangeSpec(std::move(spec));
 }
@@ -544,6 +554,7 @@ void RLoopManager::RunEmptySourceMT()
       try {
          UpdateSampleInfo(slot, range);
          for (auto currEntry = range.first; currEntry < range.second; ++currEntry) {
+            fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = currEntry;
             RunAndCheckFilters(slot, currEntry);
          }
       } catch (...) {
@@ -570,6 +581,7 @@ void RLoopManager::RunEmptySource()
       UpdateSampleInfo(/*slot*/ 0, fEmptyEntryRange);
       for (ULong64_t currEntry = fEmptyEntryRange.first;
            currEntry < fEmptyEntryRange.second && fNStopsReceived < fNChildren; ++currEntry) {
+         fUniqueRDFEntry[0] = currEntry;
          RunAndCheckFilters(0, currEntry);
       }
    } catch (...) {
@@ -667,6 +679,7 @@ void RLoopManager::RunDataSource()
             const auto end = range.second;
             R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing({fDataSource->GetLabel(), start, end, 0u});
             for (auto entry = start; entry < end && fNStopsReceived < fNChildren; ++entry) {
+               fUniqueRDFEntry[0] = entry;
                if (fDataSource->SetEntry(0u, entry)) {
                   RunAndCheckFilters(0u, entry);
                }
@@ -729,11 +742,9 @@ void RLoopManager::RunAndCheckFilters(unsigned int slot, Long64_t entry)
    }
 
    for (auto *actionPtr : fBookedActions)
-      actionPtr->Run(slot, entry);
+      actionPtr->Run(slot, entry, /*bulkSize*/ 1);
    for (auto *namedFilterPtr : fBookedNamedFilters)
-      namedFilterPtr->CheckFilters(slot, entry);
-   for (auto &callback : fCallbacksEveryNEvents)
-      callback(slot);
+      namedFilterPtr->CheckFilters(slot, entry, /*bulkSize*/ 1);
 }
 
 /// Build TTreeReaderValues for all nodes
@@ -851,7 +862,6 @@ void RLoopManager::CleanUpNodes()
    for (auto *ptr : fBookedRanges)
       ptr->ResetChildrenCount();
 
-   fCallbacksEveryNEvents.clear();
    fCallbacksOnce.clear();
 }
 
@@ -956,6 +966,9 @@ void RLoopManager::EvalChildrenCounts()
 /// The jitting phase is skipped if the `jit` parameter is `false` (unsafe, use with care).
 void RLoopManager::Run(bool jit)
 {
+   // Restarting the computation graph, reset unique RDF entry numbers per slot
+   fUniqueRDFEntry = std::vector<std::uint64_t>(fNSlots * RDFInternal::CacheLineStep<std::uint64_t>(), 0);
+
    // Change value of TTree::GetMaxTreeSize only for this scope. Revert when #6640 will be solved.
    MaxTreeSizeRAII ctxtmts;
 
@@ -1074,9 +1087,13 @@ void RLoopManager::Deregister(RDFInternal::RVariationBase *v)
 }
 
 // dummy call, end of recursive chain of calls
-bool RLoopManager::CheckFilters(unsigned int, Long64_t)
+const ROOT::Internal::RDF::RMaskedEntryRange &
+RLoopManager::CheckFilters(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize)
 {
-   return true;
+   auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+   thisNodeMask.SetFirstEntry(static_cast<std::uint64_t>(bulkBeginEntry));
+   thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(bulkSize, true));
+   return thisNodeMask;
 }
 
 /// Call `FillReport` on all booked filters
@@ -1126,12 +1143,9 @@ void RLoopManager::RegisterJitHelperCall(const std::string &funcBody,
    }
 }
 
-void RLoopManager::RegisterCallback(ULong64_t everyNEvents, std::function<void(unsigned int)> &&f)
+void RLoopManager::RegisterCallbackOnce(std::function<void(unsigned int)> &&f)
 {
-   if (everyNEvents == 0ull)
-      fCallbacksOnce.emplace_back(std::move(f), fNSlots);
-   else
-      fCallbacksEveryNEvents.emplace_back(everyNEvents, std::move(f), fNSlots);
+   fCallbacksOnce.emplace_back(std::move(f), fNSlots);
 }
 
 std::vector<std::string> RLoopManager::GetFiltersNames()
@@ -1364,7 +1378,7 @@ void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(const std::pair<ULong
 
    const auto &[start, end] = entryRange;
    const auto nEntries = end - start;
-   entryCount.fetch_add(nEntries);
+   fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = entryCount.fetch_add(nEntries);
 
    RDSRangeRAII _{*this, slot, start};
    RCallCleanUpTask cleanup(*this, slot);
@@ -1378,6 +1392,7 @@ void ROOT::Detail::RDF::RLoopManager::DataSourceThreadTask(const std::pair<ULong
          if (fDataSource->SetEntry(slot, entry)) {
             RunAndCheckFilters(slot, entry);
          }
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
       }
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
@@ -1407,11 +1422,13 @@ void ROOT::Detail::RDF::RLoopManager::RNTupleThreadTask(const std::pair<ULong64_
    R__LOG_DEBUG(0, RDFLogChannel()) << LogRangeProcessing(
       {fDataSource->GetLabel(), begin - columnReaderOffset, end - columnReaderOffset, slot});
 
+   fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = begin;
    try {
       for (auto entry = begin; entry < end; ++entry) {
          if (fDataSource->SetEntry(slot, entry)) {
             RunAndCheckFilters(slot, entry);
          }
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
       }
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";
@@ -1434,7 +1451,7 @@ void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(TTreeReader &treeReader, R
    const auto entryRange = treeReader.GetEntriesRange(); // we trust TTreeProcessorMT to call SetEntriesRange
    const auto &[start, end] = entryRange;
    const auto nEntries = end - start;
-   auto count = entryCount.fetch_add(nEntries);
+   fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] = entryCount.fetch_add(nEntries);
 
    RDSRangeRAII _{*this, slot, static_cast<ULong64_t>(start), &treeReader};
    RCallCleanUpTask cleanup(*this, slot, &treeReader);
@@ -1447,7 +1464,8 @@ void ROOT::Detail::RDF::RLoopManager::TTreeThreadTask(TTreeReader &treeReader, R
          if (fNewSampleNotifier.CheckFlag(slot)) {
             UpdateSampleInfo(slot, treeReader);
          }
-         RunAndCheckFilters(slot, count++);
+         RunAndCheckFilters(slot, fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()]);
+         fUniqueRDFEntry[slot * RDFInternal::CacheLineStep<std::uint64_t>()] += 1; // assume bulkSize = 1
       }
    } catch (...) {
       std::cerr << "RDataFrame::Run: event loop was interrupted\n";

@@ -5,6 +5,8 @@
 #include <TROOT.h>
 #include <TSystem.h>
 
+#include <ROOT/RDF/RMaskedEntryRange.hxx>
+
 #include "gtest/gtest.h"
 
 using namespace ROOT;
@@ -55,10 +57,14 @@ TEST(RTrivialDS, ColumnReaders)
    tds.Initialize();
    auto ranges = tds.GetEntryRanges();
    auto slot = 0U;
+   // Mimicking the bulk processing internals called by the RDataSource
    for (auto &&range : ranges) {
       for (auto i : ROOT::TSeq<ULong64_t>(range.first, range.second)) {
          tds.SetEntry(slot, i);
-         auto val = *vals[slot]->TryGet<ULong64_t>(i);
+         const std::size_t maskSize = 1;
+         ROOT::Internal::RDF::RMaskedEntryRange mask{maskSize, true, static_cast<std::uint64_t>(i)};
+         vals[slot]->Load(mask);
+         auto val = *vals[slot]->TryGet<ULong64_t>(0);
          EXPECT_EQ(i, val);
       }
       slot++;

@@ -57,9 +57,9 @@ class R__CLING_PTRCHECK(off) RDefaultValueFor final : public RDefineBase {
    /// The map key is the full variation name, e.g. "pt:up".
    std::unordered_map<std::string, std::unique_ptr<RDefineBase>> fVariedDefines;
 
-   T &GetValueOrDefault(unsigned int slot, Long64_t entry)
+   T &GetValueOrDefault(unsigned int slot, std::size_t entryInBulk)
    {
-      if (auto *value = fValues[slot]->template TryGet<T>(entry))
+      if (auto *value = fValues[slot]->template TryGet<T>(entryInBulk))
          return *value;
       else
          return fDefaultValue;
@@ -94,7 +94,8 @@ public:
       fValues[slot] =
          RDFInternal::GetColumnReader(slot, fColRegister.GetReader(slot, fColumnNames[0], fVariation, typeid(T)),
                                       *fLoopManager, r, fColumnNames[0], typeid(T));
-      fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = -1;
+      fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()] =
+         ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
    /// Return the (type-erased) address of the Define'd value for the given processing slot.
@@ -104,13 +105,26 @@ public:
    }
 
    /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
-   void Update(unsigned int slot, Long64_t entry) final
+   void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
-      if (entry != fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()]) {
-         // evaluate this define expression, cache the result
-         fLastResults[slot * RDFInternal::CacheLineStep<T>()] = GetValueOrDefault(slot, entry);
-         fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = entry;
+      auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+
+      // New bulk of entries
+      if (thisNodeMask.GetFirstEntry() != mask.GetFirstEntry()) {
+         thisNodeMask.SetFirstEntry(mask.GetFirstEntry());
+         thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(mask.GetBulkSize(), false));
       }
+
+      // Early return if this node has loaded all values contained in the input mask
+      if (thisNodeMask.Mismatch(mask) == std::numeric_limits<std::size_t>::max())
+         return;
+
+      auto bulkSize = mask.GetBulkSize();
+      fValues[slot]->Load(mask);
+      for (decltype(bulkSize) i = 0; i < bulkSize; ++i)
+         if (mask[i] && !thisNodeMask[i])
+            fLastResults[slot * RDFInternal::CacheLineStep<T>()] = GetValueOrDefault(slot, i);
+      thisNodeMask.Union(mask);
    }
 
    void Update(unsigned int /*slot*/, const ROOT::RDF::RSampleInfo & /*id*/) final {}
