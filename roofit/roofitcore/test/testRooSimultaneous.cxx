@@ -4,6 +4,7 @@
 #include <Roo1DTable.h>
 #include <RooAddPdf.h>
 #include <RooAddition.h>
+#include <RooBDecay.h>
 #include <RooCachedReal.h>
 #include <RooCategory.h>
 #include <RooChebychev.h>
@@ -26,6 +27,7 @@
 #include <RooSimultaneous.h>
 #include <RooSuperCategory.h>
 #include <RooThresholdCategory.h>
+#include <RooTruthModel.h>
 #include <RooUniform.h>
 #include <RooWorkspace.h>
 
@@ -67,6 +69,124 @@ TEST(RooSimultaneous, IntegralCacheCoordinates)
       }
    }
    EXPECT_STREQ(f.getStringAttribute("CACHEPARAMINT"), "s:scale");
+}
+
+TEST(RooSimultaneous, ConvolutionNormalizationAfterChannelPrefix)
+{
+   RooRealVar t{"time", "", 0.4, 0.3, 15.};
+   RooRealVar tau{"tau", "", 1.5, 1., 2.};
+   RooConstVar zero{"zero", "", 0.};
+   RooConstVar one{"one", "", 1.};
+   RooTruthModel resolution{"resolution", "", t};
+   // Only the exponential survives, so the exact finite-range integral is known.
+   RooBDecay pdf{"decay", "", t, tau, zero, one, zero, zero, zero, one, resolution, RooBDecay::SingleSided};
+   RooCategory sample{"sample", ""};
+   RooSimultaneous sim{"sim", "", sample};
+   RooArgSet obs{t, sample};
+   for (auto label : {"A", "B"}) {
+      sample.defineType(label);
+      sim.addPdf(pdf, label);
+   }
+   RooDataSet data{"data", "", obs};
+   double sum = 0.;
+   for (auto label : {"A", "B"}) {
+      sample.setLabel(label);
+      for (double time : {0.4, 1.4, 2.4}) {
+         t.setVal(time);
+         data.add(obs);
+         sum += time;
+      }
+   }
+
+   auto integral = [&](double lifetime) {
+      return lifetime * (std::exp(-t.getMin() / lifetime) - std::exp(-t.getMax() / lifetime));
+   };
+   const double expected = sum * (1. / 1.3 - 1. / 1.5) + data.numEntries() * std::log(integral(1.3) / integral(1.5));
+   for (double initial : {0.4, 2.4}) {
+      t.setVal(initial);
+      tau.setVal(1.5);
+      std::unique_ptr<RooAbsReal> nll{sim.createNLL(data)};
+      const double start = nll->getVal();
+      tau.setVal(1.3);
+      EXPECT_NEAR(nll->getVal() - start, expected, 1.e-10) << "initial time = " << initial;
+   }
+}
+
+TEST(RooSimultaneous, ObservableDependentConvolutionCoefficient)
+{
+   RooRealVar t{"time", "", 1., 0., 5.};
+   RooRealVar x{"x", "", 0.25, 0., 1.};
+   RooRealVar a{"a", "", 0., -0.8, 2.};
+   RooFormulaVar coefficient{"coefficient", "1 + @0 * @1", {a, x}};
+   RooConstVar zero{"zero", "", 0.};
+   RooConstVar one{"one", "", 1.};
+   RooTruthModel resolution{"resolution", "", t};
+   RooBDecay pdf{"decay", "", t, one, zero, coefficient, zero, zero, zero, one, resolution, RooBDecay::SingleSided};
+   RooCategory sample{"sample", ""};
+   sample.defineType("A");
+   RooSimultaneous sim{"sim", "", sample};
+   sim.addPdf(pdf, "A");
+   RooArgSet obs{t, x, sample};
+   RooDataSet data{"data", "", obs};
+   data.add(obs);
+
+   // The time dependence cancels. Integrating 1 + a*x over [0, 1] gives 1 + a/2.
+   auto check = [&](RooAbsPdf &model) {
+      a.setVal(0.);
+      std::unique_ptr<RooAbsReal> nll{model.createNLL(data, RooFit::EvalBackend("cpu"))};
+      const double start = nll->getVal();
+      for (double slope : {1., -0.5, 0.}) {
+         a.setVal(slope);
+         const double expected = std::log1p(slope / 2.) - std::log1p(slope / 4.);
+         EXPECT_NEAR(nll->getVal() - start, expected, 1.e-10) << model.GetName() << ", slope = " << slope;
+      }
+   };
+   check(pdf);
+   check(sim);
+}
+
+TEST(RooSimultaneous, SharedConvolutionInChannelMixtures)
+{
+   RooRealVar t{"time", "", 0., 10.};
+   RooRealVar tau{"tau", "", 1.5, 1., 2.};
+   RooTruthModel resolution{"resolution", "", t};
+   RooConstVar zero{"zero", "", 0.};
+   RooConstVar one{"one", "", 1.};
+   RooBDecay signal{"signal", "", t, tau, zero, one, zero, zero, zero, one, resolution, RooBDecay::SingleSided};
+   RooUniform background{"background", "", t};
+
+   // Both components are shared, but each channel compiles its own normalization.
+   RooConstVar fA{"fA", "", 0.8};
+   RooConstVar fB{"fB", "", 0.3};
+   RooAddPdf a{"a", "", {signal, background}, fA};
+   RooAddPdf b{"b", "", {signal, background}, fB};
+   RooCategory sample{"sample", ""};
+   sample.defineType("A");
+   sample.defineType("B");
+   RooSimultaneous sim{"sim", "", sample};
+   sim.addPdf(a, "A");
+   sim.addPdf(b, "B");
+
+   RooArgSet obs{t, sample};
+   RooDataSet data{"data", "", obs};
+   sample.setLabel("A");
+   t.setVal(0.5);
+   data.add(obs);
+   sample.setLabel("B");
+   t.setVal(3.);
+   data.add(obs);
+
+   auto expected = [&](double lifetime) {
+      const double norm = lifetime * (1. - std::exp(-t.getMax() / lifetime));
+      auto density = [&](double time, double fraction) {
+         return fraction * std::exp(-time / lifetime) / norm + (1. - fraction) / t.getMax();
+      };
+      return -std::log(density(0.5, fA.getVal())) - std::log(density(3., fB.getVal()));
+   };
+   std::unique_ptr<RooAbsReal> nll{sim.createNLL(data, RooFit::EvalBackend::Cpu())};
+   const double start = nll->getVal();
+   tau.setVal(1.3);
+   EXPECT_NEAR(nll->getVal() - start, expected(1.3) - expected(1.5), 1.e-10);
 }
 
 /// Forum issue
