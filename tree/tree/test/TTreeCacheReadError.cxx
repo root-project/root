@@ -2,6 +2,7 @@
 
 #include "TFile.h"
 #include "TTree.h"
+#include "TTreeCache.h"
 #include "TTreeCacheUnzip.h"
 
 #include "gtest/gtest.h"
@@ -15,18 +16,28 @@ namespace {
 class FailingReadBuffersFile : public TFile {
    int fCalls = 0;
    int fFailAt;
+   int fFailedCalls = 0;
+   bool fFailNext = false;
 
 public:
    FailingReadBuffersFile(const char *name, int failAt) : TFile(name), fFailAt(failAt) {}
 
    Bool_t ReadBuffers(char *buf, Long64_t *pos, Int_t *len, Int_t nbuf) override
    {
-      if (++fCalls == fFailAt)
+      bool failAt = ++fCalls == fFailAt;
+      bool failNext = fFailNext && buf && nbuf > 0;
+      if (failNext)
+         fFailNext = false;
+      if (failAt || failNext) {
+         ++fFailedCalls;
          return kTRUE;
+      }
       return TFile::ReadBuffers(buf, pos, len, nbuf);
    }
 
+   void FailNextReadBuffers() { fFailNext = true; }
    int GetCalls() const { return fCalls; }
+   int GetFailedCalls() const { return fFailedCalls; }
 };
 
 class TTreeCacheReadError : public ::testing::Test {
@@ -138,5 +149,42 @@ TEST_F(TTreeCacheReadError, FailedReadBuffersUnzipLearnPrefill)
    t->GetReadCache(&f)->SetLearnPrefill(TTreeCache::kAllBranches);
 
    EXPECT_EQ(ReadAll(*t), 0);
+   EXPECT_GT(f.GetCalls(), 1);
+}
+
+// A failed bulk read in the secondary miss cache must fall back to reading
+// the requested basket and must not leave other branches using stale entries.
+TEST_F(TTreeCacheReadError, FailedReadBuffersMissCache)
+{
+   FailingReadBuffersFile f(kFileName, /*failAt=*/-1);
+   auto t = f.Get<TTree>("t");
+   ASSERT_NE(t, nullptr);
+   t->SetCacheSize(kCacheSize);
+
+   auto *cache = dynamic_cast<TTreeCache *>(f.GetCacheRead(t));
+   ASSERT_NE(cache, nullptr);
+   cache->StopLearningPhase();
+   cache->SetOptimizeMisses(true);
+
+   int a = -1;
+   std::vector<int> *v = nullptr;
+   ASSERT_EQ(t->SetBranchAddress("a", &a), 0);
+   ASSERT_EQ(t->SetBranchAddress("v", &v), 0);
+
+   // Fail the first data-bearing bulk read, which should be the miss-cache fill.
+   f.FailNextReadBuffers();
+
+   // Check both the requested branch and the other branch whose basket was
+   // included in the same miss-cache fill.
+   for (int i = 0; i < 16; ++i) {
+      ASSERT_GT(t->GetEntry(i), 0) << "entry " << i;
+      EXPECT_EQ(a, i);
+      ASSERT_NE(v, nullptr);
+      EXPECT_EQ(v->size(), static_cast<std::size_t>(i % 7));
+      for (int x : *v)
+         EXPECT_EQ(x, i);
+   }
+
+   EXPECT_EQ(f.GetFailedCalls(), 1);
    EXPECT_GT(f.GetCalls(), 1);
 }
