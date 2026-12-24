@@ -1080,6 +1080,16 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
    return true;
 }
 
+std::vector<bool> RooEvaluatorWrapper::getRangeSelection() const
+{
+   if (!_data || _rangeName.empty())
+      return {};
+   const bool isChi2 = _topNode->getAttribute("Chi2EvaluationActive");
+   const bool skipZeroWeights = !isChi2 && (!_pdf || !_pdf->getAttribute("BinnedLikelihoodActive"));
+   RooAbsReal const *model = _pdf ? _pdf : &*_topNode;
+   return RooFit::BatchModeDataHelpers::getRangeSelection(*_data, _rangeName, model, skipZeroWeights);
+}
+
 void RooEvaluatorWrapper::createFuncWrapper()
 {
    // Get the parameters.

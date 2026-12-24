@@ -101,7 +101,9 @@ void checkNestedSimultaneous(RooAbsArg const &top, RooArgSet const &observables)
 ///            matrix caltulated here will be applied to it via
 ///            RooMinimizer::applyCovarianceMatrix().
 /// \param[in] data The dataset that was used for the fit.
-int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, RooAbsData const &data)
+/// \param[in] selectedRows The rows used in the ranged likelihood, in dataset order. Empty means all rows.
+int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, RooAbsData const &data,
+                                      std::vector<bool> const &selectedRows)
 {
    RooFormulaVar logpdf("logpdf", "log(pdf)", "log(@0)", pdf);
    RooArgSet obs;
@@ -179,6 +181,8 @@ int calcAsymptoticCorrectedCovariance(RooAbsReal &pdf, RooMinimizer &minimizer, 
 
    // Loop over data
    for (int j = 0; j < data.numEntries(); j++) {
+      if (!selectedRows.empty() && !selectedRows[j])
+         continue;
       // Sets obs to current data point, this is where the pdf will be evaluated
       obs.assign(*data.get(j));
       // Determine first derivatives
@@ -804,6 +808,13 @@ minimize(RooAbsReal &model, RooAbsReal &nll, RooAbsData const &data, RooCmdConfi
 #endif
    }
 
+   std::vector<bool> selectedRows;
+   if (!isChi2 && cfg.doAsymptotic == 1) {
+      // Resolve the fit range before minimization changes any parameters it depends on.
+      if (auto const *evaluator = dynamic_cast<RooFit::Experimental::RooEvaluatorWrapper const *>(&nll))
+         selectedRows = evaluator->getRangeSelection();
+   }
+
    // Instantiate RooMinimizer
    RooMinimizer::Config minimizerConfig;
    minimizerConfig.enableParallelGradient = cfg.enableParallelGradient;
@@ -837,7 +848,7 @@ minimize(RooAbsReal &model, RooAbsReal &nll, RooAbsData const &data, RooCmdConfi
 
    if (!isChi2 && m.getNPar() > 0) {
       if (cfg.doAsymptotic == 1)
-         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data); // Asymptotically correct
+         corrCovQual = calcAsymptoticCorrectedCovariance(model, m, data, selectedRows);
       if (cfg.doSumW2 == 1)
          corrCovQual = calcSumW2CorrectedCovariance(model, m, nll);
    }

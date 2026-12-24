@@ -50,6 +50,8 @@ public:
 
    bool setData(RooAbsData &data, bool cloneData) override;
 
+   std::vector<bool> getRangeSelection() const;
+
    double getValV(const RooArgSet *) const override { return evaluate(); }
 
    void applyWeightSquared(bool flag) override { _topNode->applyWeightSquared(flag); }

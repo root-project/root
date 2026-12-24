@@ -75,6 +75,104 @@ TEST_P(FitTest, AsymptoticallyCorrectErrors)
 
 // AsymptoticError() must not add the extended term for a non-extended
 // RooAddPdf, even if its expectedEvents() returns the sum of the coefficients.
+// The covariance correction must use the same events as the likelihood.
+TEST_P(FitTest, AsymptoticErrorsRespectFitRange)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -1., 1.};
+   RooGaussian pdf{"pdf", "pdf", x, mean, RooConst(1.)};
+   x.setRange("central", -3., 3.);
+   x.setRange("left", -3., -0.5);
+   x.setRange("right", 0.5, 3.);
+
+   // Use a separate observable so the named ranges exist only on the model.
+   RooRealVar column{"x", "x", -10., 10.};
+   RooRealVar w{"w", "w", 1., 0., 10.};
+   RooDataSet data{"data", "data", {column, w}, WeightVar(w)};
+   for (int i = 0; i < 50; ++i) {
+      column.setVal(-1.);
+      data.add(column, 2.);
+      column.setVal(1.);
+      data.add(column, 2.);
+   }
+   RooDataSet withOutlier{data, "withOutlier"};
+   column.setVal(6.);
+   withOutlier.add(column, 5.);
+
+   auto fit = [&](RooAbsData &input, RooCmdArg const &range) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(input, range, AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   for (auto const &range : {Range("central"), Range(-3., 3.), Range("left,right")}) {
+      std::unique_ptr<RooFitResult> reference = fit(data, range);
+      std::unique_ptr<RooFitResult> result = fit(withOutlier, range);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-10);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-10);
+   }
+}
+
+TEST_P(FitTest, AsymptoticErrorsRespectSimultaneousFitRange)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar y{"y", "y", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -1., 1.};
+   RooGaussian pdfA{"pdfA", "pdfA", x, mean, RooConst(1.)};
+   RooGaussian pdfB{"pdfB", "pdfB", y, mean, RooConst(1.)};
+   RooCategory channel{"channel", "channel", {{"A", 0}, {"B", 1}}};
+   RooSimultaneous pdf{"pdf", "pdf", {{"A", &pdfA}, {"B", &pdfB}}, channel};
+
+   x.setRange("central_A", -3., 3.);
+   y.setRange("central_B", -2., 2.);
+   x.setRange("onlyA", -3., 3.);
+   channel.setRange("onlyA", "A");
+   channel.setRange("central", "A,B");
+   RooRealVar w{"w", "w", 1., 0., 10.};
+   RooDataSet data{"data", "data", {x, y, channel, w}, WeightVar(w)};
+   for (int i = 0; i < 50; ++i) {
+      const double value = i % 2 ? 1. : -1.;
+      channel.setLabel("A");
+      x.setVal(value);
+      y.setVal(6.);
+      data.add({x, y, channel}, 2.);
+      channel.setLabel("B");
+      x.setVal(6.);
+      y.setVal(value);
+      data.add({x, y, channel}, 2.);
+   }
+   RooDataSet withOutlier{data, "withOutlier"};
+   channel.setLabel("B");
+   y.setVal(6.);
+   withOutlier.add({x, y, channel}, 5.);
+
+   auto fit = [&](RooAbsData &input, RooCmdArg const &range, bool splitRange) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(input, range, SplitRange(splitRange), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   for (bool splitRange : {false, true}) {
+      auto range = Range(splitRange ? "central" : "onlyA");
+      std::unique_ptr<RooFitResult> reference = fit(data, range, splitRange);
+      std::unique_ptr<RooFitResult> result = fit(withOutlier, range, splitRange);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-10);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-10);
+   }
+}
+
 TEST_P(FitTest, AsymptoticErrorsNonExtendedAddPdf)
 {
    using namespace RooFit;

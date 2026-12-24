@@ -33,6 +33,10 @@ std::map<RooFit::Detail::DataKey, std::span<const double>>
 getDataSpans(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights,
              bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers);
 
+// Return a mask in the original dataset's row order. An empty mask means there was no fit range.
+std::vector<bool>
+getRangeSelection(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights);
+
 std::map<RooFit::Detail::DataKey, std::size_t>
 determineOutputSizes(RooAbsArg const &topNode, std::function<int(RooFit::Detail::DataKey)> const &inputSizeFunc);
 

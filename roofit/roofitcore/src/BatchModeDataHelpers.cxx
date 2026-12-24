@@ -15,6 +15,7 @@
 #include "RooFit/BatchModeDataHelpers.h"
 
 #include <RooAbsData.h>
+#include <RooCategory.h>
 #include <RooDataHist.h>
 #include <RooRealVar.h>
 #include <RooSimultaneous.h>
@@ -41,7 +42,7 @@ using ChannelData = std::vector<std::pair<std::string, RooAbsData const *>>;
 std::map<RooFit::Detail::DataKey, std::span<const double>>
 getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet const &modelVars,
                    std::string const &prefix, ChannelData const &datasets, std::stack<std::vector<double>> &buffers,
-                   bool skipZeroWeights)
+                   bool skipZeroWeights, std::vector<bool> *selectedRows)
 {
    std::map<RooFit::Detail::DataKey, std::span<const double>> dataSpans; // output variable
 
@@ -190,6 +191,16 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
          }
       }
 
+      if (selectedRows) {
+         selectedRows->assign(hasZeroWeight.size(), false);
+         std::size_t filteredIndex = 0;
+         for (std::size_t i = 0; i < hasZeroWeight.size(); ++i) {
+            if (!hasZeroWeight[i])
+               (*selectedRows)[i] = isInRange[filteredIndex++];
+         }
+         return {};
+      }
+
       // reset the number of events
       nEvents = std::accumulate(isInRange.begin(), isInRange.end(), 0);
 
@@ -214,6 +225,11 @@ getSingleDataSpans(RooAbsData const &data, std::string_view rangeName, RooArgSet
 }
 
 } // namespace
+
+static std::map<RooFit::Detail::DataKey, std::span<const double>>
+getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights,
+                 bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers,
+                 std::vector<bool> *selectedRows);
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Extract all content from a RooFit datasets as a map of spans.
@@ -242,6 +258,14 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
                                            RooAbsReal const *model, bool skipZeroWeights,
                                            bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers)
 {
+   return getDataSpansImpl(data, rangeName, model, skipZeroWeights, takeGlobalObservablesFromData, buffers, nullptr);
+}
+
+static std::map<RooFit::Detail::DataKey, std::span<const double>>
+getDataSpansImpl(RooAbsData const &data, std::string const &rangeName, RooAbsReal const *model, bool skipZeroWeights,
+                 bool takeGlobalObservablesFromData, std::stack<std::vector<double>> &buffers,
+                 std::vector<bool> *selectedRows)
+{
    RooArgSet modelVars;
    if (model && !rangeName.empty())
       model->leafNodeServerList(&modelVars);
@@ -262,8 +286,11 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
    // The split datasets need to be kept alive because the datamap points to their content
    std::vector<std::unique_ptr<RooAbsData>> splitDataSets;
 
+   RooHelpers::SplitDataRows splitRows;
    if (simPdf) {
-      splitDataSets = data.split(*simPdf, true);
+      if (selectedRows)
+         selectedRows->assign(data.numEntries(), false);
+      splitDataSets = RooHelpers::splitData(data, *simPdf, true, selectedRows ? &splitRows : nullptr);
       for (auto const &d : splitDataSets) {
          RooAbsPdf *simComponent = simPdf->getPdf(d->GetName());
          // If there is no PDF for that component, we also don't need to fill the data
@@ -283,9 +310,24 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
 
    for (std::size_t iData = 0; iData < datasets.size(); ++iData) {
       auto const &toAdd = datasets[iData];
+      std::vector<bool> selectedSubsetRows;
+      std::stack<std::vector<double>> selectionBuffers;
       auto spans = getSingleDataSpans(
          *toAdd.second, RooHelpers::getRangeNameForSimComponent(rangeName, splitRange, toAdd.second->GetName()),
-         modelVars, toAdd.first, datasets, buffers, skipZeroWeights && !isBinnedL[iData]);
+         modelVars, toAdd.first, datasets, selectedRows ? selectionBuffers : buffers,
+         skipZeroWeights && !isBinnedL[iData], selectedRows && simPdf ? &selectedSubsetRows : selectedRows);
+      if (selectedRows && simPdf) {
+         // The likelihood has no term for channels excluded by a category range.
+         const auto *category = dynamic_cast<RooCategory const *>(&simPdf->indexCat());
+         const char *label = toAdd.second->GetName();
+         if (!category || category->isStateInRange(rangeName.c_str(), category->lookupIndex(label))) {
+            auto rows = splitRows.find(toAdd.second);
+            if (rows != splitRows.end()) {
+               for (auto const &row : rows->second)
+                  (*selectedRows)[row.originalIndex] = selectedSubsetRows[row.subsetIndex];
+            }
+         }
+      }
       for (auto const &item : spans) {
          dataSpans.insert(item);
       }
@@ -302,6 +344,17 @@ RooFit::BatchModeDataHelpers::getDataSpans(RooAbsData const &data, std::string c
    }
 
    return dataSpans;
+}
+
+std::vector<bool> RooFit::BatchModeDataHelpers::getRangeSelection(RooAbsData const &data, std::string const &rangeName,
+                                                                  RooAbsReal const *model, bool skipZeroWeights)
+{
+   std::vector<bool> selectedRows;
+   if (!rangeName.empty()) {
+      std::stack<std::vector<double>> buffers;
+      getDataSpansImpl(data, rangeName, model, skipZeroWeights, false, buffers, &selectedRows);
+   }
+   return selectedRows;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
