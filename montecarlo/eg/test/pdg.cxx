@@ -91,3 +91,13 @@ TEST(TDatabasePDG, AntiParticleStability)
    // W- is unstable
    EXPECT_FALSE(db->GetParticle(-24)->Stable());
 }
+
+// A stable particle with a negative code and no positive-code counterpart
+TEST(TDatabasePDG, AddStableNegativeCodeWithoutCounterpart)
+{
+   auto db = TDatabasePDG::Instance();
+   ASSERT_EQ(db->GetParticle(9999), nullptr);
+   auto p = db->AddParticle("Unknown", "Unknown", 0, true, 0, 0, "Unknown", -9999);
+   ASSERT_NE(p, nullptr);
+   EXPECT_TRUE(p->Stable());
+}
