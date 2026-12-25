@@ -244,6 +244,10 @@ ROOTTEST_ADD_TEST(CMSobj
                   MACRO execCMSobj.cxx+
                   OUTREF execCMSobj.ref)
 
+ROOTTEST_ADD_TEST(BaseOffset
+                  MACRO execBaseOffset.cxx+
+                  OUTREF execBaseOffset.ref)
+
 ROOTTEST_COMPILE_MACRO(jet.C
                        FIXTURES_SETUP root-tree-addresses-jet-fixture)
 
