@@ -50,8 +50,11 @@ double RooAbsIntegrator::calculate(const double *yvec)
   integrand()->resetNumCall() ;
 
   integrand()->saveXVec() ;
+  struct RestoreXVecGuard {
+    const RooAbsFunc *f;
+    ~RestoreXVecGuard() { f->restoreXVec(); }
+  } restoreGuard{integrand()};
   double ret = integral(yvec) ;
-  integrand()->restoreXVec() ;
 
   oocxcoutD(static_cast<TObject*>(nullptr), NumericIntegration) << "RooAbsIntegrator::calculate(" << _function->getName() << ") number of function calls = " << integrand()->numCall()<<", result  = "<<ret << std::endl ;
   return ret ;
