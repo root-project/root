@@ -106,17 +106,14 @@ TDataType *TListOfTypes::FindType(const char *name) const
       if (gInterpreter->TypedefInfo_IsValid(info)) {
          result = new TDataType(info);
          // Double check we did not get a different spelling of an
-         // already existing typedef.
-         if (strcmp(name,result->GetName()) != 0) {
-            TDataType *alt = static_cast<TDataType*>(THashTable::FindObject(result->GetName()));
-            if (!alt)
-               const_cast<TListOfTypes*>(this)->Add(result);
-            else {
-               delete result;
-               result = alt;
-            }
-         } else {
-            const_cast<TListOfTypes*>(this)->Add(result);
+         // already existing typedef, or a racing thread managed to
+         // add it in the meantime.
+         TDataType *alt = static_cast<TDataType *>(THashTable::FindObject(result->GetName()));
+         if (!alt)
+            const_cast<TListOfTypes *>(this)->Add(result);
+         else {
+            delete result;
+            result = alt;
          }
       } else {
          gInterpreter->TypedefInfo_Delete(info);
