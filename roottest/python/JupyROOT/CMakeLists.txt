@@ -27,6 +27,11 @@ foreach(pyfile ${pyfiles})
   endif()
 endforeach()
 
+ROOTTEST_ADD_TEST(static_paths_config
+                  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/static_paths_config.py
+                          ${CMAKE_BINARY_DIR}/etc/notebook/jupyter_notebook_config.py
+                  PYTHON_DEPS traitlets)
+
 # Test all notebooks available
 foreach(NOTEBOOK ${NOTEBOOKS})
   get_filename_component(NOTEBOOKBASE ${NOTEBOOK} NAME_WE)
