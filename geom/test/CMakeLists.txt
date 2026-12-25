@@ -28,6 +28,10 @@ ROOT_ADD_GTEST(count_levels
   test_count_levels.cxx
   LIBRARIES Geom)
 
+ROOT_ADD_GTEST(shape_inside
+  test_shape_inside.cxx
+  LIBRARIES Geom)
+
 ROOT_ADD_GTEST(shape_safety
   test_shape_safety.cxx
   LIBRARIES Geom)
