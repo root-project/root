@@ -1,7 +1,10 @@
 // Tests for RooRealIntegral
 // Authors: Jonas Rembser, CERN 10/2022
 
+#include <RooAddPdf.h>
+#include <RooCategory.h>
 #include <RooConstVar.h>
+#include <RooCurve.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooFit/Detail/NormalizationHelpers.h>
@@ -12,10 +15,12 @@
 #include <RooHistPdf.h>
 #include <RooPlot.h>
 #include <RooPolyVar.h>
+#include <RooProdPdf.h>
 #include <RooProduct.h>
 #include <RooProjectedPdf.h>
 #include <RooRealIntegral.h>
 #include <RooRealVar.h>
+#include <RooSimultaneous.h>
 #include <RooWorkspace.h>
 
 #include <ROOT/StringUtils.hxx>
@@ -24,6 +29,7 @@
 
 #include "gtest_wrapper.h"
 
+#include <cmath>
 #include <memory>
 
 namespace {
@@ -251,11 +257,10 @@ TEST(RooRealIntegral, UseCloneAsIntegrationVariable2)
 /// numerically integrating a RooProdPdf where the RooAddPdf is one of the
 /// factors. Covers GitHub #11476 and JIRA issue ROOT-9436.
 ///
-/// Disabled for now because the fix to the bug that is covered by this unit
-/// test caused a severe performance problem and was reverted. The performance
-/// regression is covered by another unit test in this file, called
-/// "ProjectConditional".
-TEST(RooRealIntegral, DISABLED_Issue11476)
+/// An earlier fix was reverted because it introduced redundant numerical
+/// integrations. ProjectConditional below checks the integration count for
+/// ordinary factors (#11814), not the mixture normalization tested here.
+TEST(RooRealIntegral, Issue11476)
 {
    // Silence the info about numeric integration because we don't care about it
    RooHelpers::LocalChangeMsgLevel chmsglvl{RooFit::WARNING, 0u, RooFit::NumericIntegration, true};
@@ -276,19 +281,313 @@ TEST(RooRealIntegral, DISABLED_Issue11476)
    std::unique_ptr<RooDataSet> data{pdf.generate(x, 10000)};
 
    // Check that there were no warnings (covers GitHub issue #11476)
-   const std::string messages = hijack.str();
-   std::cout << messages;
-   EXPECT_TRUE(messages.empty()) << "Unexpected warnings were issued! Stream contents: " << hijack.str();
+   EXPECT_TRUE(hijack.str().empty()) << hijack.str().substr(0, 500);
 
    // Verify that plot is correctly normalized
    std::unique_ptr<RooPlot> frame{x.frame()};
    data->plotOn(frame.get());
    pdf.plotOn(frame.get());
 
-   // If the normalization of the PDF in the plot is correct, the chi-square
-   // will be low. Covers JIRA issue ROOT-9436.
-   EXPECT_LE(frame->chiSquare(), 1.0)
-      << "The chi-square of the plot is too high, the normalization of the PDF is probably wrong!";
+   // Independent quadrature on [0,10]: normalize gs and ex separately before
+   // multiplying their equal mixture by gs_1 and normalizing the product.
+   RooArgSet obs{x};
+   ASSERT_NE(frame->getCurve(), nullptr);
+   const double scale = data->sumEntries() * frame->getFitRangeBinW();
+   for (auto [point, density] :
+        {std::pair{1., 0.09811597324}, {3., 0.24706787476}, {5., 0.13088285918}, {8., 0.00855634068}}) {
+      x.setVal(point);
+      EXPECT_NEAR(pdf.getVal(obs), density, 1.e-7);
+      EXPECT_NEAR(frame->getCurve()->Eval(point) / scale, density, 1.e-6);
+   }
+
+   // Fractions refer to the full observable range even for a ranged fit.
+   RooDataSet points{"points", "", obs};
+   for (int i = 0; i < 200; ++i) {
+      x.setVal((i + 0.5) / 20.);
+      points.add(obs);
+   }
+   x.setRange("r", 2., 7.);
+   for (bool restricted : {false, true}) {
+      auto range = restricted ? RooFit::Range("r") : RooCmdArg::none();
+      std::unique_ptr<RooAbsReal> nll{pdf.createNLL(points, RooFit::EvalBackend::Cpu(), range)};
+      const double cpu = nll->getVal();
+      // Independent quadrature of the same full-range mixture as above,
+      // normalizing only the final product over the selected interval.
+      EXPECT_NEAR(cpu, restricted ? 180.27124508 : 627.95446362, 1.e-4);
+      pdf.setNormRange(restricted ? "r" : nullptr);
+      double expected = 0.;
+      for (int i = 0; i < points.numEntries(); ++i) {
+         x.setVal(points.get(i)->getRealValue("x"));
+         if (!restricted || x.inRange("r"))
+            expected -= std::log(pdf.getVal(obs));
+      }
+      EXPECT_NEAR(cpu, expected, 1.e-6 * std::abs(expected)) << "restricted = " << restricted;
+   }
+   EXPECT_EQ(hijack.str().find("without a defined normalization set"), std::string::npos);
+}
+
+namespace {
+// Compiling even a single simultaneous channel prefixes its observables.
+struct SingleChannel {
+   RooCategory channel{"channel", "channel", {{"a", 0}}};
+   RooSimultaneous sim;
+   RooDataSet data;
+   std::unique_ptr<RooAbsReal> nll;
+
+   SingleChannel(RooAbsPdf &model, RooDataSet &points, RooCmdArg const &range = RooCmdArg::none())
+      : sim{"sim", "sim", {{"a", &model}}, channel},
+        data{"data", "", *points.get(), RooFit::Index(channel), RooFit::Import("a", points)},
+        nll{sim.createNLL(data, RooFit::EvalBackend::Cpu(), range)}
+   {
+   }
+};
+} // namespace
+
+TEST(RooRealIntegral, RangedDecayMixture)
+{
+   RooWorkspace w;
+   w.factory("Decay::p(x[-5, 10], 2.0, GaussModel::gm(x, 0.0, 0.5), SingleSided)");
+   w.factory("Gaussian::q(x, -0.5, 1.5)");
+   w.factory("SUM::model(f[0.3, 0., 1.] * p, q)");
+   auto &model = *w.pdf("model");
+   auto &x = *w.var("x");
+   x.setRange("fit", -1., 4.);
+   RooArgSet obs{x};
+   RooDataSet points{"points", "", obs};
+   for (double value : {-0.8, 0.1, 0.5, 1.3, 3.5}) {
+      x.setVal(value);
+      points.add(obs);
+   }
+
+   auto range = RooFit::Range("fit");
+   auto &p = *w.pdf("p");
+   auto &q = *w.pdf("q");
+   std::unique_ptr<RooAbsReal> pFit{p.createIntegral(obs, RooFit::NormSet(obs), range)};
+   std::unique_ptr<RooAbsReal> qFit{q.createIntegral(obs, RooFit::NormSet(obs), range)};
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(points, RooFit::EvalBackend::Cpu(), range)};
+   SingleChannel channel{model, points, range};
+   for (double f : {0.3, 0.7, 0.1}) {
+      w.var("f")->setVal(f);
+      // The fraction refers to the full range. Restrict the sum, not its individual components.
+      const double acceptance = f * pFit->getVal() + (1. - f) * qFit->getVal();
+      double expected = 0.;
+      for (int i = 0; i < points.numEntries(); ++i) {
+         obs.assignValueOnly(*points.get(i));
+         expected -= std::log((f * p.getVal(obs) + (1. - f) * q.getVal(obs)) / acceptance);
+      }
+      EXPECT_NEAR(nll->getVal(), expected, 1.e-6);
+      EXPECT_NEAR(channel.nll->getVal(), expected, 1.e-6);
+   }
+}
+
+TEST(RooRealIntegral, MixtureProjectionAnalyticObservable)
+{
+   RooHelpers::LocalChangeMsgLevel quiet{RooFit::ERROR};
+   RooWorkspace w;
+   w.factory("Gaussian::weight(x[0, 10], 4.0, 2.0)");
+   w.factory("Gaussian::p(z[-5, 5], PolyVar::m1(x, {-2.0, 0.5}), 1.0)");
+   w.factory("Gaussian::q(z, PolyVar::m2(x, {1.0, -0.2}), width[2.5, 1., 4.])");
+   w.factory("SUM::mix(0.3 * p, q)");
+   w.factory("SUM::fixed(0.3 * p, q)");
+   w.factory("PROD::model(weight, mix)");
+   w.factory("PROD::reference(weight, fixed)");
+   auto &x = *w.var("x");
+   auto &z = *w.var("z");
+   RooArgSet obs{x, z};
+   static_cast<RooAddPdf &>(*w.pdf("fixed")).fixCoefNormalization(obs);
+   auto &model = *w.pdf("model");
+   auto &reference = *w.pdf("reference");
+   std::unique_ptr<RooAbsReal> proj{model.createIntegral(z, obs)};
+   std::unique_ptr<RooAbsReal> projRef{reference.createIntegral(z, obs)};
+   RooDataSet points{"points", "", obs};
+   for (double xVal : {1., 5., 8.}) {
+      x.setVal(xVal);
+      for (double zVal : {-3., 0.5}) {
+         z.setVal(zVal);
+         points.add(obs);
+      }
+   }
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(points, RooFit::EvalBackend::Cpu())};
+   std::unique_ptr<RooAbsReal> fixedNll{reference.createNLL(points, RooFit::EvalBackend::Cpu())};
+   SingleChannel channel{model, points};
+   SingleChannel fixedChannel{reference, points};
+   for (double width : {2.5, 1.5}) {
+      w.var("width")->setVal(width);
+      double expected = 0.;
+      for (int i = 0; i < points.numEntries(); ++i) {
+         obs.assignValueOnly(*points.get(i));
+         const double ref = reference.getVal(obs);
+         EXPECT_NEAR(model.getVal(obs), ref, 1.e-6 * ref) << "x = " << x.getVal() << ", z = " << z.getVal();
+         EXPECT_NEAR(proj->getVal(), projRef->getVal(), 1.e-6 * projRef->getVal());
+         expected -= std::log(ref);
+      }
+      EXPECT_NEAR(nll->getVal(), expected, 1.e-6 * expected);
+      EXPECT_NEAR(fixedNll->getVal(), expected, 1.e-6 * expected);
+      EXPECT_NEAR(channel.nll->getVal(), expected, 1.e-6 * expected);
+      EXPECT_NEAR(fixedChannel.nll->getVal(), expected, 1.e-6 * expected);
+   }
+   EXPECT_TRUE(static_cast<RooAddPdf &>(*w.pdf("mix")).getCoefNormalization().empty());
+}
+
+TEST(RooRealIntegral, MultiRangeMixtureProjection)
+{
+   RooRealVar x{"x", "", 0., 2.}, z{"z", "", 0., 2.};
+   RooGenericPdf p{"p", "1+x*z", {x, z}}, q{"q", "1+x+z", {x, z}}, weight{"weight", "1+x", x};
+   RooConstVar half{"half", "", 0.5};
+   RooAddPdf mix{"mix", "", p, q, half};
+   RooArgSet obs{x, z};
+   x.setRange("A", 0., 2.);
+   z.setRange("A", 0., 1.);
+   x.setRange("B", 0., 1.);
+   z.setRange("B", 1., 2.);
+   x.setVal(0.5);
+   z.setVal(0.25);
+
+   // p and q integrate to 8 and 12 on the full square. Up to a common factor
+   // the product is (1+x)(5+2x+2z+3xz). It is linear in z, so its integral
+   // over each unit-height rectangle equals the x integral at the midpoint.
+   auto integral = [](double t, double u) {
+      return (5 + 2 * u) * t + (7 + 5 * u) * t * t / 2 + (2 + 3 * u) * t * t * t / 3;
+   };
+   const double norm = integral(2., 0.5) + integral(1., 1.5);
+   for (auto range : {"A,B", "B,A"}) {
+      RooProdPdf pdf{"pdf", "", weight, mix};
+      pdf.setNormRange(range);
+      EXPECT_NEAR(pdf.getVal(obs), 1.5 * 6.875 / norm, 1.e-6);
+      std::unique_ptr<RooAbsReal> proj{pdf.createIntegral(z, obs, "A")};
+      EXPECT_NEAR(proj->getVal(), 1.5 * 7.75 / norm, 1.e-6);
+   }
+   EXPECT_TRUE(mix.getCoefNormalization().empty());
+}
+
+TEST(RooRealIntegral, MultiRangeSingleMixtureFactor)
+{
+   RooRealVar x{"x", "", 0., 2.}, z{"z", "", 0., 2.};
+   RooGenericPdf p{"p", "1+0*x", x}, q{"q", "1+x", x}, weight{"weight", "1+0*z", z};
+   RooConstVar half{"half", "", 0.5};
+   RooAddPdf mix{"mix", "", p, q, half};
+   RooProdPdf pdf{"pdf", "", weight, mix};
+   RooArgSet obs{x, z};
+   x.setRange("A", 0., 1.);
+   z.setRange("A", 0., 1.);
+   x.setRange("B", 1., 2.);
+   z.setRange("B", 1., 1.5);
+   x.setVal(0.5);
+   z.setVal(0.25);
+   // Each factor is alone in its term. The x mixture is (3+x)/8,
+   // with masses 7/16 and 9/16, weighted by heights 1 and 1/2.
+   pdf.setNormRange("A,B");
+   EXPECT_NEAR(pdf.getVal(obs), 14. / 23., 1.e-7);
+   EXPECT_TRUE(mix.getCoefNormalization().empty());
+}
+
+TEST(RooRealIntegral, MixtureCoefficientRange)
+{
+   RooRealVar x{"x", "", 0., 2.};
+   RooGenericPdf p{"p", "1+0*x", x}, q{"q", "1+x", x}, weight{"weight", "1+x", x};
+   RooConstVar half{"half", "", 0.5};
+   RooAddPdf mix{"mix", "", p, q, half};
+   x.setRange("reference", 0., 1.);
+   mix.fixCoefRange("reference");
+   RooProdPdf pdf{"pdf", "", weight, mix};
+   RooArgSet obs{x};
+   RooDataSet data{"data", "", obs};
+   double expected = 0.;
+   // The component masses in the reference range are 1 and 3/2.
+   // The product is proportional to (1+x)(5+2x), with integral 88/3.
+   for (double value : {0.25, 0.75, 1.5}) {
+      x.setVal(value);
+      data.add(obs);
+      double density = 3. * (1. + value) * (5. + 2. * value) / 88.;
+      EXPECT_NEAR(pdf.getVal(obs), density, 1.e-6);
+      expected -= std::log(density);
+   }
+   std::unique_ptr<RooAbsReal> nll{pdf.createNLL(data, RooFit::EvalBackend::Cpu())};
+   EXPECT_NEAR(nll->getVal(), expected, 1.e-6);
+}
+
+// Components whose analytical integration code depends on the normalization
+// set: products (RooProdPdf) and convolutions (RooAbsAnaConvPdf).
+TEST(RooRealIntegral, MixtureProjectionCompositeComponents)
+{
+   RooHelpers::LocalChangeMsgLevel quiet{RooFit::ERROR};
+   for (bool convolution : {false, true}) {
+      RooWorkspace w;
+      w.factory("Gaussian::weight(x[0, 10], 4.0, 2.0)");
+      if (convolution) {
+         w.factory("Decay::p(z[-5, 5], PolyVar::tau(x, {1.0, 0.1}), GaussModel::gm(z, 0.0, 1.0), SingleSided)");
+         w.factory("Gaussian::q(z, PolyVar::m(x, {1.0, -0.2}), 2.5)");
+      } else {
+         w.factory("PROD::p(Gaussian::px(x, 3.0, 1.5), Gaussian::pz(z[-5, 5], -1.0, 1.0))");
+         w.factory("PROD::q(Exponential::qx(x, -0.1), Gaussian::qz(z, 1.0, 2.5))");
+      }
+      w.factory("SUM::mix(0.3 * p, q)");
+      w.factory("PROD::model(weight, mix)");
+      auto &x = *w.var("x");
+      auto &z = *w.var("z");
+      auto &model = *w.pdf("model");
+      RooArgSet obs{x, z};
+
+      // Midpoint rule on a 200 x 200 grid. 25 of the points also make up a
+      // dataset to compare with the likelihood of the cpu backend.
+      const int n = 200;
+      double integral = 0.;
+      double expected = 0.;
+      RooDataSet points{"points", "", obs};
+      for (int i = 0; i < n; ++i) {
+         x.setVal(10. * (i + 0.5) / n);
+         for (int j = 0; j < n; ++j) {
+            z.setVal(-5. + 10. * (j + 0.5) / n);
+            const double val = model.getVal(obs);
+            integral += val * 100. / (n * n);
+            if (i % 40 == 20 && j % 40 == 20) {
+               points.add(obs);
+               expected -= std::log(val);
+            }
+         }
+      }
+      EXPECT_NEAR(integral, 1., 1.e-3) << "convolution = " << convolution;
+
+      std::unique_ptr<RooAbsReal> nll{model.createNLL(points, RooFit::EvalBackend::Cpu())};
+      EXPECT_NEAR(nll->getVal(), expected, 1.e-6 * std::abs(expected)) << "convolution = " << convolution;
+      SingleChannel channel{model, points};
+      EXPECT_NEAR(channel.nll->getVal(), expected, 1.e-6 * std::abs(expected)) << "convolution = " << convolution;
+   }
+}
+
+TEST(RooRealIntegral, MixtureProjection)
+{
+   RooHelpers::LocalChangeMsgLevel quiet{RooFit::ERROR};
+   RooRealVar x{"x", "", 0., 2.};
+   RooRealVar z{"z", "", 0., 2.};
+   RooGenericPdf p{"p", "1+x*z", {x, z}};
+   RooGenericPdf q{"q", "1+x+z", {x, z}};
+   RooGenericPdf weight{"weight", "1+x", x};
+   RooConstVar half{"half", "", 0.5};
+   RooAddPdf mix{"mix", "", p, q, half};
+   RooAddPdf nested{"nested", "", mix, q, half};
+   RooAddPdf fixed{"fixed", "", p, q, half};
+   fixed.fixCoefNormalization({x, z});
+   RooArgSet obs{x};
+
+   for (double t : {0.25, 1.5}) {
+      z.setVal(t);
+      // The product is (1+x)(a+b*x). Its integral over x in [0,2]
+      // is 4*a + 14*b/3. Only the fixed mixture normalizes p and q over z too.
+      auto check = [&](RooAddPdf &sum, double f, double pNorm, double qNorm) {
+         RooProdPdf product{"product", "", weight, sum};
+         double a = f / pNorm + (1. - f) * (1. + t) / qNorm;
+         double b = f * t / pNorm + (1. - f) / qNorm;
+         for (double v : {0.25, 1.75}) {
+            x.setVal(v);
+            EXPECT_NEAR(product.getVal(obs), (1. + v) * (a + b * v) / (4. * a + 14. * b / 3.), 1.e-6) << sum.GetName();
+         }
+      };
+      check(mix, 0.5, 2. + 2. * t, 4. + 2. * t);
+      check(nested, 0.25, 2. + 2. * t, 4. + 2. * t);
+      check(fixed, 0.5, 8., 12.);
+   }
+   EXPECT_TRUE(mix.getCoefNormalization().empty());
 }
 
 class LevelTest : public testing::TestWithParam<int> {
