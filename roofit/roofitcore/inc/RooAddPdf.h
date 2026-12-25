@@ -119,8 +119,7 @@ public:
   }
   double getValV(const RooArgSet* set=nullptr) const override ;
   void doEval(RooFit::EvalContext &) const override;
-  inline bool canComputeBatchWithCuda() const override { return true; }
-
+  inline bool canComputeBatchWithCuda() const override { return !getAttribute("__perEventProjection"); }
 
   mutable RooAICRegistry _codeReg; ///<! Registry of component analytical integration codes
 

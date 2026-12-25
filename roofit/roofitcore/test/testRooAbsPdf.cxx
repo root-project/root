@@ -10,6 +10,7 @@
 #include <RooDataSet.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
 #include <RooGaussian.h>
@@ -71,6 +72,610 @@ TEST_P(FitTest, AsymptoticallyCorrectErrors)
    // Set non-verbose because we expect the comparison to fail
    EXPECT_FALSE(result->isIdenticalNoCov(*result2, 1e-6, 1e-3, false))
       << "Asymptotically correct errors should be significantly larger.";
+}
+
+// The covariance correction must use the same events as the likelihood.
+TEST_P(FitTest, AsymptoticErrorsRespectFitRange)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -1., 1.};
+   RooGaussian pdf{"pdf", "pdf", x, mean, RooConst(1.)};
+   x.setRange("central", -3., 3.);
+   x.setRange("left", -3., -0.5);
+   x.setRange("right", 0.5, 3.);
+
+   // Use a separate observable so the named ranges exist only on the model.
+   RooRealVar column{"x", "x", -10., 10.};
+   RooRealVar w{"w", "w", 1., 0., 10.};
+   RooDataSet data{"data", "data", {column, w}, WeightVar(w)};
+   for (int i = 0; i < 50; ++i) {
+      column.setVal(-1.);
+      data.add(column, 2.);
+      column.setVal(1.);
+      data.add(column, 2.);
+   }
+   RooDataSet withOutlier{data, "withOutlier"};
+   column.setVal(6.);
+   withOutlier.add(column, 5.);
+
+   auto fit = [&](RooAbsData &input, RooCmdArg const &range) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(input, range, AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   for (auto const &range : {Range("central"), Range(-3., 3.), Range("left,right")}) {
+      std::unique_ptr<RooFitResult> reference = fit(data, range);
+      std::unique_ptr<RooFitResult> result = fit(withOutlier, range);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-10);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-10);
+   }
+}
+
+// An asymmetric range makes the derivative of the normalization depend on the fit limits.
+TEST_P(FitTest, AsymptoticErrorsUseFitNormalization)
+{
+   using namespace RooFit;
+
+   auto fit = [&](bool useRange) {
+      RooRealVar x{"x", "x", useRange ? -10. : 0., useRange ? 10. : 3.};
+      RooRealVar mean{"mean", "mean", 0., -2., 2.};
+      RooGaussian pdf{"pdf", "pdf", x, mean, RooConst(1.)};
+      RooDataSet data{"data", "data", x, WeightVar()};
+      for (int i = 0; i < 50; ++i) {
+         for (double value : {0.3, 1.3}) {
+            x.setVal(value);
+            data.add(x, 2.);
+         }
+      }
+      std::unique_ptr<RooFitResult> result{pdf.fitTo(data, useRange ? Range(0., 3.) : RooCmdArg::none(),
+                                                     AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+      EXPECT_FALSE(pdf.normRange());
+      return result;
+   };
+
+   auto reference = fit(false);
+   auto ranged = fit(true);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(ranged);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(ranged->status(), 0);
+   EXPECT_NEAR(reference->minNll(), ranged->minNll(), 1e-8);
+   EXPECT_NEAR(reference->covarianceMatrix()(0, 0), ranged->covarianceMatrix()(0, 0), 1e-7);
+}
+
+// Products and extended PDFs delegate the shape normalization to their components.
+TEST_P(FitTest, AsymptoticErrorsUseComponentFitRanges)
+{
+   using namespace RooFit;
+
+   auto fit = [&](bool useRange, bool extended) {
+      RooRealVar x{"x", "x", useRange ? -10. : 0., useRange ? 10. : 3.};
+      RooRealVar y{"y", "y", -5., 5.};
+      RooRealVar mean{"mean", "mean", 0., -2., 2.};
+      RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+      RooGaussian other{"other", "other", y, RooConst(0.), RooConst(1.)};
+      RooProdPdf product{"product", "product", RooArgSet{shape, other}};
+      RooExtendPdf ext{"ext", "ext", shape, RooConst(200.)};
+      RooAbsPdf &pdf = extended ? static_cast<RooAbsPdf &>(ext) : static_cast<RooAbsPdf &>(product);
+      x.setRange("signal", 0., 3.);
+      RooArgSet columns{x};
+      if (!extended)
+         columns.add(y);
+      RooDataSet data{"data", "data", columns, WeightVar()};
+      for (int i = 0; i < 50; ++i) {
+         for (double value : {0.3, 1.3}) {
+            x.setVal(value);
+            data.add(columns, 2.);
+         }
+      }
+      std::unique_ptr<RooFitResult> result{pdf.fitTo(data, useRange ? Range("signal") : RooCmdArg::none(),
+                                                     AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+      EXPECT_FALSE(shape.normRange());
+      EXPECT_FALSE(other.normRange());
+      return result;
+   };
+
+   for (bool extended : {false, true}) {
+      SCOPED_TRACE(extended);
+      auto reference = fit(false, extended);
+      auto ranged = fit(true, extended);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(ranged);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(ranged->status(), 0);
+      EXPECT_NEAR(reference->minNll(), ranged->minNll(), 1e-8);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), ranged->covarianceMatrix()(0, 0), 1e-7);
+   }
+}
+
+// A parameter that occurs only in a constraint has no event derivative.
+// Its covariance comes from the off-diagonal inverse Hessian elements.
+TEST_P(FitTest, AsymptoticErrorsConstraintOnlyParameter)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   x.setRange("sel", -1., 2.);
+   RooRealVar mean{"mean", "mean", 0., -3., 3.};
+   RooRealVar nuisance{"nuisance", "nuisance", 0.5, -3., 3.};
+   RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+   RooGaussian constraint{"constraint", "constraint", nuisance, mean, RooConst(0.7)};
+   RooProdPdf product{"product", "product", RooArgSet{shape, constraint}};
+   RooDataSet data{"data", "data", x, WeightVar()};
+   for (int i = 0; i < 100; ++i) {
+      x.setVal(i % 2 ? 0.3 : 1.3);
+      data.add(x, 2.);
+   }
+   for (bool external : {false, true}) {
+      RooAbsPdf &pdf = external ? static_cast<RooAbsPdf &>(shape) : product;
+      auto option = external ? ExternalConstraints(constraint) : RooCmdArg::none();
+      auto fit = [&](RooCmdArg const &errors) {
+         mean.setVal(0.);
+         nuisance.setVal(0.5);
+         mean.setError(0.1);
+         nuisance.setError(0.1);
+         return std::unique_ptr<RooFitResult>{
+            pdf.fitTo(data, Range("sel"), option, errors, _evalBackend, Save(), PrintLevel(-1))};
+      };
+      auto hesse = fit(SumW2Error(false));
+      auto result = fit(AsymptoticError(true));
+      ASSERT_TRUE(hesse);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(hesse->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      ASSERT_EQ(result->floatParsFinal().size(), 2u);
+      // For unit width, the score is x minus the truncated Gaussian mean.
+      double mu = mean.getVal();
+      double lo = -1. - mu, hi = 2. - mu;
+      double avg =
+         mu + (std::exp(-0.5 * lo * lo) - std::exp(-0.5 * hi * hi)) /
+                 (std::sqrt(TMath::Pi() / 2.) * (std::erf(hi / std::sqrt(2.)) - std::erf(lo / std::sqrt(2.))));
+      double scoreSum = 200. * (std::pow(0.3 - avg, 2) + std::pow(1.3 - avg, 2));
+      const auto &v = hesse->covarianceMatrix();
+      for (int i = 0; i < 2; ++i)
+         for (int j = 0; j < 2; ++j)
+            EXPECT_NEAR(result->covarianceMatrix()(i, j), v(i, 0) * scoreSum * v(0, j), 1e-6);
+   }
+}
+
+// Each conditional mean gives a different signal acceptance in the fit range.
+// Compare the batch likelihood with the normalized density for each row.
+TEST_P(FitTest, ConditionalMixtureRangeProjection)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   RooRealVar y{"y", "y", -2., 2.};
+   x.setRange("sel", -1., 2.);
+   RooRealVar mean{"mean", "mean", 0.2};
+   RooRealVar fraction{"fraction", "fraction", 0.7, 0., 1.};
+   RooFormulaVar center{"center", "@0+@1", {mean, y}};
+   RooGaussian signal{"signal", "signal", x, center, RooConst(0.65)};
+   RooGaussian background{"background", "background", x, RooConst(1.55), RooConst(0.28)};
+   RooAddPdf mixture{"mixture", "mixture", {signal, background}, fraction};
+   RooArgSet obs{x, y}, norm{x};
+   RooDataSet data{"data", "data", obs, WeightVar()};
+   std::unique_ptr<RooAbsReal> sigIntegral{signal.createIntegral(norm, norm, "sel")};
+   std::unique_ptr<RooAbsReal> bkgIntegral{background.createIntegral(norm, norm, "sel")};
+   double fitRangeNll = 0., coefRangeNll = 0.;
+   for (double value : {-0.6, 0.6}) {
+      x.setVal(value < 0. ? -0.1 : 1.65);
+      y.setVal(value);
+      data.add(obs, 2.);
+      double sig = signal.getVal(norm), bkg = background.getVal(norm);
+      double a = sigIntegral->getVal(), b = bkgIntegral->getVal();
+      fitRangeNll -= 2. * std::log((0.7 * sig + 0.3 * bkg) / (0.7 * a + 0.3 * b));
+      coefRangeNll -= 2. * std::log((0.7 * sig / a + 0.3 * bkg / b) / (0.7 / a + 0.3 / b));
+   }
+   // For a floating fraction the score is the log derivative of the
+   // mixture density minus that of its acceptance in the selected range.
+   auto fit = [&](RooCmdArg const &errors) {
+      fraction.setVal(0.7);
+      fraction.setError(0.1);
+      return std::unique_ptr<RooFitResult>{mixture.fitTo(data, Range("sel"), ConditionalObservables(y), errors,
+                                                       _evalBackend, Save(), PrintLevel(-1))};
+   };
+   double firstVariance = 0.;
+   for (double initial : {-0.6, 0.6}) {
+      fraction.setVal(0.7);
+      y.setVal(initial);
+      auto check = [&](RooCmdArg const &option, double expected) {
+         std::unique_ptr<RooAbsReal> nll{mixture.createNLL(data, option, ConditionalObservables(y), _evalBackend)};
+         EXPECT_NEAR(nll->getVal(), expected, 1e-9);
+      };
+      check(Range("sel"), fitRangeNll);
+      check(SumCoefRange("sel"), coefRangeNll);
+      auto hesse = fit(SumW2Error(false));
+      auto result = fit(AsymptoticError(true));
+      ASSERT_TRUE(hesse);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(hesse->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      double f = fraction.getVal();
+      ASSERT_GT(f, 0.01);
+      ASSERT_LT(f, 0.99);
+      auto score = [f](double a, double b) { return (a - b) / (f * a + (1. - f) * b); };
+      double sum = 0.;
+      for (int i = 0; i < data.numEntries(); ++i) {
+         obs.assign(*data.get(i));
+         double diff = score(signal.getVal(norm), background.getVal(norm)) -
+                       score(sigIntegral->getVal(), bkgIntegral->getVal());
+         sum += data.weightSquared() * diff * diff;
+      }
+      double variance = result->covarianceMatrix()(0, 0);
+      EXPECT_NEAR(variance, std::pow(hesse->covarianceMatrix()(0, 0), 2) * sum, 1e-6);
+      if (initial < 0.)
+         firstVariance = variance;
+      else
+         EXPECT_NEAR(variance, firstVariance, 1e-7);
+   }
+}
+
+// Compare each likelihood option with an equivalent model that encodes it directly.
+TEST_P(FitTest, AsymptoticErrorsRespectLikelihoodOptions)
+{
+   using namespace RooFit;
+
+   enum Case {
+      Conditional,
+      Fractions,
+      Yields,
+      NonExtended
+   };
+   auto fit = [&](Case test, bool useOption) {
+      RooRealVar x{"x", "x", -8., 8.};
+      RooRealVar y{"y", "y", -2., 2.};
+      RooRealVar mean{"mean", "mean", 0., -3., 3.};
+      x.setRange("signal", 0., 3.);
+      x.setRange("ref", -1., 2.);
+      x.setRange("full", -8., 8.);
+      RooArgSet columns{x};
+      if (test == Conditional && useOption)
+         columns.add(y);
+      RooDataSet data{"data", "data", columns, WeightVar()};
+      for (int i = 0; i < 50; ++i) {
+         for (double value : {0.3, 1.3}) {
+            x.setVal(value);
+            y.setVal(0.);
+            data.add(columns, 2.);
+         }
+      }
+
+      auto run = [&](RooAbsPdf &pdf, RooCmdArg const &option = RooCmdArg::none()) {
+         return std::unique_ptr<RooFitResult>{
+            pdf.fitTo(data, Range("signal"), option, AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+      };
+      RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+      if (test == Conditional) {
+         RooFormulaVar center{"center", "@0+@1", {mean, y}};
+         RooGaussian conditional{"conditional", "conditional", x, center, RooConst(1.)};
+         return useOption ? run(conditional, ConditionalObservables(y)) : run(shape);
+      }
+      if (test == NonExtended) {
+         RooExtendPdf extended{"extended", "extended", shape, RooConst(200.), "full"};
+         return useOption ? run(extended, Extended(false)) : run(shape);
+      }
+      RooGaussian background{"background", "background", x, RooConst(1.9), RooConst(0.7)};
+      RooArgList coeffs = test == Fractions ? RooArgList{RooConst(0.8)} : RooArgList{RooConst(160.), RooConst(40.)};
+      RooAddPdf mixture{"mixture", "mixture", {shape, background}, coeffs};
+      if (!useOption)
+         mixture.fixCoefRange("ref");
+      return run(mixture, useOption ? SumCoefRange("ref") : RooCmdArg::none());
+   };
+
+   for (auto test : {Conditional, Fractions, Yields, NonExtended}) {
+      SCOPED_TRACE(test);
+      auto reference = fit(test, false);
+      auto result = fit(test, true);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-7);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-7);
+   }
+}
+
+// In p(y) * p(x|y), the background in the mixture depends only on x.
+// Its value must not be divided by the width of y in scalar evaluation.
+TEST(RooAbsPdf, CompiledConditionalMixture)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", 0.5, -5., 5.};
+   RooRealVar y{"y", "y", 0.2, -2., 2.};
+   RooGaussian marginal{"marginal", "marginal", y, RooConst(0.), RooConst(1.)};
+   RooGaussian signal{"signal", "signal", x, y, RooConst(1.)};
+   RooGaussian background{"background", "background", x, RooConst(1.), RooConst(1.)};
+   RooAddPdf mixture{"mixture", "mixture", {signal, background}, RooConst(0.7)};
+   RooProdPdf joint{"joint", "joint", RooArgSet{marginal}, Conditional(mixture, x)};
+   RooArgSet obs{x, y};
+   auto compiled = RooFit::Detail::compileForNormSet<RooAbsPdf>(joint, obs);
+   compiled->fixAddCoefNormalization(obs, false);
+   RooArgSet xSet{x}, ySet{y};
+   double expected = marginal.getVal(ySet) * (0.7 * signal.getVal(xSet) + 0.3 * background.getVal(xSet));
+   EXPECT_NEAR(compiled->getVal(obs), expected, 1e-10);
+}
+
+// Wrapping a mixture in a product, or setting its coefficient range directly,
+// must preserve the complete covariance matrix, including the correlation.
+TEST_P(FitTest, AsymptoticErrorsMixtureCovariance)
+{
+   using namespace RooFit;
+   enum class Model {
+      Direct,
+      Product,
+      FixedRange
+   };
+   auto fit = [&](bool extended, bool ranged, Model model) {
+      RooRealVar x{"x", "x", -8., 8.};
+      x.setRange("signal", -1., 2.);
+      x.setRange("ref", -0.6, 1.6);
+      RooRealVar mean{"mean", "mean", 0.4, -3., 3.};
+      RooRealVar width{"width", "width", 1., 0.05, 4.};
+      RooGaussian signal{"signal", "signal", x, mean, width};
+      RooGaussian background{"background", "background", x, RooConst(1.6), RooConst(0.45)};
+      RooArgList coeffs = extended ? RooArgList{RooConst(180.), RooConst(30.)} : RooArgList{RooConst(0.85)};
+      RooAddPdf mixture{"mixture", "mixture", {signal, background}, coeffs};
+      if (model == Model::FixedRange)
+         mixture.fixCoefRange("ref");
+      RooProdPdf product{"product", "product", RooArgSet{mixture}};
+      RooAbsPdf &pdf = model == Model::Product ? static_cast<RooAbsPdf &>(product) : static_cast<RooAbsPdf &>(mixture);
+
+      RooDataSet data{"data", "data", x, WeightVar()};
+      int i = 0;
+      for (double value : {-0.8, -0.35, 0.05, 0.45, 0.65, 0.85, 1.25, 1.65, 3.4, -3.6}) {
+         x.setVal(value);
+         double weight = i++ % 3 == 0 ? 1. : 2.;
+         for (int j = 0; j < 12; ++j)
+            data.add(x, weight);
+      }
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(data, ranged ? Range("signal") : RooCmdArg::none(),
+                   model == Model::FixedRange ? RooCmdArg::none() : SumCoefRange("ref"), AsymptoticError(true),
+                   _evalBackend, Save(), PrintLevel(-1))};
+   };
+
+   for (bool extended : {false, true}) {
+      for (bool ranged : {false, true}) {
+         SCOPED_TRACE(extended);
+         SCOPED_TRACE(ranged);
+         auto reference = fit(extended, ranged, Model::Direct);
+         auto result = fit(extended, ranged, ranged ? Model::Product : Model::FixedRange);
+         ASSERT_TRUE(reference);
+         ASSERT_TRUE(result);
+         ASSERT_EQ(reference->status(), 0);
+         ASSERT_EQ(result->status(), 0);
+         EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-7);
+         for (int i = 0; i < 2; ++i)
+            for (int j = 0; j <= i; ++j)
+               EXPECT_NEAR(reference->covarianceMatrix()(i, j), result->covarianceMatrix()(i, j), 1e-7);
+      }
+   }
+}
+
+// A coefficient range on the PDF must have the same effect as SumCoefRange,
+// even when the fit itself covers the full domain of a conditional mixture.
+TEST_P(FitTest, AsymptoticErrorsConditionalCoefRange)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   RooRealVar y{"y", "y", -2., 2.};
+   x.setRange("ref", -0.6, 1.6);
+   RooDataSet data{"data", "data", {x, y}, WeightVar()};
+   int i = 0;
+   for (double value : {-0.8, -0.35, 0.05, 0.45, 0.65, 0.85, 1.25, 1.65, 1.55, 1.45}) {
+      x.setVal(value);
+      y.setVal(i % 2 ? 0.6 : -0.6);
+      double weight = i++ % 3 == 0 ? 1. : 2.;
+      for (int j = 0; j < 12; ++j)
+         data.add({x, y}, weight);
+   }
+
+   auto fit = [&](bool fixed) {
+      RooRealVar mean{"mean", "mean", 0.2, -3., 3.};
+      RooRealVar fraction{"fraction", "fraction", 0.7, 0., 1.};
+      RooFormulaVar center{"center", "@0+@1", {mean, y}};
+      RooGaussian signal{"signal", "signal", x, center, RooConst(0.65)};
+      RooGaussian background{"background", "background", x, RooConst(1.55), RooConst(0.28)};
+      RooAddPdf mixture{"mixture", "mixture", {signal, background}, fraction};
+      if (fixed)
+         mixture.fixCoefRange("ref");
+      return std::unique_ptr<RooFitResult>{mixture.fitTo(data, ConditionalObservables(y),
+                                                         fixed ? RooCmdArg::none() : SumCoefRange("ref"),
+                                                         AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto reference = fit(false);
+   auto result = fit(true);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(result);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(result->status(), 0);
+   EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-7);
+   for (int row = 0; row < 2; ++row)
+      for (int col = 0; col <= row; ++col)
+         EXPECT_NEAR(reference->covarianceMatrix()(row, col), result->covarianceMatrix()(row, col), 1e-7);
+}
+
+// Sharing a Gaussian between two equally populated channels must give the
+// same uncertainty as pooling their events when both have the same limits.
+TEST_P(FitTest, AsymptoticErrorsSharedObservable)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -2., 2.};
+   RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+   RooCategory channel{"channel", "channel", {{"A", 3}, {"B", 7}}};
+   RooSimultaneous sim{"sim", "sim", {{"A", &shape}, {"B", &shape}}, channel};
+   x.setRange("signal", 0., 3.);
+   RooDataSet pooled{"pooled", "pooled", x, WeightVar()};
+   RooDataSet split{"split", "split", {x, channel}, WeightVar()};
+   for (int i = 0; i < 50; ++i) {
+      channel.setLabel(i % 2 ? "A" : "B");
+      for (double value : {0.3, 1.3}) {
+         x.setVal(value);
+         pooled.add(x, 2.);
+         split.add({x, channel}, 2.);
+      }
+   }
+   auto fit = [&](RooAbsPdf &pdf, RooDataSet &data) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(data, Range("signal"), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto reference = fit(shape, pooled);
+   auto result = fit(sim, split);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(result);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(result->status(), 0);
+   EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-6);
+}
+
+TEST_P(FitTest, AsymptoticErrorsRespectSimultaneousFitRange)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", -10., 10.};
+   RooRealVar y{"y", "y", -10., 10.};
+   RooRealVar mean{"mean", "mean", 0., -1., 1.};
+   RooGaussian pdfA{"pdfA", "pdfA", x, mean, RooConst(1.)};
+   RooGaussian pdfB{"pdfB", "pdfB", y, mean, RooConst(1.)};
+   RooCategory channel{"channel", "channel", {{"A", 0}, {"B", 1}}};
+   RooSimultaneous pdf{"pdf", "pdf", {{"A", &pdfA}, {"B", &pdfB}}, channel};
+
+   x.setRange("central_A", -3., 3.);
+   y.setRange("central_B", -2., 2.);
+   x.setRange("onlyA", -3., 3.);
+   channel.setRange("onlyA", "A");
+   channel.setRange("central", "A,B");
+   RooRealVar w{"w", "w", 1., 0., 10.};
+   RooDataSet data{"data", "data", {x, y, channel, w}, WeightVar(w)};
+   for (int i = 0; i < 50; ++i) {
+      const double value = i % 2 ? 1. : -1.;
+      channel.setLabel("A");
+      x.setVal(value);
+      y.setVal(6.);
+      data.add({x, y, channel}, 2.);
+      channel.setLabel("B");
+      x.setVal(6.);
+      y.setVal(value);
+      data.add({x, y, channel}, 2.);
+   }
+   RooDataSet withOutlier{data, "withOutlier"};
+   channel.setLabel("B");
+   y.setVal(6.);
+   withOutlier.add({x, y, channel}, 5.);
+
+   auto fit = [&](RooAbsData &input, RooCmdArg const &range, bool splitRange) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      return std::unique_ptr<RooFitResult>{
+         pdf.fitTo(input, range, SplitRange(splitRange), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   for (bool splitRange : {false, true}) {
+      auto range = Range(splitRange ? "central" : "onlyA");
+      std::unique_ptr<RooFitResult> reference = fit(data, range, splitRange);
+      std::unique_ptr<RooFitResult> result = fit(withOutlier, range, splitRange);
+      ASSERT_TRUE(reference);
+      ASSERT_TRUE(result);
+      ASSERT_EQ(reference->status(), 0);
+      ASSERT_EQ(result->status(), 0);
+      EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-10);
+      EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-10);
+   }
+}
+
+// With extended fitting disabled, channel yields must not change the shape errors.
+TEST_P(FitTest, AsymptoticErrorsIgnoreDisabledChannelYields)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   x.setRange("full", -8., 8.);
+   x.setRange("signal_A", 0., 3.);
+   x.setRange("signal_B", -3., 0.);
+   RooRealVar mean{"mean", "mean", 0., -3., 3.};
+   RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+   RooExtendPdf extended{"extended", "extended", shape, RooConst(200.), "full"};
+   RooCategory channel{"channel", "channel", {{"A", 3}, {"B", 7}}};
+   RooDataSet data{"data", "data", {x, channel}, WeightVar()};
+   for (int i = 0; i < 50; ++i) {
+      double value = i % 2 ? 0.3 : 1.3;
+      channel.setLabel("A");
+      x.setVal(value);
+      data.add({x, channel}, 2.);
+      channel.setLabel("B");
+      x.setVal(-value);
+      data.add({x, channel}, 1.);
+   }
+   auto fit = [&](RooAbsPdf &component) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      RooSimultaneous sim{"sim", "sim", {{"A", &component}, {"B", &component}}, channel};
+      return std::unique_ptr<RooFitResult>{sim.fitTo(data, Range("signal"), SplitRange(true), Extended(false),
+                                                     AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto reference = fit(shape);
+   auto result = fit(extended);
+   ASSERT_TRUE(reference);
+   ASSERT_TRUE(result);
+   ASSERT_EQ(reference->status(), 0);
+   ASSERT_EQ(result->status(), 0);
+   EXPECT_NEAR(reference->minNll(), result->minNll(), 1e-7);
+   EXPECT_NEAR(reference->covarianceMatrix()(0, 0), result->covarianceMatrix()(0, 0), 1e-7);
+}
+
+// Only events in the extended channel contribute to the variance of its yield.
+TEST_P(FitTest, AsymptoticErrorsRespectMixedChannelYields)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -8., 8.};
+   x.setRange("signal_A", 0., 3.);
+   x.setRange("signal_B", -3., 0.);
+   RooRealVar yield{"yield", "yield", 100., 1., 500.};
+   RooRealVar mean{"mean", "mean", 0., -3., 3.};
+   RooGaussian fixed{"fixed", "fixed", x, RooConst(0.), RooConst(1.)};
+   RooExtendPdf extended{"extended", "extended", fixed, yield};
+   RooGaussian shape{"shape", "shape", x, mean, RooConst(1.)};
+   RooCategory channel{"channel", "channel", {{"A", 3}, {"B", 7}}};
+   RooSimultaneous sim{"sim", "sim", {{"A", &extended}, {"B", &shape}}, channel};
+   RooDataSet data{"data", "data", {x, channel}, WeightVar()};
+   for (int i = 0; i < 50; ++i) {
+      channel.setLabel("A");
+      x.setVal(0.5);
+      data.add({x, channel}, 2.);
+      channel.setLabel("B");
+      x.setVal(i % 2 ? -0.3 : -1.3);
+      data.add({x, channel}, 1.);
+   }
+   x.setRange("full", x.getMin(), x.getMax());
+   auto fit = [&](RooCmdArg const &range, bool split) {
+      mean.setVal(0.);
+      mean.setError(0.1);
+      yield.setVal(100.);
+      yield.setError(10.);
+      return std::unique_ptr<RooFitResult>{
+         sim.fitTo(data, range, SplitRange(split), AsymptoticError(true), _evalBackend, Save(), PrintLevel(-1))};
+   };
+   auto restricted = fit(Range("signal"), true);
+   auto full = fit(Range("full"), false);
+   auto unrestricted = fit(RooCmdArg::none(), false);
+   for (auto *result : {restricted.get(), full.get(), unrestricted.get()}) {
+      ASSERT_TRUE(result);
+      ASSERT_EQ(result->status(), 0);
+      auto *fittedYield = dynamic_cast<RooRealVar *>(result->floatParsFinal().find("yield"));
+      ASSERT_TRUE(fittedYield);
+      EXPECT_NEAR(fittedYield->getError(), std::sqrt(50. * 4.), 1e-2);
+   }
+   EXPECT_NEAR(full->minNll(), unrestricted->minNll(), 1e-7);
+   for (int row = 0; row < 2; ++row)
+      for (int col = 0; col <= row; ++col)
+         EXPECT_NEAR(full->covarianceMatrix()(row, col), unrestricted->covarianceMatrix()(row, col), 1e-5);
 }
 
 // AsymptoticError() must not add the extended term for a non-extended

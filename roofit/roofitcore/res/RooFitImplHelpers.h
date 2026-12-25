@@ -20,6 +20,8 @@
 
 #include <TMath.h>
 
+#include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -93,7 +95,20 @@ private:
    std::vector<std::pair<RooAbsArg *, RooAbsArg::OperMode>> _entries;
 };
 
+class RooSimultaneous;
+
 namespace RooHelpers {
+
+// A source row may map to the same subset bin as another row of a RooDataHist.
+struct SplitDataRow {
+   int originalIndex;
+   int subsetIndex;
+};
+
+using SplitDataRows = std::map<RooAbsData const *, std::vector<SplitDataRow>>;
+
+std::vector<std::unique_ptr<RooAbsData>> splitData(RooAbsData const &data, RooSimultaneous const &simPdf,
+                                                   bool createEmptyDataSets, SplitDataRows *rows = nullptr);
 
 std::pair<double, double> getRangeOrBinningInterval(RooAbsArg const *arg, const char *rangeName);
 
