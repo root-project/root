@@ -34,7 +34,6 @@ which returns spans pointing directly to the data.
 #include "RooVectorDataStore.h"
 
 #include "RooMsgService.h"
-#include "RooTreeDataStore.h"
 #include "RooFormulaVar.h"
 #include "RooRealVar.h"
 #include "RooHistError.h"
@@ -154,30 +153,6 @@ RooVectorDataStore::RooVectorDataStore(const RooVectorDataStore& other, const ch
  }
 
   setAllBuffersNative() ;
-
-}
-
-
-////////////////////////////////////////////////////////////////////////////////
-
-RooVectorDataStore::RooVectorDataStore(const RooTreeDataStore& other, const RooArgSet& vars, const char* newname) :
-  RooAbsDataStore(other,varsNoWeight(vars,other._wgtVar?other._wgtVar->GetName():nullptr),newname),
-  _varsww(vars),
-  _wgtVar(weightVar(vars,other._wgtVar?other._wgtVar->GetName():nullptr))
-{
-  for (const auto arg : _varsww) {
-    arg->attachToVStore(*this) ;
-  }
-
-  setAllBuffersNative() ;
-
-  // now copy contents of tree storage here
-  reserve(other.numEntries());
-  for (Int_t i=0 ; i<other.numEntries() ; i++) {
-    other.get(i) ;
-    _varsww.assign(other._varsww) ;
-    fill() ;
-  }
 
 }
 
@@ -487,7 +462,6 @@ void RooVectorDataStore::loadValues(const RooAbsDataStore *ads, const RooFormula
   const auto numEntr = static_cast<std::size_t>(ads->numEntries());
   const std::size_t nevent = nStop < numEntr ? nStop : numEntr;
 
-  auto treeDS = dynamic_cast<const RooTreeDataStore*>(ads);
   auto vectorDS = dynamic_cast<const RooVectorDataStore*>(ads);
 
   // Check if weight is being renamed - if so set flag to enable special handling in copy loop
@@ -496,11 +470,6 @@ void RooVectorDataStore::loadValues(const RooAbsDataStore *ads, const RooFormula
 
   if (_wgtVar && vectorDS && vectorDS->_wgtVar) {
     if (std::string(_wgtVar->GetName()) != vectorDS->_wgtVar->GetName() && !newWeightVar) {
-      weightRename=true ;
-    }
-  }
-  if (_wgtVar && treeDS && treeDS->_wgtVar) {
-    if (std::string(_wgtVar->GetName()) != treeDS->_wgtVar->GetName() && !newWeightVar) {
       weightRename=true ;
     }
   }
@@ -521,12 +490,7 @@ void RooVectorDataStore::loadValues(const RooAbsDataStore *ads, const RooFormula
 
     RooArgSet const* otherVarsww = nullptr;
 
-    if (treeDS) {
-      otherVarsww = &treeDS->_varsww;
-      if (weightRename) {
-        _wgtVar->setVal(treeDS->_wgtVar->getVal()) ;
-      }
-    } else if (vectorDS) {
+    if (vectorDS) {
       otherVarsww = &vectorDS->_varsww;
       if (weightRename) {
         _wgtVar->setVal(vectorDS->_wgtVar->getVal()) ;
@@ -816,6 +780,23 @@ void RooVectorDataStore::Streamer(TBuffer &R__b)
     }
 
   } else {
+    // ROOT I/O can't read back an object that is larger than 1 GB, but TBufferFile only refuses to write beyond
+    // 2 GB. Only the columns can make a dataset that large. To be removed once ROOT I/O supports larger objects.
+    std::size_t nBytes = R__b.Length();
+    for (auto elm : _realStoreList) {
+      nBytes += elm->size() * sizeof(double);
+    }
+    for (auto elm : _realfStoreList) {
+      nBytes += (elm->size() + elm->dataE().size() + elm->dataEL().size() + elm->dataEH().size()) * sizeof(double);
+    }
+    for (auto elm : _catStoreList) {
+      nBytes += elm->size() * sizeof(RooAbsCategory::value_type);
+    }
+    if (nBytes > 0x3FFFFFFE) { // kMaxMapCount in TBufferFile.cxx
+      Fatal("Streamer", "Can't write the %zu bytes of \"%s\": ROOT I/O supports at most 1 GB per object.", nBytes,
+            GetName());
+      return; // In case the error handler doesn't abort
+    }
     R__b.WriteClassBuffer(RooVectorDataStore::Class(),this);
   }
 }

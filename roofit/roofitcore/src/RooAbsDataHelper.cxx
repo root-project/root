@@ -63,7 +63,7 @@ void RooAbsDataFiller::FillAbsData(const std::vector<double> &events, unsigned i
       // Creating a RooDataSet from an RDataFrame should be consistent with the
       // creation from a TTree. The construction from a TTree discards entries
       // outside the variable definition range, so we have to do that too (see
-      // also RooTreeDataStore::loadValues).
+      // also RooDataSet::loadValuesFromTree).
 
       bool allOK = true;
       for (std::size_t j = 0; j < eventSize; ++j) {

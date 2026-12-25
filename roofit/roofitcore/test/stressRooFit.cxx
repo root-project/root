@@ -52,16 +52,11 @@ void StatusPrint(int id, const TString &title, int status)
 
 ////////////////////////////////////////////////////////////////////////////////
 
-int stressRooFit(const char *refFile, bool writeRef, int doVerbose, int oneTest, bool dryRun, bool doDump,
-                 bool doTreeStore)
+int stressRooFit(const char *refFile, bool writeRef, int doVerbose, int oneTest, bool dryRun, bool doDump)
 {
    int retVal = 0;
    // Save memory directory location
    RooUnitTest::setMemDir(gDirectory);
-
-   if (doTreeStore) {
-      RooAbsData::setDefaultStorageType(RooAbsData::Tree);
-   }
 
    TFile *fref = nullptr;
    if (!dryRun) {
@@ -225,7 +220,6 @@ int main(int argc, const char *argv[])
    int oneTest = -1;
    int dryRun = false;
    bool doDump = false;
-   bool doTreeStore = false;
    auto backend = RooFit::EvalBackend::Cpu();
 
    // string refFileName = "http://root.cern.ch/files/stressRooFit_v534_ref.root" ;
@@ -252,9 +246,6 @@ int main(int argc, const char *argv[])
       } else if (arg == "-mc") {
          std::cout << "stressRooFit: running in memcheck mode, no regression tests are performed" << std::endl;
          dryRun = true;
-      } else if (arg == "-ts") {
-         std::cout << "stressRooFit: setting tree-based storage for datasets" << std::endl;
-         doTreeStore = true;
       } else if (arg == "-min" || arg == "-minim") {
          std::cout << "stressRooFit: running using minimizer " << argv[i + 1] << std::endl;
          minimizerName = argv[++i];
@@ -295,7 +286,6 @@ int main(int argc, const char *argv[])
        -c          : dump file stressRooFit_DEBUG.root to which results of both current result and reference for each failed test are written
        -mc         : memory check mode, no regression test are performed. Set this flag when running with valgrind
        -min <name> : minimizer name (default is Minuit, not Minuit2)
-       -vs         : Use vector-based storage for all datasets (default is tree-based storage)
        -v/-vv      : set verbose mode (show result of each regression test) or very verbose mode (show all roofit output as well)
        -q          : quiet mode where errors are not logged
        -d N        : set ROOT gDebug flag to N
@@ -328,7 +318,7 @@ int main(int argc, const char *argv[])
    RooFit::EvalBackend::defaultValue() = backend.value();
 
    gBenchmark = new TBenchmark();
-   int retVal = stressRooFit(refFileName.c_str(), doWrite, doVerbose, oneTest, dryRun, doDump, doTreeStore);
+   int retVal = stressRooFit(refFileName.c_str(), doWrite, doVerbose, oneTest, dryRun, doDump);
    return retVal;
 }
 
@@ -341,14 +331,13 @@ int stressRooFit()
    int oneTest = -1;
    int dryRun = false;
    bool doDump = false;
-   bool doTreeStore = false;
    // string refFileName = "http://root.cern.ch/files/stressRooFit_v534_ref.root" ;
    string refFileName = "stressRooFit_ref.root";
 
    // in interpreted mode, the minimizer is hardcoded to Minuit 1
    ROOT::Math::MinimizerOptions::SetDefaultMinimizer("Minuit");
 
-   return stressRooFit(refFileName.c_str(), doWrite, doVerbose, oneTest, dryRun, doDump, doTreeStore);
+   return stressRooFit(refFileName.c_str(), doWrite, doVerbose, oneTest, dryRun, doDump);
 }
 
 #endif

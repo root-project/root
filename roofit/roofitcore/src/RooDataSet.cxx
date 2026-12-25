@@ -21,7 +21,7 @@
 
 Container class to hold unbinned data. The binned equivalent is
 RooDataHist. In RooDataSet, each data point in N-dimensional space is represented
-by a RooArgSet of RooRealVar, RooCategory or RooStringVar objects, which can be
+by a RooArgSet of RooRealVar or RooCategory objects, which can be
 retrieved using get().
 
 Since RooDataSet saves every event, it allows for fits with highest precision. With a large
@@ -44,26 +44,10 @@ See RooAbsData::plotOn().
 
 
 ### Storage strategy
-There are two storage backends:
-- RooVectorDataStore (default): std::vectors in memory. They are fast, but they
-cannot be serialised if the dataset exceeds a size of 1 Gb
-- RooTreeDataStore: Uses a TTree under the hood. Note that the TTree is not
-attached to any currently-opened TFile in order to avoid double-ownership.
-  - Enable tree-backed storage similar to this:
-  ```
-  TFile outputFile("filename.root", "RECREATE");
-  RooAbsData::setDefaultStorageType(RooAbsData::Tree);
-  RooDataSet mydata(...);
-  ```
-  - Or convert an existing memory-backed data storage:
-  ```
-  RooDataSet mydata(...);
+The data is stored in a RooVectorDataStore: std::vectors in memory. A dataset
+cannot be written to a file if it exceeds a size of 1 Gb.
 
-  TFile outputFile("filename.root", "RECREATE");
-  mydata.convertToTreeStore();
-  ```
-
-For the inverse conversion, see `RooAbsData::convertToVectorStore()`.
+To write the content of a dataset as a TTree, see RooAbsData::GetClonedTree().
 
 
 ### Creating a dataset using RDataFrame
@@ -93,7 +77,7 @@ the new `RooAbsData::uniqueId()`.
 #include "RooMsgService.h"
 #include "RooCmdConfig.h"
 #include "RooHist.h"
-#include "RooTreeDataStore.h"
+#include "RooFitLegacy/RooTreeDataStore.h"
 #include "RooVectorDataStore.h"
 #include "RooCompositeDataStore.h"
 #include "RooFitImplHelpers.h"
@@ -402,19 +386,13 @@ RooDataSet::RooDataSet(RooStringView name, RooStringView title, const RooArgSet&
   }
 
     // Create empty datastore
-    RooTreeDataStore* tstore = nullptr;
-    if (defaultStorageType==Tree) {
-      _dstore = std::make_unique<RooTreeDataStore>(name,title,_vars,wgtVarName) ;
-      tstore = static_cast<RooTreeDataStore*>(_dstore.get());
-    } else if (defaultStorageType==Vector) {
-      if (wgtVarName && newWeight) {
-        RooAbsArg* wgttmp = _vars.find(wgtVarName) ;
-        if (wgttmp) {
-          wgttmp->setAttribute("NewWeight") ;
-        }
+    if (wgtVarName && newWeight) {
+      RooAbsArg* wgttmp = _vars.find(wgtVarName) ;
+      if (wgttmp) {
+        wgttmp->setAttribute("NewWeight") ;
       }
-      _dstore = std::make_unique<RooVectorDataStore>(name,title,_vars,wgtVarName) ;
     }
+    _dstore = std::make_unique<RooVectorDataStore>(name,title,_vars,wgtVarName) ;
 
 
     // Make import mapping if index category is specified
@@ -509,13 +487,7 @@ RooDataSet::RooDataSet(RooStringView name, RooStringView title, const RooArgSet&
          cutVar = cutVarTmp.get();
       }
 
-      if (tstore) {
-         tstore->loadValues(impTree, cutVar, cutRange);
-      } else {
-         RooTreeDataStore tmpstore(name, title, _vars, wgtVarName);
-         tmpstore.loadValues(impTree, cutVar, cutRange);
-         _dstore->append(tmpstore);
-      }
+      loadValuesFromTree(*impTree, cutVar);
    }
 }
 
@@ -1582,7 +1554,7 @@ void RooDataSet::Streamer(TBuffer &R__b)
 
          // Legacy dataset conversion happens here. Legacy RooDataSet inherits from RooTreeData
          // which in turn inherits from RooAbsData. Manually stream RooTreeData contents on
-         // file here and convert it into a RooTreeDataStore which is installed in the
+         // file here and convert it into a RooVectorDataStore which is installed in the
          // new-style RooAbsData base class
 
          // --- This is the contents of the streamer code of RooTreeData version 1 ---
@@ -1602,11 +1574,8 @@ void RooDataSet::Streamer(TBuffer &R__b)
          R__b.CheckByteCount(R__s1, R__c1, TClass::GetClass("RooTreeData"));
          // --- End of RooTreeData-v1 streamer
 
-         // Construct RooTreeDataStore from X_tree and complete initialization of new-style RooAbsData
-         _dstore = std::make_unique<RooTreeDataStore>(X_tree, _vars);
-         _dstore->SetName(GetName());
-         _dstore->SetTitle(GetTitle());
-         _dstore->checkInit();
+         // Construct RooVectorDataStore from X_tree and complete initialization of new-style RooAbsData
+         _dstore = RooTreeDataStore{GetName(), GetTitle(), _vars, X_tree}.convertToVectorStore();
 
          // This is the contents of the streamer code of RooDataSet version 1
          RooDirItem::Streamer(R__b);
@@ -1614,23 +1583,30 @@ void RooDataSet::Streamer(TBuffer &R__b)
          R__b >> _wgtVar;
          R__b.CheckByteCount(R__s, R__c, RooDataSet::IsA());
       }
+
+      // Old datasets can have variables of types that are not supported anymore, like RooStringVar
+      RooArgSet unsupported;
+      for (RooAbsArg *var : _vars) {
+         if (!dynamic_cast<RooAbsReal *>(var) && !dynamic_cast<RooAbsCategory *>(var)) {
+            unsupported.add(*var);
+         }
+      }
+      if (!unsupported.empty()) {
+         coutW(DataHandling) << "RooDataSet::Streamer(" << GetName() << ") dropping the variables "
+                             << unsupported.contentsString()
+                             << ": a dataset can only contain real-valued variables and categories." << std::endl;
+         _varsNoWgt.remove(unsupported);
+         _vars.remove(unsupported);
+         _dstore.reset(_dstore->clone(_vars, GetName()));
+         if (_vars.isOwning()) {
+            unsupported.takeOwnership();
+         }
+      }
    } else {
       R__b.WriteClassBuffer(RooDataSet::Class(), this);
    }
 }
 
-
-
-////////////////////////////////////////////////////////////////////////////////
-/// Convert vector-based storage to tree-based storage. This implementation overrides the base class
-/// implementation because the latter doesn't transfer weights.
-void RooDataSet::convertToTreeStore()
-{
-   if (storageType != RooAbsData::Tree) {
-      _dstore = std::make_unique<RooTreeDataStore>(GetName(), GetTitle(), _vars, *_dstore, nullptr, _wgtVar ? _wgtVar->GetName() : nullptr);
-      storageType = RooAbsData::Tree;
-   }
-}
 
 
 namespace {
@@ -1684,6 +1660,115 @@ void RooDataSet::loadValuesFromSlices(RooCategory &indexCat, std::map<std::strin
          cutVar = cutVarTmp.get();
       }
       _dstore->loadValues(sliceData->store(), cutVar, rangeName);
+   }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Load values from tree 't' into this data collection, optionally
+/// selecting events using the RooFormulaVar 'select'.
+///
+/// The source tree 't' is cloned to not disturb its branch
+/// structure when retrieving information from it.
+void RooDataSet::loadValuesFromTree(const TTree &t, const RooFormulaVar *select)
+{
+   // Make our local copy of the tree, so we can safely loop through it.
+   // We need a custom deleter, because if we don't deregister the Tree from the directory
+   // of the original, it tears it down at destruction time!
+   auto deleter = [](TTree *tree) {
+      tree->SetDirectory(nullptr);
+      delete tree;
+   };
+   std::unique_ptr<TTree, decltype(deleter)> tClone(static_cast<TTree *>(t.Clone()), deleter);
+   tClone->SetDirectory(t.GetDirectory());
+
+   // Clone list of variables
+   RooArgSet sourceArgSet;
+   _vars.snapshot(sourceArgSet, false);
+
+   // Check that we have the branches. A category can also be read from the
+   // "<name>_idx" branch that RooAbsData::GetClonedTree() writes.
+   bool missingBranches = false;
+   for (const auto var : sourceArgSet) {
+      if (!tClone->GetBranch(var->GetName()) &&
+          !(var->isCategory() && tClone->GetBranch((std::string(var->GetName()) + "_idx").c_str()))) {
+         missingBranches = true;
+         coutE(InputArguments) << "Didn't find a branch in Tree '" << tClone->GetName() << "' to read variable '"
+                               << var->GetName() << "' from."
+                               << "\n\tNote: Name the RooFit variable the same as the branch." << std::endl;
+      }
+   }
+   if (missingBranches) {
+      coutE(InputArguments) << "Cannot import data from TTree '" << tClone->GetName()
+                            << "' because some branches are missing !" << std::endl;
+      return;
+   }
+
+   // Attach args in cloned list to cloned source tree
+   for (const auto sourceArg : sourceArgSet) {
+      sourceArg->attachToTree(*tClone);
+   }
+
+   // Redirect formula servers to sourceArgSet
+   std::unique_ptr<RooFormulaVar> selectClone;
+   if (select) {
+      selectClone.reset(static_cast<RooFormulaVar *>(select->cloneTree()));
+      selectClone->recursiveRedirectServers(sourceArgSet);
+      selectClone->setOperMode(RooAbsArg::ADirty, true);
+   }
+
+   // Loop over events in source tree
+   Int_t numInvalid(0);
+   const Long64_t nevent = tClone->GetEntries();
+   for (Long64_t i = 0; i < nevent; ++i) {
+      const auto entryNumber = tClone->GetEntryNumber(i);
+      if (entryNumber < 0)
+         break;
+      tClone->GetEntry(entryNumber, 1);
+
+      // Copy from source to destination
+      bool allOK(true);
+      for (unsigned int j = 0; j < sourceArgSet.size(); ++j) {
+         auto destArg = _vars[j];
+         const auto sourceArg = sourceArgSet[j];
+
+         destArg->copyCache(sourceArg);
+         sourceArg->copyCache(destArg);
+         if (!destArg->isValid()) {
+            numInvalid++;
+            allOK = false;
+            if (numInvalid < 5) {
+               auto &log = coutI(DataHandling);
+               log << "RooDataSet::loadValuesFromTree(" << GetName() << ") Skipping event #" << i << " because "
+                   << destArg->GetName() << " cannot accommodate the value ";
+               if (sourceArg->isCategory()) {
+                  log << static_cast<RooAbsCategory *>(sourceArg)->getCurrentIndex();
+               } else {
+                  log << static_cast<RooAbsReal *>(sourceArg)->getVal();
+               }
+               log << std::endl;
+            } else if (numInvalid == 5) {
+               coutI(DataHandling) << "RooDataSet::loadValuesFromTree(" << GetName() << ") Skipping ..." << std::endl;
+            }
+            break;
+         }
+      }
+
+      // Does this event pass the cuts?
+      if (!allOK || (selectClone && selectClone->getVal() == 0)) {
+         continue;
+      }
+
+      _dstore->fill();
+   }
+
+   // The variables should not be left at the values of an entry that was skipped
+   if (numEntries() > 0) {
+      _dstore->get(numEntries() - 1);
+   }
+
+   if (numInvalid > 0) {
+      coutW(DataHandling) << "RooDataSet::loadValuesFromTree(" << GetName() << ") Ignored " << numInvalid
+                          << " out-of-range events" << std::endl;
    }
 }
 
