@@ -13,6 +13,7 @@
 #include <RooFormulaVar.h>
 #include <RooLinearVar.h>
 #include <RooPolyVar.h>
+#include <RooProduct.h>
 #include <RooRealIntegral.h>
 #include <RooRealVar.h>
 #include <RooTruthModel.h>
@@ -162,6 +163,47 @@ TEST(RooBDecay, CompositeCoefficientSubrange)
    EXPECT_NEAR(integral->getVal(), 0.25, 1.e-12);
    scale.setVal(4.);
    EXPECT_NEAR(integral->getVal(), 0.5, 1.e-12);
+}
+
+/// A product advertises factorisation only through the WN interface.
+TEST(RooBDecay, ProductCoefficientSubrange)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar scale{"scale", "", 2., 1., 5.};
+   RooPolyVar linear{"linear", "", x, {RooConst(1)}, 1};
+   RooProduct coeff{"coeff", "", {scale, linear}};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",          t,           RooConst(1), RooConst(0), coeff,
+                 RooConst(0), RooConst(0), RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   x.setRange("half", 0., 0.5);
+   std::unique_ptr<RooArgSet> vars{pdf.coefVars(0)};
+   RooConvCoefVar proxy{"proxy", "", pdf, 0, vars.get()};
+   std::unique_ptr<RooAbsReal> integral{proxy.createIntegral({x}, "half")};
+   EXPECT_TRUE(dynamic_cast<RooRealIntegral &>(*integral).numIntRealVars().empty());
+   EXPECT_NEAR(integral->getVal(), 0.25, 1.e-12);
+   scale.setVal(4.);
+   EXPECT_NEAR(integral->getVal(), 0.5, 1.e-12);
+}
+
+TEST(RooBDecay, FactorisedCoefficient)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar y{"y", "", 0., 2.};
+   RooPolyVar a{"a", "", x, {RooConst(1)}, 1};
+   RooPolyVar b{"b", "", y, {RooConst(1)}, 2};
+   RooProduct coeff{"coeff", "", {a, b}};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",    t,           RooConst(1), RooConst(0), RooConst(1),
+                 RooConst(0), coeff, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   RooArgSet vars{x, y}, accepted;
+   const int code = pdf.getCoefAnalyticalIntegral(2, vars, accepted);
+   ASSERT_NE(code, 0);
+   EXPECT_TRUE(accepted.equals(vars));
+   EXPECT_NEAR(pdf.coefAnalyticalIntegral(2, code), 4. / 3., 1.e-12);
 }
 
 /// A coefficient that is a polynomial in a linear transformation of an
