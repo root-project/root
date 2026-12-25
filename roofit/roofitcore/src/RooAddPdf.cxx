@@ -524,29 +524,25 @@ double RooAddPdf::getValV(const RooArgSet* normSet) const
   updateCoefficients(*cache, nset);
 
   // Process change in last data set used
-  bool nsetChanged(false) ;
   if (!isActiveNormSet(nset) || _norm==nullptr) {
-    nsetChanged = syncNormalization(nset) ;
+    syncNormalization(nset) ;
   }
 
   // Do running sum of coef/pdf pairs, calculate lastCoef.
-  if (isValueDirty() || nsetChanged) {
-    _value = 0.0;
+  double value = 0.0;
 
-    for (unsigned int i=0; i < _pdfList.size(); ++i) {
-      auto& pdf = static_cast<RooAbsPdf&>(_pdfList[i]);
-      double snormVal = 1.;
-      snormVal = cache->suppNormVal(i);
+  for (unsigned int i=0; i < _pdfList.size(); ++i) {
+    auto& pdf = static_cast<RooAbsPdf&>(_pdfList[i]);
+    double snormVal = 1.;
+    snormVal = cache->suppNormVal(i);
 
-      double pdfVal = pdf.getVal(nset);
-      if (pdf.isSelectedComp()) {
-        _value += pdfVal*_coefCache[i]/snormVal;
-      }
+    double pdfVal = pdf.getVal(nset);
+    if (pdf.isSelectedComp()) {
+      value += pdfVal*_coefCache[i]/snormVal;
     }
-    clearValueAndShapeDirty();
   }
 
-  return _value;
+  return value;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -588,6 +584,11 @@ void RooAddPdf::doEval(RooFit::EvalContext & ctx) const
       pdfs.push_back(ctx.at(pdf));
       coefs.push_back(_coefCache[pdfNo] / cache->suppNormVal(pdfNo) );
     }
+  }
+  // No component is selected, e.g. when plotting other components.
+  if (pdfs.empty()) {
+     std::fill(output.begin(), output.end(), 0.0);
+     return;
   }
   RooBatchCompute::compute(config, RooBatchCompute::AddPdf, output, pdfs, coefs);
 }

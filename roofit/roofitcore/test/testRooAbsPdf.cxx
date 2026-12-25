@@ -937,3 +937,29 @@ TEST_P(FitTest, ParameterizedRangeFit)
 }
 
 INSTANTIATE_TEST_SUITE_P(RooAbsPdf, FitTest, testing::Values(ROOFIT_EVAL_BACKENDS), EvalBackendParamName{});
+
+// The expected data from generateBinned() must follow the shape of the pdf,
+// evaluated at the center of each bin.
+TEST(RooAbsPdf, GenerateBinnedExpectedData)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 0.0, 10.0};
+   x.setBins(20);
+   RooRealVar mean{"mean", "mean", 4.0, 0.0, 10.0};
+   RooRealVar sigma{"sigma", "sigma", 2.0, 0.1, 10.0};
+   RooGaussian gauss{"gauss", "gauss", x, mean, sigma};
+
+   std::unique_ptr<RooDataHist> hist{gauss.generateBinned(x, 1000, RooFit::ExpectedData())};
+
+   RooArgSet normSet{x};
+   auto pdfAtBinCenter = [&](int i) {
+      x.setVal(hist->get(i)->getRealValue("x"));
+      return gauss.getVal(normSet);
+   };
+   const int iRef = 8;
+   for (int i : {0, 3, 15, 19}) {
+      const double ref = pdfAtBinCenter(i) / pdfAtBinCenter(iRef);
+      EXPECT_NEAR(hist->weight(i) / hist->weight(iRef), ref, 1e-12 * ref) << "bin " << i;
+   }
+}

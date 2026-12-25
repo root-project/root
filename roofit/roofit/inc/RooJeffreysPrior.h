@@ -11,6 +11,9 @@
 #include "RooRealProxy.h"
 #include "RooListProxy.h"
 
+#include <tuple>
+#include <vector>
+
 class RooRealVar;
 class RooArgList ;
 
@@ -26,6 +29,9 @@ public:
   const RooArgList& lowList() const { return _obsSet ; }
   const RooArgList& paramList() const { return _paramSet ; }
 
+  std::unique_ptr<RooAbsArg>
+  compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileContext &ctx) const override;
+
 protected:
 
   RooTemplateProxy<RooAbsPdf> _nominal;    // Proxy to the PDF for this prior.
@@ -40,12 +46,7 @@ private:
       // Payload
       std::unique_ptr<RooAbsPdf> _pdf;
       std::unique_ptr<RooArgSet> _pdfVariables;
-
-      RooArgList containedArgs(Action) override {
-        RooArgList list(*_pdf);
-        list.add(*_pdfVariables, true);
-        return list;
-      }
+      std::vector<std::tuple<RooRealVar *, double, double>> _startValues; ///< Value and error to start each fit from
   };
   mutable RooObjCacheManager _cacheMgr; ///<!
 

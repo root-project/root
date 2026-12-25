@@ -32,6 +32,7 @@ public:
   TObject* clone(const char* newname=nullptr) const override { return new RooExtendPdf(*this,newname) ; }
 
   double evaluate() const override { return _pdf ; }
+  void doEval(RooFit::EvalContext &ctx) const override;
 
   bool forceAnalyticalInt(const RooAbsArg& /*dep*/) const override { return true ; }
   /// Forward determination of analytical integration capabilities to input p.d.f

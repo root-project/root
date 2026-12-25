@@ -14,7 +14,9 @@
 
 #include <RooAbsArg.h>
 #include <RooArgList.h>
+#include <RooAbsReal.h>
 #include <RooArgSet.h>
+#include <RooRealVar.h>
 
 RooFit::Detail::CompileContext::CompileContext(RooArgSet const &topLevelNormSet) : _topLevelNormSet{topLevelNormSet} {}
 
@@ -73,8 +75,12 @@ RooAbsArg *RooFit::Detail::CompileContext::compileImpl(RooAbsArg &arg, RooAbsArg
          _replacements.try_emplace(&arg, existingServerClone);
       return existingServerClone;
    }
-   if (arg.isFundamental() && !_topLevelNormSet.find(arg)) {
-      return nullptr;
+   if (arg.isFundamental()) {
+      const bool doClone =
+         _shareVariables ? !dynamic_cast<RooRealVar const *>(&arg) : static_cast<bool>(_topLevelNormSet.find(arg));
+      if (!doClone) {
+         return nullptr;
+      }
    }
    if (isMarkedAsCompiled(arg)) {
       return nullptr;
@@ -82,6 +88,12 @@ RooAbsArg *RooFit::Detail::CompileContext::compileImpl(RooAbsArg &arg, RooAbsArg
 
    std::unique_ptr<RooAbsArg> newArg = arg.compileForNormSet(normSet, *this);
    markAsCompiled(*newArg);
+   // The compiled arg takes the place of the original one, also among the
+   // components of a RooAddPdf, which might only include some selected
+   // components in the evaluation, e.g. for plotting.
+   if (auto *newReal = dynamic_cast<RooAbsReal *>(newArg.get())) {
+      newReal->selectComp(static_cast<RooAbsReal &>(arg).isSelectedComp());
+   }
    _replacements[&arg] = newArg.get();
    this->add(*newArg);
    RooAbsArg *out = newArg.get();

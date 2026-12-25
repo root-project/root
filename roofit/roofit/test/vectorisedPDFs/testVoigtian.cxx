@@ -68,6 +68,10 @@ protected:
 
       _parameters.addOwned(std::move(width));
       _parameters.addOwned(std::move(sigma));
+
+      // The normalization integral over x and mean is a 2D numeric integral,
+      // which is computed again for every event in the scalar evaluation.
+      _scalarNormStride = 100;
    }
 };
 

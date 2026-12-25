@@ -15,6 +15,7 @@ ROOT_ADD_GTEST(testRooFit
     testRooExponential.cxx
     testRooGaussian.cxx
     testRooIntegralMorph.cxx
+    testRooJeffreysPrior.cxx
     testRooJohnson.cxx
     testRooKeysPdf.cxx
     testRooLandau.cxx

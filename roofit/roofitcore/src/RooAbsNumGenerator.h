@@ -27,6 +27,10 @@ class RooDataSet;
 class RooRealBinding;
 class RooNumGenConfig ;
 
+namespace RooFit::Detail {
+class ScalarEvaluator;
+}
+
 class RooAbsNumGenerator {
 public:
   RooAbsNumGenerator();
@@ -54,6 +58,8 @@ public:
 
   void attachParameters(const RooArgSet& vars) ;
 
+  double evalFunc(const RooArgSet *nset);
+
   // Advertisement of capabilities
   virtual bool canSampleCategories() const { return false ; }
   virtual bool canSampleConditional() const { return false ; } // Must implement getFuncMax()
@@ -73,6 +79,8 @@ protected:
    std::unique_ptr<RooAbsArg> _funcValStore; ///< RRV storing function value in context
    RooRealVar *_funcValPtr = nullptr;        ///< RRV storing function value in output dataset
    std::unique_ptr<RooDataSet> _cache;       ///< Dataset holding generared values of observables
+   std::unique_ptr<RooFit::Detail::ScalarEvaluator> _funcEvaluator; ///< Evaluates the function clone
+   bool _funcEvaluatorInitialized = false; ///< If an evaluation with the _funcEvaluator was tried
 };
 
 #endif

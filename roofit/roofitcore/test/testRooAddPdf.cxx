@@ -4,10 +4,12 @@
 #include <RooAddPdf.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
+#include <RooCurve.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFit/Evaluator.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
@@ -16,6 +18,7 @@
 #include <RooHelpers.h>
 #include <RooHistPdf.h>
 #include <RooMsgService.h>
+#include <RooPlot.h>
 #include <RooPolynomial.h>
 #include <RooProdPdf.h>
 #include <RooRandom.h>
@@ -395,6 +398,117 @@ TEST(RooAddPdf, ImplicitDimensions)
 
    EXPECT_DOUBLE_EQ(pdf.getVal(normSet), refVal);
    EXPECT_DOUBLE_EQ(evaluator.run()[0], refVal);
+}
+
+/// Like ImplicitDimensions, but with a RooProdPdf component, which has its own
+/// implementation of compileForNormSet(). Its compiled counterpart also has
+/// to be uniform in the missing observables.
+TEST(RooAddPdf, ImplicitDimensionsProdPdf)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 5, 0, 10};
+   RooRealVar y{"y", "y", 5, 0, 10};
+
+   RooGenericPdf uniformX1{"uniform_x1", "x - x + 1.0", x};
+   RooGenericPdf uniformX2{"uniform_x2", "x - x + 2.0", x};
+   RooProdPdf prodX{"prod_x", "prod_x", {uniformX1, uniformX2}};
+   RooGenericPdf uniformY{"uniform_y", "y - y + 1.0", y};
+
+   RooAddPdf pdf{"pdf", "pdf", {prodX, uniformY}, {RooConst(0.5)}};
+
+   RooArgSet normSet{x, y};
+   pdf.fixAddCoefNormalization(normSet);
+
+   std::unique_ptr<RooAbsReal> pdfCompiled{RooFit::Detail::compileForNormSet(pdf, normSet)};
+   RooFit::Evaluator evaluator{*pdfCompiled};
+
+   const double refVal = 0.01;
+
+   EXPECT_DOUBLE_EQ(pdf.getVal(normSet), refVal);
+   EXPECT_DOUBLE_EQ(evaluator.run()[0], refVal);
+}
+
+/// The selection of components, which is used for plotting, must be respected
+/// in the compiled computation graph, also if no component of a nested
+/// RooAddPdf is selected.
+TEST(RooAddPdf, CompiledComponentSelection)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 2.0, 0, 10};
+   RooGaussian g1{"g1", "g1", x, RooFit::RooConst(3.0), RooFit::RooConst(1.0)};
+   RooGaussian g2{"g2", "g2", x, RooFit::RooConst(6.0), RooFit::RooConst(2.0)};
+   RooUniform bkg{"bkg", "bkg", x};
+   RooRealVar f1{"f1", "f1", 0.3, 0.0, 1.0};
+   RooRealVar f2{"f2", "f2", 0.4, 0.0, 1.0};
+   RooAddPdf sig{"sig", "sig", {g1, g2}, {f1}};
+   RooAddPdf model{"model", "model", {bkg, sig}, {f2}};
+
+   RooArgSet normSet{x};
+
+   auto compareCompiled = [&]() {
+      std::unique_ptr<RooAbsReal> compiled{RooFit::Detail::compileForNormSet(model, normSet)};
+      RooFit::Evaluator evaluator{*compiled};
+      const double ref = model.getVal(normSet);
+      EXPECT_NEAR(evaluator.run()[0], ref, 1e-12 * ref);
+   };
+
+   // Only the background, like with plotOn(frame, Components(bkg))
+   sig.selectComp(false);
+   g1.selectComp(false);
+   g2.selectComp(false);
+   EXPECT_NEAR(model.getVal(normSet), 0.4 * 0.1, 1e-12);
+   compareCompiled();
+
+   // Only one component of the nested RooAddPdf
+   bkg.selectComp(false);
+   sig.selectComp(true);
+   g2.selectComp(true);
+   compareCompiled();
+
+   for (RooAbsReal *pdf : {static_cast<RooAbsReal *>(&bkg), static_cast<RooAbsReal *>(&sig),
+                           static_cast<RooAbsReal *>(&g1), static_cast<RooAbsReal *>(&g2)}) {
+      pdf->selectComp(true);
+   }
+}
+
+/// The curves of all components must add up to the curve of the full model,
+/// also for nested RooAddPdfs.
+TEST(RooAddPdf, PlotComponentsOfNestedAddPdf)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar x{"x", "x", 0, 10};
+   RooGaussian g1{"g1", "g1", x, RooFit::RooConst(3.0), RooFit::RooConst(1.0)};
+   RooGaussian g2{"g2", "g2", x, RooFit::RooConst(6.0), RooFit::RooConst(2.0)};
+   RooUniform bkg{"bkg", "bkg", x};
+   RooRealVar f1{"f1", "f1", 0.3, 0.0, 1.0};
+   RooRealVar f2{"f2", "f2", 0.4, 0.0, 1.0};
+   RooAddPdf sig{"sig", "sig", {g1, g2}, {f1}};
+   RooAddPdf model{"model", "model", {bkg, sig}, {f2}};
+
+   std::unique_ptr<RooPlot> frame{x.frame()};
+   model.plotOn(frame.get(), RooFit::Name("full"));
+   model.plotOn(frame.get(), RooFit::Components(bkg), RooFit::Name("bkg"));
+   model.plotOn(frame.get(), RooFit::Components(g1), RooFit::Name("g1"));
+   model.plotOn(frame.get(), RooFit::Components(g2), RooFit::Name("g2"));
+
+   RooCurve *full = frame->getCurve("full");
+   RooCurve *curveBkg = frame->getCurve("bkg");
+   RooCurve *curveG1 = frame->getCurve("g1");
+   RooCurve *curveG2 = frame->getCurve("g2");
+
+   for (double xVal : {0.5, 2.5, 4.0, 7.5}) {
+      const double fullVal = full->interpolate(xVal);
+      const double sum = curveBkg->interpolate(xVal) + curveG1->interpolate(xVal) + curveG2->interpolate(xVal);
+      EXPECT_NEAR(sum, fullVal, 1e-3 * fullVal) << "x = " << xVal;
+      x.setVal(xVal);
+      RooArgSet normSet{x};
+      EXPECT_NEAR(curveBkg->interpolate(xVal) / fullVal, 0.4 * 0.1 / model.getVal(normSet), 1e-3) << "x = " << xVal;
+   }
 }
 
 // Make sure that there are no superfluous integrals when one does a ranged

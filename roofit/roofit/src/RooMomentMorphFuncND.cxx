@@ -30,6 +30,7 @@
 #include <RooRealVar.h>
 
 #include "RooFit/Detail/Algorithms.h"
+#include "MomentMorphHelpers.h"
 
 #include <TMap.h>
 #include <TMath.h>
@@ -501,16 +502,8 @@ RooMomentMorphFuncND::CacheElem *RooMomentMorphFuncND::getCache(const RooArgSet 
       RooArgList obsList(_obsList);
       for (int i = 0; i < nPdf; ++i) {
          for (int j = 0; j < nObs; ++j) {
-            RooAbsMoment *mom = nObs == 1 ? (static_cast<Base_t *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*obsList.at(j)))
-                                          : (static_cast<Base_t *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*obsList.at(j)), obsList);
-
-            mom->setLocalNoDirtyInhibit(true);
-            mom->mean()->setLocalNoDirtyInhibit(true);
-
-            sigmarv[sij(i, j)] = mom;
-            meanrv[sij(i, j)] = mom->mean();
-
-            ownedComps.add(*sigmarv[sij(i, j)]);
+            std::tie(sigmarv[sij(i, j)], meanrv[sij(i, j)]) = RooFit::Detail::momentMorphSigmaAndMean(
+               static_cast<Base_t &>(_pdfList[i]), static_cast<RooRealVar &>(obsList[j]), obsList, ownedComps);
          }
       }
 
@@ -587,8 +580,7 @@ RooMomentMorphFuncND::CacheElem *RooMomentMorphFuncND::getCache(const RooArgSet 
 
    // Store it in the cache
    cache = new CacheElem(std::move(theSum),
-                         std::make_unique<RooChangeTracker>(trackerName.c_str(), trackerName.c_str(), _parList, true),
-                         fracl);
+                         std::make_unique<RooChangeTracker>(trackerName.c_str(), trackerName.c_str(), _parList), fracl);
    _cacheMgr.setObj(nullptr, nullptr, cache, nullptr);
 
    return cache;
@@ -599,12 +591,6 @@ RooMomentMorphFuncND::CacheElem::CacheElem(std::unique_ptr<RooAbsReal> &&sumFunc
    : _sum(std::move(sumFunc)), _tracker(std::move(tracker))
 {
    _frac.add(flist);
-}
-
-//_____________________________________________________________________________
-RooArgList RooMomentMorphFuncND::CacheElem::containedArgs(Action)
-{
-   return RooArgList(*_sum, *_tracker);
 }
 
 //_____________________________________________________________________________

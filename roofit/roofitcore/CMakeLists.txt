@@ -105,7 +105,6 @@ set(ROOFITCORE_HEADERS
   RooErrorHandler.h
   RooErrorVar.h
   RooEvaluatorWrapper.h
-  RooExpensiveObjectCache.h
   RooExtendPdf.h
   RooExtendedBinding.h
   RooExtendedTerm.h
@@ -135,6 +134,7 @@ set(ROOFITCORE_HEADERS
   RooFit/TestStatistics/buildLikelihood.h
   RooFitLegacy/RooCatTypeLegacy.h
   RooFitLegacy/RooCategorySharedProperties.h
+  RooFitLegacy/RooExpensiveObjectCache.h
   RooFitLegacy/RooTreeData.h
   RooFitResult.h
   RooFormulaVar.h
@@ -317,8 +317,8 @@ ROOT_STANDARD_LIBRARY_PACKAGE(RooFitCore
     src/RooEfficiency.cxx
     src/RooEllipse.cxx
     src/RooErrorVar.cxx
+    src/RooEvaluatorBinding.cxx
     src/RooEvaluatorWrapper.cxx
-    src/RooExpensiveObjectCache.cxx
     src/RooExtendPdf.cxx
     src/RooExtendedBinding.cxx
     src/RooExtendedTerm.cxx
@@ -534,7 +534,6 @@ target_sources(
         src/RooGrid.h
         src/RooAddHelpers.h
         src/RooAdaptiveIntegratorND.h
-        src/ValueChecking.h
         src/RooImproperIntegrator1D.h
         res/RooFitImplHelpers.h
         res/RooUnitTest.h

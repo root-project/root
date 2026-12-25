@@ -93,7 +93,6 @@ protected:
   //friend class RooAbsPdf ;
 
   bool initNumIntegrator() const;
-  void autoSelectDirtyMode() ;
 
   virtual double sum() const ;
   virtual double integrate() const ;
@@ -101,6 +100,8 @@ protected:
 
   // Evaluation and validation implementation
   double evaluate() const override ;
+  void doEval(RooFit::EvalContext &ctx) const override;
+  double factorizedVolume() const;
   bool isValidReal(double value, bool printError=false) const override ;
 
   bool redirectServersHook(const RooAbsCollection& newServerList,

@@ -40,6 +40,7 @@ integration is performed in the various implementations of the RooAbsIntegrator 
 #include <RooNumIntFactory.h>
 #include <RooRealBinding.h>
 #include <RooSuperCategory.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 
 #include <algorithm>
 #include <iostream>
@@ -371,10 +372,6 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
                  << (rangeName?rangeName:"<none>") << std::endl ;
 
 
-  // Choose same expensive object cache as integrand
-  setExpensiveObjectCache(function.expensiveObjectCache()) ;
-//   std::cout << "RRI::ctor(" << GetName() << ") setting expensive object cache to " << &expensiveObjectCache() << " as taken from " << function.GetName() << std::endl ;
-
   // Use objects integrator configuration if none is specified
   if (!_iconfig) _iconfig = const_cast<RooNumIntConfig*>(function.getIntegratorConfig());
 
@@ -632,9 +629,6 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
   // server or not.
   _function.setArg(const_cast<RooAbsReal&>(function));
 
-  // Determine auto-dirty status
-  autoSelectDirtyMode() ;
-
   // Create value caches for _intList and _sumList
   _intList.snapshot(_saveInt) ;
   _sumList.snapshot(_saveSum) ;
@@ -652,31 +646,6 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
     }
   }
 
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Set appropriate cache operation mode for integral depending on cache operation
-/// mode of server objects
-
-void RooRealIntegral::autoSelectDirtyMode()
-{
-  // If any of our servers are is forcedDirty or a projectedDependent, then we need to be ADirty
-  for (const auto server : _serverList) {
-    if (server->isValueServer(*this)) {
-      RooArgSet leafSet ;
-      server->leafNodeServerList(&leafSet) ;
-      for (const auto leaf : leafSet) {
-        if (leaf->operMode()==ADirty && leaf->isValueServer(*this)) {
-          setOperMode(ADirty) ;
-          break ;
-        }
-        if (leaf->getAttribute("projectedDependent")) {
-          setOperMode(ADirty) ;
-          break ;
-        }
-      }
-    }
-  }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -808,27 +777,16 @@ RooFit::OwningPtr<RooAbsReal> RooRealIntegral::createIntegral(const RooArgSet& i
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Return value of object. If the cache is clean, return the
-/// cached value, otherwise recalculate on the fly and refill
-/// the cache
+/// Evaluate the integral and return its value.
 
 double RooRealIntegral::getValV(const RooArgSet* nset) const
 {
-//   // fast-track clean-cache processing
-//   if (_operMode==AClean) {
-//     return _value ;
-//   }
-
   if (nset && nset->uniqueId().value() != _lastNormSetId) {
     const_cast<RooRealIntegral*>(this)->setProxyNormSet(nset);
     _lastNormSetId = nset->uniqueId().value();
   }
 
-  if (isValueOrShapeDirtyAndClear()) {
-    _value = traceEval(nset) ;
-  }
-
-  return _value ;
+  return traceEval(nset) ;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -848,14 +806,6 @@ double RooRealIntegral::evaluate() const
           coutE(Integration) << ClassName() << "::" << GetName()
                              << ":evaluate: cannot initialize numerical integrator" << std::endl;
           return 0;
-        }
-
-        // Not clear why this is still needed
-        RooArgList serverList;
-        _function->treeNodeServerList(&serverList, nullptr, true, true, false, true);
-
-        for (auto *arg : serverList) {
-           arg->syncCache();
         }
 
         // Save current integral dependent values
@@ -898,16 +848,7 @@ double RooRealIntegral::evaluate() const
 
 
   // Multiply answer with integration ranges of factorized variables
-    for (const auto arg : _facList) {
-      // Multiply by fit range for 'real' dependents
-      if (auto argLV = dynamic_cast<RooAbsRealLValue *>(arg)) {
-        retVal *= (argLV->getMax(intRange()) - argLV->getMin(intRange())) ;
-      }
-      // Multiply by number of states for category dependents
-      if (auto argLV = dynamic_cast<RooAbsCategoryLValue *>(arg)) {
-        retVal *= argLV->numTypes() ;
-      }
-    }
+  retVal *= factorizedVolume();
 
 
   if (dologD(Tracing)) {
@@ -922,6 +863,41 @@ double RooRealIntegral::evaluate() const
   }
 
   return retVal ;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Return the volume of the integrated variables that the function doesn't
+/// depend on: the product of their ranges, or of the numbers of states for
+/// categories.
+
+double RooRealIntegral::factorizedVolume() const
+{
+   double volume = 1.0;
+   for (const auto arg : _facList) {
+      if (auto argLV = dynamic_cast<RooAbsRealLValue *>(arg)) {
+         volume *= (argLV->getMax(intRange()) - argLV->getMin(intRange()));
+      }
+      if (auto argLV = dynamic_cast<RooAbsCategoryLValue *>(arg)) {
+         volume *= argLV->numTypes();
+      }
+   }
+   return volume;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+
+void RooRealIntegral::doEval(RooFit::EvalContext &ctx) const
+{
+   if (_intOperMode != PassThrough) {
+      RooAbsReal::doEval(ctx);
+      return;
+   }
+   std::span<double> output = ctx.output();
+   std::span<const double> funcValues = ctx.at(_function);
+   const double volume = factorizedVolume();
+   for (std::size_t i = 0; i < output.size(); ++i) {
+      output[i] = funcValues[funcValues.size() == 1 ? 0 : i] * volume;
+   }
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -990,8 +966,6 @@ bool RooRealIntegral::redirectServersHook(const RooAbsCollection& newServerList,
                    bool mustReplaceAll, bool nameChange, bool isRecursive)
 {
   _restartNumIntEngine = true ;
-
-  autoSelectDirtyMode() ;
 
   // Update contents value caches for _intList and _sumList
   _saveInt.removeAll() ;
@@ -1128,7 +1102,37 @@ RooRealIntegral::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::Com
       _function->getObservables(&normSet, funcNormSet);
       return RooAbsReal::compileForNormSet(funcNormSet, ctx);
    }
-   return RooAbsReal::compileForNormSet(*_funcNormSet, ctx);
+   if (_funcNormSet->empty() || _intOperMode == PassThrough) {
+      return RooAbsReal::compileForNormSet(*_funcNormSet, ctx);
+   }
+
+   // This is the integral of a function normalized over _funcNormSet. When
+   // evaluated, it would compute the normalization of the function internally,
+   // varying also variables that are not integrated. That doesn't work in the
+   // RooFit::Evaluator, which hands the integral the values of its servers that
+   // it computed itself. Therefore, we compile the function for its
+   // normalization set, which makes the normalization integral a separate node,
+   // and integrate the compiled function without normalization set.
+   std::unique_ptr<RooRealIntegral> owner{static_cast<RooRealIntegral *>(Clone())};
+   ctx.markAsCompiled(*owner);
+   ctx.compileServers(*owner, *owner->_funcNormSet);
+   RooAbsReal const &compiledFunc = *owner->_function;
+
+   // Integrate over the variables of the compiled function
+   RooArgSet compiledNodes;
+   compiledFunc.treeNodeServerList(&compiledNodes);
+   RooArgSet intVarSet;
+   for (RooAbsArg *arg : intVars()) {
+      RooAbsArg *compiledArg = compiledNodes.find(arg->GetName());
+      intVarSet.add(compiledArg ? *compiledArg : *arg);
+   }
+
+   auto newArg =
+      std::make_unique<RooRealIntegral>(GetName(), GetTitle(), compiledFunc, intVarSet, nullptr, _iconfig, intRange());
+   newArg->setAllowComponentSelection(getAllowComponentSelection());
+   ctx.markSubtreeAsCompiled(*newArg);
+   newArg->addOwnedComponents(std::move(owner));
+   return newArg;
 }
 
 /// Sort numeric integration variables in summation and integration lists.

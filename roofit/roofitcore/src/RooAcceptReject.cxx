@@ -271,7 +271,7 @@ void RooAcceptReject::addEventToCache()
   for(auto * real : static_range_cast<RooRealVar*>(_realVars)) real->randomize();
 
   // calculate and store our function value at this new point
-  double val= _funcClone->getVal();
+  double val = evalFunc(nullptr);
   _funcValPtr->setVal(val);
 
   // Update the estimated integral and maximum value. Increase our

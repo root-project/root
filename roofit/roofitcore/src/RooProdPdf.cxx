@@ -56,6 +56,8 @@ have to appear in any specific place in the list.
 #include "RooWorkspace.h"
 #include "RooCustomizer.h"
 #include "RooRealIntegral.h"
+#include "RooRealConstant.h"
+#include "RooGenericPdf.h"
 #include "RooFitImplHelpers.h"
 #include "RooFit/Detail/RooNormalizedPdf.h"
 
@@ -1218,7 +1220,6 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
       RooAbsPdf* pdf = static_cast<RooAbsPdf*>(term->first()) ;
 
       ret.x0 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termISet,termNSet,isetRangeName)}.release();
-      ret.x0->setOperMode(operMode()) ;
       ret.x0->setStringAttribute("PROD_TERM_TYPE","IIIa") ;
 
       ret.isOwned=true ;
@@ -1238,7 +1239,6 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
       const std::string name = makeRGPPName("GENPROJ_",*term,termISet,termNSet,isetRangeName) ;
       ret.x0 = new RooGenProdProj(name.c_str(),name.c_str(),*term,termISet,termNSet,isetRangeName) ;
       ret.x0->setStringAttribute("PROD_TERM_TYPE","IIIb") ;
-      ret.x0->setOperMode(operMode()) ;
 
       ret.isOwned=true ;
 
@@ -1261,10 +1261,8 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
 
     const std::string name = makeRGPPName("GENPROJ_",*term,termISet,termNSet,isetRangeName) ;
     ret.x0 = new RooGenProdProj(name.c_str(),name.c_str(),*term,termISet,termNSet,isetRangeName,normRange()) ;
-    ret.x0->setExpensiveObjectCache(expensiveObjectCache()) ;
 
     ret.x0->setStringAttribute("PROD_TERM_TYPE","IVa") ;
-    ret.x0->setOperMode(operMode()) ;
 
     ret.isOwned=true ;
 
@@ -1540,23 +1538,6 @@ void RooProdPdf::generateEvent(Int_t code)
     }
     i++ ;
   }
-}
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-/// Return RooAbsArg components contained in the cache
-
-RooArgList RooProdPdf::CacheElem::containedArgs(Action)
-{
-  RooArgList ret ;
-  ret.add(_partList) ;
-  ret.add(_numList) ;
-  ret.add(_denList) ;
-  if (_rearrangedNum) ret.add(*_rearrangedNum) ;
-  if (_rearrangedDen) ret.add(*_rearrangedDen) ;
-  return ret ;
-
 }
 
 
@@ -2119,7 +2100,30 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       std::move(prodPdfClone), ctx.mapToCompiled(normSet), cacheProdPdf.get());
    ctx.markAsCompiled(*fixedProdPdf);
 
-   return fixedProdPdf;
+   // A pdf compiled for a normalization set is a density in all of its
+   // observables, like the RooNormalizedPdf. The product is only normalized
+   // over the observables that it depends on, so it has to be divided by the
+   // volume of the other ones. This happens for example when it is a
+   // component of a RooAddPdf that has more observables, where it matches the
+   // supplemental normalization in RooAddPdf::getVal().
+   RooArgSet suppObs;
+   for (RooAbsArg *obs : normSet) {
+      if (!dependsOn(*obs)) {
+         suppObs.add(*obs);
+      }
+   }
+   if (suppObs.empty()) {
+      return fixedProdPdf;
+   }
+   std::string const volumeName = std::string(GetName()) + "_SupNorm";
+   auto volume = std::make_unique<RooRealIntegral>(volumeName.c_str(), "Supplemental normalization integral",
+                                                   RooRealConstant::value(1.0), suppObs, nullptr, nullptr, normRange());
+   std::string const finalName = std::string(GetName()) + "_suppNormalized";
+   auto finalArg = std::make_unique<RooGenericPdf>(finalName.c_str(), "@0/@1", RooArgList{*fixedProdPdf, *volume});
+   ctx.markAsCompiled(*volume);
+   ctx.markAsCompiled(*finalArg);
+   finalArg->addOwnedComponents(std::move(fixedProdPdf), std::move(volume));
+   return finalArg;
 }
 
 namespace RooFit::Detail {

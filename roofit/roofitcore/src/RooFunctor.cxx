@@ -23,6 +23,7 @@
 Lightweight interface adaptor that exports a RooAbsPdf as a functor.
 **/
 #include "RooFunctor.h"
+#include "RooEvaluatorBinding.h"
 #include "RooRealBinding.h"
 #include "RooAbsReal.h"
 #include "RooAbsPdf.h"
@@ -59,8 +60,10 @@ RooFunctor::RooFunctor(const RooAbsReal &func, const RooArgList &observables, co
   RooArgList allVars(observables) ;
   allVars.add(parameters) ;
 
-  // Create RooFit function binding
-  _ownedBinding = std::make_unique<RooRealBinding>(func,allVars,&_nset,false,nullptr) ;
+  // Create RooFit function binding. It evaluates the function with the
+  // RooFit::Evaluator if possible, which doesn't recompute the parts that
+  // don't depend on changed variables, like normalization integrals.
+  _ownedBinding = RooFit::Detail::EvaluatorBinding::create(func, allVars, &_nset, false, nullptr);
 
   // Allocate transfer array
   _x.resize(allVars.size());
@@ -75,7 +78,8 @@ RooFunctor::RooFunctor(const RooFunctor& other) :
   _nobs(other._nobs)
 {
   if (other._ownedBinding) {
-    _ownedBinding = std::make_unique<RooRealBinding>(static_cast<RooRealBinding&>(*other._ownedBinding),&_nset);
+     _ownedBinding =
+        RooFit::Detail::EvaluatorBinding::copy(static_cast<RooRealBinding &>(*other._ownedBinding), &_nset);
   }
   _x.resize(_nobs + _npar);
 }

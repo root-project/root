@@ -52,7 +52,7 @@ RooBinnedL::RooBinnedL(RooAbsPdf *pdf, RooAbsData *data)
 
    RooArgSet params;
    pdf->getParameters(data->get(), params);
-   paramTracker_ = std::make_unique<RooChangeTracker>("chtracker", "change tracker", params, true);
+   paramTracker_ = std::make_unique<RooChangeTracker>("chtracker", "change tracker", params);
 
    std::unique_ptr<RooArgSet> obs(pdf->getObservables(data));
    if (obs->size() != 1) {
@@ -136,17 +136,14 @@ RooBinnedL::evaluatePartition(Section bins, std::size_t /*components_begin*/, st
       result += sumWeight.Sum() * log(1.0 * sim_count_);
    }
 
-   // At the end of the first full calculation, wire the caches
-   if (_first) {
-      _first = false;
-      pdf_->wireAllCaches();
-   }
-
    if ((RooAbsReal::evalErrorLoggingMode() == RooAbsReal::CollectErrors ||
         RooAbsReal::evalErrorLoggingMode() == RooAbsReal::CountErrors) &&
        numEvalErrorsBefore == RooAbsReal::numEvalErrors()) {
       cachedResult_ = result;
       lastSection_ = bins;
+   } else {
+      // The parameter tracker was reset above, so the cached result is stale.
+      cachedResult_ = ROOT::Math::KahanSum<double>{0.};
    }
    return result;
 }

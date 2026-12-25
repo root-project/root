@@ -41,6 +41,7 @@ To retrieve a RooCurve from a RooPlot, use RooPlot::getCurve().
 #include "RooAbsReal.h"
 #include "RooArgSet.h"
 #include "RooRealVar.h"
+#include "RooEvaluatorBinding.h"
 #include "RooRealBinding.h"
 #include "RooMsgService.h"
 #include "RooProduct.h"
@@ -124,7 +125,9 @@ RooCurve::RooCurve(const RooAbsReal &f, RooAbsRealLValue &x, double xlo, double 
   setYAxisLabel(title.Data());
 
   RooProduct scaledFunc{"scaled_func", "scaled_func", {f, RooFit::RooConst(scaleFactor)}};
-  std::unique_ptr<RooAbsFunc> funcPtr{scaledFunc.bindVars(x, normVars, true)};
+  // Evaluate with the RooFit::Evaluator, so only what depends on x is
+  // recomputed for each point of the curve.
+  std::unique_ptr<RooAbsFunc> funcPtr{RooFit::Detail::EvaluatorBinding::create(scaledFunc, x, normVars, true)};
 
   // calculate the points to add to our curve
   if(xbins > 0){

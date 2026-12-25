@@ -841,6 +841,32 @@ class TestRooGlobalFunc(unittest.TestCase):
 
         self.assertEqual(data_2.numEntries(), n_events)
 
+    def test_bind_function_output_sizes(self):
+        """A function bound with RooFit.bindFunction() must also work when it is
+        evaluated for more values than in its first evaluation.
+        """
+        import numpy as np
+
+        x = ROOT.RooRealVar("x", "x", 0, 10)
+        mu = ROOT.RooRealVar("mu", "mu", 4, 0.1, 9)
+
+        def shape(x, mu):
+            return np.exp(-0.5 * (x - mu) ** 2) + 0.1
+
+        func = ROOT.RooFit.bindFunction("shape", shape, x, mu)
+        pdf = ROOT.RooWrapperPdf("pdf", "pdf", func)
+        norm_set = ROOT.RooArgSet(x)
+
+        for n_events in [3, 50]:
+            data = ROOT.RooDataSet("data", "data", norm_set)
+            ref = 0.0
+            for i in range(n_events):
+                x.setVal(0.2 * i)
+                data.add(norm_set)
+                ref -= np.log(pdf.getVal(norm_set))
+            nll = pdf.createNLL(data)
+            self.assertAlmostEqual(nll.getVal(), ref, delta=1e-6 * abs(ref))
+
     def test_minimizer(self):
         """C++ object returned by RooFit::Minimizer should not be double deleted"""
         # ROOT-9516

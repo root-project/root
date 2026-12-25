@@ -14,6 +14,7 @@
 **/
 
 #include "RooMomentMorphFunc.h"
+#include "MomentMorphHelpers.h"
 #include "RooRealConstant.h"
 #include "RooRealVar.h"
 #include "RooFormulaVar.h"
@@ -202,16 +203,8 @@ RooMomentMorphFunc::CacheElem *RooMomentMorphFunc::getCache(const RooArgSet * /*
       for (Int_t i = 0; i < nPdf; ++i) {
          for (Int_t j = 0; j < nVar; ++j) {
 
-            RooAbsMoment *mom = nVar == 1 ? (static_cast<RooAbsPdf *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*varList.at(j)))
-                                          : (static_cast<RooAbsPdf *>(_pdfList.at(i)))->sigma(static_cast<RooRealVar &>(*varList.at(j)), varList);
-
-            mom->setLocalNoDirtyInhibit(true);
-            mom->mean()->setLocalNoDirtyInhibit(true);
-
-            sigmarv[ij(i, j)] = mom;
-            meanrv[ij(i, j)] = mom->mean();
-
-            ownedComps.add(*sigmarv[ij(i, j)]);
+            std::tie(sigmarv[ij(i, j)], meanrv[ij(i, j)]) = RooFit::Detail::momentMorphSigmaAndMean(
+               static_cast<RooAbsPdf &>(_pdfList[i]), static_cast<RooRealVar &>(varList[j]), varList, ownedComps);
          }
       }
 
@@ -279,19 +272,13 @@ RooMomentMorphFunc::CacheElem *RooMomentMorphFunc::getCache(const RooArgSet * /*
 
    // change tracker for fraction parameters
    std::string trackerName = Form("%s_frac_tracker", GetName());
-   RooChangeTracker *tracker = new RooChangeTracker(trackerName.c_str(), trackerName.c_str(), m.arg(), true);
+   RooChangeTracker *tracker = new RooChangeTracker(trackerName.c_str(), trackerName.c_str(), m.arg());
 
    // Store it in the cache
    cache = new CacheElem(*theSumFunc, *tracker, fracl);
    _cacheMgr.setObj(nullptr, nullptr, cache, nullptr);
 
    return cache;
-}
-
-//_____________________________________________________________________________
-RooArgList RooMomentMorphFunc::CacheElem::containedArgs(Action)
-{
-   return RooArgList(*_sumFunc, *_tracker);
 }
 
 //_____________________________________________________________________________

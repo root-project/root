@@ -53,6 +53,13 @@ public:
    bool binnedLikelihoodMode() const { return _binnedLikelihoodMode; }
    void setBinWidthFuncFlag(bool flag) { _binWidthFuncFlag = flag; }
    bool binWidthFuncFlag() const { return _binWidthFuncFlag; }
+   /// Don't clone the RooRealVars in the normalization set, so the compiled
+   /// computation graph sees the values that are set to the original
+   /// variables. Other fundamental args, like categories, are always cloned
+   /// then, because they get a data token from the RooFit::Evaluator, which
+   /// can't be shared with other Evaluators.
+   void setShareVariables(bool flag) { _shareVariables = flag; }
+   bool shareVariables() const { return _shareVariables; }
 
 private:
    RooAbsArg *compileImpl(RooAbsArg &arg, RooAbsArg &owner, RooArgSet const &normSet);
@@ -67,6 +74,7 @@ private:
    bool _likelihoodMode = false;
    bool _binnedLikelihoodMode = false;
    bool _binWidthFuncFlag = false;
+   bool _shareVariables = false;
 };
 
 template <class T>

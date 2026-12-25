@@ -80,7 +80,7 @@ double RooAbsCachedPdf::getValV(const RooArgSet* nset) const
   auto * cachedPdf = getCache(nset)->pdf();
   double value = cachedPdf->getVal(nset) ;
   _norm = cachedPdf->_norm;
-  return _value = value ;
+  return value ;
 }
 
 
@@ -108,8 +108,8 @@ RooDataHist* RooAbsCachedPdf::getCacheHist(const RooArgSet* nset) const
 ////////////////////////////////////////////////////////////////////////////////
 /// Retrieve cache object associated with given choice of observables. If cache object
 /// does not exist, create and fill and register it on the fly. If recalculate=false
-/// recalculation of cache contents of existing caches that are marked dirty due to
-/// dependent parameter changes is suppressed.
+/// recalculation of cache contents of existing caches after dependent parameter
+/// changes is suppressed.
 
 RooAbsCachedPdf::PdfCacheElem* RooAbsCachedPdf::getCache(const RooArgSet* nset, bool recalculate) const
 {
@@ -117,13 +117,11 @@ RooAbsCachedPdf::PdfCacheElem* RooAbsCachedPdf::getCache(const RooArgSet* nset, 
   int sterileIdx = -1 ;
   auto cache = static_cast<PdfCacheElem*>(_cacheMgr.getObj(nset,nullptr,&sterileIdx));
 
-  // Check if we have a cache histogram in the global expensive object cache
   if (cache) {
     if (cache->paramTracker()->hasChanged(true) && (recalculate || !cache->pdf()->haveUnitNorm()) ) {
       cxcoutD(Eval) << "RooAbsCachedPdf::getCache(" << GetName() << ") cache " << cache << " pdf "
           << cache->pdf()->GetName() << " requires recalculation as parameters changed" << std::endl ;
       fillCacheObject(*cache) ;
-      cache->pdf()->setValueDirty() ;
     }
     return cache ;
   }
@@ -132,9 +130,6 @@ RooAbsCachedPdf::PdfCacheElem* RooAbsCachedPdf::getCache(const RooArgSet* nset, 
   cache = createCache(nset) ;
 
   fillCacheObject(*cache) ;
-
-  auto eoclone = new RooDataHist(*cache->hist()) ;
-  eoclone->removeSelfFromDir() ;
 
   // Store this cache configuration
   int code = _cacheMgr.setObj(nset,nullptr,(static_cast<RooAbsCacheElement*>(cache)),nullptr) ;
@@ -205,15 +200,11 @@ RooAbsCachedPdf::PdfCacheElem::PdfCacheElem(const RooAbsCachedPdf& self, const R
   params->remove(pdfFinalObs,true,true) ;
 
   auto name = std::string(_pdf->GetName()) + "_CACHEPARAMS";
-  _paramTracker = std::make_unique<RooChangeTracker>(name.c_str(),name.c_str(),*params,true) ;
-  _paramTracker->hasChanged(true) ; // clear dirty flag as cache is up-to-date upon creation
+  _paramTracker = std::make_unique<RooChangeTracker>(name.c_str(),name.c_str(),*params) ;
+  _paramTracker->hasChanged(true) ; // clear change state as cache is up-to-date upon creation
 
-  // Introduce formal dependency of RooHistPdf on parameters so that const optimization code
-  // makes the correct decisions
+  // Introduce formal dependency of RooHistPdf on parameters
   _pdf->addServerList(*params) ;
-
-  // Set initial state of cache to dirty
-  _pdf->setValueDirty() ;
 }
 
 
@@ -259,19 +250,6 @@ void RooAbsCachedPdf::setInterpolationOrder(int order)
       cache->pdf()->setInterpolationOrder(order) ;
     }
   }
-}
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-/// Returns all RooAbsArg objects contained in the cache element
-
-RooArgList RooAbsCachedPdf::PdfCacheElem::containedArgs(Action)
-{
-  RooArgList ret(*_pdf) ;
-  ret.add(*_paramTracker) ;
-  if (_norm) ret.add(*_norm) ;
-  return ret ;
 }
 
 

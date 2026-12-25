@@ -142,7 +142,6 @@ struct NodeInfo {
    bool isScalar() const { return outputSize == 1; }
 
    RooAbsArg *absArg = nullptr;
-   RooAbsArg::OperMode originalOperMode = RooAbsArg::Auto;
 
    std::shared_ptr<RooBatchCompute::AbsBuffer> buffer;
    std::size_t iNode = 0;
@@ -165,7 +164,8 @@ struct NodeInfo {
 /// list and not in the NodeInfo structs. The pointer is only read for
 /// variables that are computed: setInput() removes array inputs from the
 /// list. The Evaluator is not registered for variables, so the pointer in
-/// the NodeInfo is not reset for them either.
+/// the NodeInfo is not reset for them either. A variable has one entry for each
+/// instance that the clients read its value from.
 struct VariableInfo {
    RooRealVar const *var = nullptr;
    std::size_t iNode = 0;
@@ -219,7 +219,6 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
       _nodesMap[arg->namePtr()] = &nodeInfo;
 
       nodeInfo.absArg = arg;
-      nodeInfo.originalOperMode = arg->operMode();
       nodeInfo.iNode = iNode;
       nodeInfos[arg] = &nodeInfo;
 
@@ -237,6 +236,15 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
       ++iNode;
    }
 
+   // The clients read the value of a variable from their own server, which can
+   // be another instance than the one in the node list: a RooRealIntegral, for
+   // example, owns copies of the integration variables that its integrand
+   // doesn't depend on. These instances are checked for changed values too.
+   std::unordered_set<RooAbsArg const *> checkedVariables;
+   for (VariableInfo const &info : _variables) {
+      checkedVariables.insert(info.var);
+   }
+
    for (NodeInfo &info : _nodes) {
       info.serverInfos.reserve(info.absArg->servers().size());
       for (RooAbsArg *server : info.absArg->servers()) {
@@ -244,6 +252,11 @@ Evaluator::Evaluator(const RooAbsReal &absReal, bool useGPU)
             auto *serverInfo = nodeInfos.at(server);
             info.serverInfos.emplace_back(serverInfo);
             serverInfo->clientInfos.emplace_back(&info);
+            if (serverInfo->isVariable && checkedVariables.insert(server).second) {
+               if (auto *var = dynamic_cast<RooRealVar const *>(server)) {
+                  _variables.push_back({var, serverInfo->iNode});
+               }
+            }
          }
       }
    }
@@ -753,57 +766,6 @@ void Evaluator::setNThreads(int nThreads)
       cfg.setNThreads(nThreads);
       _evalContextCPU.setConfig(info.absArg, cfg);
    }
-}
-
-/// Temporarily change the operation mode of a RooAbsArg until the
-/// Evaluator gets deleted.
-void Evaluator::setOperMode(RooAbsArg *arg, RooAbsArg::OperMode opMode)
-{
-   if (!_operModeChanges)
-      _operModeChanges = std::make_unique<ChangeOperModeRAII>();
-   _operModeChanges->change(arg, opMode);
-}
-
-// Change the operation modes of all RooAbsArgs in the computation graph.
-// The changes are reset when the returned RAII object goes out of scope.
-//
-// We also walk transitively through value clients of the nodes to cover any
-// node that RooAbsReal::doEval (the fallback scalar implementation) might
-// inadvertently propagate the ADirty mode to via its recursive restore: that
-// helper sets servers temporarily to AClean and then calls
-// setOperMode(oldOperMode) to restore, which recurses to value clients when
-// oldOperMode is ADirty. If we did not protect those clients here, any node
-// outside the computation graph that shares a fundamental (e.g. a parameter
-// like a RooRealVar) would be left permanently in ADirty after the first
-// minimization, dramatically slowing down later scalar evaluations.
-std::unique_ptr<ChangeOperModeRAII> Evaluator::setOperModes(RooAbsArg::OperMode opMode)
-{
-   auto out = std::make_unique<ChangeOperModeRAII>();
-   std::unordered_set<RooAbsArg *> visited;
-
-   std::vector<RooAbsArg *> queue;
-   queue.reserve(_nodes.size());
-   for (auto &info : _nodes) {
-      queue.push_back(info.absArg);
-   }
-
-   while (!queue.empty()) {
-      RooAbsArg *node = queue.back();
-      queue.pop_back();
-      if (!visited.insert(node).second)
-         continue;
-
-      out->change(node, opMode);
-
-      // Only follow value-client links: that is exactly the propagation path
-      // used by RooAbsArg::setOperMode with mode==ADirty.
-      if (opMode == RooAbsArg::ADirty) {
-         for (auto *client : node->valueClients()) {
-            queue.push_back(client);
-         }
-      }
-   }
-   return out;
 }
 
 void Evaluator::print(std::ostream &os)
