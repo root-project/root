@@ -862,12 +862,20 @@ double RooRealIntegral::evaluate() const
         _saveInt.assign(_intList) ;
         _saveSum.assign(_sumList) ;
 
+        struct RestoreVarsGuard {
+           RooArgList &intList;
+           RooArgList &sumList;
+           const RooArgList &saveInt;
+           const RooArgList &saveSum;
+           ~RestoreVarsGuard()
+           {
+              intList.assign(saveInt);
+              sumList.assign(saveSum);
+           }
+        } restoreGuard{_intList, _sumList, _saveInt, _saveSum};
+
         // Evaluate sum/integral
         retVal = sum() ;
-
-        // Restore integral dependent values
-        _intList.assign(_saveInt) ;
-        _sumList.assign(_saveSum) ;
       break ;
     }
   case Analytic:

@@ -297,8 +297,12 @@ double RooAbsReal::getValV(const RooArgSet* nset) const
   }
 
   if (isValueDirtyAndClear()) {
-    _value = traceEval(nullptr) ;
-    //     clearValueDirty() ;
+    try {
+      _value = traceEval(nullptr) ;
+    } catch (...) {
+      setValueDirty();
+      throw;
+    }
   }
 
   return hideOffset() ? _value + offset() : _value;
