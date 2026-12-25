@@ -21,6 +21,7 @@ set(MULTIPROC_HEADERS
   TMPWorker.h
   TMPWorkerExecutor.h
   TProcPool.h
+  ROOT/TExecutor.hxx
   ROOT/TProcessExecutor.hxx
 )
 
@@ -29,6 +30,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(MultiProc STAGE1
     ${MULTIPROC_HEADERS}
   SOURCES
     src/MPSendRecv.cxx
+    src/TExecutor.cxx
     src/TMPClient.cxx
     src/TMPWorker.cxx
     src/TProcessExecutor.cxx
@@ -36,6 +38,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(MultiProc STAGE1
     ${CMAKE_DL_LIBS}
   DEPENDENCIES
     Core
+    Imt
     Net
 )
 

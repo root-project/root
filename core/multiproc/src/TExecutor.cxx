@@ -75,25 +75,25 @@
 
 namespace ROOT {
 namespace Internal {
-TExecutor::TExecutor(ROOT::EExecutionPolicy execPolicy, unsigned nWorkers): fExecPolicy(execPolicy) {
-   switch(fExecPolicy) {
-      case ROOT::EExecutionPolicy::kSequential:
-         fSequentialExecutor = std::make_unique<ROOT::TSequentialExecutor>();
-         break;
+TExecutor::TExecutor(ROOT::EExecutionPolicy execPolicy, unsigned nWorkers) : fExecPolicy(execPolicy)
+{
+   switch (fExecPolicy) {
+   case ROOT::EExecutionPolicy::kSequential: fSequentialExecutor = std::make_unique<ROOT::TSequentialExecutor>(); break;
 #ifdef R__USE_IMT
-      case ROOT::EExecutionPolicy::kMultiThread:
-         fThreadExecutor = std::make_unique<ROOT::TThreadExecutor>(nWorkers);
-         break;
+   case ROOT::EExecutionPolicy::kMultiThread:
+      fThreadExecutor = std::make_unique<ROOT::TThreadExecutor>(nWorkers);
+      break;
 #endif
 #ifndef R__WIN32
-      case ROOT::EExecutionPolicy::kMultiProcess:
-         fProcessExecutor = std::make_unique<ROOT::TProcessExecutor>(nWorkers);
-         break;
+   case ROOT::EExecutionPolicy::kMultiProcess:
+      fProcessExecutor = std::make_unique<ROOT::TProcessExecutor>(nWorkers);
+      break;
 #endif
-      default:
-         throw std::invalid_argument(
-            "Invalid execution policy. Potential issues:\n* kMultiThread policy not available when ROOT is compiled with IMT=OFF.\n* kMultiprocess policy not available on Windows");
+   default:
+      throw std::invalid_argument(
+         "Invalid execution policy. Potential issues:\n* kMultiThread policy not available when ROOT is compiled with "
+         "IMT=OFF.\n* kMultiprocess policy not available on Windows");
    }
 }
-}
-}
+} // namespace Internal
+} // namespace ROOT
