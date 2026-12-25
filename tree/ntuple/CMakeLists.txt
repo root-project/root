@@ -9,13 +9,6 @@
 # @author Jakob Blomer CERN
 ############################################################################
 
-# RNTuple optionally writes to S3-compatible object storage via libcurl (RCurlHttp).
-if(curl)
-  set(ROOTNTuple_OPTIONAL_DEPENDENCIES RCurlHttp)
-  list(APPEND ROOTNTuple_EXTRA_HEADERS ROOT/RPageStorageS3.hxx)
-  list(APPEND ROOTNTuple_EXTRA_SOURCES src/RPageStorageS3.cxx)
-endif()
-
 # Enable RNTuple support for Intel DAOS
 if(daos OR daos_mock)
   list(APPEND ROOTNTuple_EXTRA_HEADERS ROOT/RPageStorageDaos.hxx)
@@ -127,8 +120,6 @@ DEPENDENCIES
   Imt
   RIO
   ROOTVecOps
-  ${ROOTNTuple_OPTIONAL_DEPENDENCIES}
-
 )
 
 set(ROOTNTuple_NONSTANDALONE_HEADERS
@@ -174,12 +165,6 @@ if(daos OR daos_mock)
     target_include_directories(ROOTNTuple PRIVATE ${DAOS_INCLUDE_DIRS})
     target_link_libraries(ROOTNTuple PRIVATE ${DAOS_LIBRARIES})
   endif()
-endif()
-
-# Enable RNTuple support for S3-compatible object storage
-if(curl)
-  target_compile_definitions(ROOTNTuple PRIVATE R__ENABLE_S3)
-  target_link_libraries(ROOTNTuple PRIVATE nlohmann_json::nlohmann_json)
 endif()
 
 if(MSVC)
