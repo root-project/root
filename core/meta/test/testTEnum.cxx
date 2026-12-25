@@ -1,5 +1,6 @@
 #include "TEnum.h"
 #include "TInterpreter.h"
+#include "TROOT.h"
 
 #include "gtest/gtest.h"
 
@@ -71,16 +72,17 @@ enum class ECtss : int16_t { kEtsllOne };
    EXPECT_EQ(TEnum::GetEnum("ECtss")->GetUnderlyingType(), kShort_t);
 }
 
-
 TEST(TEnum, Scoped)
 {
    gInterpreter->Declare(R"CODE(
 enum class EC { kOne };
 enum class EC1: long { kOne };
 enum ED { kEDOne };
-)CODE"
-			);
+)CODE");
    EXPECT_EQ(TEnum::GetEnum("EC")->Property() & kIsScopedEnum, kIsScopedEnum);
    EXPECT_EQ(TEnum::GetEnum("EC1")->Property() & kIsScopedEnum, kIsScopedEnum);
    EXPECT_EQ(TEnum::GetEnum("ED")->Property() & kIsScopedEnum, 0);
+
+   EXPECT_EQ(gROOT->GetGlobal("kOne"), nullptr);
+   EXPECT_NE(gROOT->GetGlobal("kEDOne"), nullptr);
 }
