@@ -6,15 +6,19 @@
 #include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooConstraintSum.h>
+#include <RooDataSet.h>
 #include <RooDecay.h>
 #include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFit/Evaluator.h>
+#include <RooFitImplHelpers.h>
 #include <RooFormulaVar.h>
 #include <RooGaussModel.h>
 #include <RooGaussian.h>
+#include <RooProdPdf.h>
 #include <RooProduct.h>
 #include <RooRealVar.h>
 #include <RooThresholdCategory.h>
+#include <RooWrapperPdf.h>
 
 #include <gtest/gtest.h>
 
@@ -339,4 +343,169 @@ TEST(RooEvaluator, SetInputTwice)
    evaluator.setInput("x", xVals2, false);
    evaluator.setInput("x", xVals1, false);
    check(xVals1);
+}
+
+// The normalization over x and z must not be recomputed with the mean
+// frozen at each row's x just because the constant width is a server.
+TEST(RooEvaluator, GaussianMarginalNormalization)
+{
+   RooRealVar x{"x", "", 0., 10.}, z{"z", "", -5., 5.};
+   RooRealVar slope{"slope", "", 0.9, 0., 1.};
+   RooFormulaVar mean{"mean", "@0*@1-1", {x, slope}};
+   RooGaussian pdf{"pdf", "", z, mean, 1.};
+   std::unique_ptr<RooAbsReal> marginal{pdf.createIntegral(z, RooFit::NormSet(x, z))};
+   RooWrapperPdf model{"model", "", *marginal};
+   RooDataSet data{"data", "", x};
+   constexpr int n = 200;
+   for (int i = 0; i < n; ++i) {
+      x.setVal(10. * (i + 0.5) / n);
+      data.add(x);
+   }
+
+   // Integrate the Gaussian in z explicitly and normalize by midpoint quadrature in x.
+   auto mass = [&](double xx) {
+      const double m = slope.getVal() * xx - 1.;
+      return std::erf((5. - m) / std::sqrt(2.)) - std::erf((-5. - m) / std::sqrt(2.));
+   };
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(data, RooFit::EvalBackend::Cpu())};
+   for (double value : {0.9, 0.7, 0.9}) {
+      slope.setVal(value);
+      constexpr int steps = 10000;
+      double norm = 0.;
+      for (int i = 0; i < steps; ++i)
+         norm += mass(10. * (i + 0.5) / steps) * 10. / steps;
+      double expected = 0.;
+      for (int i = 0; i < n; ++i)
+         expected -= std::log(mass(10. * (i + 0.5) / n) / norm);
+      // Allow for the default precision of the numerical normalization.
+      EXPECT_NEAR(nll->getVal(), expected, 1.e-7 * expected);
+   }
+}
+
+TEST(RooEvaluator, NestedIntegralWithWarmScalarCache)
+{
+   for (bool supplyInner : {false, true}) {
+      for (std::size_t n : {1u, 2u}) {
+         SCOPED_TRACE(testing::Message() << "rows=" << n << ", supplyInner=" << supplyInner);
+         RooRealVar x{"x", "", 0.25, 0., 1.};
+         RooRealVar z{"z", "", 0.3, 0., 1.};
+         RooFormulaVar integrand{"integrand", "@0*@0+@1", {x, z}};
+         std::unique_ptr<RooAbsReal> inner{integrand.createIntegral(x)};
+         RooFormulaVar twice{"twice", "2*@0", {x}};
+         RooRealVar scale{"scale", "", 1., 0., 4.};
+         RooProduct product{"product", "", {twice, *inner, scale}};
+         std::unique_ptr<RooAbsReal> outer{product.createIntegral(z)};
+
+         // Integrating x^2 + z over x gives 1/3 + z. Integrating this times
+         // 2*x*scale over z leaves 5*x*scale/3, with x the external input.
+         RooFit::Evaluator evaluator{*outer};
+         double innerValue = inner->getVal();
+         double rows[] = {0.75, 0.75};
+         evaluator.setInput("x", {rows, n}, false);
+         EXPECT_NEAR(outer->getVal(), 5. * 0.25 / 3., 1.e-10);
+         if (supplyInner) {
+            // Avoid warming the batch graph by evaluating the inner node separately.
+            evaluator.setInput(inner->GetName(), {&innerValue, 1}, false);
+         } else {
+            evaluator.run();
+            scale.setVal(2.);
+         }
+         EXPECT_DOUBLE_EQ(x.getVal(), 0.25);
+         EXPECT_DOUBLE_EQ(twice.getVal(), 0.5);
+         ASSERT_FALSE(twice.isValueDirty());
+
+         RooFormulaVar unchanged{"unchanged", "2*@0", {scale}};
+         unchanged.getVal();
+         auto values = evaluator.run();
+         ASSERT_EQ(values.size(), n);
+         EXPECT_FALSE(unchanged.isValueDirty());
+         for (double value : values)
+            EXPECT_NEAR(value, 5. * 0.75 * scale.getVal() / 3., 1.e-10);
+         EXPECT_DOUBLE_EQ(x.getVal(), 0.25);
+         EXPECT_DOUBLE_EQ(twice.getVal(), 0.5);
+         EXPECT_NEAR(outer->getVal(), 5. * 0.25 * scale.getVal() / 3., 1.e-10);
+         {
+            auto modes = evaluator.setOperModes(RooAbsArg::ADirty);
+            const auto dirty = evaluator.run();
+            ASSERT_EQ(dirty.size(), n);
+            for (double value : dirty)
+               EXPECT_NEAR(value, 5. * 0.75 * scale.getVal() / 3., 1.e-10);
+            scale.setVal(3.);
+         }
+         // Resume batch evaluation after a parameter change in ADirty mode.
+         const auto resumed = evaluator.run();
+         ASSERT_EQ(resumed.size(), n);
+         for (double value : resumed)
+            EXPECT_NEAR(value, 5. * 0.75, 1.e-10);
+         EXPECT_NEAR(outer->getVal(), 5. * 0.25, 1.e-10);
+      }
+   }
+}
+
+// Regression for #24808. The marginal integrates z analytically, but its
+// normalization scans x, so neither px nor the mean of pz can be frozen.
+TEST(RooEvaluator, NestedIntegralEventOrder)
+{
+   RooRealVar x{"x", "", 0., 10.}, z{"z", "", -5., 5.};
+   RooRealVar slope{"slope", "", 0.9, 0., 1.};
+   RooFormulaVar mean{"mean", "@0*@1-1", {x, slope}};
+   RooGaussian px{"px", "", x, 3., 1.5}, pz{"pz", "", z, mean, 1.};
+   RooProdPdf pdf{"pdf", "", px, pz};
+   RooArgSet obs{x, z};
+   std::unique_ptr<RooAbsReal> reference{pdf.createIntegral(z, obs)};
+
+   std::vector<double> xs{2., 4., 7.};
+   std::vector<double> forward;
+   for (bool reverse : {false, true}) {
+      x.setVal(5.);
+      auto compiled = RooFit::Detail::compileForNormSet<RooAbsReal>(pdf, obs);
+      std::unique_ptr<RooAbsReal> marginal{compiled->createIntegral(z, obs)};
+      RooFit::Evaluator evaluator{*marginal};
+      evaluator.setInput("x", xs, false);
+      // Reuse the graph across parameter changes, including a return to the
+      // original value. Compare each row with the uncompiled marginal.
+      for (double value : {0.9, 0.3, 0.9}) {
+         slope.setVal(value);
+         auto values = evaluator.run();
+         ASSERT_EQ(values.size(), xs.size());
+         for (std::size_t i = 0; i < xs.size(); ++i) {
+            x.setVal(xs[i]);
+            // The compiled and scalar graphs integrate differently scaled
+            // functions at the default numerical integration precision.
+            const double expected = reference->getVal();
+            EXPECT_NEAR(values[i], expected, 5.e-6 * expected);
+         }
+      }
+      const auto values = evaluator.run();
+      ASSERT_EQ(values.size(), xs.size());
+      if (!reverse) {
+         forward.assign(values.begin(), values.end());
+      } else {
+         for (std::size_t i = 0; i < xs.size(); ++i)
+            EXPECT_NEAR(values[i], forward[xs.size() - 1 - i], 1.e-12);
+      }
+      // Compute the reference before switching modes: the two graphs share inputs.
+      std::vector<double> expectedValues;
+      for (double value : xs) {
+         x.setVal(value);
+         expectedValues.push_back(reference->getVal());
+      }
+      {
+         auto modes = evaluator.setOperModes(RooAbsArg::ADirty);
+         const auto dirty = evaluator.run();
+         ASSERT_EQ(dirty.size(), xs.size());
+         for (std::size_t i = 0; i < xs.size(); ++i)
+            EXPECT_NEAR(dirty[i], expectedValues[i], 5.e-6 * expectedValues[i]);
+      }
+
+      for (auto const &value : xs) {
+         evaluator.setInput("x", {&value, 1}, false);
+         const auto single = evaluator.run();
+         ASSERT_EQ(single.size(), 1u);
+         x.setVal(value);
+         const double expected = reference->getVal();
+         EXPECT_NEAR(single.front(), expected, 5.e-6 * expected);
+      }
+      std::reverse(xs.begin(), xs.end());
+   }
 }
