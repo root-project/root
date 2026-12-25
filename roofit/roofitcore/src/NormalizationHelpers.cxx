@@ -82,6 +82,10 @@ RooAbsArg *RooFit::Detail::CompileContext::compileImpl(RooAbsArg &arg, RooAbsArg
 
    std::unique_ptr<RooAbsArg> newArg = arg.compileForNormSet(normSet, *this);
    markAsCompiled(*newArg);
+   // The fit normalization set excludes conditional columns. Preserve
+   // their identity on the compiled leaves, never on user parameters.
+   if (arg.isFundamental() && _topLevelNormSet.find(arg))
+      newArg->setTransientAttribute("DataObservable");
    _replacements[&arg] = newArg.get();
    this->add(*newArg);
    RooAbsArg *out = newArg.get();

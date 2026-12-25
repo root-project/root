@@ -48,22 +48,26 @@ have to appear in any specific place in the list.
 #include "RooProduct.h"
 #include "RooNameReg.h"
 #include "RooMsgService.h"
-#include "RooFormulaVar.h"
 #include "RooRealVar.h"
-#include "RooAddition.h"
 #include "RooGlobalFunc.h"
 #include "RooConstVar.h"
 #include "RooWorkspace.h"
-#include "RooCustomizer.h"
 #include "RooRealIntegral.h"
 #include "RooFitImplHelpers.h"
 #include "RooFit/Detail/RooNormalizedPdf.h"
+#include "RooExtendPdf.h"
+#include "RooAddPdf.h"
+#include "RooRatio.h"
+#include "RooAbsBinning.h"
+#include "RooCategory.h"
+#include "RooFormulaVar.h"
 
 #include <ROOT/StringUtils.hxx>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <unordered_map>
@@ -307,6 +311,11 @@ void RooProdPdf::initializeFromCmdArgList(const RooArgSet& fullPdfSet, const Roo
 
         _pdfNSetList.emplace_back(std::make_unique<RooArgSet>(0 == argType ? "nset" : "cset"));
         normSet->snapshot(*_pdfNSetList.back());
+        // Each declaration owns one server reference, independent of
+        // whether another (removable) factor also supplies this column.
+        if (argType != 0)
+           for (auto *axis : *normSet)
+              addServer(*axis);
 
         if (thePdf->canBeExtended()) {
           _extendedIndex = _pdfList.index(thePdf) ;
@@ -340,10 +349,35 @@ RooProdPdf::~RooProdPdf()
 {
 }
 
+void RooProdPdf::invalidateProductCache()
+{
+   // Neither range is in the cache key. Keep scenario codes held by live
+   // integrals, but force their values to be recomputed.
+   _cacheMgr.sterilize();
+   setValueDirty();
+   // RooRealIntegral tracks the integrand's parameters directly, not the
+   // integrand's value. A range change does not change any parameter.
+   for (auto *client : clients())
+      if (auto *integral = dynamic_cast<RooRealIntegral *>(client)) {
+         integral->setShapeDirty();
+         integral->setValueDirty();
+      }
+}
+
+void RooProdPdf::setNormRange(const char *rangeName)
+{
+   if (_normRange != (rangeName ? rangeName : ""))
+      invalidateProductCache();
+   RooAbsPdf::setNormRange(rangeName);
+}
 
 RooProdPdf::CacheElem* RooProdPdf::getCacheElem(RooArgSet const* nset) const {
   int code ;
   auto cache = static_cast<CacheElem*>(_cacheMgr.getObj(nset, nullptr, &code)) ;
+  if (cache && cache->rangeChanged()) {
+     _cacheMgr.sterilize();
+     cache = nullptr;
+  }
 
   // If cache doesn't have our configuration, recalculate here
   if (!cache) {
@@ -379,6 +413,8 @@ double RooProdPdf::calculate(const RooProdPdf::CacheElem& cache, bool /*verbose*
 //       cache._rearrangedDen->printComponentTree("",0,5) ;
     }
 
+    if (cache._logMass)
+       return std::exp(cache._rearrangedNum->getVal() - cache._rearrangedDen->getVal());
     return cache._rearrangedNum->getVal() / cache._rearrangedDen->getVal();
   } else {
 
@@ -431,19 +467,6 @@ void addCommon(std::vector<RooAbsArg*> &v, std::vector<RooAbsArg*> const& o1, st
     }
   }
 }
-
-bool isRangeIdentical(RooArgSet const &observables, TString const &normRange, TNamed *refRangeName)
-{
-   // FK: Here the refRange should be compared to normRange, if it's set, and to the normObs range if it's not set
-   const char *range = normRange.Length() > 0 ? normRange.Data() : nullptr;
-   const char *refRange = RooNameReg::str(refRangeName);
-   for (auto const *normObs : static_range_cast<RooRealVar *>(observables)) {
-      if (normObs->getMin(range) != normObs->getMin(refRange) || normObs->getMax(range) != normObs->getMax(refRange))
-         return false;
-   }
-   return true;
-}
-
 }
 
 
@@ -452,161 +475,142 @@ bool isRangeIdentical(RooArgSet const &observables, TString const &normRange, TN
 
 void RooProdPdf::factorizeProduct(const RooArgSet& normSet, const RooArgSet& intSet, Factorized &factorized) const
 {
-  // List of all term dependents: normalization and imported
-  std::vector<RooArgSet> depAllList;
-  std::vector<RooArgSet> depIntNoNormList;
+   struct Component {
+      std::unique_ptr<RooArgSet> pdfs = std::make_unique<RooArgSet>("term");
+      std::unique_ptr<RooArgSet> norm = std::make_unique<RooArgSet>("termNormDeps");
+      std::unique_ptr<RooArgSet> integ = std::make_unique<RooArgSet>("termIntDeps");
+      RooArgSet all;
+      RooArgSet intNoNorm;
+   };
+   std::list<Component> components;
 
-  // Setup lists for factorization terms and their dependents
-  RooArgSet* term(nullptr);
-  RooArgSet* termIntDeps(nullptr);
-  RooArgSet* termIntNoNormDeps(nullptr);
+   std::vector<RooAbsArg *> pdfIntNoNormDeps;
+   std::vector<RooAbsArg *> pdfIntSet;
+   std::vector<RooAbsArg *> pdfNSet;
+   std::vector<RooAbsArg *> pdfCSet;
+   std::vector<RooAbsArg *> pdfNormDeps; // Dependents to be normalized for the PDF
+   std::vector<RooAbsArg *> pdfAllDeps;  // All dependents of this PDF
 
-  std::vector<RooAbsArg*> pdfIntNoNormDeps;
-  std::vector<RooAbsArg*> pdfIntSet;
-  std::vector<RooAbsArg*> pdfNSet;
-  std::vector<RooAbsArg*> pdfCSet;
-  std::vector<RooAbsArg*> pdfNormDeps; // Dependents to be normalized for the PDF
-  std::vector<RooAbsArg*> pdfAllDeps; // All dependents of this PDF
+   // Loop over the PDFs
+   for (std::size_t iPdf = 0; iPdf < _pdfList.size(); ++iPdf) {
+      RooAbsPdf &pdf = static_cast<RooAbsPdf &>(_pdfList[iPdf]);
+      RooArgSet &pdfNSetOrig = *_pdfNSetList[iPdf];
 
-  // Loop over the PDFs
-  for(std::size_t iPdf = 0; iPdf < _pdfList.size(); ++iPdf) {
-    RooAbsPdf& pdf = static_cast<RooAbsPdf&>(_pdfList[iPdf]);
-    RooArgSet& pdfNSetOrig = *_pdfNSetList[iPdf];
+      pdfNSet.clear();
+      pdfCSet.clear();
 
-    pdfNSet.clear();
-    pdfCSet.clear();
+      // Make iterator over tree leaf node list to get the observables.
+      // This code is borrowed from RooAbsPdf::getObservables().
+      // RooAbsArg::treeNodeServer list is relatively expensive, so we only do it
+      // once and use it in a lambda function.
+      RooArgSet pdfLeafList("leafNodeServerList");
+      pdf.treeNodeServerList(&pdfLeafList, nullptr, false, true, true);
+      auto getObservablesOfCurrentPdf = [&pdfLeafList](std::vector<RooAbsArg *> &out, const RooArgSet &dataList) {
+         for (const auto arg : pdfLeafList) {
+            if (arg->dependsOnValue(dataList) && arg->isLValue()) {
+               out.push_back(arg);
+            }
+         }
+      };
 
-    // Make iterator over tree leaf node list to get the observables.
-    // This code is borrowed from RooAbsPdf::getObservables().
-    // RooAbsArg::treeNodeServer list is relatively expensive, so we only do it
-    // once and use it in a lambda function.
-    RooArgSet pdfLeafList("leafNodeServerList") ;
-    pdf.treeNodeServerList(&pdfLeafList,nullptr,false,true,true) ;
-    auto getObservablesOfCurrentPdf = [&pdfLeafList](
-            std::vector<RooAbsArg*> & out,
-            const RooArgSet& dataList) {
-      for (const auto arg : pdfLeafList) {
-        if (arg->dependsOnValue(dataList) && arg->isLValue()) {
-          out.push_back(arg) ;
-        }
+      // Reduce pdfNSet to actual dependents
+      if (0 == strcmp("cset", pdfNSetOrig.GetName())) {
+         getObservablesOfCurrentPdf(pdfNSet, normSet);
+         removeCommon(pdfNSet, pdfNSetOrig.get());
+         pdfCSet = pdfNSetOrig.get();
+      } else {
+         // Interpret at NSet
+         getObservablesOfCurrentPdf(pdfNSet, pdfNSetOrig);
       }
-    };
 
-    // Reduce pdfNSet to actual dependents
-    if (0 == strcmp("cset", pdfNSetOrig.GetName())) {
-      getObservablesOfCurrentPdf(pdfNSet, normSet);
-      removeCommon(pdfNSet, pdfNSetOrig.get());
-      pdfCSet = pdfNSetOrig.get();
-    } else {
-      // Interpret at NSet
-      getObservablesOfCurrentPdf(pdfNSet, pdfNSetOrig);
-    }
+      pdfNormDeps.clear();
+      pdfAllDeps.clear();
 
+      // Make list of all dependents of this PDF
+      getObservablesOfCurrentPdf(pdfAllDeps, normSet);
 
-    pdfNormDeps.clear();
-    pdfAllDeps.clear();
+      // Make list of normalization dependents for this PDF;
+      if (!pdfNSet.empty()) {
+         // PDF is conditional
+         addCommon(pdfNormDeps, pdfAllDeps, pdfNSet);
+      } else {
+         // PDF is regular
+         pdfNormDeps = pdfAllDeps;
+      }
 
-    // Make list of all dependents of this PDF
-    getObservablesOfCurrentPdf(pdfAllDeps, normSet);
+      // Nesting a conditional product must not supply a missing marginal.
+      // Only coordinates modeled by at least one inner term are integrated.
+      auto *nested = dynamic_cast<RooProdPdf const *>(&pdf);
+      if (auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(&pdf))
+         nested = &fixed->product();
+      if (nested && !pdfNormDeps.empty()) {
+         RooArgSet candidates;
+         candidates.add(pdfNormDeps.begin(), pdfNormDeps.end(), true);
+         Factorized child;
+         nested->factorizeProduct(candidates, {}, child);
+         pdfNormDeps.clear();
+         for (int i = 0; i < child.terms.GetSize(); ++i)
+            for (auto *axis : *child.termNormDeps(i))
+               pdfNormDeps.push_back(axis);
+      }
 
+      pdfIntSet.clear();
+      getObservablesOfCurrentPdf(pdfIntSet, intSet);
 
-    // Make list of normalization dependents for this PDF;
-    if (!pdfNSet.empty()) {
-      // PDF is conditional
-      addCommon(pdfNormDeps, pdfAllDeps, pdfNSet);
-    } else {
-      // PDF is regular
-      pdfNormDeps = pdfAllDeps;
-    }
+      // WVE if we have no norm deps, conditional observables should be taken out of pdfIntSet
+      if (pdfNormDeps.empty() && !pdfCSet.empty()) {
+         removeCommon(pdfIntSet, pdfCSet);
+      }
 
-    pdfIntSet.clear();
-    getObservablesOfCurrentPdf(pdfIntSet, intSet) ;
+      pdfIntNoNormDeps.clear();
+      pdfIntNoNormDeps = pdfIntSet;
+      removeCommon(pdfIntNoNormDeps, pdfNormDeps);
 
-    // WVE if we have no norm deps, conditional observables should be taken out of pdfIntSet
-    if (pdfNormDeps.empty() && !pdfCSet.empty()) {
-      removeCommon(pdfIntSet, pdfCSet);
-    }
+      if (!normSet.empty() && pdfAllDeps.empty() && pdfIntSet.empty())
+         continue;
 
-    pdfIntNoNormDeps.clear();
-    pdfIntNoNormDeps = pdfIntSet;
-    removeCommon(pdfIntNoNormDeps, pdfNormDeps);
-
-    // Check if this PDF has dependents overlapping with one of the existing terms
-    bool done = false;
-    int j = 0;
-    auto lIter = factorized.terms.begin();
-    auto ldIter = factorized.norms.begin();
-    for(;lIter != factorized.terms.end(); (++lIter, ++ldIter, ++j)) {
-      RooArgSet *termNormDeps = static_cast<RooArgSet*>(*ldIter);
-      term = static_cast<RooArgSet*>(*lIter);
-      // PDF should be added to existing term if
-      // 1) It has overlapping normalization dependents with any other PDF in existing term
-      // 2) It has overlapping dependents of any class for which integration is requested
-      // 3) If normalization happens over multiple ranges, and those ranges are both defined
-      //    in either observable
-
-      bool normOverlap = termNormDeps->overlaps(pdfNormDeps.begin(), pdfNormDeps.end());
-      //bool intOverlap =  pdfIntSet->overlaps(*termAllDeps);
-
-      if (normOverlap) {
-   term->add(pdf);
-   termNormDeps->add(pdfNormDeps.begin(), pdfNormDeps.end(), false);
-   depAllList[j].add(pdfAllDeps.begin(), pdfAllDeps.end(), false);
-   if (termIntDeps) {
-     termIntDeps->add(pdfIntSet.begin(), pdfIntSet.end(), false);
+      // Components are disjoint before each insertion. A PDF bridging two
+      // components joins them; adding it to both would count it twice.
+      auto target = components.end();
+      for (auto it = components.begin(); it != components.end();) {
+         if (!it->norm->overlaps(pdfNormDeps.begin(), pdfNormDeps.end())) {
+            ++it;
+         } else if (target == components.end()) {
+            target = it++;
+         } else {
+            target->pdfs->add(*it->pdfs);
+            target->norm->add(*it->norm);
+            target->integ->add(*it->integ, true);
+            target->all.add(it->all, true);
+            target->intNoNorm.add(it->intNoNorm, true);
+            it = components.erase(it);
+         }
+      }
+      if (target == components.end())
+         target = components.emplace(components.end());
+      target->pdfs->add(pdf);
+      target->norm->add(pdfNormDeps.begin(), pdfNormDeps.end(), true);
+      target->integ->add(pdfIntSet.begin(), pdfIntSet.end(), true);
+      target->all.add(pdfAllDeps.begin(), pdfAllDeps.end(), true);
+      target->intNoNorm.add(pdfIntNoNormDeps.begin(), pdfIntNoNormDeps.end(), true);
    }
-   if (termIntNoNormDeps) {
-     termIntNoNormDeps->add(pdfIntNoNormDeps.begin(), pdfIntNoNormDeps.end(), false);
+
+   for (auto &component : components) {
+      // Only observables not normalized by any member are imported.
+      component.all.remove(*component.norm, true, true);
+      auto *imports = new RooArgSet;
+      component.all.snapshot(*imports);
+      factorized.imps.Add(imports);
+
+      RooArgSet cross;
+      component.intNoNorm.selectCommon(*component.norm, cross);
+      auto *crossDeps = new RooArgSet;
+      cross.snapshot(*crossDeps);
+      factorized.cross.Add(crossDeps);
+      factorized.terms.Add(component.pdfs.release());
+      factorized.norms.Add(component.norm.release());
+      factorized.ints.Add(component.integ.release());
    }
-   termIntNoNormDeps->add(pdfIntNoNormDeps.begin(), pdfIntNoNormDeps.end(), false);
-   done = true;
-      }
-    }
-
-    // If not, create a new term
-    if (!done) {
-      if (!(pdfNormDeps.empty() && pdfAllDeps.empty() &&
-       pdfIntSet.empty()) || normSet.empty()) {
-   term = new RooArgSet("term");
-   RooArgSet *termNormDeps = new RooArgSet("termNormDeps");
-   depAllList.emplace_back(pdfAllDeps.begin(), pdfAllDeps.end(), "termAllDeps");
-   termIntDeps = new RooArgSet(pdfIntSet.begin(), pdfIntSet.end(), "termIntDeps");
-   depIntNoNormList.emplace_back(pdfIntNoNormDeps.begin(), pdfIntNoNormDeps.end(), "termIntNoNormDeps");
-   termIntNoNormDeps = &depIntNoNormList.back();
-
-   term->add(pdf);
-   termNormDeps->add(pdfNormDeps.begin(), pdfNormDeps.end(), false);
-
-   factorized.terms.Add(term);
-   factorized.norms.Add(termNormDeps);
-   factorized.ints.Add(termIntDeps);
-      }
-    }
-
-  }
-
-  // Loop over list of terms again to determine 'imported' observables
-  int i = 0;
-  RooArgSet *normDeps;
-  auto lIter = factorized.terms.begin();
-  auto ldIter = factorized.norms.begin();
-  for(;lIter != factorized.terms.end(); (++lIter, ++ldIter, ++i)) {
-    normDeps = static_cast<RooArgSet*>(*ldIter);
-    term = static_cast<RooArgSet*>(*lIter);
-    // Make list of wholly imported dependents
-    RooArgSet impDeps(depAllList[i]);
-    impDeps.remove(*normDeps, true, true);
-    auto snap = new RooArgSet;
-    impDeps.snapshot(*snap);
-    factorized.imps.Add(snap);
-
-    // Make list of cross dependents (term is self contained for these dependents,
-    // but components import dependents from other components)
-    auto crossDeps = std::unique_ptr<RooAbsCollection>{depIntNoNormList[i].selectCommon(*normDeps)};
-    snap = new RooArgSet;
-    crossDeps->snapshot(*snap);
-    factorized.cross.Add(snap);
-  }
 }
 
 
@@ -629,16 +633,79 @@ Int_t RooProdPdf::getPartIntList(const RooArgSet* nset, const RooArgSet* iset, c
 
   std::unique_ptr<CacheElem> cache = createCacheElem(nset, iset, isetRangeName);
 
+  // The self-normalized product's unit norm has shape links to the
+  // observables and value links only to external limits.
+  if (_norm && !iset && (normRange() || refRange()) && nset && !nset->empty()) {
+     RooArgSet previous;
+     for (auto *arg : _norm->servers())
+        if (arg->valueClients().containsByPointer(_norm))
+           previous.add(*arg);
+     for (auto *arg : previous)
+        _norm->removeServer(*arg);
+     for (auto *arg : RooHelpers::normalizationParameters(*this, *nset, nullptr, *_norm))
+        _norm->addServer(*arg);
+  }
+
   // Store the partial integral list and return the assigned code
   return _cacheMgr.setObj(nset, iset, cache.release(), RooNameReg::ptr(isetRangeName));
 }
 
+namespace {
+// A selection on an intermediate product (or its factors) is not another
+// independent cut. Keep reference ranges and share the original parameters,
+// but evaluate the product selection only once, at the root of the tree.
+template <class F>
+void visitFactors(RooAbsPdf const &parent, F const &visit)
+{
+   auto descend = [&](RooAbsPdf &pdf) {
+      visit(pdf);
+      visitFactors(pdf, visit);
+   };
+   if (auto *product = dynamic_cast<RooProdPdf const *>(&parent)) {
+      for (auto *pdf : static_range_cast<RooAbsPdf *>(product->pdfList()))
+         descend(*pdf);
+   } else if (auto *sum = dynamic_cast<RooAddPdf const *>(&parent)) {
+      for (auto *pdf : static_range_cast<RooAbsPdf *>(sum->pdfList()))
+         descend(*pdf);
+   } else if (auto *extended = dynamic_cast<RooExtendPdf const *>(&parent)) {
+      descend(const_cast<RooAbsPdf &>(extended->pdf()));
+   }
+}
 
+// A product keeps its own selection. A reference yield must discard even
+// the selection on the source itself, but retain its yield reference range.
+template <class Pdf>
+std::unique_ptr<Pdf> referenceCopy(Pdf const &source, bool clearRoot)
+{
+   bool hasSelection = clearRoot && source.normRange();
+   visitFactors(source, [&](RooAbsPdf const &pdf) { hasSelection |= pdf.normRange() != nullptr; });
+   if (!hasSelection)
+      return nullptr;
+
+   RooArgSet noLeaves;
+   auto copy = RooHelpers::cloneTreeWithSameParameters(source, &noLeaves);
+   if (clearRoot)
+      copy->setNormRange(nullptr);
+   visitFactors(*copy, [](RooAbsPdf &pdf) {
+      if (pdf.normRange())
+         pdf.setNormRange(nullptr);
+   });
+   return copy;
+}
+} // namespace
 
 std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgSet* nset,
                                                        const RooArgSet* iset,
                                                        const char* isetRangeName) const
 {
+   if (normRange() && nset && !nset->empty() && !getAttribute("_COMPILED")) {
+      if (auto reference = referenceCopy(*this, false)) {
+         auto result = reference->createCacheElem(nset, iset, isetRangeName);
+         result->_ownedList.addOwned(std::move(reference));
+         return result;
+      }
+   }
+
   // Create containers for partial integral components to be generated
   auto cache = std::make_unique<CacheElem>();
 
@@ -648,76 +715,42 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
   // Normalization set used for factorization
   RooArgSet factNset(nset ? (*nset) : _defNormSet);
 
+  // One named range is just a single box. A raw product has no denominator.
+  const bool normalized = nset && !nset->empty();
+
   factorizeProduct(factNset, iset ? (*iset) : RooArgSet(), factorized);
 
-  // Group irriducible terms that need to be (partially) integrated together
-  std::list<std::vector<RooArgSet*>> groupedList;
+  // Use the same joint kernel for a selection, a fixed conditional
+  // reference, and the named reference integral of an extended product.
+  if (normalized && (normRange() || _refRangeName || isetRangeName)) {
+     // A changed binning can invalidate both the overlap check and the
+     // integration order. Only shape changes require a new factorization.
+     cache->_rangeShape = std::make_unique<RooProduct>("rangeShape", "", RooArgList{});
+     // RooRealIntegral can pass a snapshot of the normalization set. Observe
+     // the graph's lvalues, not the copies that identify the cache entry.
+     auto observables = RooHelpers::selectionAxes(*this, factNset, isetRangeName, cache->_rangeShape.get());
+     for (auto name : {normRange(), isetRangeName}) {
+        if (!name || !std::strchr(name, ','))
+           continue;
+        // Compiled graphs cannot replan when a fit parameter moves.
+        // Require disjointness throughout its domain, not just at the start.
+        if (!observables.empty() && RooHelpers::checkIfRangesOverlap(observables, ROOT::Split(name, ","), true, nullptr,
+                                                                     getAttribute("_COMPILED")))
+           throw std::invalid_argument(std::string{GetName()} + ": cannot establish disjoint normalization ranges " +
+                                       name);
+        for (auto *param : RooHelpers::rangeParameters(observables, name))
+           if (!param->valueClients().containsByPointer(cache->_rangeShape.get()))
+              cache->_rangeShape->addServer(*param);
+     }
+     cache->_rangeShape->isValueOrShapeDirtyAndClear();
+     rearrangeProduct(*cache, factorized, observables, iset, isetRangeName);
+     return cache;
+  }
+
+  // Group irreducible terms that need to be (partially) integrated together
+  std::list<std::vector<RooArgSet *>> groupedList;
   RooArgSet outerIntDeps;
   groupProductTerms(groupedList, outerIntDeps, factorized);
-
-  // Loop over groups
-  // Find groups of type F(x|y), i.e. termImpSet!=0, construct ratio object
-  std::map<std::string, RooArgSet> ratioTerms;
-  for (auto const& group : groupedList) {
-    if (1 == group.size()) {
-      RooArgSet* term = group[0];
-
-      Int_t termIdx = factorized.terms.IndexOf(term);
-      RooArgSet *norm=static_cast<RooArgSet*>(factorized.norms.At(termIdx));
-      RooArgSet *imps=static_cast<RooArgSet*>(factorized.imps.At(termIdx));
-      RooArgSet termNSet(*norm);
-      RooArgSet termImpSet(*imps);
-
-      if (!termImpSet.empty() && nullptr != _refRangeName) {
-
-   // WVE we can skip this if the ref range is equal to the normalization range
-   // LM : avoid making integral ratio if range is the same. Why was not included ??? (same at line 857)
-   if (!isRangeIdentical(termNSet, _normRange, _refRangeName)) {
-     auto ratio = makeCondPdfRatioCorr(*static_cast<RooAbsReal*>(term->first()), termNSet, termImpSet, normRange(), RooNameReg::str(_refRangeName));
-     std::ostringstream str; termImpSet.printValue(str);
-     ratioTerms[str.str()].addOwned(std::move(ratio));
-   }
-      }
-
-    } else {
-      for (auto const& term : group) {
-
-   Int_t termIdx = factorized.terms.IndexOf(term);
-   RooArgSet *norm=static_cast<RooArgSet*>(factorized.norms.At(termIdx));
-   RooArgSet *imps=static_cast<RooArgSet*>(factorized.imps.At(termIdx));
-   RooArgSet termNSet(*norm);
-   RooArgSet termImpSet(*imps);
-
-   if (!termImpSet.empty() && nullptr != _refRangeName) {
-
-     // WVE we can skip this if the ref range is equal to the normalization range
-     if (!isRangeIdentical(termNSet, _normRange, _refRangeName)) {
-       auto ratio = makeCondPdfRatioCorr(*static_cast<RooAbsReal*>(term->first()), termNSet, termImpSet, normRange(), RooNameReg::str(_refRangeName));
-       std::ostringstream str; termImpSet.printValue(str);
-       ratioTerms[str.str()].addOwned(std::move(ratio));
-     }
-   }
-      }
-    }
-
-  }
-
-  // Find groups with y as termNSet
-  // Replace G(y) with (G(y),ratio)
-  for (auto const& group : groupedList) {
-      for (auto const& term : group) {
-   Int_t termIdx = factorized.terms.IndexOf(term);
-   RooArgSet *norm = static_cast<RooArgSet*>(factorized.norms.At(termIdx));
-   RooArgSet termNSet(*norm);
-
-   // If termNset matches index of ratioTerms, insert ratio here
-   ostringstream str; termNSet.printValue(str);
-   if (!ratioTerms[str.str()].empty()) {
-     term->add(ratioTerms[str.str()]);
-     cache->_ownedList.addOwned(std::move(ratioTerms[str.str()]));
-   }
-      }
-  }
 
   for (auto const& group : groupedList) {
     if (1 == group.size()) {
@@ -740,15 +773,10 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
 
           cache->_normList.emplace_back(std::make_unique<RooArgSet>());
           norm->snapshot(*cache->_normList.back(), false);
-
-          cache->_numList.addOwned(std::move(func.x1));
-          cache->_denList.addOwned(std::move(func.x2));
         }
       } else {
         RooArgSet compTermSet;
         RooArgSet compTermNorm;
-        RooArgSet compTermNum;
-        RooArgSet compTermDen;
         for (auto const &term : group) {
           Int_t termIdx = factorized.terms.IndexOf(term);
           RooArgSet *norm = factorized.termNormDeps(termIdx);
@@ -762,63 +790,27 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
 
           auto func = processProductTerm(nset, iset, isetRangeName, term, termNSet, termISet, true);
           if (func.x0) {
-     compTermSet.add(*func.x0);
-     if (func.isOwned) cache->_ownedList.addOwned(std::unique_ptr<RooAbsArg>{func.x0});
-     compTermNorm.add(*norm, false);
+             compTermSet.add(*func.x0);
+             if (func.isOwned)
+                cache->_ownedList.addOwned(std::unique_ptr<RooAbsArg>{func.x0});
+             compTermNorm.add(*norm, false);
+          }
+        }
 
-     compTermNum.add(*func.x1.release());
-     compTermDen.add(*func.x2.release());
+        // Multiply the partial integrals before integrating over their shared observables.
+        const std::string prodname = makeRGPPName("SPECPROD", compTermSet, outerIntDeps, RooArgSet(), isetRangeName);
+        auto prodtmp = std::make_unique<RooProduct>(prodname.c_str(), prodname.c_str(), compTermSet);
 
-   }
-      }
+        const std::string intname = makeRGPPName("SPECINT", compTermSet, outerIntDeps, RooArgSet(), isetRangeName);
+        auto inttmp = std::make_unique<RooRealIntegral>(intname.c_str(), intname.c_str(), *prodtmp, outerIntDeps,
+                                                        nullptr, nullptr, isetRangeName);
+        cache->_partList.add(*inttmp);
 
-      // WVE THIS NEEDS TO BE REARRANGED
-
-      // compTermset is set van partial integrals to be multiplied
-      // prodtmp = product (compTermSet)
-      // inttmp = int ( prodtmp ) d (outerIntDeps) _range_isetRangeName
-
-      const std::string prodname = makeRGPPName("SPECPROD", compTermSet, outerIntDeps, RooArgSet(), isetRangeName);
-      auto prodtmp = std::make_unique<RooProduct>(prodname.c_str(), prodname.c_str(), compTermSet);
-
-      const std::string intname = makeRGPPName("SPECINT", compTermSet, outerIntDeps, RooArgSet(), isetRangeName);
-      auto inttmp = std::make_unique<RooRealIntegral>(intname.c_str(), intname.c_str(), *prodtmp, outerIntDeps, nullptr, nullptr, isetRangeName);
-      inttmp->setStringAttribute("PROD_TERM_TYPE", "SPECINT");
-
-      cache->_partList.add(*inttmp);
-
-      // Product of numerator terms
-      const string prodname_num = makeRGPPName("SPECPROD_NUM", compTermNum, RooArgSet(), RooArgSet(), nullptr);
-      auto prodtmp_num = std::make_unique<RooProduct>(prodname_num.c_str(), prodname_num.c_str(), compTermNum);
-      prodtmp_num->addOwnedComponents(compTermNum);
-
-      // Product of denominator terms
-      const string prodname_den = makeRGPPName("SPECPROD_DEN", compTermDen, RooArgSet(), RooArgSet(), nullptr);
-      auto prodtmp_den = std::make_unique<RooProduct>(prodname_den.c_str(), prodname_den.c_str(), compTermDen);
-      prodtmp_den->addOwnedComponents(compTermDen);
-
-      // Ratio
-      std::string name = Form("SPEC_RATIO(%s,%s)", prodname_num.c_str(), prodname_den.c_str());
-      auto ndr = std::make_unique<RooFormulaVar>(name.c_str(), "@0/@1", RooArgList(*prodtmp_num, *prodtmp_den));
-
-      // Integral of ratio
-      std::unique_ptr<RooAbsReal> numtmp{ndr->createIntegral(outerIntDeps,isetRangeName)};
-      numtmp->addOwnedComponents(std::move(ndr));
-
-      cache->_ownedList.addOwned(std::move(prodtmp));
-      cache->_ownedList.addOwned(std::move(inttmp));
-      cache->_ownedList.addOwned(std::move(prodtmp_num));
-      cache->_ownedList.addOwned(std::move(prodtmp_den));
-      cache->_numList.addOwned(std::move(numtmp));
-      cache->_denList.addOwned(std::unique_ptr<RooAbsArg>{static_cast<RooAbsArg*>(RooFit::RooConst(1).clone("1"))});
-      cache->_normList.emplace_back(std::make_unique<RooArgSet>());
-      compTermNorm.snapshot(*cache->_normList.back(), false);
+        cache->_ownedList.addOwned(std::move(prodtmp));
+        cache->_ownedList.addOwned(std::move(inttmp));
+        cache->_normList.emplace_back(std::make_unique<RooArgSet>());
+        compTermNorm.snapshot(*cache->_normList.back(), false);
     }
-  }
-
-  // Need to rearrange product in case of multiple ranges
-  if (_normRange.Contains(",")) {
-    rearrangeProduct(*cache);
   }
 
   return cache;
@@ -835,279 +827,515 @@ RooProdPdf::Factorized::~Factorized()
    cross.Delete();
 }
 
-
-////////////////////////////////////////////////////////////////////////////////
-/// For single normalization ranges
-
-std::unique_ptr<RooAbsReal> RooProdPdf::makeCondPdfRatioCorr(RooAbsReal& pdf, const RooArgSet& termNset, const RooArgSet& /*termImpSet*/, const char* normRangeTmp, const char* refRange) const
+namespace {
+// At a shared endpoint both boxes are selected. Count coincident
+// projections once, but keep distinct slices (e.g. diagonal squares).
+bool sameProjection(RooArgSet const &axes, const char *a, const char *b)
 {
-  std::unique_ptr<RooAbsReal> ratio_num{pdf.createIntegral(termNset,normRangeTmp)};
-  std::unique_ptr<RooAbsReal> ratio_den{pdf.createIntegral(termNset,refRange)};
-  auto ratio = std::make_unique<RooFormulaVar>(Form("ratio(%s,%s)",ratio_num->GetName(),ratio_den->GetName()),"@0/@1",
-                  RooArgList(*ratio_num,*ratio_den)) ;
-
-  ratio->addOwnedComponents(std::move(ratio_num));
-  ratio->addOwnedComponents(std::move(ratio_den));
-  ratio->setAttribute("RATIO_TERM") ;
-  return ratio ;
+   for (auto *axis : axes) {
+      if (auto *real = dynamic_cast<RooAbsRealLValue *>(axis)) {
+         auto const &left = real->getBinning(a);
+         auto const &right = real->getBinning(b);
+         if (left.lowBoundFunc() != right.lowBoundFunc() || left.highBoundFunc() != right.highBoundFunc() ||
+             left.lowBound() != right.lowBound() || left.highBound() != right.highBound())
+            return false;
+      } else if (auto *cat = dynamic_cast<RooCategory *>(axis)) {
+         for (auto const &state : *cat)
+            if ((!cat->hasRange(a) || cat->isStateInRange(a, state.second)) !=
+                (!cat->hasRange(b) || cat->isStateInRange(b, state.second)))
+               return false;
+      }
+   }
+   return true;
 }
 
+struct IntegrationBox {
+   std::string name;
+   std::vector<std::string> windows;
+   RooArgSet outer;
+   bool partitioned = false;
 
+   const char *range() const { return name.empty() ? nullptr : name.c_str(); }
+};
+using Region = std::vector<IntegrationBox>;
 
-
-////////////////////////////////////////////////////////////////////////////////
-
-void RooProdPdf::rearrangeProduct(RooProdPdf::CacheElem& cache) const
+// Split only partially overlapping projections. For a fixed value of
+// the condition a cell is active if ANY of its original windows is active.
+// Work on private axes: synthetic integration ranges must not affect data
+// selection, user ranges or the shape notifications of the original model.
+Region partitionProjections(RooArgSet const &axes, Region const &boxes, std::string const &prefix)
 {
-  RooArgSet nomList ;
+   struct Cell {
+      std::vector<std::string> windows;
+      std::vector<std::pair<double, double>> bounds;
+   };
+   std::vector<Cell> cells(1);
+   for (auto const &box : boxes)
+      cells.front().windows.insert(cells.front().windows.end(), box.windows.begin(), box.windows.end());
 
-  std::vector<std::string> rangeComps = ROOT::Split(_normRange.Data(), ",", /*skipEmpty=*/true);
-
-  std::map<std::string,RooArgSet> denListList ;
-  RooArgSet specIntDeps ;
-  string specIntRange ;
-
-  for (std::size_t i = 0; i < cache._partList.size(); i++) {
-
-    RooAbsReal *part = static_cast<RooAbsReal*>(cache._partList.at(i));
-    RooAbsReal *num = static_cast<RooAbsReal*>(cache._numList.at(i));
-    RooAbsReal *den = static_cast<RooAbsReal *>(cache._denList.at(i));
-
-    RooFormulaVar* ratio(nullptr) ;
-    RooArgSet origNumTerm ;
-
-    if (string("SPECINT")==part->getStringAttribute("PROD_TERM_TYPE")) {
-
-   RooRealIntegral* orig = static_cast<RooRealIntegral*>(num);
-   auto specratio = static_cast<RooFormulaVar const*>(&orig->integrand()) ;
-   RooProduct* func = static_cast<RooProduct*>(specratio->getParameter(0)) ;
-
-   std::unique_ptr<RooArgSet> components{orig->getComponents()};
-   for(RooAbsArg * carg : *components) {
-     if (carg->getAttribute("RATIO_TERM")) {
-       ratio = static_cast<RooFormulaVar*>(carg) ;
-       break ;
-     }
-   }
-
-   if (ratio) {
-     RooCustomizer cust(*func,"blah") ;
-     cust.replaceArg(*ratio,RooFit::RooConst(1)) ;
-     nomList.add(*cust.build()) ;
-   } else {
-     nomList.add(*func) ;
-   }
-
-
-    } else {
-
-      // Find the ratio term
-      RooAbsReal* func = num;
-      // If top level object is integral, navigate to integrand
-      if (func->InheritsFrom(RooRealIntegral::Class())) {
-   func = const_cast<RooAbsReal*>(&static_cast<RooRealIntegral*>(func)->integrand());
+   for (auto *axis : axes) {
+      auto *var = dynamic_cast<RooRealVar *>(axis);
+      if (!var)
+         throw std::invalid_argument("Partially overlapping conditional projections require real-valued axes");
+      std::vector<Cell> next;
+      for (auto const &cell : cells) {
+         std::vector<double> edges;
+         for (auto const &window : cell.windows) {
+            auto const &bin = var->getBinning(window.c_str());
+            if (bin.isParameterized())
+               throw std::invalid_argument("Cannot partition overlapping projections with moving bounds");
+            edges.push_back(bin.lowBound());
+            edges.push_back(bin.highBound());
+         }
+         std::sort(edges.begin(), edges.end());
+         for (std::size_t i = 1; i < edges.size(); ++i) {
+            double lo = edges[i - 1], hi = edges[i];
+            if (lo == hi)
+               continue;
+            Cell part{{}, cell.bounds};
+            for (auto const &window : cell.windows)
+               if (lo >= var->getMin(window.c_str()) && hi <= var->getMax(window.c_str()))
+                  part.windows.push_back(window);
+            if (!part.windows.empty()) {
+               part.bounds.emplace_back(lo, hi);
+               next.push_back(std::move(part));
+            }
+         }
       }
-      if (func->InheritsFrom(RooProduct::Class())) {
-   for(RooAbsArg * arg : static_cast<RooProduct*>(func)->components()) {
-     if (arg->getAttribute("RATIO_TERM")) {
-       ratio = static_cast<RooFormulaVar*>(arg) ;
-     } else {
-       origNumTerm.add(*arg) ;
-     }
+      cells.swap(next);
    }
+   Region result;
+   for (auto &cell : cells) {
+      auto name = prefix + std::to_string(result.size());
+      std::size_t i = 0;
+      for (auto *axis : axes) {
+         auto [lo, hi] = cell.bounds[i++];
+         static_cast<RooRealVar *>(axis)->setRange(name.c_str(), lo, hi, false);
       }
-
-      if (ratio) {
-   nomList.add(origNumTerm) ;
-      } else {
-   nomList.add(*num) ;
-      }
-
-    }
-
-    for (auto iter = rangeComps.begin() ; iter != rangeComps.end() ; ++iter) {
-      // If denominator is an integral, make a clone with the integration range adjusted to
-      // the selected component of the normalization integral
-
-      if (string("SPECINT")==part->getStringAttribute("PROD_TERM_TYPE")) {
-
-   RooRealIntegral* orig = static_cast<RooRealIntegral*>(num);
-   auto specRatio = static_cast<RooFormulaVar const*>(&orig->integrand()) ;
-   specIntDeps.add(orig->intVars()) ;
-   if (orig->intRange()) {
-     specIntRange = orig->intRange() ;
+      result.push_back({name, std::move(cell.windows), {}, true});
    }
-   //RooProduct* numtmp = (RooProduct*) specRatio->getParameter(0) ;
-   RooProduct* dentmp = static_cast<RooProduct*>(specRatio->getParameter(1)) ;
-
-   for (auto* parg : static_range_cast<RooAbsReal*>(dentmp->components())) {
-     if (ratio && parg->dependsOn(*ratio)) {
-       // Make specialize ratio instance
-       std::unique_ptr<RooAbsReal> specializedRatio{specializeRatio(*(RooFormulaVar*)ratio,iter->c_str())};
-
-       // Replace generic ratio with specialized ratio
-       RooAbsArg *partCust(nullptr) ;
-       if (parg->InheritsFrom(RooAddition::Class())) {
-
-
-
-         RooAddition* tmpadd = static_cast<RooAddition*>(parg) ;
-
-         RooCustomizer cust(*tmpadd->list1().first(), ("blah_" + *iter).c_str());
-         cust.replaceArg(*ratio,*specializedRatio) ;
-         partCust = cust.build() ;
-
-       } else {
-          RooCustomizer cust(*parg, ("blah_" + *iter).c_str());
-          cust.replaceArg(*ratio, *specializedRatio);
-          partCust = cust.build();
-       }
-
-       // Print customized denominator
-
-       std::unique_ptr<RooAbsReal> specializedPartCust{specializeIntegral(*static_cast<RooAbsReal*>(partCust),iter->c_str())};
-
-       // Finally divide again by ratio
-       string name = Form("%s_divided_by_ratio",specializedPartCust->GetName()) ;
-       auto specIntFinal = std::make_unique<RooFormulaVar>(name.c_str(),"@0/@1",RooArgList(*specializedPartCust,*specializedRatio)) ;
-       specIntFinal->addOwnedComponents(std::move(specializedPartCust));
-       specIntFinal->addOwnedComponents(std::move(specializedRatio));
-
-       denListList[*iter].addOwned(std::move(specIntFinal));
-     } else {
-
-       denListList[*iter].addOwned(specializeIntegral(*parg,iter->c_str()));
-
-     }
-   }
-      } else {
-
-   if (ratio) {
-
-     std::unique_ptr<RooAbsReal> specRatio{specializeRatio(*(RooFormulaVar*)ratio,iter->c_str())};
-
-     // If integral is 'Int r(y)*g(y) dy ' then divide a posteriori by r(y)
-
-     RooArgSet tmp(origNumTerm) ;
-     tmp.add(*specRatio) ;
-     const string pname = makeRGPPName("PROD",tmp,RooArgSet(),RooArgSet(),nullptr) ;
-     auto specDenProd = std::make_unique<RooProduct>(pname.c_str(),pname.c_str(),tmp) ;
-     std::unique_ptr<RooAbsReal> specInt;
-
-     if (den->InheritsFrom(RooRealIntegral::Class())) {
-       specInt = std::unique_ptr<RooAbsReal>{specDenProd->createIntegral((static_cast<RooRealIntegral*>(den))->intVars(),iter->c_str())};
-       specInt->addOwnedComponents(std::move(specDenProd));
-     } else if (den->InheritsFrom(RooAddition::Class())) {
-       RooAddition* orig = static_cast<RooAddition*>(den) ;
-       RooRealIntegral* origInt = static_cast<RooRealIntegral*>(orig->list1().first()) ;
-       specInt = std::unique_ptr<RooAbsReal>{specDenProd->createIntegral(origInt->intVars(),iter->c_str())};
-       specInt->addOwnedComponents(std::move(specDenProd));
-     } else {
-       throw string("this should not happen") ;
-     }
-
-     //RooAbsReal* specInt = specializeIntegral(*den,iter->c_str()) ;
-     string name = Form("%s_divided_by_ratio",specInt->GetName()) ;
-     auto specIntFinal = std::make_unique<RooFormulaVar>(name.c_str(),"@0/@1",RooArgList(*specInt,*specRatio)) ;
-     specIntFinal->addOwnedComponents(std::move(specInt));
-     specIntFinal->addOwnedComponents(std::move(specRatio));
-     denListList[*iter].addOwned(std::move(specIntFinal));
-   } else {
-     denListList[*iter].addOwned(specializeIntegral(*den,iter->c_str()));
-   }
-
-      }
-    }
-
-  }
-
-  // Do not rearrange terms if numerator and denominator are effectively empty
-  if (nomList.empty()) {
-    return ;
-  }
-
-  string name = std::string{GetName()} + "_numerator";
-  // WVE FIX THIS (2)
-
-  std::unique_ptr<RooAbsReal> numerator = std::make_unique<RooProduct>(name.c_str(),name.c_str(),nomList) ;
-
-  RooArgSet products ;
-  for (map<string,RooArgSet>::iterator iter = denListList.begin() ; iter != denListList.end() ; ++iter) {
-    name = Form("%s_denominator_comp_%s",GetName(),iter->first.c_str()) ;
-    // WVE FIX THIS (2)
-    RooProduct* prod_comp = new RooProduct(name.c_str(),name.c_str(),iter->second) ;
-    prod_comp->addOwnedComponents(std::move(iter->second));
-    products.add(*prod_comp) ;
-  }
-  name = Form("%s_denominator_sum",GetName()) ;
-  RooAbsReal* norm = new RooAddition(name.c_str(),name.c_str(),products) ;
-  norm->addOwnedComponents(products) ;
-
-  if (!specIntDeps.empty()) {
-    // Apply posterior integration required for SPECINT case
-
-    string namesr = Form("SPEC_RATIO(%s,%s)",numerator->GetName(),norm->GetName()) ;
-    RooFormulaVar* ndr = new RooFormulaVar(namesr.c_str(),"@0/@1",RooArgList(*numerator,*norm)) ;
-    ndr->addOwnedComponents(std::move(numerator));
-
-    // Integral of ratio
-    numerator = std::unique_ptr<RooAbsReal>{ndr->createIntegral(specIntDeps,specIntRange.c_str())};
-
-    norm = static_cast<RooAbsReal*>(RooFit::RooConst(1).Clone()) ;
-  }
-
-
-
-  // WVE DEBUG
-  //RooMsgService::instance().debugWorkspace()->import(RooArgSet(*numerator,*norm)) ;
-
-  cache._rearrangedNum = std::move(numerator);
-  cache._rearrangedDen.reset(norm);
-  cache._isRearranged = true ;
-
+   return result;
 }
 
-
-////////////////////////////////////////////////////////////////////////////////
-
-std::unique_ptr<RooAbsReal> RooProdPdf::specializeRatio(RooFormulaVar& input, const char* targetRangeName) const
+std::unique_ptr<RooAbsReal>
+sliceMask(std::string const &name, RooArgSet const &conditions, std::vector<std::string> const &windows)
 {
-  RooRealIntegral* numint = static_cast<RooRealIntegral*>(input.getParameter(0)) ;
-  RooRealIntegral* denint = static_cast<RooRealIntegral*>(input.getParameter(1)) ;
-
-  std::unique_ptr<RooAbsReal> numint_spec{specializeIntegral(*numint,targetRangeName)};
-
-  std::unique_ptr<RooAbsReal> ret = std::make_unique<RooFormulaVar>(Form("ratio(%s,%s)",numint_spec->GetName(),denint->GetName()),"@0/@1",RooArgList(*numint_spec,*denint)) ;
-  ret->addOwnedComponents(std::move(numint_spec));
-
-  return ret;
+   RooArgList inputs;
+   auto input = [&](RooAbsArg &arg) {
+      inputs.add(arg);
+      return "@" + std::to_string(inputs.size() - 1);
+   };
+   auto selected = [&](const char *range) {
+      std::string expr = "1";
+      for (auto *arg : conditions) {
+         if (!arg->hasRange(range))
+            continue;
+         auto value = input(*arg);
+         if (auto *real = dynamic_cast<RooAbsRealLValue *>(arg)) {
+            auto const &bin = real->getBinning(range);
+            // Only live limits need graph nodes. In particular, do not
+            // share RooConst evaluator tokens across compiled likelihoods.
+            auto limit = [&](const char *op, RooAbsReal *bound, double endpoint) {
+               if (bound) {
+                  expr += " && " + value + op + input(*bound);
+               } else if (std::isfinite(endpoint)) {
+                  std::ostringstream literal;
+                  literal.precision(std::numeric_limits<double>::max_digits10);
+                  literal << std::scientific << endpoint;
+                  expr += " && " + value + op + literal.str();
+               }
+            };
+            limit(">=", bin.lowBoundFunc(), bin.lowBound());
+            limit("<=", bin.highBoundFunc(), bin.highBound());
+         } else if (auto *cat = dynamic_cast<RooCategory *>(arg)) {
+            expr += " && (0";
+            for (auto const &state : *cat)
+               if (cat->isStateInRange(range, state.second))
+                  expr += " || " + value + "==" + std::to_string(state.second);
+            expr += ")";
+         }
+      }
+      return expr;
+   };
+   std::string expr = "0";
+   for (auto const &window : windows)
+      expr += " || (" + selected(window.c_str()) + ")";
+   return std::make_unique<RooFormulaVar>(name.c_str(), expr.c_str(), inputs);
 }
 
-
-
-////////////////////////////////////////////////////////////////////////////////
-
-std::unique_ptr<RooAbsReal> RooProdPdf::specializeIntegral(RooAbsReal& input, const char* targetRangeName) const
+// A joint mass can underflow even if every analytical integral is normal.
+// Keep the factors as graph nodes so a change of parameters or conditions
+// updates the mass in both scalar and compiled likelihoods.
+std::unique_ptr<RooAbsReal>
+logProduct(std::string const &name, RooArgList &&factors, RooArgSet const &outer, const char *range)
 {
-  if (input.InheritsFrom(RooRealIntegral::Class())) {
-
-    // If input is integral, recreate integral but override integration range to be targetRangeName
-    RooRealIntegral* orig = static_cast<RooRealIntegral*>(&input) ;
-    return std::unique_ptr<RooAbsReal>{orig->integrand().createIntegral(orig->intVars(),targetRangeName)};
-
-  } else if (input.InheritsFrom(RooAddition::Class())) {
-
-    // If input is sum of integrals, recreate integral from first component of set, but override integration range to be targetRangeName
-    RooAddition* orig = static_cast<RooAddition*>(&input) ;
-    RooRealIntegral* origInt = static_cast<RooRealIntegral*>(orig->list1().first()) ;
-    return std::unique_ptr<RooAbsReal>{origInt->integrand().createIntegral(origInt->intVars(),targetRangeName)};
-  }
-
-  std::stringstream errMsg;
-  errMsg << "specializeIntegral: unknown input type " << input.ClassName() << "::" << input.GetName();
-  throw std::runtime_error(errMsg.str());
+   // Each connected group contributes one log integral. A factor that
+   // depends on no outer variable contributes its own log directly.
+   std::list<RooArgSet> groups;
+   for (auto *axis : outer)
+      groups.emplace_back(*axis);
+   auto connect = [&](auto depends) {
+      auto first = groups.end();
+      for (auto it = groups.begin(); it != groups.end();) {
+         if (!depends(*it)) {
+            ++it;
+         } else if (first == groups.end()) {
+            first = it++;
+         } else {
+            first->add(*it);
+            it = groups.erase(it);
+         }
+      }
+   };
+   // A moving boundary can couple two axes even if no density does.
+   for (auto *axis : outer) {
+      auto *real = dynamic_cast<RooAbsRealLValue *>(axis);
+      if (!real)
+         continue;
+      auto const &bin = real->getBinning(range);
+      if (bin.isParameterized())
+         for (auto *bound : {bin.lowBoundFunc(), bin.highBoundFunc()})
+            if (bound)
+               connect([&](auto const &vars) { return vars.contains(*axis) || bound->dependsOn(vars); });
+   }
+   RooArgList inputs;
+   for (auto *factor : factors) {
+      if (outer.empty() || !factor->dependsOn(outer))
+         inputs.add(*factor);
+      else if (groups.size() > 1)
+         connect([&](auto const &vars) { return factor->dependsOn(vars); });
+   }
+   RooArgList integrals;
+   for (auto const &vars : groups) {
+      RooArgList terms;
+      for (auto *factor : factors)
+         if (factor->dependsOn(vars))
+            terms.add(*factor);
+      auto label = name + "_group" + std::to_string(integrals.size());
+      auto product = std::make_unique<RooProduct>(label.c_str(), "", terms);
+      std::unique_ptr<RooAbsReal> integral{product->createIntegral(vars, range)};
+      integral->addOwnedComponents(std::move(product));
+      inputs.add(*integral);
+      integrals.addOwned(std::move(integral));
+   }
+   std::string expr = "0";
+   for (std::size_t i = 0; i < inputs.size(); ++i)
+      expr += "+log(@" + std::to_string(i) + ")";
+   auto result = std::make_unique<RooFormulaVar>(name.c_str(), expr.c_str(), inputs);
+   result->addOwnedComponents(std::move(integrals));
+   result->addOwnedComponents(std::move(factors));
+   return result;
 }
 
+std::unique_ptr<RooAbsReal> logSumExp(std::string const &name, RooArgList &&masses)
+{
+   // Shift by the largest log mass. Guard the all-zero case (-inf).
+   auto maxArg = "@" + std::to_string(masses.size());
+   std::string maximum = "@0";
+   std::string sum = "exp(@0-" + maxArg + ")";
+   for (std::size_t i = 1; i < masses.size(); ++i) {
+      auto term = "@" + std::to_string(i);
+      maximum = "max(" + maximum + "," + term + ")";
+      sum += "+exp(" + term + "-" + maxArg + ")";
+   }
+   masses.addOwned(std::make_unique<RooFormulaVar>((name + "_max").c_str(), maximum.c_str(), masses));
+   auto expr = "isinf(" + maxArg + ") ? " + maxArg + " : " + maxArg + "+log(" + sum + ")";
+   auto result = std::make_unique<RooFormulaVar>(name.c_str(), expr.c_str(), masses);
+   result->addOwnedComponents(std::move(masses));
+   return result;
+}
+} // namespace
+
+/// Integrate each box separately, then sum the box integrals. For example,
+/// F(x|y) H(z|y) G(y) requires the product of BOTH conditional probabilities
+/// inside the y integral. Never divide by the acceptance of an individual box.
+void RooProdPdf::rearrangeProduct(CacheElem &cache, Factorized const &terms, RooArgSet const &selection,
+                                  RooArgSet const *iset, const char *range) const
+{
+   RooArgSet modeled, imported;
+   for (int i = 0; i < terms.terms.GetSize(); ++i) {
+      if (!terms.termNormDeps(i)->empty()) {
+         modeled.add(*terms.termNormDeps(i), true);
+         imported.add(*terms.termImpDeps(i), true);
+      }
+   }
+   if (modeled.empty())
+      return;
+
+   // Imported observables with no marginal are fixed for each event. A
+   // union of boxes must be sliced at their current values before summing.
+   RooArgSet conditions{selection};
+   conditions.remove(modeled, true, true);
+
+   // Expected-event integrals can be requested with the whole data set.
+   // Imported variables without a marginal are conditions, not integration axes.
+   RooArgSet integrated;
+   if (iset)
+      modeled.selectCommon(*iset, integrated);
+
+   // A bound such as x < y imports y even if the PDF itself is independent
+   // of y. Integrate x first and leave y in the outer integral.
+   auto outerVariables = [&](RooArgSet const &vars, const char *box) {
+      RooArgSet outer;
+      vars.selectCommon(imported, outer);
+      for (auto *arg : vars) {
+         auto *real = dynamic_cast<RooAbsRealLValue *>(arg);
+         if (!real)
+            continue;
+         auto const &binning = real->getBinning(box);
+         if (binning.isParameterized()) {
+            for (auto *bound : {binning.lowBoundFunc(), binning.highBoundFunc()}) {
+               for (auto *var : vars)
+                  if (bound && bound->dependsOn(*var))
+                     outer.add(*var, true);
+            }
+         }
+      }
+      return outer;
+   };
+
+   // Build both regions before choosing the numerical representation.
+   // In particular a triangular yield reference needs an outer integral
+   // even when all fit boxes are independent rectangles.
+   // For a partial integral of a union the remaining coordinates select
+   // the slice too. They must stay live, not become private integration axes.
+   RooArgSet sliceAxes{conditions};
+   if (range && std::strchr(range, ',')) {
+      sliceAxes.add(modeled, true);
+      sliceAxes.remove(integrated, true, true);
+   }
+   auto plan = [&](RooArgSet const &vars, const char *ranges, RooArgSet const &slice) {
+      Region result;
+      if (!ranges || !*ranges) {
+         result.push_back({"", {}, outerVariables(vars, nullptr)});
+         return result;
+      }
+      for (auto const &window : ROOT::Split(ranges, ",", true)) {
+         // A slice mask may be factored out only if it is constant
+         // throughout the integration. Do not silently integrate a box
+         // when the inverse boundary would require clipping it.
+         for (auto *axis : slice) {
+            auto *real = dynamic_cast<RooAbsRealLValue *>(axis);
+            if (!real || !real->hasRange(window.c_str()))
+               continue;
+            auto const &bin = real->getBinning(window.c_str());
+            if (bin.isParameterized())
+               for (auto *bound : {bin.lowBoundFunc(), bin.highBoundFunc()})
+                  if (bound && bound->dependsOn(vars))
+                     throw std::invalid_argument("Conditional range boundary depends on an integration variable");
+         }
+         if (!slice.empty()) {
+            auto match = std::find_if(result.begin(), result.end(), [&](auto const &other) {
+               return sameProjection(vars, other.range(), window.c_str());
+            });
+            if (match != result.end()) {
+               match->windows.push_back(window);
+               continue;
+            }
+         }
+         result.push_back({window, {window}, outerVariables(vars, window.c_str())});
+      }
+      return result;
+   };
+   auto numerator = plan(integrated, range, sliceAxes);
+   auto denominator = plan(modeled, normRange(), conditions);
+   auto independent = [](Region const &region) {
+      return std::all_of(region.begin(), region.end(), [](auto const &box) { return box.outer.empty(); });
+   };
+
+   // Only the projection can overlap: the original boxes are disjoint.
+   // A conditional slice at a shared endpoint can nevertheless select both.
+   Factorized privateNum, privateDen;
+   auto partition = [&](Region &region, RooArgSet const &vars, RooArgSet const &slice, Factorized &cellTerms,
+                        const char *prefix) {
+      if (slice.empty() || vars.empty())
+         return;
+      // Partition only projections that can overlap in the same
+      // conditional slice. Never choose a plan from the first event.
+      std::vector<bool> split(region.size());
+      for (std::size_t i = 0; i < region.size(); ++i)
+         for (std::size_t j = 0; j < i; ++j)
+            for (auto const &a : region[i].windows)
+               for (auto const &b : region[j].windows)
+                  if (RooHelpers::checkIfRangesOverlap(selection, {a, b}, true, &slice, getAttribute("_COMPILED")))
+                     split[i] = split[j] = true;
+      if (std::none_of(split.begin(), split.end(), [](bool s) { return s; }))
+         return;
+      auto product = RooHelpers::cloneTreeWithSameParameters(*this, &vars);
+      RooArgSet axes, cellAxes;
+      product->getObservables(&modeled, axes);
+      product->factorizeProduct(axes, {}, cellTerms);
+      axes.selectCommon(vars, cellAxes);
+      cache._ownedList.addOwned(std::move(product));
+      Region overlapping, isolated;
+      for (std::size_t i = 0; i < region.size(); ++i)
+         (split[i] ? overlapping : isolated).push_back(std::move(region[i]));
+      region = partitionProjections(cellAxes, overlapping, prefix);
+      for (auto &box : region)
+         box.outer = outerVariables(cellAxes, box.range());
+      for (auto &box : isolated)
+         region.push_back(std::move(box));
+   };
+   partition(denominator, modeled, conditions, privateDen, "_prodDenCell");
+   partition(numerator, integrated, sliceAxes, privateNum, "_prodNumCell");
+
+   // Independent single-box ratios cancel term by term. Otherwise keep
+   // both regions in log space, even if only one needs an outer integral.
+   const bool factorized = independent(numerator) && independent(denominator);
+   const bool multiRange = _normRange.Contains(",") || (range && std::strchr(range, ','));
+   const bool yieldIntegral = iset && canBeExtended() && integrated.equals(modeled);
+   const bool separate = factorized && !multiRange && !yieldIntegral && conditions.empty();
+   cache._logMass = !separate;
+
+   // Resolve nested products once, before building either region. Keep
+   // independent factors separate until after taking logs or ratios: a
+   // nested density and its integral can both underflow.
+   struct Term {
+      RooArgSet pdfs;
+      RooArgSet norm;
+      bool conditional;
+   };
+   using Plan = std::vector<Term>;
+   auto collect = [&](auto &self, Factorized const &source, Plan &out) -> void {
+      for (int i = 0; i < source.terms.GetSize(); ++i) {
+         auto const &norm = *source.termNormDeps(i);
+         if (norm.empty())
+            continue;
+         auto &term = *static_cast<RooArgSet *>(source.terms.At(i));
+         const bool conditional = source.termImpDeps(i)->overlaps(modeled);
+         auto *nested = dynamic_cast<RooProdPdf const *>(term.first());
+         if (auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(term.first()))
+            nested = &fixed->product();
+         if (!conditional && term.size() == 1 && nested && !nested->refRange() && !nested->_cutOff) {
+            // Do not move a joint or conditional normalization across an
+            // integration boundary.
+            Factorized child;
+            nested->factorizeProduct(norm, {}, child);
+            bool independentTerms = true;
+            for (int j = 0; j < child.terms.GetSize(); ++j)
+               independentTerms &=
+                  !child.termImpDeps(j)->overlaps(modeled) && static_cast<RooArgSet *>(child.terms.At(j))->size() == 1;
+            if (independentTerms) {
+               self(self, child, out);
+               continue;
+            }
+         }
+         out.push_back({term, norm, conditional});
+      }
+   };
+   Plan original;
+   collect(collect, terms, original);
+
+   // Conditional factors retain their reference normalization in every cell.
+   auto integral = [&](RooArgSet const &vars, IntegrationBox const &cell, std::string const &name,
+                       RooArgSet const &slice, Plan const &partitioned) {
+      auto const *box = cell.range();
+      auto const &outer = cell.outer;
+      RooArgList factors;
+      if (box && !slice.empty())
+         factors.addOwned(sliceMask(name + "_slice", slice, cell.windows));
+      auto const &groups = cell.partitioned ? partitioned : original;
+      for (std::size_t i = 0; i < groups.size(); ++i) {
+         auto const &[term, norm, conditional] = groups[i];
+         RooArgSet inner;
+         norm.selectCommon(vars, inner);
+         inner.remove(outer, true, true);
+         const char *ref = refRange();
+         const char *denRange = separate ? normRange() : ref;
+         auto *func = static_cast<RooAbsReal *>(term.first());
+         std::unique_ptr<RooProduct> product;
+         if (term.size() > 1) {
+            // A raw product must not discard the normalization set of a
+            // mixture: its coefficients refer to normalized components.
+            product = std::make_unique<RooProduct>((name + "_term" + std::to_string(i)).c_str(), "", RooArgList{});
+            for (auto *arg : term) {
+               auto &component = static_cast<RooAbsPdf &>(*arg);
+               if (component.selfNormalized() && !component.getAttribute("_COMPILED")) {
+                  std::unique_ptr<RooAbsReal> fixed{component.createIntegral(RooArgSet{}, &norm)};
+                  product->addTerm(fixed.get());
+                  product->addOwnedComponents(std::move(fixed));
+               } else {
+                  product->addTerm(arg);
+               }
+            }
+            func = product.get();
+         }
+         // A nested product must integrate jointly normalized factors as a
+         // group. Other compiled PDFs already embed their normalization.
+         auto *pdf = dynamic_cast<RooAbsPdf *>(func);
+         const bool bind = dynamic_cast<RooFit::Detail::RooFixedProdPdf *>(func) ||
+                           (pdf && pdf->selfNormalized() && !pdf->getAttribute("_COMPILED"));
+         const RooArgSet *nset = bind ? &norm : nullptr;
+         // For independent terms the embedded normalization cancels. Keep
+         // the raw PDF visible to analytical integration and code generation.
+         auto *leaf = dynamic_cast<RooFit::Detail::RooNormalizedPdf *>(func);
+         const bool normalize = separate || conditional;
+         // Cancel identical integrals before constructing either node.
+         if (normalize && inner.equals(norm) && RooNameReg::ptr(box) == RooNameReg::ptr(denRange))
+            continue;
+         if (leaf)
+            func = const_cast<RooAbsPdf *>(&leaf->pdf());
+         std::unique_ptr<RooAbsReal> factor;
+         if ((!separate && !(leaf && normalize)) || !inner.empty() || bind)
+            factor.reset(func->createIntegral(inner, nset, nullptr, box));
+         if (normalize) {
+            std::unique_ptr<RooAbsReal> denom{func->createIntegral(norm, nset, nullptr, denRange)};
+            if (leaf && !factor) {
+               // Preserve the leaf's log evaluation even if its density underflows.
+               factor = std::make_unique<RooFit::Detail::RooNormalizedPdf>(static_cast<RooAbsPdf &>(*func), norm,
+                                                                           std::move(denom));
+            } else {
+               auto ratio = std::make_unique<RooRatio>((name + "_ratio" + std::to_string(i)).c_str(), "",
+                                                       factor ? *factor : *func, *denom);
+               if (factor)
+                  ratio->addOwnedComponents(std::move(factor));
+               ratio->addOwnedComponents(std::move(denom));
+               factor = std::move(ratio);
+            }
+         }
+         if (product)
+            factor->addOwnedComponents(std::move(product));
+         if (separate) {
+            cache._partList.add(*factor);
+            cache._ownedList.addOwned(std::move(factor));
+            cache._normList.emplace_back(std::make_unique<RooArgSet>());
+         } else {
+            if (!iset && !box)
+               cache._partList.add(leaf && !normalize ? *func : *factor);
+            factors.addOwned(std::move(factor));
+         }
+      }
+
+      if (separate)
+         return std::unique_ptr<RooAbsReal>{};
+      return logProduct(name, std::move(factors), outer, box);
+   };
+
+   std::string prefix = GetName();
+   // A compiled extended likelihood uses both the event density and its
+   // full-domain integral. Distinguish their nodes in the evaluator graph.
+   auto numeratorName = prefix + "_numerator";
+   if (iset)
+      numeratorName += integralNameSuffix(*iset, nullptr, range, true);
+   // A named yield reference can itself be a union. Sum the joint boxes,
+   // never the Cartesian product of their individual projections.
+   auto region = [&](RooArgSet const &vars, Region const &cells, std::string const &name, RooArgSet const &slice,
+                     Factorized const &privateTerms) {
+      Plan partitioned;
+      collect(collect, privateTerms, partitioned);
+      if (cells.size() == 1)
+         return integral(vars, cells.front(), name, slice, partitioned);
+      RooArgList boxes;
+      for (auto const &cell : cells)
+         boxes.addOwned(integral(vars, cell, name + "_" + cell.name, slice, partitioned));
+      return logSumExp(name + "_sum", std::move(boxes));
+   };
+   cache._rearrangedNum = region(integrated, numerator, numeratorName, sliceAxes, privateNum);
+   if (separate)
+      return;
+   cache._rearrangedDen = region(modeled, denominator, prefix + "_denominator", conditions, privateDen);
+   cache._isRearranged = true;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Group product into terms that can be calculated independently
@@ -1196,10 +1424,9 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
 
   // CASE I: factorizing term: term is integrated over all normalizing observables
   // -----------------------------------------------------------------------------
-  // Check if all observbales of this term are integrated. If so the term cancels
-  if (!termNSet.empty() && termNSet.size()==termISet.size() && isetRangeName==nullptr) {
-    // Term factorizes
-    return ret ;
+  if (!termNSet.empty() && termNSet.size() == termISet.size() && isetRangeName == nullptr) {
+     // Term factorizes
+     return ret;
   }
 
   // CASE II: Dropped terms: if term is entirely unnormalized, it should be dropped
@@ -1217,15 +1444,9 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
 
       RooAbsPdf* pdf = static_cast<RooAbsPdf*>(term->first()) ;
 
-      ret.x0 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termISet,termNSet,isetRangeName)}.release();
-      ret.x0->setOperMode(operMode()) ;
-      ret.x0->setStringAttribute("PROD_TERM_TYPE","IIIa") ;
-
+      ret.x0 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termISet, termNSet, isetRangeName)}.release();
+      ret.x0->setOperMode(operMode());
       ret.isOwned=true ;
-
-      // Split mode results
-      ret.x1 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termISet,isetRangeName)};
-      ret.x2 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termNSet,normRange())};
 
       return ret ;
 
@@ -1237,18 +1458,10 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
       // Use auxiliary class RooGenProdProj to calculate this term
       const std::string name = makeRGPPName("GENPROJ_",*term,termISet,termNSet,isetRangeName) ;
       ret.x0 = new RooGenProdProj(name.c_str(),name.c_str(),*term,termISet,termNSet,isetRangeName) ;
-      ret.x0->setStringAttribute("PROD_TERM_TYPE","IIIb") ;
+
       ret.x0->setOperMode(operMode()) ;
 
       ret.isOwned=true ;
-
-      const std::string name1 = makeRGPPName("PROD",*term,RooArgSet(),RooArgSet(),nullptr) ;
-
-      // WVE FIX THIS
-      RooProduct* tmp_prod = new RooProduct(name1.c_str(),name1.c_str(),*term) ;
-
-      ret.x1 = std::unique_ptr<RooAbsReal>{tmp_prod->createIntegral(termISet,isetRangeName)};
-      ret.x2 = std::unique_ptr<RooAbsReal>{tmp_prod->createIntegral(termNSet,normRange())};
 
       return ret ;
     }
@@ -1260,21 +1473,12 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
     // Composite term needs normalized integration
 
     const std::string name = makeRGPPName("GENPROJ_",*term,termISet,termNSet,isetRangeName) ;
-    ret.x0 = new RooGenProdProj(name.c_str(),name.c_str(),*term,termISet,termNSet,isetRangeName,normRange()) ;
+    ret.x0 = new RooGenProdProj(name.c_str(), name.c_str(), *term, termISet, termNSet, isetRangeName, normRange());
     ret.x0->setExpensiveObjectCache(expensiveObjectCache()) ;
 
-    ret.x0->setStringAttribute("PROD_TERM_TYPE","IVa") ;
     ret.x0->setOperMode(operMode()) ;
 
     ret.isOwned=true ;
-
-    const std::string name1 = makeRGPPName("PROD",*term,RooArgSet(),RooArgSet(),nullptr) ;
-
-    // WVE FIX THIS
-    RooProduct* tmp_prod = new RooProduct(name1.c_str(),name1.c_str(),*term) ;
-
-    ret.x1 = std::unique_ptr<RooAbsReal>{tmp_prod->createIntegral(termISet,isetRangeName)};
-    ret.x2 = std::unique_ptr<RooAbsReal>{tmp_prod->createIntegral(termNSet,normRange())};
 
     return ret ;
   }
@@ -1294,10 +1498,7 @@ RooProdPdf::ProcessProductTermOutput RooProdPdf::processProductTerm(const RooArg
       ret0 = new RooRealIntegral(name.c_str(),name.c_str(),*pdf,RooArgSet(),&termNSet);
     }
 
-    ret0->setStringAttribute("PROD_TERM_TYPE","IVb") ;
     ret.x0 = ret0;
-    ret.x1 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(RooArgSet())};
-    ret.x2 = std::unique_ptr<RooAbsReal>{pdf->createIntegral(termNSet,normRange())};
     return ret;
   }
 
@@ -1364,11 +1565,23 @@ Int_t RooProdPdf::getAnalyticalIntegralWN(RooArgSet& allVars, RooArgSet& analVar
 {
   if (_forceNumInt) return 0 ;
 
-  // Declare that we can analytically integrate all requested observables
-  analVars.add(allVars) ;
-
-  // Retrieve (or create) the required partial integral list
-  Int_t code = getPartIntList(normSet,&allVars,rangeName);
+  // Outside the normalization set the denominator can depend on the
+  // integration variable. Leave that outer integration to RooRealIntegral.
+  if (normSet && !normSet->empty()) {
+     // A conditional observable may occur in normSet without being modeled.
+     // Its normalization must remain inside any integral over that observable.
+     Factorized terms;
+     factorizeProduct(*normSet, {}, terms);
+     RooArgSet modeled;
+     for (int i = 0; i < terms.terms.GetSize(); ++i)
+        modeled.add(*terms.termNormDeps(i), true);
+     allVars.selectCommon(modeled, analVars);
+     if (analVars.empty())
+        return 0;
+  } else {
+     analVars.add(allVars);
+  }
+  Int_t code = getPartIntList(normSet, &analVars, rangeName);
 
   return code+1 ;
 }
@@ -1386,31 +1599,36 @@ double RooProdPdf::analyticalIntegralWN(Int_t code, const RooArgSet* normSet, co
     return getVal(normSet) ;
   }
 
-
-  // WVE needs adaptation for rangename feature
-
-  // Partial integration scenarios
-  CacheElem* cache = static_cast<CacheElem*>(_cacheMgr.getObjByIndex(code-1)) ;
-
-  // If cache has been sterilized, revive this slot
-  if (cache==nullptr) {
-    std::unique_ptr<RooArgSet> vars{getParameters(RooArgSet())} ;
-    RooArgSet nset = _cacheMgr.selectFromSet1(*vars, code-1) ;
-    RooArgSet iset = _cacheMgr.selectFromSet2(*vars, code-1) ;
-
-    Int_t code2 = getPartIntList(&nset, &iset, rangeName) ;
-
-    // preceding call to getPartIntList guarantees non-null return
-    // coverity[NULL_RETURNS]
-    cache = static_cast<CacheElem*>(_cacheMgr.getObj(&nset,&iset,&code2,rangeName)) ;
-  }
-
-  double val = calculate(*cache,true) ;
-
-  return val ;
+  return calculate(integralCache(code, normSet, rangeName), true);
 }
 
+RooProdPdf::CacheElem const &
+RooProdPdf::integralCache(Int_t code, const RooArgSet *normSet, const char *rangeName) const
+{
+   // Partial integration scenarios
+   CacheElem *cache = static_cast<CacheElem *>(_cacheMgr.getObjByIndex(code - 1));
+   if (cache && cache->rangeChanged()) {
+      _cacheMgr.sterilize();
+      cache = nullptr;
+   }
 
+   // If cache has been sterilized, revive this slot
+   if (cache == nullptr) {
+      std::unique_ptr<RooArgSet> vars{getParameters(RooArgSet())};
+      RooArgSet nset = _cacheMgr.selectFromSet1(*vars, code - 1);
+      RooArgSet iset = _cacheMgr.selectFromSet2(*vars, code - 1);
+
+      // A raw integral has no normalization set. An empty set instead drops every term.
+      const RooArgSet *norm = normSet ? &nset : nullptr;
+      Int_t code2 = getPartIntList(norm, &iset, rangeName);
+
+      // preceding call to getPartIntList guarantees non-null return
+      // coverity[NULL_RETURNS]
+      cache = static_cast<CacheElem *>(_cacheMgr.getObj(norm, &iset, &code2, rangeName));
+   }
+
+   return *cache;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// If this product contains exactly one extendable p.d.f return the extension abilities of
@@ -1424,29 +1642,187 @@ RooAbsPdf::ExtendMode RooProdPdf::extendMode() const
 
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Return the expected number of events associated with the extendable input PDF
-/// in the product. If there is no extendable term, abort.
-
-double RooProdPdf::expectedEvents(const RooArgSet* nset) const
+RooAbsPdf const &RooProdPdf::extendedFactor() const
 {
-  if (_extendedIndex<0) {
-    coutF(Generation) << "Requesting expected number of events from a RooProdPdf that does not contain an extended p.d.f" << std::endl ;
-    throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
-  }
+   if (_extendedIndex < 0)
+      throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
 
-  return static_cast<RooAbsPdf*>(_pdfList.at(_extendedIndex))->expectedEvents(nset) ;
+   return static_cast<RooAbsPdf const &>(_pdfList[_extendedIndex]);
 }
 
-std::unique_ptr<RooAbsReal> RooProdPdf::createExpectedEventsFunc(const RooArgSet* nset) const
+/// Only the innermost extendable factor defines the yield. The selection
+/// of an intermediate product must not be applied a second time.
+RooAbsPdf const &RooProdPdf::yieldSource() const
 {
-  if (_extendedIndex<0) {
-    coutF(Generation) << "Requesting expected number of events from a RooProdPdf that does not contain an extended p.d.f" << std::endl ;
-    throw std::logic_error(std::string("RooProdPdf ") + GetName() + " could not be extended.");
-  }
-
-  return static_cast<RooAbsPdf*>(_pdfList.at(_extendedIndex))->createExpectedEventsFunc(nset);
+   auto const &pdf = extendedFactor();
+   if (auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(&pdf))
+      return fixed->product().yieldSource();
+   if (auto *prod = dynamic_cast<RooProdPdf const *>(&pdf))
+      return prod->yieldSource();
+   return pdf;
 }
 
+namespace {
+/// Obtain the yield before the product selection. Keep the coefficient or
+/// yield reference range, but not a component's own fit range.
+struct ReferenceYield {
+   ReferenceYield(RooAbsPdf const &source, RooArgSet const &obs) : pdf{&source}
+   {
+      source.getObservables(&obs, observables);
+      owned = referenceCopy(source, true);
+      if (owned)
+         pdf = owned.get();
+      if (auto *sum = dynamic_cast<RooAddPdf const *>(pdf);
+          sum && *sum->getCoefRange() && sum->coefList().size() == sum->pdfList().size()) {
+         // The coefficients count events in the reference region. Project
+         // the joint shape, not the mixture alone, to the fit region.
+         range = sum->getCoefRange();
+         if (!owned)
+            owned.reset(static_cast<RooAddPdf *>(sum->Clone()));
+         static_cast<RooAddPdf &>(*owned).fixCoefRange(nullptr);
+         pdf = owned.get();
+      } else if (auto *ext = dynamic_cast<RooExtendPdf const *>(pdf)) {
+         if (!ext->getRangeName()) {
+            inFitRange = true;
+         } else {
+            range = RooNameReg::str(ext->getRangeName());
+            auto unscaled =
+               std::make_unique<RooExtendPdf>(ext->GetName(), ext->GetTitle(), const_cast<RooAbsPdf &>(ext->pdf()),
+                                              const_cast<RooAbsReal &>(ext->getN()));
+            if (owned)
+               unscaled->addOwnedComponents(std::move(owned));
+            owned = std::move(unscaled);
+            pdf = owned.get();
+         }
+      }
+   }
+
+   // The extension fixes a count in its reference region, not a
+   // full-domain count extrapolated using just the wrapped shape.
+   const char *range = nullptr;
+   bool inFitRange = false;
+
+   RooAbsPdf const *pdf;
+   std::unique_ptr<RooAbsPdf> owned;
+   RooArgSet observables;
+};
+} // namespace
+
+// The analytical integral is reference mass / fit mass. Keep the two
+// masses separate: their ratio can overflow even for a finite yield.
+double RooProdPdf::logAcceptance(CacheElem const &cache) const
+{
+   if (!cache._isRearranged)
+      return -std::log(calculate(cache));
+   double fit = cache._rearrangedDen->getVal();
+   double ref = cache._rearrangedNum->getVal();
+   return cache._logMass ? fit - ref : std::log(fit) - std::log(ref);
+}
+
+// Reuse RooRealIntegral's live parameter and shape links, but consume
+// the analytical plan before its masses are divided or exponentiated.
+class RooProdPdf::LogAcceptance final : public RooRealIntegral {
+public:
+   using RooRealIntegral::RooRealIntegral;
+   TObject *clone(const char *name = nullptr) const override { return new LogAcceptance(*this, name); }
+   LogAcceptance(LogAcceptance const &other, const char *name) : RooRealIntegral(other, name) {}
+
+private:
+   RooProdPdf const &product() const
+   {
+      // Compiling a mixture can redirect its yield integrals to a fixed
+      // product. Integral codes belong to the product that issued them.
+      auto *fixed = dynamic_cast<RooFit::Detail::RooFixedProdPdf const *>(&integrand());
+      return fixed ? fixed->product() : dynamic_cast<RooProdPdf const &>(integrand());
+   }
+   const char *rangeForDependencies() const override
+   {
+      auto *sum = dynamic_cast<RooAddPdf const *>(&product().yieldSource());
+      return sum && sum->coefList().size() == sum->pdfList().size()
+                ? (*sum->getCoefRange() ? sum->getCoefRange() : nullptr)
+                : intRange();
+   }
+   double evaluate() const override
+   {
+      auto const &pdf = product();
+      auto *range = rangeForDependencies();
+      if (!mode()) {
+         if (RooNameReg::ptr(range) == _rangeName)
+            return -std::log(RooRealIntegral::evaluate());
+         // A numerical integrator binds its limits at construction.
+         // Rebind after fixCoefRange() changes the reference region.
+         RooArgSet axes{_intList};
+         axes.add(_sumList, true);
+         std::unique_ptr<RooAbsReal> current{pdf.createIntegral(axes, funcNormSet(), nullptr, range)};
+         return -std::log(current->getVal());
+      }
+      auto code = pdf.getPartIntList(funcNormSet(), &anaIntVars(), range) + 1;
+      return pdf.logAcceptance(pdf.integralCache(code, funcNormSet(), range));
+   }
+};
+
+double RooProdPdf::expectedEvents(const RooArgSet *nset) const
+{
+   if (!nset || nset->empty())
+      return extendedFactor().expectedEvents(nset);
+
+   // A scalar PDF need not implement createExpectedEventsFunc().
+   ReferenceYield source{yieldSource(), *nset};
+   double yield = source.pdf->expectedEvents(&source.observables);
+   if (!yield || source.inFitRange || (!normRange() && !source.range))
+      return yield;
+   auto const &cache = integralCache(getPartIntList(nset, nset, source.range) + 1, nset, source.range);
+   return std::copysign(std::exp(std::log(std::abs(yield)) + logAcceptance(cache)), yield);
+}
+
+std::unique_ptr<RooAbsReal> RooProdPdf::createExpectedEventsFunc(const RooArgSet *nset) const
+{
+   if (!nset || nset->empty())
+      return extendedFactor().createExpectedEventsFunc(nset);
+
+   ReferenceYield source{yieldSource(), *nset};
+   auto yield = source.pdf->createExpectedEventsFunc(&source.observables);
+   if (!yield)
+      throw std::logic_error(std::string{source.pdf->GetName()} + " does not provide an expected-events function");
+   if (source.owned)
+      yield->addOwnedComponents(std::move(source.owned));
+   const bool compiled = getAttribute("_COMPILED");
+   if (source.inFitRange || (compiled && !normRange() && !source.range))
+      return yield;
+
+   auto name = std::string{GetName()} + "_expectedEvents";
+   auto logName = name + "_logAcceptance";
+   std::unique_ptr<RooAbsReal> correction;
+   if (!compiled) {
+      // Keep the link even if the current selection is unrestricted:
+      // setNormRange() can change both the geometry and integration order.
+      Factorized terms;
+      factorizeProduct(*nset, {}, terms);
+      RooArgSet modeled;
+      for (int i = 0; i < terms.terms.GetSize(); ++i)
+         modeled.add(*terms.termNormDeps(i), true);
+      auto joint = std::make_unique<LogAcceptance>(logName.c_str(), "", *this, modeled, nset, nullptr, source.range);
+      if ((!joint->mode() || !joint->anaIntVars().equals(modeled)) && source.range && std::strchr(source.range, ','))
+         throw std::logic_error("A joint yield reference requires analytical range decomposition");
+      if (auto *sum = dynamic_cast<RooAddPdf const *>(&yieldSource()))
+         joint->addServer(*const_cast<RooAddPdf *>(sum), false, true);
+      correction = std::move(joint);
+   } else {
+      auto cache = createCacheElem(nset, nset, source.range);
+      if (!cache->_isRearranged)
+         return yield;
+      correction = std::make_unique<RooFormulaVar>(logName.c_str(), cache->_logMass ? "@0-@1" : "log(@0)-log(@1)",
+                                                   RooArgList{*cache->_rearrangedDen, *cache->_rearrangedNum});
+      correction->addOwnedComponents(std::move(cache->_rearrangedDen));
+      correction->addOwnedComponents(std::move(cache->_rearrangedNum));
+      correction->addOwnedComponents(std::move(cache->_ownedList));
+   }
+   auto result = std::make_unique<RooFormulaVar>(name.c_str(), "@0==0 ? 0. : (@0<0 ? -1. : 1.)*exp(log(abs(@0))+@1)",
+                                                 RooArgList{*yield, *correction});
+   result->addOwnedComponents(std::move(yield));
+   result->addOwnedComponents(std::move(correction));
+   return result;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Return generator context optimized for generating events from product p.d.f.s
@@ -1550,9 +1926,7 @@ void RooProdPdf::generateEvent(Int_t code)
 RooArgList RooProdPdf::CacheElem::containedArgs(Action)
 {
   RooArgList ret ;
-  ret.add(_partList) ;
-  ret.add(_numList) ;
-  ret.add(_denList) ;
+  ret.add(_partList);
   if (_rearrangedNum) ret.add(*_rearrangedNum) ;
   if (_rearrangedDen) ret.add(*_rearrangedDen) ;
   return ret ;
@@ -1666,6 +2040,11 @@ void RooProdPdf::removePdfs(RooAbsCollection const& pdfs)
   // Actually remove the PDFs and associated nsets
   for(size_t i=0;i < _pdfList.size(); i++) {
      if(pdfs.contains(_pdfList[i])) {
+        auto const &set = *_pdfNSetList[i];
+        if (std::strcmp(set.GetName(), "cset") == 0)
+           for (auto *axis : set)
+              if (auto *server = findServer(*axis))
+                 removeServer(*server);
         _pdfList.remove(_pdfList[i]);
         _pdfNSetList.erase(_pdfNSetList.begin()+i);
         i--;
@@ -1680,7 +2059,7 @@ void RooProdPdf::removePdfs(RooAbsCollection const& pdfs)
   }
 
   // Reset cache
-  _cacheMgr.reset() ;
+  invalidateProductCache();
 }
 
 
@@ -1823,7 +2202,11 @@ void RooProdPdf::selectNormalizationRange(const char* rangeName, bool force)
 
 void RooProdPdf::fixRefRange(const char* rangeName)
 {
-  _refRangeName = const_cast<TNamed*>(RooNameReg::ptr(rangeName));
+   auto *ref = const_cast<TNamed *>(RooNameReg::ptr(rangeName));
+   if (_refRangeName != ref) {
+      _refRangeName = ref;
+      invalidateProductCache();
+   }
 }
 
 
@@ -1949,10 +2332,6 @@ void RooProdPdf::CacheElem::writeToStream(std::ostream& os) const {
   using namespace RooHelpers;
   os << "_partList\n";
   os << getColonSeparatedNameString(_partList) << "\n";
-  os << "_numList\n";
-  os << getColonSeparatedNameString(_numList) << "\n";
-  os << "_denList\n";
-  os << getColonSeparatedNameString(_denList) << "\n";
   os << "_ownedList\n";
   os << getColonSeparatedNameString(_ownedList) << "\n";
   os << "_normList\n";
@@ -1977,9 +2356,10 @@ void RooProdPdf::CacheElem::writeToStream(std::ostream& os) const {
 
 std::unique_ptr<RooArgSet> RooProdPdf::fillNormSetForServer(RooArgSet const &normSet, RooAbsArg const &server) const
 {
-   if (normSet.empty())
+   auto *pdf = dynamic_cast<RooAbsPdf const *>(&server);
+   if (normSet.empty() || !pdf)
       return nullptr;
-   auto *pdfNset = findPdfNSet(static_cast<RooAbsPdf const &>(server));
+   auto *pdfNset = findPdfNSet(*pdf);
    if (pdfNset && !pdfNset->empty()) {
       std::unique_ptr<RooArgSet> out;
       if (0 == strcmp("cset", pdfNset->GetName())) {
@@ -2018,44 +2398,26 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       }
    }
 
-   std::unique_ptr<RooProdPdf> prodPdfClone{static_cast<RooProdPdf *>(this->Clone())};
+   std::unique_ptr<RooProdPdf> prodPdfClone{static_cast<RooProdPdf *>(Clone())};
    ctx.markAsCompiled(*prodPdfClone);
 
-   // If this RooProdPdf has a normalization range (e.g. the fit range in a
-   // ranged fit), propagate it to the component pdfs while they are compiled,
-   // so that a nested RooAddPdf reinterprets its coefficients with respect to
-   // the full range exactly like a top-level RooAddPdf would. Otherwise, a
-   // RooProdPdf wrapping an extended RooAddPdf (the common way to attach
-   // constraint terms) gives a different yield than the bare RooAddPdf in a
-   // ranged fit (GitHub issue #16673).
-   //
-   // This must not change how constraint terms are normalized, so the range is
-   // only set on components whose normalization observables define it.
-   // Constraint pdfs are normalized over the nuisance parameters, which don't
-   // define the fit range, so they are skipped. Forcing the range on them would
-   // be wrong, and for a multi-range fit it even throws, because each undefined
-   // sub-range falls back to the parameter's full range and the sub-ranges then
-   // overlap.
-   std::vector<std::pair<RooAbsPdf *, std::string>> restoreNormRanges;
-   if (const char *prodNormRange = normRange()) {
-      std::vector<std::string> rangeTokens = ROOT::Split(prodNormRange, ",", /*skipEmpty=*/true);
-      for (auto *pdf : static_range_cast<RooAbsPdf *>(prodPdfClone->_pdfList)) {
-         RooArgSet pdfObs;
-         pdf->getObservables(&normSet, pdfObs);
-         bool rangeDefined = !pdfObs.empty();
-         for (RooAbsArg *obs : pdfObs) {
-            auto *lval = dynamic_cast<RooAbsRealLValue *>(obs);
-            for (auto const &token : rangeTokens) {
-               if (!lval || !lval->hasRange(token.c_str())) {
-                  rangeDefined = false;
-               }
-            }
-         }
-         if (rangeDefined && std::string(pdf->normRange() ? pdf->normRange() : "") != prodNormRange) {
-            restoreNormRanges.emplace_back(pdf, pdf->normRange() ? pdf->normRange() : "");
-            pdf->setNormRange(prodNormRange);
-         }
+   // The compiler owns its clones. Clear component selections while it
+   // builds them, restoring the shared inputs even if compilation fails.
+   struct NormRangeGuard {
+      std::vector<std::pair<RooAbsPdf *, std::string>> saved;
+      ~NormRangeGuard()
+      {
+         for (auto const &[pdf, range] : saved)
+            pdf->setNormRange(range.c_str());
       }
+   } guard;
+   if (normRange()) {
+      visitFactors(*this, [&](RooAbsPdf &pdf) {
+         if (pdf.normRange() && pdf.dependsOn(normSet)) {
+            guard.saved.emplace_back(&pdf, pdf.normRange());
+            pdf.setNormRange(nullptr);
+         }
+      });
    }
 
    // Pdfs with overlapping normalization observables end up in the same term,
@@ -2088,14 +2450,9 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       ctx.compileServer(*server, *prodPdfClone, depList);
    }
 
-   for (auto const &[pdf, oldRange] : restoreNormRanges) {
-      pdf->setNormRange(oldRange.empty() ? nullptr : oldRange.c_str());
-   }
-
-   // The computation graph is created from a shallow clone with the jointly
-   // normalized pdfs unwrapped. The RooFixedProdPdf forwards analytical
-   // integrals to prodPdfClone, which keeps them wrapped so that these
-   // integrals match the normalized value, e.g. in a nested RooProdPdf.
+   // Only the unrestricted RooGenProdProj path needs a separate shallow
+   // clone: it evaluates raw factors but forwards analytical integrals to
+   // the wrapped product, e.g. when nested in another RooProdPdf.
    std::unordered_map<RooAbsArg *, RooAbsArg *> unwrapped;
    for (RooAbsArg *pdf : prodPdfClone->_pdfList) {
       auto *normalized = dynamic_cast<RooFit::Detail::RooNormalizedPdf *>(pdf);
@@ -2104,7 +2461,12 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
       }
    }
    std::unique_ptr<RooProdPdf> cacheProdPdf;
-   if (!unwrapped.empty()) {
+   if (normRange() || _refRangeName) {
+      // The box integrals and the event density must use the same raw joint
+      // factors. A conditional normalization can depend on another observable.
+      if (!unwrapped.empty())
+         prodPdfClone->redirectServers(unwrapped);
+   } else if (!unwrapped.empty()) {
       cacheProdPdf.reset(static_cast<RooProdPdf *>(prodPdfClone->Clone()));
       cacheProdPdf->redirectServers(unwrapped);
    }
@@ -2117,6 +2479,12 @@ RooProdPdf::compileForNormSet(RooArgSet const &normSet, RooFit::Detail::CompileC
    // observables would then not be found anymore by name.
    auto fixedProdPdf = std::make_unique<RooFit::Detail::RooFixedProdPdf>(
       std::move(prodPdfClone), ctx.mapToCompiled(normSet), cacheProdPdf.get());
+   // The unrestricted inner product need not evaluate its selection
+   // columns, but an enclosing product may still need them to slice its
+   // ranges. Preserve these graph edges separately from the factors.
+   for (auto *server : fixedProdPdf->product().servers())
+      if (server->isLValue() && !fixedProdPdf->dependsOnValue(*server))
+         fixedProdPdf->addServer(*server);
    ctx.markAsCompiled(*fixedProdPdf);
 
    return fixedProdPdf;
@@ -2138,23 +2506,20 @@ RooFixedProdPdf::RooFixedProdPdf(std::unique_ptr<RooProdPdf> &&prodPdf, RooArgSe
      _prodPdf{std::move(prodPdf)}
 {
    auto cache = (cacheProdPdf ? cacheProdPdf : _prodPdf.get())->createCacheElem(&_normSet, nullptr);
-   _isRearranged = cache->_isRearranged;
 
    // We don't want to carry the full cache object around, so we let it go out
    // of scope and transfer the ownership of the args that we actually need.
    cache->_ownedList.releaseOwnership();
-   cache->_numList.releaseOwnership();
-   cache->_denList.releaseOwnership();
    addOwnedComponents(cache->_ownedList);
-   addOwnedComponents(cache->_numList);
-   addOwnedComponents(cache->_denList);
 
-   // The actual servers for a given normalization set depend on whether the
-   // cache is rearranged or not. See RooProdPdf::calculate to see
-   // which args in the cache are used directly.
-   if (_isRearranged) {
-      _servers.add(*cache->_rearrangedNum);
-      _servers.add(*cache->_rearrangedDen);
+   if (cache->_isRearranged) {
+      // The event numerator has no integration variables. Keep its factors
+      // separate so both the evaluator and codegen can sum their logarithms
+      // before a small product underflows. The denominator is common to all boxes.
+      _servers.add(cache->_partList);
+      // The integral can be representable even when its reciprocal overflows.
+      _denominator.setArg(*cache->_rearrangedDen);
+      _logMass = cache->_logMass;
       addOwnedComponents(std::move(cache->_rearrangedNum));
       addOwnedComponents(std::move(cache->_rearrangedDen));
       return;
@@ -2168,8 +2533,9 @@ RooFixedProdPdf::RooFixedProdPdf(const RooFixedProdPdf &other, const char *name)
    : RooAbsPdf(other, name),
      _normSet{other._normSet},
      _servers("!servers", this, other._servers),
-     _prodPdf{static_cast<RooProdPdf *>(other._prodPdf->Clone())},
-     _isRearranged{other._isRearranged}
+     _denominator("!denominator", this, other._denominator),
+     _logMass(other._logMass),
+     _prodPdf{static_cast<RooProdPdf *>(other._prodPdf->Clone())}
 {
 }
 
@@ -2178,47 +2544,41 @@ RooFixedProdPdf::RooFixedProdPdf(const RooFixedProdPdf &other, const char *name)
 
 void RooFixedProdPdf::doEval(RooFit::EvalContext &ctx) const
 {
-   if (_isRearranged) {
-      auto numerator = ctx.at(rearrangedNum());
-      auto denominator = ctx.at(rearrangedDen());
-      RooBatchCompute::compute(ctx.config(this), RooBatchCompute::Ratio, ctx.output(), {numerator, denominator});
-      return;
-   }
    std::vector<std::span<const double>> factors;
-   factors.reserve(partList()->size());
+   factors.reserve(partList()->size() + (denominator() != nullptr));
    if (ctx.outputsLogarithm(this)) {
       // The factors that provide their logarithms go first.
       for (const RooAbsArg *arg : *partList()) {
          if (ctx.outputsLogarithm(arg))
             factors.push_back(ctx.at(arg));
       }
-      std::array<double, 1> nLogFactors{static_cast<double>(factors.size())};
+      std::array<double, 3> counts{static_cast<double>(factors.size()), static_cast<double>(partList()->size()),
+                                   double(_logMass)};
       for (const RooAbsArg *arg : *partList()) {
          if (!ctx.outputsLogarithm(arg))
             factors.push_back(ctx.at(arg));
       }
-      RooBatchCompute::compute(ctx.config(this), RooBatchCompute::LogProdPdf, ctx.output(), factors, nLogFactors);
+      if (auto *den = denominator())
+         factors.push_back(ctx.at(den));
+      RooBatchCompute::compute(ctx.config(this), RooBatchCompute::LogProdPdf, ctx.output(), factors, counts);
       return;
    }
    for (const RooAbsArg *arg : *partList()) {
       auto span = ctx.at(arg);
       factors.push_back(span);
    }
-   std::array<double, 1> special{static_cast<double>(factors.size())};
+   std::array<double, 2> special{static_cast<double>(factors.size()), double(_logMass)};
+   if (auto *den = denominator())
+      factors.push_back(ctx.at(den));
    RooBatchCompute::compute(ctx.config(this), RooBatchCompute::ProdPdf, ctx.output(), factors, special);
 }
 
 double RooFixedProdPdf::evaluate() const
 {
-   if (_isRearranged) {
-      return rearrangedNum()->getVal() / rearrangedDen()->getVal();
-   }
-   double value = 1.0;
-
-   for (auto *arg : static_range_cast<RooAbsReal *>(*partList())) {
-      value *= arg->getVal();
-   }
-   return value;
+   // RooRealIntegral also evaluates nested products during construction.
+   // Use the product's per-term normalization sets for these scalar calls:
+   // a mixture cannot infer its coefficient normalization from getVal().
+   return _prodPdf->getVal(&_normSet);
 }
 
 } // namespace RooFit::Detail

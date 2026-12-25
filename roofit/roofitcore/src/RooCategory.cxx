@@ -319,6 +319,7 @@ void RooCategory::clearRange(const char* name, bool silent)
   }
 
   _ranges->erase(item);
+  setShapeDirty();
 }
 
 
@@ -351,6 +352,7 @@ void RooCategory::addToRange(const char* name, RooAbsCategory::value_type stateI
   }
 
   item->second.push_back(stateIndex);
+  setShapeDirty();
 }
 
 

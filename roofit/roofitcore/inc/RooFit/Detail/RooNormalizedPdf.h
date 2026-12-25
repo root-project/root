@@ -23,11 +23,15 @@ namespace RooFit::Detail {
 class RooNormalizedPdf : public RooAbsPdf {
 public:
    RooNormalizedPdf(RooAbsPdf &pdf, RooArgSet const &normSet)
+      : RooNormalizedPdf(
+           pdf, normSet,
+           std::unique_ptr<RooAbsReal>{pdf.createIntegral(normSet, *pdf.getIntegratorConfig(), pdf.normRange())})
+   {
+   }
+
+   RooNormalizedPdf(RooAbsPdf &pdf, RooArgSet const &normSet, std::unique_ptr<RooAbsReal> integral)
       : _pdf("numerator", "numerator", this, pdf),
-        _normIntegral(
-           "denominator", "denominator", this,
-           std::unique_ptr<RooAbsReal>{pdf.createIntegral(normSet, *pdf.getIntegratorConfig(), pdf.normRange())}, true,
-           false),
+        _normIntegral("denominator", "denominator", this, std::move(integral), true, false),
         _normSet{normSet}
    {
       auto name = std::string(pdf.GetName()) + "_over_" + _normIntegral->GetName();

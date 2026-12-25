@@ -18,6 +18,7 @@
 
 #include "RooAbsPdf.h"
 #include "RooListProxy.h"
+#include "RooRealProxy.h"
 #include "RooLinkedList.h"
 #include "RooObjCacheManager.h"
 #include "RooCmdArg.h"
@@ -87,8 +88,10 @@ public:
 
   void printMetaArgs(std::ostream& os) const override ;
 
+  void setNormRange(const char *rangeName) override;
   void selectNormalizationRange(const char* rangeName=nullptr, bool force=false) override ;
   void fixRefRange(const char* rangeName) ;
+  const char *refRange() const { return _refRangeName ? _refRangeName->GetName() : nullptr; }
 
   void setSelfNormalized(bool flag) { _selfNorm = flag ; }
   void setDefNormSet(const RooArgSet& nset) { _defNormSet.removeAll() ; _defNormSet.addClone(nset) ; }
@@ -107,14 +110,15 @@ public:
   public:
     CacheElem() : _isRearranged(false) { }
     // Payload
-    RooArgList _partList ;
-    RooArgList _numList ;
-    RooArgList _denList ;
+    RooArgList _partList;
     RooArgList _ownedList ;
     std::vector<std::unique_ptr<RooArgSet>> _normList;
     bool _isRearranged ;
     std::unique_ptr<RooAbsReal> _rearrangedNum;
     std::unique_ptr<RooAbsReal> _rearrangedDen;
+    bool _logMass = false;
+    std::unique_ptr<RooAbsReal> _rangeShape;
+    bool rangeChanged() const { return _rangeShape && _rangeShape->isValueDirty(); }
     // Cache management functions
     RooArgList containedArgs(Action) override ;
     void printCompactTreeHook(std::ostream&, const char *, Int_t, Int_t) override ;
@@ -122,31 +126,30 @@ public:
   } ;
 
 private:
+   class LogAcceptance;
+   CacheElem const &integralCache(Int_t code, RooArgSet const *normSet, const char *rangeName) const;
+   double logAcceptance(CacheElem const &cache) const;
 
-  std::unique_ptr<RooArgSet> fillNormSetForServer(RooArgSet const& normSet, RooAbsArg const& server) const;
+   std::unique_ptr<RooArgSet> fillNormSetForServer(RooArgSet const &normSet, RooAbsArg const &server) const;
 
-  double evaluate() const override ;
+   double evaluate() const override;
 
-  std::unique_ptr<RooAbsReal> makeCondPdfRatioCorr(RooAbsReal &pdf, const RooArgSet &termNset,
-                                                   const RooArgSet &termImpSet, const char *normRange,
-                                                   const char *refRange) const;
+   void initializeFromCmdArgList(const RooArgSet &fullPdfSet, const RooLinkedList &l);
 
-  void initializeFromCmdArgList(const RooArgSet& fullPdfSet, const RooLinkedList& l) ;
+   struct Factorized {
+      ~Factorized();
 
-  struct Factorized {
-     ~Factorized();
+      RooArgSet *termNormDeps(int i) const { return static_cast<RooArgSet *>(norms.At(i)); }
+      RooArgSet *termIntDeps(int i) const { return static_cast<RooArgSet *>(ints.At(i)); }
+      RooArgSet *termImpDeps(int i) const { return static_cast<RooArgSet *>(imps.At(i)); }
+      RooArgSet *termCrossDeps(int i) const { return static_cast<RooArgSet *>(cross.At(i)); }
 
-     RooArgSet *termNormDeps(int i) const { return static_cast<RooArgSet*>(norms.At(i)); }
-     RooArgSet *termIntDeps(int i) const { return static_cast<RooArgSet*>(ints.At(i)); }
-     RooArgSet *termImpDeps(int i) const { return static_cast<RooArgSet*>(imps.At(i)); }
-     RooArgSet *termCrossDeps(int i) const { return static_cast<RooArgSet*>(cross.At(i)); }
-
-     RooLinkedList terms;
-     RooLinkedList norms;
-     RooLinkedList imps;
-     RooLinkedList ints;
-     RooLinkedList cross;
-  };
+      RooLinkedList terms;
+      RooLinkedList norms;
+      RooLinkedList imps;
+      RooLinkedList ints;
+      RooLinkedList cross;
+   };
 
   void factorizeProduct(const RooArgSet& normSet, const RooArgSet& intSet, Factorized &factorized) const;
   std::string makeRGPPName(const char* pfx, const RooArgSet& term, const RooArgSet& iset, const RooArgSet& nset, const char* isetRangeName) const ;
@@ -158,9 +161,7 @@ private:
 
   struct ProcessProductTermOutput {
     bool isOwned = false;
-    RooAbsReal* x0 = nullptr;
-    std::unique_ptr<RooAbsReal> x1;
-    std::unique_ptr<RooAbsReal> x2;
+    RooAbsReal *x0 = nullptr;
   };
 
   ProcessProductTermOutput processProductTerm(const RooArgSet* nset, const RooArgSet* iset, const char* isetRangeName,
@@ -171,12 +172,14 @@ private:
 
   std::unique_ptr<CacheElem> createCacheElem(const RooArgSet* nset, const RooArgSet* iset, const char* isetRangeName=nullptr) const;
 
+  void invalidateProductCache();
+  RooAbsPdf const &extendedFactor() const;
+  RooAbsPdf const &yieldSource() const;
   mutable RooObjCacheManager _cacheMgr ; ///<! The cache manager
 
   CacheElem* getCacheElem(RooArgSet const* nset) const ;
-  void rearrangeProduct(CacheElem&) const;
-  std::unique_ptr<RooAbsReal> specializeIntegral(RooAbsReal &input, const char *targetRangeName) const;
-  std::unique_ptr<RooAbsReal> specializeRatio(RooFormulaVar& input, const char* targetRangeName) const ;
+  void rearrangeProduct(CacheElem &, Factorized const &, RooArgSet const &selection, RooArgSet const *iset,
+                        const char *range) const;
   double calculate(const RooProdPdf::CacheElem &cache, bool verbose = false) const;
 
   friend class RooProdGenContext ;
@@ -220,8 +223,11 @@ public:
    inline bool selfNormalized() const override { return true; }
 
    inline bool canComputeBatchWithCuda() const override { return true; }
-   inline bool canOutputLogarithm() const override { return !_isRearranged; }
-   inline bool canUseLogarithmOf(RooAbsArg const &, bool outputsLogarithm) const override { return outputsLogarithm; }
+   inline bool canOutputLogarithm() const override { return true; }
+   bool canUseLogarithmOf(RooAbsArg const &server, bool outputsLogarithm) const override
+   {
+      return outputsLogarithm && &server != denominator();
+   }
 
    void doEval(RooFit::EvalContext &ctx) const override;
 
@@ -256,26 +262,20 @@ public:
       return _prodPdf->analyticalIntegral(code, rangeName);
    }
 
-   bool isRearranged() const { return _isRearranged; }
+   RooProdPdf const &product() const { return *_prodPdf; }
 
-   RooAbsReal const *rearrangedNum() const
-   {
-      return _isRearranged ? static_cast<RooAbsReal const *>(_servers[0]) : nullptr;
-   }
-   RooAbsReal const *rearrangedDen() const
-   {
-      return _isRearranged ? static_cast<RooAbsReal const *>(_servers[1]) : nullptr;
-   }
-
-   RooArgSet const *partList() const { return !_isRearranged ? static_cast<RooArgSet const *>(&_servers) : nullptr; }
+   RooArgSet const *partList() const { return &_servers; }
+   RooAbsReal const *denominator() const { return static_cast<RooAbsReal const *>(_denominator.absArg()); }
+   bool hasLogMass() const { return _logMass; }
 
 private:
    double evaluate() const override;
 
    RooArgSet _normSet;
    RooSetProxy _servers;
+   RooRealProxy _denominator{"!denominator", "Joint normalization", this};
+   bool _logMass = false;
    std::unique_ptr<RooProdPdf> _prodPdf;
-   bool _isRearranged = false;
 
    ClassDefOverride(RooFit::Detail::RooFixedProdPdf, 0);
 };

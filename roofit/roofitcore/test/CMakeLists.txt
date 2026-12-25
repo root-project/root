@@ -45,6 +45,7 @@ ROOT_ADD_GTEST(testRooFitCore
   LIBRARIES
     Gpad
     RooFitCore
+    RooFit
   COPY_TO_BUILDDIR
     # For testRooCollectionProxy.cxx
     ${CMAKE_CURRENT_SOURCE_DIR}/testRooCollectionProxy_v626.root
