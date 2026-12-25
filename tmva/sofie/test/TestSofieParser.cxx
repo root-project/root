@@ -395,3 +395,49 @@ TEST(SOFIEParser, PReluIndexesAPerChannelSlopeWithoutExpandingIt)
 
    EXPECT_NE(code.find("tensor_slope[(id / 4) % 3]"), std::string::npos);
 }
+
+// An Einsum node whose inputs have different element types must throw
+// std::runtime_error rather than indexing past the end of the inputs list.
+TEST(SOFIEParser, EinsumWithMismatchedInputTypesThrows)
+{
+   std::string attr;
+   AppendBytesField(attr, 1, "equation");   // name
+   AppendBytesField(attr, 4, "ik,kj->ij");  // s
+   AppendVarintField(attr, 20, 3);          // type: STRING
+
+   std::string node;
+   AppendBytesField(node, 1, "a");        // input 0
+   AppendBytesField(node, 1, "b");        // input 1
+   AppendBytesField(node, 2, "y");        // output
+   AppendBytesField(node, 3, "einsum_0"); // name
+   AppendBytesField(node, 4, "Einsum");   // op_type
+   AppendBytesField(node, 5, attr);       // attribute
+
+   std::string graph;
+   AppendBytesField(graph, 1, node);                                  // node
+   AppendBytesField(graph, 2, "test_graph");                          // name
+   AppendBytesField(graph, 11, FloatValueInfo({"a", {"2", "3"}}, 1)); // input: FLOAT
+   AppendBytesField(graph, 11, FloatValueInfo({"b", {"3", "4"}}, 7)); // input: INT64
+   AppendBytesField(graph, 12, FloatValueInfo({"y", {"2", "4"}}, 1)); // output: FLOAT
+
+   std::string opset;
+   AppendVarintField(opset, 2, 13); // version
+   std::string model;
+   AppendVarintField(model, 1, 10);   // ir_version
+   AppendBytesField(model, 7, graph); // graph
+   AppendBytesField(model, 8, opset); // opset_import
+
+   std::ofstream file("einsum_mismatched_types.onnx", std::ios::binary);
+   file.write(model.data(), model.size());
+   file.close();
+
+   try {
+      RModelParser_ONNX{}.Parse("einsum_mismatched_types.onnx");
+      FAIL() << "Expected std::runtime_error for Einsum with mismatched input types";
+   } catch (const std::runtime_error &e) {
+      const std::string msg(e.what());
+      EXPECT_NE(msg.find("different types"), std::string::npos);
+      EXPECT_NE(msg.find("b : int64_t"), std::string::npos);
+      EXPECT_NE(msg.find("and a : float"), std::string::npos);
+   }
+}

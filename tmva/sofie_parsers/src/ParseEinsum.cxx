@@ -20,7 +20,7 @@ ParserFuncSignature ParseEinsum = [](RModelParser_ONNX &parser, const onnx::Node
          input_type = parser.GetTensorType(nodeproto.input(0));
       if (parser.GetTensorType(nodeproto.input(i)) != input_type) {
          throw std::runtime_error("TMVA::SOFIE ONNX parser Einsum op has input tensors of different types: " +
-                  nodeproto.input(i) + " : " + ConvertTypeToString(parser.GetTensorType(nodeproto.input(2))) +
+                  nodeproto.input(i) + " : " + ConvertTypeToString(parser.GetTensorType(nodeproto.input(i))) +
                      " and " +  nodeproto.input(0) + " : " + ConvertTypeToString(input_type));
       }
       input_names[i] = nodeproto.input(i);
