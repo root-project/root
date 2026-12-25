@@ -39,6 +39,7 @@ protected:
    Int_t      fLabelColor;          ///< Color for labels
    Int_t      fLabelFont;           ///< Font for labels
    Int_t      fNModLabs;            ///< Number of modified labels
+   UInt_t fLineBit{0};              ///< TLine bits (NDC, vertical, horizontal)
    TString    fChopt;               ///< Axis options
    TString    fName;                ///< Axis name
    TString    fTitle;               ///< Axis title
@@ -92,6 +93,9 @@ public:
    Double_t            GetWmax()  const        {return fWmax;}
    Float_t             GetTickSize() const     {return fTickSize;}
    virtual void        ImportAxisAttributes(TAxis *axis);
+   Bool_t IsHorizontal() const override;
+   Bool_t IsNDC() const override;
+   Bool_t IsVertical() const override;
    void                LabelsLimits(const char *label, Int_t &first, Int_t &last);
    void                Paint(Option_t *chopt="") override;
    virtual void        PaintAxis(Double_t xmin,Double_t ymin,Double_t xmax,Double_t ymax,
@@ -124,6 +128,10 @@ public:
    void                SetTickSize(Float_t ticksize) {fTickSize = ticksize;} // *MENU*
    void                SetTickLength(Float_t ticklength) {SetTickSize(ticklength);}
    void                SetGridLength(Float_t gridlength) {fGridLength = gridlength;}
+   void SetHorizontal(Bool_t set = kTRUE) override; // *TOGGLE* *GETTER=IsHorizontal
+   void SetNDC(Bool_t isNDC = kTRUE) override;
+   void SetVertical(Bool_t set = kTRUE) override; // *TOGGLE* *GETTER=IsVertical
+
    void                SetTimeFormat(const char *tformat);
    void                SetTimeOffset(Double_t toffset, Option_t *option="local");
    virtual void        SetTitle(const char *title=""); // *MENU*
@@ -137,7 +145,7 @@ public:
 
    void SetLabelColor(TColorNumber lcolor);
 
-   ClassDefOverride(TGaxis,6)  //Graphics axis
+   ClassDefOverride(TGaxis, 7) // Graphics axis
 };
 
 #endif

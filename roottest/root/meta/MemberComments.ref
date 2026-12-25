@@ -316,7 +316,9 @@ OBJ: TList	TList	Doubly linked list : 0
  OBJ: TMethod	IsFolder	 : 0
       Bool_t TObject::IsFolder() const
  OBJ: TMethod	IsHorizontal	 : 0
-      Bool_t TLine::IsHorizontal()
+      Bool_t TLine::IsHorizontal() const
+ OBJ: TMethod	IsNDC	 : 0
+      Bool_t TLine::IsNDC() const
  OBJ: TMethod	IsOnHeap	 : 0
       Bool_t TObject::IsOnHeap() const
  OBJ: TMethod	IsSortable	 : 0
@@ -324,7 +326,7 @@ OBJ: TList	TList	Doubly linked list : 0
  OBJ: TMethod	IsTransparent	 : 0
       Bool_t TAttFill::IsTransparent() const
  OBJ: TMethod	IsVertical	 : 0
-      Bool_t TLine::IsVertical()
+      Bool_t TLine::IsVertical() const
  OBJ: TMethod	IsZombie	 : 0
       Bool_t TObject::IsZombie() const
  OBJ: TMethod	MayNotUse	 : 0
