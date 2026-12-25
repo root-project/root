@@ -2,10 +2,13 @@
 // Authors: Stephan Hageboeck, CERN  07/2020
 
 #include "RooRealVar.h"
+#include "RooRangeBoolean.h"
 #include "RooUniformBinning.h"
 #include "RooBinning.h"
 
 #include <TFile.h>
+
+#include <memory>
 
 #include "gtest/gtest.h"
 
@@ -90,4 +93,46 @@ TEST(RooRealVar, AlternativeBinningsPersistency) {
   EXPECT_EQ(binningFromFile.highBound(), 10.);
   EXPECT_EQ(binningFromFile.binWidth(0), 10.);
 
+}
+
+/// Covers GitHub issue #24771
+TEST(RooRangeBoolean, ParameterizedRangeBounds)
+{
+   RooRealVar x("x", "x", 1.0, 0.0, 10.0);
+   RooRealVar lo("lo", "lo", 0.5, 0.0, 4.0);
+   RooRealVar hi("hi", "hi", 5.0, 0.5, 8.0);
+   x.setRange("mask", lo, hi);
+
+   RooRangeBoolean mask("b", "b", x, "mask");
+   EXPECT_DOUBLE_EQ(mask.getVal(), 1.0);
+
+   // Moving the lower bound past x must invalidate the cached value.
+   lo.setVal(1.5);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 0.0);
+
+   // Moving the lower bound back below x must re-enable the mask.
+   lo.setVal(0.5);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 1.0);
+
+   // Moving the upper bound below x must invalidate the cached value.
+   hi.setVal(0.8);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 0.0);
+
+   // Moving the upper bound back above x must re-enable the mask.
+   hi.setVal(5.0);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 1.0);
+
+   // Cloned masks must retain the value dependency on the bound servers.
+   std::unique_ptr<RooAbsReal> cloned(static_cast<RooAbsReal *>(mask.clone("b_clone")));
+   EXPECT_DOUBLE_EQ(cloned->getVal(), 1.0);
+   lo.setVal(2.0);
+   EXPECT_DOUBLE_EQ(cloned->getVal(), 0.0);
+   lo.setVal(0.5);
+   EXPECT_DOUBLE_EQ(cloned->getVal(), 1.0);
+
+   // Moving x itself continues to work as before.
+   x.setVal(6.0);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 0.0);
+   x.setVal(1.0);
+   EXPECT_DOUBLE_EQ(mask.getVal(), 1.0);
 }
