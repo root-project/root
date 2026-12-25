@@ -192,6 +192,30 @@ TEST(RooEvaluator, LogEvaluation)
    EXPECT_DOUBLE_EQ(evaluator.run()[0], -std::log(0.25));
 }
 
+/// A variable can have a namesake in the computation graph that serves no
+/// values: a RooRealIntegral owns copies of the integration variables that its
+/// integrand doesn't depend on. The Evaluator must notice a changed value of
+/// the variable, whichever of the two instances ends up in its list of nodes.
+TEST(RooEvaluator, VariableWithNamesakeInIntegral)
+{
+   RooRealVar x{"x", "", 1., 0., 10.};
+   RooConstVar two{"two", "", 2.};
+   RooProduct func{"func", "", {two}};
+   // The range of x times two
+   std::unique_ptr<RooAbsReal> integral{func.createIntegral(x)};
+   ASSERT_NE(integral->findServer("x"), nullptr);
+   ASSERT_NE(integral->findServer("x"), &x);
+
+   for (bool reverse : {false, true}) {
+      RooProduct prod{"prod", "", reverse ? RooArgList{*integral, x} : RooArgList{x, *integral}};
+      RooFit::Evaluator evaluator{prod};
+      for (double value : {1., 3., 0.5}) {
+         x.setVal(value);
+         EXPECT_DOUBLE_EQ(evaluator.run()[0], 20. * value) << "reverse = " << reverse;
+      }
+   }
+}
+
 /// Only the nodes that depend on a changed variable are recomputed.
 TEST(RooEvaluator, CleanNodesAreNotRecomputed)
 {
