@@ -171,7 +171,9 @@ TParticlePDG* TDatabasePDG::AddParticle(const char *name, const char *title,
    if (PDGcode < 0 && stable) {
       // We verify the antiparticle is stable and this is not an artifact of the PDG Table
       auto nonAntiParticle = GetParticle(-1*PDGcode);
-      stable = nonAntiParticle->Stable();
+      // There may be no particle with the opposite code, e.g. for user-defined particles
+      if (nonAntiParticle)
+         stable = nonAntiParticle->Stable();
    }
 
    TParticlePDG* p = new TParticlePDG(name, title, mass, stable, width,
