@@ -1,9 +1,11 @@
 TTree  Apr 01 14:45 2020 tree;2 "tree" [current cycle]
+  Entries: 2
   x  "x/I"  144
   Cluster INCLUSIVE ranges:
    - # 0: [0, 1]
   The total number of clusters is 1
 TTree  Apr 01 14:44 2020 tree;1 "tree" [backup cycle]
+  Entries: 1
   x  "x/I"  72
   Cluster INCLUSIVE ranges:
    - # 0: [0, 0]
