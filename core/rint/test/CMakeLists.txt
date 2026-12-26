@@ -6,4 +6,5 @@
 
 ROOT_ADD_GTEST(TTabComTests TTabComTests.cxx LIBRARIES Rint)
 ROOT_ADD_GTEST(TRintTests TRintTests.cxx LIBRARIES Rint)
+ROOT_ADD_GTEST(TRintNoArgsTests TRintNoArgsTests.cxx LIBRARIES Rint)
 
