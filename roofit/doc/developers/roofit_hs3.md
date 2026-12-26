@@ -21,6 +21,26 @@ sets out to achieve exactly that, exporting to and importing from JSON.
 The main class providing import from and export to JSON is the
 RooJSONFactoryWSTool.
 
+### Comparing negative log-likelihoods across tools
+
+HS3 describes the model. To compare absolute values returned by
+`RooAbsPdf::createNLL()`, use the same data, fit range, global observables
+and constraints, and disable likelihood offsets with `RooFit::Offset("none")`.
+For unweighted counts, the following conventions matter.
+
+- For an extended unbinned fit with expected yield \f$\mu\f$ and observed
+  count \f$N\f$, `RooAbsPdf::extendedTerm()` adds
+  \f$\mu - N\log\mu\f$ to the shape term. It omits \f$\log(N!)\f$.
+- The dedicated binned Poisson likelihood includes the factorial term
+  in each bin, giving \f$\mu_i - n_i\log\mu_i + \log\Gamma(n_i+1)\f$.
+  The Poisson path requires the model's `BinnedLikelihood` attribute and data with one entry per model bin; a `RooDataHist` alone uses the ordinary weighted-event likelihood.
+- `RooConstraintSum` subtracts the log of each constraint PDF evaluated
+  with its normalization set. Keep the corresponding normalization
+  factors when comparing with a hand-written likelihood.
+
+To check whether a discrepancy is a constant, compare the change in
+the NLL from a common reference point at several parameter values.
+
 ### Open-world philosophy
 
 One of the most challenging aspects of providing serialization and
