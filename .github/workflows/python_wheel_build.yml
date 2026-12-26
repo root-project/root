@@ -28,6 +28,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The nightly builds the wheels of master and of the latest release branch
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["master", "v6-42-00-patches"]' || format('["{0}"]', github.event.inputs.ref)) }}
         config:
           # `label` is a unique artifact name for each build
           - runner: macos-15
@@ -58,11 +60,11 @@ jobs:
             platform: manylinux_aarch64
             label: manylinux_2_34_aarch64
             manylinux_image: manylinux_2_34
-    name: ${{ matrix.config.label }}-${{ matrix.config.runner }}
+    name: ${{ matrix.config.label }}-${{ matrix.config.runner }} ${{ matrix.ref }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.inputs.ref }}
+          ref: ${{ matrix.ref }}
       - uses: ./.github/workflows/cibuildwheel-impl
         env:
           MACOSX_DEPLOYMENT_TARGET: ${{ matrix.config.deployment_target }}
@@ -71,7 +73,7 @@ jobs:
         with:
           # Python versions: keep the build-tag, setup-python and VERSIONS lists in sync
           build-tag: cp31[1-5]-${{ matrix.config.platform }}
-          artifact-name: ${{ matrix.config.label }}-${{ matrix.config.runner }}
+          artifact-name: ${{ matrix.config.label }}-${{ matrix.config.runner }}-${{ matrix.ref }}
 
   test-wheels:
     needs: build-wheels
@@ -79,6 +81,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Same refs as in build-wheels: keep the two lists in sync
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["master", "v6-42-00-patches"]' || format('["{0}"]', github.event.inputs.ref)) }}
         test_config:
           # each runner tests the wheel built on it
           - runner: macos-15
@@ -95,16 +99,16 @@ jobs:
             build_label: manylinux_2_34_x86_64
           - runner: ubuntu-24.04-arm
             build_label: manylinux_2_34_aarch64
-    name: test-${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
+    name: test-${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }} ${{ matrix.ref }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.inputs.ref }}
+          ref: ${{ matrix.ref }}
       - name: Download produced wheels
         uses: actions/download-artifact@v4
         with:
           path: wheels
-          name: ${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}
+          name: ${{ matrix.test_config.build_label }}-${{ matrix.test_config.runner }}-${{ matrix.ref }}
 
       - name: Setup Python
         uses: actions/setup-python@v5
