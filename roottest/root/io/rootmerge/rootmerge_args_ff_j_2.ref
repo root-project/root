@@ -1,0 +1,6 @@
+Info in <rootmerge>: parallelizing  with 2 processes.
+Info in <rootmerge>: compression settings for output file: 101
+Info in <rootmerge>: each process should handle at least 3 files for efficiency. Setting the number of processes to: 1
+rootmerge Source file 1: rootmerge_args_in.root
+rootmerge Source file 2: rootmerge_args_in.root
+rootmerge Target path: rootmerge_args_ff_j_2_out.root:/

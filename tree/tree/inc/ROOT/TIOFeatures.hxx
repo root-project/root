@@ -12,6 +12,7 @@
 #define ROOT_TIO_FEATURES
 
 #include "Rtypes.h"
+#include <ROOT/RError.hxx>
 
 class TBasket;
 class TBranch;
@@ -77,9 +78,9 @@ public:
    void Clear(EIOFeatures bits);
    void Clear(Experimental::EIOUnsupportedFeatures bits);
    void Clear(Experimental::EIOFeatures bits);
-   bool Set(EIOFeatures bits);
-   bool Set(Experimental::EIOFeatures bits);
-   bool Set(const std::string &);
+   ROOT::RResult<void> Set(EIOFeatures bits);
+   ROOT::RResult<void> Set(Experimental::EIOFeatures bits);
+   ROOT::RResult<void> Set(const std::string &);
    bool Test(EIOFeatures bits) const;
    bool Test(Experimental::EIOFeatures bits) const;
    bool Test(Experimental::EIOUnsupportedFeatures bits) const;

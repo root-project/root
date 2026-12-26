@@ -1,0 +1,4 @@
+Info in <rootmerge>: compression settings for output file: 0
+rootmerge Source file 1: rootmerge_args_in.root
+Warning in <rootmerge>: Sources and Target have different compression settings: merging will be slower
+rootmerge Target path: rootmerge_args_quiet.root:/

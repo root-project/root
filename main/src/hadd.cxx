@@ -281,8 +281,9 @@ FlagConvResult<ROOT::TIOFeatures> ConvertArg<ROOT::TIOFeatures>(const char *arg)
    ss.str(arg);
    std::string item;
    while (std::getline(ss, item, ',')) {
-      if (!features.Set(item))
-         Warn() << "ignoring unknown feature request: " << item << "\n";
+      if (auto res = features.Set(item); !res) {
+         Warn() << "failed to set IO feature '" << item << "': " + res.GetError()->GetReport() + "\n";
+      }
    }
    return {features, EFlagResult::kParsed};
 }
