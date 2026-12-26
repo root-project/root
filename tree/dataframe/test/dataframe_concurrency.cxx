@@ -1,9 +1,11 @@
 #include <ROOT/RConfig.hxx>
 #include <ROOT/RDataFrame.hxx>
+#include <ROOT/RDF/HistoModels.hxx>
 #include <ROOT/RDF/RInterface.hxx>
 #include <ROOT/TThreadExecutor.hxx>
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <numeric>
 #include <string>
@@ -423,4 +425,164 @@ TEST(RDFConcurrency, JITManyThreadsAndExceptions)
 
    EXPECT_EQ(res_work_2, 100);
    EXPECT_EQ(res_work_3, 66);
+}
+
+namespace {
+// Make all threads reach a common point before they start doing the actual work,
+// to maximize the probability of colliding concurrent RDF JIT registrations.
+struct SynchronizedStart {
+   std::mutex fMutex;
+   std::condition_variable fCv;
+   const int fNumThreads;
+   int fReady{0};
+
+   explicit SynchronizedStart(int nThreads) : fNumThreads(nThreads) {}
+
+   void Wait()
+   {
+      std::unique_lock<std::mutex> lk(fMutex);
+      if (++fReady >= fNumThreads) {
+         fCv.notify_all();
+      } else {
+         fCv.wait(lk, [&] { return fReady >= fNumThreads; });
+      }
+   }
+};
+
+// Run `work(threadId)` on nThreads threads that are all released from a common start barrier
+// and joined before returning.
+template <typename F>
+void RunConcurrently(int nThreads, F work)
+{
+   SynchronizedStart start{nThreads};
+   std::vector<std::thread> threads;
+   for (int t = 0; t < nThreads; ++t)
+      threads.emplace_back([&start, t, &work] {
+         start.Wait();
+         work(t);
+      });
+   for (auto &&th : threads)
+      th.join();
+}
+
+using HistResult = ROOT::RDF::RResultPtr<TH1D>;
+
+// Book one small graph with a jitted Define and Filter on `df` and return its Histo1D.
+// `nameExprFor(t, g)` returns the {column name, expression} pair of graph g of thread t.
+// The RDF JIT helper collapses definitions with identical bodies in a single one.
+// By making the expressions dependent or not on the thread id, the caller controls
+// whether concurrent threads register identical or distinct function bodies.
+template <typename NameExprFunc>
+HistResult BookJittedGraph(ROOT::RDataFrame &df, int t, int g, NameExprFunc nameExprFor)
+{
+   const auto [xname, xexpr] = nameExprFor(t, g);
+   return df.Define(xname, xexpr)
+      .Filter(xname + " > 5", "cut_" + std::to_string(t) + "_" + std::to_string(g))
+      .Histo1D(ROOT::RDF::TH1DModel(("h_" + std::to_string(t) + "_" + std::to_string(g)).c_str(), "h", 20, 0, 200),
+               xname);
+}
+
+// Book nGraphs graphs for "thread" t. The RDataFrames are stored in the caller-owned `dfs`
+// rather than going out of scope in the worker: the test is about *graph construction*
+// races, and the graphs must unambiguously be kept alive by the test (not by shared
+// references held by the booked results) until all checks are done.
+template <typename NameExprFunc>
+std::vector<HistResult> BookJittedGraphs(std::vector<std::unique_ptr<ROOT::RDataFrame>> &dfs, ULong64_t nEntries, int t,
+                                         int nGraphs, NameExprFunc nameExprFor)
+{
+   std::vector<HistResult> booked;
+   booked.reserve(nGraphs);
+   for (int g = 0; g < nGraphs; ++g) {
+      dfs.push_back(std::make_unique<ROOT::RDataFrame>(nEntries));
+      booked.push_back(BookJittedGraph(*dfs.back(), t, g, nameExprFor));
+   }
+   return booked;
+}
+} // namespace
+
+// Build many independent RDataFrame graphs with JIT-compiled Define/Filter expressions
+// concurrently from several std::threads, all using the *identical* expression strings:
+// all threads register the same JIT helper function body, and the bookkeeping in
+// RLoopManager::RegisterJitHelperCall must deduplicate them atomically (a read-lock
+// check followed by a separate write-lock insert used to let several threads believe
+// they were the first to register the body, producing duplicate jit function
+// declarations and helper ids pointing to nothing, i.e. JIT "redefinition" errors or
+// lost helper calls).
+TEST(RDFConcurrency, ConcurrentGraphConstructionIdenticalJitBodies)
+{
+   ROOT::EnableThreadSafety();
+
+   constexpr int nThreads = 8;
+   constexpr int nGraphs = 16;
+   const ULong64_t nEntries = 100;
+   // Each graph uses an expression that is *identical across threads* but *distinct per
+   // graph*: for every graph index, all threads try to register the same (new) JIT helper
+   // function body at the same time (the bodies include the column names, which is why the
+   // column names also depend on the graph index), and any duplicate registration must be
+   // detected and deduplicated atomically.
+   const auto nameExprFor = [](int /* t */, int g) {
+      return std::make_pair("x" + std::to_string(g),
+                            std::string("rdfentry_ * ") + std::to_string(1.0 + 0.001 * g) + " + " + std::to_string(g));
+   };
+
+   // The RDataFrames created by the threads are kept alive in `dfs` until the end of the test
+   std::vector<std::vector<std::unique_ptr<ROOT::RDataFrame>>> dfs(nThreads);
+   std::vector<std::vector<HistResult>> booked(nThreads);
+
+   // Book the graphs concurrently from the threads; only trigger the event loops once all
+   // graphs have been built (so that any corruption of the global JIT bookkeeping done at
+   // booking time, e.g. duplicate helper declarations, surfaces reliably).
+   RunConcurrently(nThreads, [&](int t) {
+      dfs[t].reserve(nGraphs);
+      booked[t] = BookJittedGraphs(dfs[t], nEntries, t, nGraphs, nameExprFor);
+   });
+
+   // all graphs with the same index process the same entries through the same expressions
+   std::vector<double> ref(nGraphs);
+   for (int g = 0; g < nGraphs; ++g)
+      ref[g] = booked[0][g]->Integral();
+   for (int t = 0; t < nThreads; ++t)
+      for (int g = 0; g < nGraphs; ++g)
+         EXPECT_DOUBLE_EQ(booked[t][g]->Integral(), ref[g]);
+}
+
+// Same as above, but every graph uses its own distinct JIT expression strings: the id
+// assignment for the JIT helpers and the global buffers with the code to jit in
+// RLoopManager must stay consistent between the concurrent registrations/jits.
+TEST(RDFConcurrency, ConcurrentGraphConstructionDistinctJitBodies)
+{
+   ROOT::EnableThreadSafety();
+
+   constexpr int nThreads = 8;
+   constexpr int nGraphs = 8;
+   const ULong64_t nEntries = 100;
+
+   const auto nameExprFor = [](int t, int g) {
+      // distinct valid expression for each (t, g)
+      return std::make_pair("x_" + std::to_string(t) + "_" + std::to_string(g),
+                            std::string("rdfentry_ * ") + std::to_string(1.0 + 0.001 * (t * nGraphs + g)) + " + " +
+                               std::to_string(t * nGraphs + g));
+   };
+
+   // The RDataFrames created by the threads are kept alive in `dfs` until the end of the test
+   std::vector<std::vector<std::unique_ptr<ROOT::RDataFrame>>> dfs(nThreads);
+   std::vector<std::vector<HistResult>> booked(nThreads);
+
+   RunConcurrently(nThreads, [&](int t) {
+      dfs[t].reserve(nGraphs);
+      booked[t] = BookJittedGraphs(dfs[t], nEntries, t, nGraphs, nameExprFor);
+   });
+
+   // Serial reference.
+   std::vector<std::unique_ptr<ROOT::RDataFrame>> refDfs;
+   std::vector<double> refIntegrals;
+   for (int t = 0; t < nThreads; ++t) {
+      for (auto &h : BookJittedGraphs(refDfs, nEntries, t, nGraphs, nameExprFor))
+         refIntegrals.push_back(h->Integral());
+   }
+
+   // Comparison
+   for (int t = 0; t < nThreads; ++t)
+      for (int g = 0; g < nGraphs; ++g)
+         EXPECT_DOUBLE_EQ(booked[t][g]->Integral(), refIntegrals[t * nGraphs + g]);
 }
