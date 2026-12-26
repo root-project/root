@@ -14,7 +14,7 @@
 #include "RColumnReaderBase.hxx"
 #include "RDefineBase.hxx"
 #include "Utils.hxx"
-#include <Rtypes.h>  // Long64_t, R__CLING_PTRCHECK
+#include <Rtypes.h> // Long64_t, R__CLING_PTRCHECK
 
 #include <limits>
 #include <type_traits>
@@ -36,21 +36,22 @@ class R__CLING_PTRCHECK(off) RDefineReader final : public ROOT::Detail::RDF::RCo
    /// Non-owning reference to the node responsible for the defined column.
    RDFDetail::RDefineBase &fDefine;
 
-   /// Non-owning ptr to the defined value.
-   void *fValuePtr = nullptr;
+   /// Address of the beginning of the current bulk and size of one element. Retrieved via GetBulkBeginPtrAndContentSize
+   std::pair<void *, std::size_t> fValuePtrAndSize;
 
    /// The slot this value belongs to.
    unsigned int fSlot = std::numeric_limits<unsigned int>::max();
 
-   void *GetImpl(Long64_t entry) final
+   void *GetImpl(std::size_t entryInBulk) final
    {
-      fDefine.Update(fSlot, entry);
-      return fValuePtr;
+      return reinterpret_cast<std::byte *>(fValuePtrAndSize.first) + entryInBulk * fValuePtrAndSize.second;
    }
+
+   void LoadImpl(const ROOT::Internal::RDF::RMaskedEntryRange &mask) final { fDefine.Update(fSlot, mask); }
 
 public:
    RDefineReader(unsigned int slot, RDFDetail::RDefineBase &define)
-      : fDefine(define), fValuePtr(define.GetValuePtr(slot)), fSlot(slot)
+      : fDefine(define), fValuePtrAndSize(define.GetBulkBeginPtrAndContentSize(slot)), fSlot(slot)
    {
    }
 };
@@ -76,6 +77,6 @@ public:
 
 } // namespace RDF
 } // namespace Internal
-}
+} // namespace ROOT
 
 #endif

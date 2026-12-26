@@ -872,6 +872,35 @@ void ROOT::Internal::TTreeReaderValueBase::ErrorAboutMissingProxyIfNeeded()
             fBranchName.Data());
 }
 
+/// \brief Return pointer to branch proxied by this TTreeReaderValueBase
+///
+/// Internal method. Used by RDataFrame to keep track of the valid branch during
+/// the computation graph run. In certain cases the return value may be nullptr,
+/// e.g. when reading multiple files and the branch is missing from one or more.
+TBranch *ROOT::Internal::TTreeReaderValueBase::GetBranchImpl()
+{
+   if (!fProxy) {
+      // Most probably this is a case of a missing branch that has not been found yet, we can just return early
+      return nullptr;
+   }
+
+   if (!fProxy->IsInitialized())
+      fProxy->Setup();
+
+   // This could return nullptr in case there is no branch set at the current entry (e.g. because the branch itself is
+   // missing)
+   return fProxy->fBranch;
+}
+
+/// \brief Return pointer to TDictionary corresponding to the on-file type information of the proxied branch.
+///
+/// Internal method. Used by RDataFrame to have information to dispatch to the correct bulk-reading template function
+/// instantiation.
+TDictionary *ROOT::Internal::TTreeReaderValueBase::GetOnFileDictionaryImpl() const
+{
+   return fOnFileDict;
+}
+
 std::size_t ROOT::Internal::TTreeReaderValueBase::GetContentSizeImpl() const
 {
    // Attempt querying size information from available dictionary
@@ -904,8 +933,10 @@ std::size_t ROOT::Internal::TTreeReaderValueBase::GetContentSizeImpl() const
 
    // If the above failed, try with TBranchProxy
    if (!fProxy) {
-      Error("TTreeReaderValueBase::GetContentSize()", "Proxy not set for branch %s. Cannot determine value size.",
-            fBranchName.Data());
+      // In opaque read mode we're just interested in knowing if a value is there or not, so we skip the error.
+      if (!fOpaqueRead)
+         Error("TTreeReaderValueBase::GetContentSize()", "Proxy not set for branch %s. Cannot determine value size.",
+               fBranchName.Data());
       return 0;
    }
    if (!fProxy->Read()) {
