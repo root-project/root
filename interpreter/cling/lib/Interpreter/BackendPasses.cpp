@@ -16,7 +16,9 @@
 #include "llvm/Analysis/InlineCost.h"
 #include "llvm/Analysis/TargetLibraryInfo.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
+#include "llvm/IR/Constants.h"
 #include "llvm/IR/Module.h"
+#include "llvm/IR/Operator.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/IR/Verifier.h"
 #include "llvm/Passes/PassBuilder.h"
@@ -278,6 +280,47 @@ namespace {
 }
 
 namespace {
+  // With the Microsoft ABI on 64-bit targets, RTTI and exception data refer to
+  // each other with 32-bit offsets from the image base. For the JIT, that is
+  // the lowest section of the object file, so such a reference cannot reach
+  // data that an earlier module defined: RuntimeDyld resolves it to a jump
+  // stub, and `dynamic_cast` or the matching of exceptions in compiled code
+  // then fail. Give the data internal linkage instead of merging the weak
+  // symbols; like for DLLs, every module has its own copy.
+  class LocalImageRelativeDataPass
+      : public PassInfoMixin<LocalImageRelativeDataPass> {
+  public:
+    PreservedAnalyses run(llvm::Module& M, ModuleAnalysisManager& AM) {
+      GlobalVariable* ImageBase = M.getNamedGlobal("__ImageBase");
+      if (!ImageBase)
+        return PreservedAnalyses::all();
+
+      bool changed = false;
+      // The references are of the form
+      // trunc(sub(ptrtoint(@Data), ptrtoint(@__ImageBase))).
+      for (User* Base : ImageBase->users()) {
+        for (User* U : Base->users()) {
+          auto* Sub = dyn_cast<ConstantExpr>(U);
+          if (!Sub || Sub->getOpcode() != Instruction::Sub)
+            continue;
+          auto* Ptr = dyn_cast<PtrToIntOperator>(Sub->getOperand(0));
+          if (!Ptr)
+            continue;
+          auto* GV = dyn_cast<GlobalVariable>(
+              Ptr->getPointerOperand()->stripPointerCasts());
+          if (!GV || GV->isDeclaration() || !GV->isWeakForLinker())
+            continue;
+          GV->setLinkage(llvm::GlobalValue::InternalLinkage);
+          GV->setComdat(nullptr);
+          changed = true;
+        }
+      }
+      return changed ? PreservedAnalyses::none() : PreservedAnalyses::all();
+    }
+  };
+} // namespace
+
+namespace {
 
   // Add a suffix to the CUDA module ctor/dtor, CUDA specific functions and
   // variables to generate a unique name. This is necessary for lazy
@@ -469,6 +512,8 @@ void BackendPasses::CreatePasses(int OptLevel, llvm::ModulePassManager& MPM,
   MPM.addPass(WorkAroundConstructorPriorityBugPass());
   MPM.addPass(UniqueInitFunctionNamePass());
   MPM.addPass(KeepLocalGVPass());
+  // After KeepLocalGVPass, which would turn the internal linkage into weak.
+  MPM.addPass(LocalImageRelativeDataPass());
   MPM.addPass(WeakTypeinfoVTablePass());
   MPM.addPass(ReuseExistingWeakSymbols(m_JIT));
   MPM.addPass(PreventLocalOptPass());

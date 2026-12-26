@@ -522,6 +522,49 @@ bool IsDLL(const std::string& Path) {
   return isDLL;
 }
 
+// System libraries load this legacy C runtime. It exports the names of the C
+// runtime that the process uses and more, but with other data structures, for
+// example for FILE: interpreted code must not mix the two.
+static HMODULE LegacyCRuntime() { return ::GetModuleHandleA("msvcrt.dll"); }
+
+const void* SkipLegacyCRuntime(const char* Name, const void* Addr) {
+  const HMODULE Legacy = LegacyCRuntime();
+  HMODULE Found = nullptr;
+  if (!Legacy || !Addr ||
+      !::GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            static_cast<LPCSTR>(Addr), &Found) ||
+      Found != Legacy)
+    return Addr;
+
+#ifdef _WIN64
+  const DWORD Flags = LIST_MODULES_64BIT;
+#else
+  const DWORD Flags = LIST_MODULES_32BIT;
+#endif
+  std::vector<HMODULE> Modules(256);
+  DWORD Bytes = 0;
+  for (;;) {
+    const DWORD Size = static_cast<DWORD>(Modules.size() * sizeof(HMODULE));
+    if (!::EnumProcessModulesEx(::GetCurrentProcess(), Modules.data(), Size,
+                                &Bytes, Flags))
+      return Addr;
+    if (Bytes <= Size)
+      break;
+    Modules.resize(Bytes / sizeof(HMODULE));
+  }
+  Modules.resize(Bytes / sizeof(HMODULE));
+
+  // Like llvm::sys::DynamicLibrary, begin with the library loaded last.
+  for (auto It = Modules.rbegin(), End = Modules.rend(); It != End; ++It) {
+    if (*It == Legacy)
+      continue;
+    if (void* Other = ::GetProcAddress(*It, Name))
+      return Other;
+  }
+  return Addr;
+}
+
 } // namespace windows
 
 std::string GetCwd() {
@@ -599,6 +642,7 @@ const void* DLSym(const std::string& Name, std::string* Err) {
 
   DWORD Bytes;
   std::string ErrStr;
+  const HMODULE Legacy = LegacyCRuntime();
   llvm::SmallVector<HMODULE, 128> Modules;
   Modules.resize(Modules.capacity());
   if (::EnumProcessModulesEx(::GetCurrentProcess(), &Modules[0],
@@ -613,7 +657,7 @@ const void* DLSym(const std::string& Name, std::string* Err) {
     // In reverse so user loaded modules are searched first
     for (auto It = Modules.begin(), End = Modules.end(); It < End; ++It) {
       GetModuleFileName(*It, lpFilename, MAX_PATH);
-      if (!_tcsstr(lpFilename, _T("msvcp_")) &&
+      if (*It != Legacy && !_tcsstr(lpFilename, _T("msvcp_")) &&
           !_tcsstr(lpFilename, _T("VCRUNTIME"))) {
         if (void* Addr = ::GetProcAddress(*It, s.c_str())) {
           return CheckImp(Addr, dllimp);
@@ -626,6 +670,8 @@ const void* DLSym(const std::string& Name, std::string* Err) {
       if (::EnumProcessModulesEx(::GetCurrentProcess(), &Modules[0],
                                Modules.capacity_in_bytes(), &Bytes, Flags) != 0) {
         for (DWORD i = NumNeeded-1; i > NumFirst; --i) {
+          if (Modules[i] == Legacy)
+            continue;
           if (void* Addr = ::GetProcAddress(Modules[i], s.c_str()))
             return CheckImp(Addr, dllimp);
         }
