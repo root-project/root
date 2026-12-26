@@ -675,16 +675,17 @@ const char *TUnixSystem::GetError()
 
 const char *TUnixSystem::HostName()
 {
-   if (fHostname == "") {
-      char hn[64];
+   static const std::string hostname = []() {
+      char hn[256] = {};
 #if defined(R__SOLARIS)
       sysinfo(SI_HOSTNAME, hn, sizeof(hn));
 #else
       gethostname(hn, sizeof(hn));
 #endif
-      fHostname = hn;
-   }
-   return (const char *)fHostname;
+      hn[sizeof(hn) - 1] = '\0';
+      return std::string(hn);
+   }();
+   return hostname.c_str();
 }
 
 //---- EventLoop ---------------------------------------------------------------

@@ -1231,16 +1231,19 @@ const char *TWinNTSystem::GetError()
 
 const char *TWinNTSystem::HostName()
 {
-   if (fHostname == "")
-      fHostname = std::getenv("COMPUTERNAME");
-   if (fHostname == "") {
+   static const std::string hostname = []() {
+      if (const char *env = std::getenv("COMPUTERNAME"); env && *env)
+         return std::string(env);
       // This requires a DNS query - but we need it for fallback
-      char hn[64];
+      char hn[64] = {};
       DWORD il = sizeof(hn);
-      ::GetComputerName(hn, &il);
-      fHostname = hn;
-   }
-   return fHostname;
+      if (::GetComputerName(hn, &il)) {
+         hn[sizeof(hn) - 1] = '\0';
+         return std::string(hn);
+      }
+      return std::string();
+   }();
+   return hostname.c_str();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
