@@ -1713,6 +1713,10 @@ create_asstorage()
 {
 #ifndef DEBUG_ALLOCS
 	ASStorage *storage = calloc(1, sizeof(ASStorage));
+	// NOTE: these variables are only used for debug reporting.
+	(void)UsedMemory;
+	(void)UncompressedSize;
+	(void)CompressedSize;
 #else
 	ASStorage *storage = guarded_calloc(1, sizeof(ASStorage));
 #endif
