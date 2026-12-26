@@ -61,13 +61,28 @@ and statistics gathering in the system.
 
 #define PVOID (-1)
 
-size_t        TStorage::fgMaxBlockSize;
+std::atomic<size_t> TStorage::fgMaxBlockSize{0};
 FreeHookFun_t TStorage::fgFreeHook;
 void         *TStorage::fgFreeHookData;
 ReAllocCFun_t TStorage::fgReAllocCHook;
 Bool_t        TStorage::fgHasCustomNewDelete;
 
+size_t TStorage::GetMaxBlockSize()
+{
+   return fgMaxBlockSize.load(std::memory_order_relaxed);
+}
 
+void TStorage::SetMaxBlockSize(size_t size)
+{
+   fgMaxBlockSize.store(size, std::memory_order_relaxed);
+}
+
+void TStorage::UpdateMaxBlockSize(size_t size)
+{
+   size_t cur = fgMaxBlockSize.load(std::memory_order_relaxed);
+   while (size > cur && !fgMaxBlockSize.compare_exchange_weak(cur, size, std::memory_order_relaxed)) {
+   }
+}
 
 //------------------------------------------------------------------------------
 
@@ -87,17 +102,21 @@ ROOT::Internal::FreeIfTMapFile_t *ROOT::Internal::gFreeIfTMapFile = nullptr;
 ROOT::Internal::GetMapFileMapllocDesc_t *ROOT::Internal::gGetMapFileMallocDesc = nullptr;
 void *ROOT::Internal::gMmallocDesc = nullptr; //is used and set in TMapFile
 
-
-
 ////////////////////////////////////////////////////////////////////////////////
 /// Register a memory allocation operation. If desired one can trap an
 /// allocation of a certain size in case one tries to find a memory
 /// leak of that particular size. This function is only called via
 /// the ROOT custom new operators.
+///
+/// Thread-safety: Safe to call concurrently from multiple threads only when
+/// memory statistics gathering is disabled (the default, i.e. when
+/// EnableStatistics() / Root.MemStat has not been enabled), in which case only
+/// the atomic fgMaxBlockSize update runs. When memory statistics gathering is
+/// enabled, updating the statistics counters and trace array is not thread-safe.
 
 void TStorage::EnterStat(size_t size, void *p)
 {
-   TStorage::SetMaxBlockSize(std::max(TStorage::GetMaxBlockSize(), size));
+   TStorage::UpdateMaxBlockSize(size);
 
    if (!gMemStatistics) return;
 

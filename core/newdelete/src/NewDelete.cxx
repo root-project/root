@@ -106,7 +106,7 @@ auto RemoveStat(void *p)
 
 auto EnterStat(size_t s, void *)
 {
-   TStorage::SetMaxBlockSize(TMath::Max(TStorage::GetMaxBlockSize(), s));
+   TStorage::UpdateMaxBlockSize(s);
 }
 auto RemoveStat(void *) {}
 
