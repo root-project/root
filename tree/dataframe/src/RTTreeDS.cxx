@@ -65,6 +65,10 @@ GetCollectionInfo(const std::string &typeName)
       const auto begin = typeName.find_first_of('<', pos) + 1;
       const auto end = typeName.find_last_of('>');
       const auto innerTypeName = typeName.substr(begin, end - begin);
+      // std::vector<bool> is a bit-packed specialization whose memory layout is incompatible with
+      // RTreeUntypedArrayColumnReader's std::vector<Byte_t> storage; read it via RTreeUntypedValueColumnReader.
+      if (innerTypeName == "bool" || innerTypeName.rfind("bool,", 0) == 0)
+         return {false, "", ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ECollectionType::kRVec};
       return {true, innerTypeName, ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ECollectionType::kStdVector};
    }
 
