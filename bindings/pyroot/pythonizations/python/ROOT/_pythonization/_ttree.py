@@ -165,8 +165,7 @@ from ._memory_utils import (
     _SetDirectory_SetOwnership,
     _should_give_up_ownership,
 )
-from ._rvec import _get_cpp_type_from_numpy_type
-
+from ._numpy_types import _get_tree_type_from_numpy_type
 
 _branch_lookups = None
 
@@ -193,8 +192,9 @@ def _lookups():
     global _branch_lookups
 
     if _branch_lookups is None:
-        import ROOT
         from cppyy import ll
+
+        import ROOT
 
         lookups = _BranchLookups()
         lookups.helpers = ROOT.Internal.TreeUtils
@@ -274,7 +274,7 @@ def _determine_data_type(addr):
 
     # For NumPy arrays
     if hasattr(addr, "__array_interface__"):
-        return _get_cpp_type_from_numpy_type(addr.__array_interface__["typestr"][1:])
+        return _get_tree_type_from_numpy_type(addr.__array_interface__["typestr"][1:])
 
     # For the builtin array library
     if hasattr(addr, "buffer_info"):
