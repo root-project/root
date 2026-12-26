@@ -9,10 +9,13 @@
 #include <RooChebychev.h>
 #include <RooConstVar.h>
 #include <RooConstraintSum.h>
+#include <RooDataSet.h>
+#include <RooExponential.h>
 #include <RooGaussian.h>
 #include <RooGlobalFunc.h>
 #include <RooLognormal.h>
 #include <RooRealVar.h>
+#include <RooUniform.h>
 
 #include <TInterpreter.h>
 
@@ -257,4 +260,71 @@ TEST(RooFitCodegen, ManyConstraints)
       maxOperators = std::max(maxOperators, std::count_if(statement.begin(), statement.end(), isOperator));
    }
    EXPECT_LT(maxOperators, 10);
+}
+
+// https://github.com/root-project/root/issues/24833
+// Parameterized integration range limits must be emitted as expressions rather
+// than frozen numeric literals, while static range limits remain literals.
+TEST(RooFitCodegen, ParameterizedRangeLimits)
+{
+   using namespace RooFit;
+
+   RooRealVar x{"x", "x", 5., 0., 10.};
+   RooRealVar lo{"lo", "lo", 2., 0., 4.};
+   RooRealVar hi{"hi", "hi", 7., 6., 10.};
+   x.setRange("R", lo, hi);
+   x.setRange("Static", 2., 7.);
+
+   RooDataSet data{"data", "data", x};
+   data.add(x);
+
+   // Gaussian NLL with CodegenNoGrad tracks moving range endpoints
+   {
+      RooGaussian pdf{"gauss", "gauss", x, 5., 1.5};
+      std::unique_ptr<RooAbsReal> cpu{pdf.createNLL(data, Range("R"), EvalBackend::Cpu())};
+      std::unique_ptr<RooAbsReal> gen{pdf.createNLL(data, Range("R"), EvalBackend::CodegenNoGrad())};
+
+      for (double h : {7., 9., 7.}) {
+         hi.setVal(h);
+         EXPECT_NEAR(gen->getVal(), cpu->getVal(), 1e-10) << "hi = " << h;
+      }
+      for (double l : {2., 1., 3., 2.}) {
+         lo.setVal(l);
+         EXPECT_NEAR(gen->getVal(), cpu->getVal(), 1e-10) << "lo = " << l;
+      }
+
+      // Static range limits should remain literals in generated code.
+      std::unique_ptr<RooAbsReal> staticInt{pdf.createIntegral(x, Range("Static"))};
+      RooFit::Experimental::CodegenContext ctx;
+      ctx.buildFunction(*staticInt);
+      const std::string code = ctx.collectedCode();
+      EXPECT_NE(code.find("2, 7"), std::string::npos) << code;
+   }
+
+   // Exponential NLL with CodegenNoGrad tracks moving range endpoints
+   {
+      RooRealVar c{"c", "c", -0.3, -2., -0.01};
+      RooExponential pdf{"expo", "expo", x, c};
+      std::unique_ptr<RooAbsReal> cpu{pdf.createNLL(data, Range("R"), EvalBackend::Cpu())};
+      std::unique_ptr<RooAbsReal> gen{pdf.createNLL(data, Range("R"), EvalBackend::CodegenNoGrad())};
+
+      for (double h : {7., 9., 7.}) {
+         hi.setVal(h);
+         EXPECT_NEAR(gen->getVal(), cpu->getVal(), 1e-10) << "hi = " << h;
+      }
+   }
+
+   // Uniform analytical integral with parameterized range tracks moving endpoints
+   {
+      RooUniform pdf{"unif", "unif", x};
+      std::unique_ptr<RooAbsReal> integral{pdf.createIntegral(x, Range("R"))};
+      CodegenFunc func = compileFunction(*integral, RooArgList{lo, hi});
+      ASSERT_NE(func, nullptr);
+
+      for (double h : {7., 9., 6.5}) {
+         hi.setVal(h);
+         double paramVals[] = {lo.getVal(), hi.getVal()};
+         EXPECT_NEAR(func(paramVals, nullptr, nullptr), integral->getVal(), 1e-12) << "hi = " << h;
+      }
+   }
 }
