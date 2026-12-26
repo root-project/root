@@ -72,8 +72,8 @@ void RColumnRegister::AddDefine(std::shared_ptr<RDFDetail::RDefineBase> define)
 {
    const auto colIt = fLoopManager->GetColumnNamesCache().Insert(define->GetName());
    auto insertion_defs = fLoopManager->GetUniqueDefinesWithReaders().insert(
-      {*colIt, std::make_unique<ROOT::Internal::RDF::RDefinesWithReaders>(define, fLoopManager->GetNSlots(),
-                                                                          fLoopManager->GetColumnNamesCache())});
+      {colIt, std::make_unique<ROOT::Internal::RDF::RDefinesWithReaders>(define, fLoopManager->GetNSlots(),
+                                                                         fLoopManager->GetColumnNamesCache())});
 
    auto newDefines = std::make_shared<DefinesMap_t>(*fDefines);
    // Structured bindings cannot be used in lambda captures (until C++20)
@@ -102,7 +102,7 @@ void RColumnRegister::AddVariation(std::shared_ptr<RVariationBase> variation)
    for (const auto &colName : colNames) {
       auto colIt = fLoopManager->GetColumnNamesCache().Insert(colName);
       auto [colAndVariationsIt, _2] = fLoopManager->GetUniqueVariationsWithReaders().insert(
-         {*colIt, std::make_unique<ROOT::Internal::RDF::RVariationsWithReaders>(variation, fLoopManager->GetNSlots())});
+         {colIt, std::make_unique<ROOT::Internal::RDF::RVariationsWithReaders>(variation, fLoopManager->GetNSlots())});
       newVariations->insert({colAndVariationsIt->first, colAndVariationsIt->second.get()});
    }
 
@@ -196,18 +196,18 @@ void RColumnRegister::AddAlias(std::string_view alias, std::string_view colName)
    // at this point validation of alias and colName has already happened, we trust that
    // this is a new, valid alias.
    auto &colNamesCache = fLoopManager->GetColumnNamesCache();
-   auto aliasIt = colNamesCache.Insert(std::string(alias));
-   auto colIt = colNamesCache.Insert(std::string(colName));
+   auto aliasName = colNamesCache.Insert(std::string(alias));
+   auto columnName = colNamesCache.Insert(std::string(colName));
 
    auto newAliases = std::make_shared<AliasesMap_t>(*fAliases);
    // If an alias was already present we need to substitute it with the new one
    if (auto previousAliasIt =
           std::find_if(newAliases->begin(), newAliases->end(),
-                       [&aliasIt](const AliasesMap_t::value_type &kv) { return kv.first == *aliasIt; });
+                       [&aliasName](const AliasesMap_t::value_type &kv) { return kv.first == aliasName; });
        previousAliasIt != newAliases->end()) {
-      previousAliasIt->second = ResolveAlias(*colIt);
+      previousAliasIt->second = ResolveAlias(columnName);
    } else {
-      newAliases->push_back({*aliasIt, ResolveAlias(*colIt)});
+      newAliases->push_back({aliasName, ResolveAlias(columnName)});
    }
 
    fAliases = std::move(newAliases);
@@ -242,7 +242,7 @@ std::string_view RColumnRegister::ResolveAlias(std::string_view alias) const
       std::string sizeof_colname{"R_rdf_sizeof_"};
       sizeof_colname.append(alias.substr(1));
       auto colIt = fLoopManager->GetColumnNamesCache().Insert(sizeof_colname);
-      return *colIt;
+      return colIt;
    }
 
    if (auto it = std::find_if(fAliases->begin(), fAliases->end(),

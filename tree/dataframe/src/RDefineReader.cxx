@@ -25,16 +25,16 @@ ROOT::Internal::RDF::RDefinesWithReaders::RDefinesWithReaders(std::shared_ptr<RO
 ROOT::Internal::RDF::RDefineReader &
 ROOT::Internal::RDF::RDefinesWithReaders::GetReader(unsigned int slot, std::string_view variationName)
 {
-   auto nameIt = fCachedColNames.Insert(std::string(variationName));
+   auto name = fCachedColNames.Insert(std::string(variationName));
    auto &defineReaders = fReadersPerVariation[slot];
 
-   auto it = defineReaders.find(*nameIt);
+   auto it = defineReaders.find(name);
    if (it != defineReaders.end())
       return *it->second;
 
    std::shared_ptr<RDefineReader> readerToReturn;
    auto *define = fDefine.get();
-   if (*nameIt == "nominal") {
+   if (name == "nominal") {
       readerToReturn = std::make_shared<RDefineReader>(slot, *define);
    } else {
       auto *variedDefine = &define->GetVariedDefine(std::string(variationName));
@@ -45,15 +45,15 @@ ROOT::Internal::RDF::RDefinesWithReaders::GetReader(unsigned int slot, std::stri
          } else {
             // The nominal reader doesn't exist yet
             readerToReturn = std::make_shared<RDefineReader>(slot, *define);
-            auto nominalNameIt = fCachedColNames.Insert("nominal");
-            defineReaders.insert({*nominalNameIt, readerToReturn});
+            auto nominalName = fCachedColNames.Insert("nominal");
+            defineReaders.insert({nominalName, readerToReturn});
          }
       } else {
          readerToReturn = std::make_shared<RDefineReader>(slot, *variedDefine);
       }
    }
 
-   defineReaders.insert({*nameIt, readerToReturn});
+   defineReaders.insert({name, readerToReturn});
 
    return *readerToReturn;
 }
