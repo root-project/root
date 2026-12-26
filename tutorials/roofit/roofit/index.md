@@ -160,6 +160,7 @@ Explore the tutorials below to discover the main features of RooFit. A more inde
 | rf901_numintconfig.C| rf901_numintconfig.py | Configuration and customization of how numeric (partial) integrals are executed.|
 | rf902_numgenconfig.C| rf902_numgenconfig.py | Configuration and customization of how MC sampling algorithms on specific pdfs are executed.|
 | rf903_numintcache.C| rf903_numintcache.py | Caching of slow numeric integrals and parameterization of slow numeric integrals.|
+| rf620_fixed_normalization_samples.C| | Normalize a two-body decay model with weighted Monte Carlo phase-space points.|
 
 
 \anchor roofit_misc

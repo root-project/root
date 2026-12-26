@@ -28,6 +28,9 @@ class RooAbsGenContext ;
 class RooFitResult ;
 class RooNumGenConfig ;
 
+namespace RooFit::Detail {
+class RooNormalizedPdf;
+}
 
 class RooAbsPdf : public RooAbsReal {
 public:
@@ -243,12 +246,13 @@ public:
   double extendedTerm(RooAbsData const& data, bool weightSquared, bool doOffset=false) const;
 
   void setNormRange(const char* rangeName) ;
+  void setNormRangeSamples(const RooDataSet *samples);
   const char* normRange() const {
     return _normRange.Length()>0 ? _normRange.Data() : nullptr ;
   }
   void setNormRangeOverride(const char* rangeName) ;
 
-  const RooAbsReal* getNormIntegral(const RooArgSet& nset) const { return getNormObj(nullptr,&nset,nullptr) ; }
+  const RooAbsReal *getNormIntegral(const RooArgSet &nset) const;
 
   virtual const RooAbsReal* getNormObj(const RooArgSet* set, const RooArgSet* iset, const TNamed* rangeName=nullptr) const ;
 
@@ -337,11 +341,18 @@ protected:
   static TString _normRangeOverride ;
 
 private:
-  mutable RooFit::UniqueId<RooArgSet>::Value_t _normSetId = RooFit::UniqueId<RooArgSet>::nullval; ///<! Unique ID of the currently-active normalization set
+   struct NormRangeSamples;
+   class SampledNormalization;
+   std::shared_ptr<const NormRangeSamples> _normRangeSamples; ///<! In-memory quadrature points and weights
+   std::unique_ptr<RooAbsReal> createNormalizationIntegral(const RooArgSet &observables, const char *rangeName) const;
 
-  friend class RooAbsReal;
+   friend class RooFit::Detail::RooNormalizedPdf;
+   mutable RooFit::UniqueId<RooArgSet>::Value_t _normSetId =
+      RooFit::UniqueId<RooArgSet>::nullval; ///<! Unique ID of the currently-active normalization set
 
-  ClassDefOverride(RooAbsPdf,5) // Abstract PDF with normalization support
+   friend class RooAbsReal;
+
+   ClassDefOverride(RooAbsPdf, 5) // Abstract PDF with normalization support
 };
 
 

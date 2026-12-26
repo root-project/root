@@ -1,0 +1,88 @@
+{
+  "metadata": {
+    "hs3_version": "0.3",
+    "description": "HS3 0.3-based proposal for analysis-level fixed-sample normalization. The explicit_samples domain type is a proposed extension."
+  },
+  "domains": [
+    {
+      "name": "fit_ranges",
+      "type": "product_domain",
+      "axes": [
+        {"name": "t", "min": 0.0, "max": 2.0},
+        {"name": "theta", "min": 0.0, "max": 2.0}
+      ]
+    },
+    {
+      "name": "decay_phase_space",
+      "type": "explicit_samples",
+      "samples": "phase_space_mc"
+    }
+  ],
+  "distributions": [
+    {
+      "name": "decay_model",
+      "type": "generic_dist",
+      "expression": "(1 + theta*((Ea-Eb)^2 + (pxa+pxb)^2 + (pya+pyb)^2 + (pza+pzb)^2)/4)*(1+t)"
+    }
+  ],
+  "data": [
+    {
+      "name": "phase_space_mc",
+      "type": "unbinned",
+      "axes": [
+        {"name": "Ea"}, {"name": "pxa"}, {"name": "pya"}, {"name": "pza"},
+        {"name": "Eb"}, {"name": "pxb"}, {"name": "pyb"}, {"name": "pzb"}
+      ],
+      "entries": [
+        [1.0, 1.0, 0.0, 0.0, 1.0, -1.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0, 2.0, 0.5, 0.0, 0.0, -0.5]
+      ],
+      "weights": [1.0, 3.0]
+    },
+    {
+      "name": "observed_decays",
+      "type": "unbinned",
+      "axes": [
+        {"name": "Ea"}, {"name": "pxa"}, {"name": "pya"}, {"name": "pza"},
+        {"name": "Eb"}, {"name": "pxb"}, {"name": "pyb"}, {"name": "pzb"},
+        {"name": "t", "min": 0.0, "max": 2.0}
+      ],
+      "entries": [
+        [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, -1.0, 0.0, 1.0]
+      ]
+    }
+  ],
+  "parameter_points": [
+    {
+      "name": "start",
+      "parameters": [{"name": "theta", "value": 1.0}]
+    }
+  ],
+  "likelihoods": [
+    {
+      "name": "decay_likelihood",
+      "distributions": ["decay_model"],
+      "data": ["observed_decays"]
+    }
+  ],
+  "analyses": [
+    {
+      "name": "decay_fit",
+      "likelihood": "decay_likelihood",
+      "domains": ["fit_ranges", "decay_phase_space"],
+      "parameters_of_interest": ["theta"],
+      "init": "start"
+    }
+  ],
+  "misc": {
+    "proposal_notes": {
+      "kinematics": "The parent mass is 2 and the daughter masses are zero, in consistent units. The lab-frame parent momentum varies. The two daughter mass-shell conditions and the fixed parent mass leave five independent quantities among the eight stored coordinates.",
+      "reference_measure": "The Monte Carlo rows and weights represent a normalized reference measure on the two-body phase space, including the parent lab-momentum spectrum. The explicit_samples rule uses the weighted mean over the rows, dividing by the sum of the weights. Unweighted rows have unit weight.",
+      "integration": "The analysis selects the sampled domain. The backend evaluates all observable columns of each sample row jointly and uses default integration over any remaining normalization observables. In this example it integrates over t in [0, 2] at each sample row before taking the weighted mean. The likelihood uses observed_decays as its observations.",
+      "expected_values": [
+        {"theta": 0.0, "normalization": 4.0, "likelihood": 0.5},
+        {"theta": 1.0, "normalization": 7.375, "likelihood": 0.2711864406779661}
+      ]
+    }
+  }
+}

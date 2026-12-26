@@ -24,10 +24,8 @@ class RooNormalizedPdf : public RooAbsPdf {
 public:
    RooNormalizedPdf(RooAbsPdf &pdf, RooArgSet const &normSet)
       : _pdf("numerator", "numerator", this, pdf),
-        _normIntegral(
-           "denominator", "denominator", this,
-           std::unique_ptr<RooAbsReal>{pdf.createIntegral(normSet, *pdf.getIntegratorConfig(), pdf.normRange())}, true,
-           false),
+        _normIntegral("denominator", "denominator", this, pdf.createNormalizationIntegral(normSet, pdf.normRange()),
+                      true, false),
         _normSet{normSet}
    {
       auto name = std::string(pdf.GetName()) + "_over_" + _normIntegral->GetName();
@@ -55,12 +53,13 @@ public:
    Int_t getAnalyticalIntegralWN(RooArgSet &allVars, RooArgSet &analVars, const RooArgSet *normSet,
                                  const char *rangeName = nullptr) const override
    {
-      return _pdf->getAnalyticalIntegralWN(allVars, analVars, hasNormSet(normSet) ? normSet : nullptr, rangeName);
+      return _pdf->getAnalyticalIntegralWN(
+         allVars, analVars, hasNormSet(normSet) && !_pdf->_normRangeSamples ? normSet : nullptr, rangeName);
    }
    /// Forward calculation of analytical integrals to input p.d.f
    double analyticalIntegralWN(Int_t code, const RooArgSet *normSet, const char *rangeName = nullptr) const override
    {
-      if (hasNormSet(normSet)) {
+      if (hasNormSet(normSet) && !_pdf->_normRangeSamples) {
          return _pdf->analyticalIntegralWN(code, normSet, rangeName);
       }
       // Without normalization set (e.g. in a RooGenProdProj), integrate the
