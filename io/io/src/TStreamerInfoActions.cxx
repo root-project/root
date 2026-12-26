@@ -4262,6 +4262,14 @@ void TStreamerInfo::Compile()
       fComp[fNdata].fClassName = TString(element->GetTypeName()).Strip(TString::kTrailing, '*');
       fComp[fNdata].fStreamer = element->GetStreamer();
 
+      if (fComp[fNdata].fOffset == kMissing && fComp[fNdata].fNewType >= 0 && element->GetType() >= 0 &&
+          element->GetType() < kArtificial && !element->TestBit(TStreamerElement::kWrite)) {
+         // The member has no storage in the object, so it must not be read into memory.
+         Error("Compile", "Element %s of class %s has the offset kMissing but is not marked as missing (type %d)",
+               element->GetName(), GetName(), fComp[fNdata].fNewType);
+         fComp[fNdata].fNewType = kNoType;
+      }
+
       // try to group consecutive members of the same type
       if (!TestBit(kCannotOptimize)
           && (keep >= 0)

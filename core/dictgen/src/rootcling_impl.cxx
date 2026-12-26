@@ -4723,6 +4723,7 @@ int RootClingMain(int argc,
    if ((!ROOT::gReadRules.empty() || !ROOT::gReadRawRules.empty())) {
       dictStream << "#include \"TBuffer.h\"\n"
                  << "#include \"TVirtualObject.h\"\n"
+                 << "#include \"TVirtualStreamerInfo.h\"\n"
                  << "#include <vector>\n"
                  << "#include \"TSchemaHelper.h\"\n\n";
 

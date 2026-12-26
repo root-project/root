@@ -1,7 +1,9 @@
 #include "TClass.h"
+#include "TError.h"
 #include "THashTable.h"
 #include "TInterpreter.h"
 #include "TROOT.h"
+#include "TStreamerElement.h"
 #include "TStreamerInfo.h"
 #include "TVirtualMutex.h"
 #include "Math/GenVector/LorentzVector.h"
@@ -14,8 +16,37 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
+
+namespace {
+std::string gMissingOffsetError;
+
+void CaptureMissingOffsetError(int level, Bool_t abort, const char *location, const char *msg)
+{
+   if (level == kError && msg && std::string(msg).find("reserved as kMissing") != std::string::npos) {
+      gMissingOffsetError = msg;
+      return;
+   }
+   DefaultErrorHandler(level, abort, location, msg);
+}
+
+std::string gCompileError;
+
+void CaptureCompileError(int level, Bool_t abort, const char *location, const char *msg)
+{
+   if (level == kError && location && std::string(location).find("Compile") != std::string::npos) {
+      gCompileError = msg;
+      return;
+   }
+   // The uncompiled copy used by the test has no alignment information.
+   if (level == kError && location && std::string(location).find("ComputeSize") != std::string::npos)
+      return;
+   DefaultErrorHandler(level, abort, location, msg);
+}
+} // namespace
 
 TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
 {
@@ -78,6 +109,62 @@ TEST(TClass, CachedLayoutDoesNotTakeInterpreterLock)
    ASSERT_GE(emulatedSize, 0);
    ASSERT_GT(emulatedAlignment, 0u);
    checkWithoutInterpreterLock(&emulated, emulatedSize, emulatedAlignment);
+}
+
+TEST(TClass, StreamerInfoReportsMissingOffsetCollision)
+{
+   constexpr auto className = "TStreamerInfoMissingOffsetTest";
+   const auto paddingSize = TStreamerInfo::kMissing - sizeof(int);
+   const auto declaration =
+      "struct TStreamerInfoMissingOffsetTest { int start; char padding[" + std::to_string(paddingSize) + "]; "
+      "unsigned char fTooMany[200000]; int end; };";
+   ASSERT_TRUE(gInterpreter->Declare(declaration.c_str()));
+
+   auto *cl = TClass::GetClass(className);
+   ASSERT_NE(cl, nullptr);
+
+   gMissingOffsetError.clear();
+   auto previousErrorHandler = SetErrorHandler(CaptureMissingOffsetError);
+   auto *info = cl->GetStreamerInfo();
+   SetErrorHandler(previousErrorHandler);
+
+   ASSERT_NE(info, nullptr);
+   EXPECT_NE(gMissingOffsetError.find("fTooMany"), std::string::npos);
+   EXPECT_NE(gMissingOffsetError.find("99999"), std::string::npos);
+}
+
+TEST(TClass, StreamerInfoCompileSkipsElementWithMissingOffset)
+{
+   ASSERT_TRUE(gInterpreter->Declare("struct TStreamerInfoCompileMissingOffsetTest { int a; int b; int c; };"));
+   auto *cl = TClass::GetClass("TStreamerInfoCompileMissingOffsetTest");
+   ASSERT_NE(cl, nullptr);
+   auto *current = static_cast<TStreamerInfo *>(cl->GetStreamerInfo());
+   ASSERT_NE(current, nullptr);
+
+   // Make an uncompiled copy whose 'b' has the offset kMissing but a valid in-memory type.
+   std::unique_ptr<TStreamerInfo> info(static_cast<TStreamerInfo *>(current->Clone()));
+   info->SetClass(cl);
+   ASSERT_EQ(info->GetNelement(), 3);
+   for (Int_t i = 0; i < info->GetNelement(); ++i) {
+      info->GetElement(i)->SetOffset(current->GetElement(i)->GetOffset());
+      info->GetElement(i)->SetNewType(current->GetElement(i)->GetNewType());
+   }
+   info->GetElement(1)->SetOffset(TStreamerInfo::kMissing);
+
+   gCompileError.clear();
+   auto previousErrorHandler = SetErrorHandler(CaptureCompileError);
+   info->Compile();
+   SetErrorHandler(previousErrorHandler);
+
+   EXPECT_NE(gCompileError.find("kMissing"), std::string::npos) << gCompileError;
+   bool found = false;
+   for (Int_t i = 0; i < info->GetNdata(); ++i) {
+      if (info->GetElem(i) == info->GetElement(1)) {
+         found = true;
+         EXPECT_EQ(info->GetType(i), TStreamerInfo::kSkip + TStreamerInfo::kInt);
+      }
+   }
+   EXPECT_TRUE(found);
 }
 
 TEST(TClass, DictCheck)

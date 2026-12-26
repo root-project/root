@@ -118,6 +118,7 @@ public:
    /// | kTObject    | TObject, special case |
    /// | kTNamed     | TNamed , special case |
    /// | kCache      | Cache the value in memory than is not part of the object but is accessible via a SchemaRule |
+   /// | kRawData    | Type of the element created by ClassMember() for "raw:data" |
    /// | kNoType     | Indicator that we don't know the current type because the member does not exist in memory |
    /// | kUnsupportedConversion | The member type onfile and in memory can not be converted |
    /// | kUnset      | default value |
@@ -159,6 +160,7 @@ public:
       kCacheNew    = 1001,
       kCacheDelete = 1002,
       kNeedObjectForVirtualBaseClass = 99997,
+      kRawData     = 99998, /// Type of the element created by ClassMember() for "raw:data"
       kMissing     = 99999,
       kNoType      = -1,   /// Type corresponding to a 'missing' data member (with kMissing offset)
       kUnsupportedConversion = -2,
