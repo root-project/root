@@ -138,6 +138,24 @@ inline namespace windows {
                            std::string* UniversalSDK = nullptr,
                            bool Verbose = false);
 
+#ifdef _WIN64
+  ///\brief Register a table of RUNTIME_FUNCTION entries (the content of a
+  /// .pdata section) of JIT-compiled code with the OS, so that exceptions
+  /// can be dispatched and unwound through the JIT-compiled frames.
+  ///
+  /// \param [in] ImageBase - The address the RVAs in the table refer to.
+  /// \param [in] Table - The RUNTIME_FUNCTION table.
+  /// \param [in] Size - The size of the table, in bytes.
+  ///
+  /// \returns true on success.
+  ///
+  bool RegisterUnwindTable(uintptr_t ImageBase, void* Table, size_t Size);
+
+  ///\brief Remove a table previously added with RegisterUnwindTable.
+  ///
+  void DeRegisterUnwindTable(void* Table);
+#endif // _WIN64
+
 #ifdef CLING_WIN_SEH_EXCEPTIONS
   ///\brief Runtime override for _CxxThrowException in Interpreter.
   //

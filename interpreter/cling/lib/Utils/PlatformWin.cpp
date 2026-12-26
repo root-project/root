@@ -522,6 +522,24 @@ bool IsDLL(const std::string& Path) {
   return isDLL;
 }
 
+#ifdef _WIN64
+bool RegisterUnwindTable(uintptr_t ImageBase, void* Table, size_t Size) {
+  const size_t N = Size / sizeof(RUNTIME_FUNCTION);
+  if (!N)
+    return false;
+  if (!::RtlAddFunctionTable(static_cast<PRUNTIME_FUNCTION>(Table), DWORD(N),
+                             DWORD64(ImageBase))) {
+    ReportLastError("RtlAddFunctionTable");
+    return false;
+  }
+  return true;
+}
+
+void DeRegisterUnwindTable(void* Table) {
+  ::RtlDeleteFunctionTable(static_cast<PRUNTIME_FUNCTION>(Table));
+}
+#endif // _WIN64
+
 } // namespace windows
 
 std::string GetCwd() {

@@ -13,6 +13,7 @@
 #include "IncrementalExecutor.h"
 
 #include "cling/Utils/Output.h"
+#include "cling/Utils/Platform.h"
 #include "cling/Utils/Utils.h"
 
 #include <clang/Basic/TargetInfo.h>
@@ -34,7 +35,10 @@
 #include <llvm/TargetParser/Host.h>
 #include <llvm/TargetParser/Triple.h>
 
+#include <algorithm>
+#include <limits>
 #include <optional>
+#include <vector>
 
 #ifdef __linux__
 #include <sys/stat.h>
@@ -200,8 +204,43 @@ namespace {
     AllocInfo m_ROData;
     AllocInfo m_RWData;
 
+#ifdef _WIN64
+    // RuntimeDyldCOFFX86_64 resolves the image-relative (ADDR32NB) relocations
+    // of the .pdata and .xdata sections against a fake __ImageBase: the lowest
+    // address of all the sections it allocated for the object. Track the same
+    // address, it is the base the .pdata entries must be registered with.
+    uintptr_t m_ImageBase = std::numeric_limits<uintptr_t>::max();
+    std::vector<void*> m_UnwindTables;
+
+    void trackImageBase(const uint8_t* Addr) {
+      if (Addr)
+        m_ImageBase = std::min(m_ImageBase, reinterpret_cast<uintptr_t>(Addr));
+    }
+#endif // _WIN64
+
   public:
     ClingMemoryManager(ClingMMapper& MMapper) : Super(&MMapper) {}
+
+#ifdef _WIN64
+    // The default implementation looks for __register_frame, which does not
+    // exist with the MSVC runtime, so the JIT-compiled code would be left
+    // without unwind information. The OS would then treat every JIT-compiled
+    // frame as a leaf function and the search for an exception handler would
+    // only get past it by chance, depending on the stale content of the stack.
+    void registerEHFrames(uint8_t* Addr, uint64_t /*LoadAddr*/,
+                          size_t Size) override {
+      assert(m_ImageBase != std::numeric_limits<uintptr_t>::max() &&
+             "EH frames registered before any section was allocated");
+      if (cling::utils::platform::RegisterUnwindTable(m_ImageBase, Addr, Size))
+        m_UnwindTables.push_back(Addr);
+    }
+
+    void deregisterEHFrames() override {
+      for (void* Table : m_UnwindTables)
+        cling::utils::platform::DeRegisterUnwindTable(Table);
+      m_UnwindTables.clear();
+    }
+#endif // _WIN64
 
     uint8_t* allocateCodeSection(uintptr_t Size, unsigned Alignment,
                                  unsigned SectionID,
@@ -214,6 +253,9 @@ namespace {
         Addr =
             Super::allocateCodeSection(Size, Alignment, SectionID, SectionName);
       }
+#ifdef _WIN64
+      trackImageBase(Addr);
+#endif
 
       return Addr;
     }
@@ -234,6 +276,9 @@ namespace {
         Addr = Super::allocateDataSection(Size, Alignment, SectionID,
                                           SectionName, IsReadOnly);
       }
+#ifdef _WIN64
+      trackImageBase(Addr);
+#endif
       return Addr;
     }
 
