@@ -93,50 +93,65 @@ public:
       fLoopManager->Deregister(this);
    }
 
-   bool CheckFilters(unsigned int slot, Long64_t entry) final
+   const ROOT::Internal::RDF::RMaskedEntryRange &
+   CheckFilters(unsigned int slot, Long64_t bulkBeginEntry, std::size_t bulkSize) final
    {
-      if (entry != fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()]) {
-         if (!fPrevNode.CheckFilters(slot, entry)) {
-            // a filter upstream returned false, cache the result
-            fLastResult[slot * RDFInternal::CacheLineStep<int>()] = false;
-         } else {
-            // evaluate this filter, cache the result
-            auto passed = CheckFilterHelper(slot, entry, ColumnTypes_t{}, TypeInd_t{});
-            passed ? ++fAccepted[slot * RDFInternal::CacheLineStep<ULong64_t>()]
-                   : ++fRejected[slot * RDFInternal::CacheLineStep<ULong64_t>()];
-            fLastResult[slot * RDFInternal::CacheLineStep<int>()] = passed;
-         }
-         fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = entry;
+      const auto mask = fPrevNode.CheckFilters(slot, bulkBeginEntry, bulkSize);
+
+      auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+      if (thisNodeMask.GetFirstEntry() == mask.GetFirstEntry()) {
+         return thisNodeMask;
       }
-      return fLastResult[slot * RDFInternal::CacheLineStep<int>()];
-   }
 
-   template <typename ColType>
-   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, Long64_t entry) -> ColType &
-   {
-      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entry))
-         return *val;
+      // New bulk of entries
+      thisNodeMask.SetFirstEntry(mask.GetFirstEntry());
+      thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(mask.GetBulkSize(), false));
 
-      throw std::out_of_range{"RDataFrame: Filter could not retrieve value for column '" + fColumnNames[readerIdx] +
-                              "' for entry " + std::to_string(entry) +
-                              ". You can use the DefaultValueFor operation to provide a default value, or "
-                              "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+      std::for_each(fValues[slot].begin(), fValues[slot].end(), [&mask](auto *v) { v->Load(mask); });
+      std::size_t accepted{0};
+      std::size_t rejected{0};
+      for (std::size_t i = 0; i < bulkSize; ++i) {
+         if (mask[i]) {
+            thisNodeMask[i] = CheckFilterHelper(slot, bulkBeginEntry, i, ColumnTypes_t{}, TypeInd_t{});
+            if (thisNodeMask[i])
+               ++accepted;
+            else
+               ++rejected;
+         }
+      }
+      fAccepted[slot * RDFInternal::CacheLineStep<ULong64_t>()] += accepted;
+      fRejected[slot * RDFInternal::CacheLineStep<ULong64_t>()] += rejected;
+
+      return thisNodeMask;
    }
 
    template <typename... ColTypes, std::size_t... S>
-   bool CheckFilterHelper(unsigned int slot, Long64_t entry, TypeList<ColTypes...>, std::index_sequence<S...>)
+   bool CheckFilterHelper(unsigned int slot, Long64_t bulkBeginEntry, std::size_t entryInBulk, TypeList<ColTypes...>,
+                          std::index_sequence<S...>)
    {
-      return fFilter(GetValueChecked<ColTypes>(slot, S, entry)...);
-      // avoid unused parameter warnings (gcc 12.1)
-      (void)slot;
-      (void)entry;
+      return fFilter(GetValueChecked<ColTypes>(slot, S, bulkBeginEntry, entryInBulk)...);
+      (void)slot;        // avoid unused parameter warning
+      (void)entryInBulk; // avoid unused parameter warning
+      (void)bulkBeginEntry;
+   }
+
+   template <typename ColType>
+   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, Long64_t bulkBeginEntry, std::size_t entryInBulk)
+      -> ColType &
+   {
+      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entryInBulk))
+         return *val;
+
+      ROOT::Internal::RDF::ThrowMissingValueError("Filter", fColumnNames[readerIdx],
+                                                  std::to_string(bulkBeginEntry + entryInBulk));
    }
 
    void InitSlot(TTreeReader *r, unsigned int slot) final
    {
       RDFInternal::RColumnReadersInfo info{fColumnNames, fColRegister, fIsDefine.data(), *fLoopManager};
       fValues[slot] = RDFInternal::GetColumnReaders(slot, r, ColumnTypes_t{}, info, fVariation);
-      fLastCheckedEntry[slot * RDFInternal::CacheLineStep<Long64_t>()] = -1;
+      fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()] =
+         ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
    // recursive chain of `Report`s

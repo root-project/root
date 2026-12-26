@@ -160,23 +160,23 @@ class R__CLING_PTRCHECK(off) RVariation final : public RVariationBase {
    std::vector<std::array<RColumnReaderBase *, ColumnTypes_t::list_size>> fValues;
 
    template <typename ColType>
-   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, Long64_t entry) -> ColType &
+   auto GetValueChecked(unsigned int slot, std::size_t readerIdx, std::uint64_t bulkBeginEntry, std::size_t entryInBulk)
+      -> ColType &
    {
-      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entry))
+      if (auto *val = fValues[slot][readerIdx]->template TryGet<ColType>(entryInBulk))
          return *val;
-
-      throw std::out_of_range{"RDataFrame: Could not retrieve value for variation '" + fColNames[readerIdx] +
-                              "' for entry " + std::to_string(entry) +
-                              ". You can use the DefaultValueFor operation to provide a default value, or "
-                              "FilterAvailable/FilterMissing to discard/keep entries with missing values instead."};
+      ROOT::Internal::RDF::ThrowMissingValueError("Variation", fColNames[readerIdx],
+                                                  std::to_string(bulkBeginEntry + entryInBulk));
    }
 
    template <typename... ColTypes, std::size_t... S>
-   void UpdateHelper(unsigned int slot, Long64_t entry, TypeList<ColTypes...>, std::index_sequence<S...>)
+   void UpdateHelper(unsigned int slot, std::uint64_t bulkBeginEntry, std::size_t entryInBulk, TypeList<ColTypes...>,
+                     std::index_sequence<S...>)
    {
       // fExpression must return an RVec<T>
-      auto &&results = fExpression(GetValueChecked<ColTypes>(slot, S, entry)...);
-      (void)entry; // avoid unused parameter warnings (gcc 12.1)
+      auto &&results = fExpression(GetValueChecked<ColTypes>(slot, S, bulkBeginEntry, entryInBulk)...);
+      (void)entryInBulk; // avoid unused parameter warnings (gcc 12.1)
+      (void)bulkBeginEntry;
 
       if (!ResultsSizeEq(results, fVariationNames.size(), fColNames.size(),
                          std::integral_constant<bool, IsSingleColumn>{})) {
@@ -212,7 +212,8 @@ public:
    {
       RColumnReadersInfo info{fInputColumns, fColumnRegister, fIsDefine.data(), *fLoopManager};
       fValues[slot] = GetColumnReaders(slot, r, ColumnTypes_t{}, info);
-      fLastCheckedEntry[slot * CacheLineStep<Long64_t>()] = -1;
+      fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()] =
+         ROOT::Internal::RDF::RMaskedEntryRange{0, false, std::numeric_limits<std::uint64_t>::max()};
    }
 
    /// Return the (type-erased) address of the value for the given processing slot.
@@ -230,13 +231,26 @@ public:
    }
 
    /// Update the value at the address returned by GetValuePtr with the content corresponding to the given entry
-   void Update(unsigned int slot, Long64_t entry) final
+   void Update(unsigned int slot, const ROOT::Internal::RDF::RMaskedEntryRange &mask) final
    {
-      if (entry != fLastCheckedEntry[slot * CacheLineStep<Long64_t>()]) {
-         // evaluate this filter, cache the result
-         UpdateHelper(slot, entry, ColumnTypes_t{}, TypeInd_t{});
-         fLastCheckedEntry[slot * CacheLineStep<Long64_t>()] = entry;
+      auto &thisNodeMask = fMaskPerSlot[slot * RDFInternal::CacheLineStep<RDFInternal::RMaskedEntryRange>()];
+      // New bulk of entries
+      if (thisNodeMask.GetFirstEntry() != mask.GetFirstEntry()) {
+         thisNodeMask.SetFirstEntry(mask.GetFirstEntry());
+         thisNodeMask.AdoptNewMask(ROOT::RVec<bool>(mask.GetBulkSize(), false));
       }
+
+      // Early return if this node has loaded all values contained in the input mask
+      if (thisNodeMask.Mismatch(mask) == std::numeric_limits<std::size_t>::max())
+         return;
+
+      auto bulkSize = mask.GetBulkSize();
+      const auto bulkBeginEntry = thisNodeMask.GetFirstEntry();
+      std::for_each(fValues[slot].begin(), fValues[slot].end(), [&mask](auto *v) { v->Load(mask); });
+      for (decltype(bulkSize) i = 0; i < bulkSize; ++i)
+         if (mask[i] && !thisNodeMask[i])
+            UpdateHelper(slot, bulkBeginEntry, i, ColumnTypes_t{}, TypeInd_t{});
+      thisNodeMask.Union(mask);
    }
 
    const std::type_info &GetTypeId() const final { return typeid(VariedCol_t); }
