@@ -1759,6 +1759,10 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 /// Compares the histograms' adjusted (normalized) residuals.
 /// Function: Returns p-value. Other return values are specified by the 3rd parameter
 ///
+/// \note This test is invariant under scaling either histogram, i.e. it compares shapes only.
+/// Profiles (TProfile, TProfile2D, TProfile3D) override this test with a bin-by-bin comparison
+/// of their means, which is not scale invariant. See TProfile::Chi2Test().
+///
 /// \param[in] h2 the second histogram
 /// \param[in] option
 ///   - "UU" = experiment experiment comparison (unweighted-unweighted)
@@ -1773,7 +1777,8 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 ///   - "P" = print chi2, ndf, p_value, igood
 ///   - "CHI2" = returns chi2 instead of p-value
 ///   - "CHI2/NDF" = returns \f$ \chi^{2} \f$/ndf
-/// \param[in] res not empty - computes normalized residuals and returns them in this array
+/// \param[in] res If res is not empty, computes normalized residuals and writes them in this array.
+///                The caller is responsible for allocation an array that has space for all bins.
 ///
 /// The current implementation is based on the papers \f$ \chi^{2} \f$ test for comparison
 /// of weighted and unweighted histograms" in Proceedings of PHYSTAT05 and
@@ -1835,7 +1840,7 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 /// \f[
 ///\frac{e^{-Np_{i}}(Np_{i})^{n_{i}}}{n_{i}!}
 /// \f]
-///for the first histogram and with distribution
+/// for the first histogram and with distribution
 /// \f[
 ///\frac{e^{-Mp_{i}}(Mp_{i})^{m_{i}}}{m_{i}!}
 /// \f]
@@ -1846,7 +1851,9 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 /// \f]
 /// and then
 /// \f[
-///  X^{2} = \sum_{i=1}^{r}\frac{(n_{i}-N\hat{p}_{i})^{2}}{N\hat{p}_{i}} + \sum_{i=1}^{r}\frac{(m_{i}-M\hat{p}_{i})^{2}}{M\hat{p}_{i}} =\frac{1}{MN} \sum_{i=1}^{r}\frac{(Mn_{i}-Nm_{i})^{2}}{n_{i}+m_{i}}
+///  X^{2} = \sum_{i=1}^{r}\frac{(n_{i}-N\hat{p}_{i})^{2}}{N\hat{p}_{i}} +
+///  \sum_{i=1}^{r}\frac{(m_{i}-M\hat{p}_{i})^{2}}{M\hat{p}_{i}} =\frac{1}{MN}
+///  \sum_{i=1}^{r}\frac{(Mn_{i}-Nm_{i})^{2}}{n_{i}+m_{i}}
 /// \f]
 /// has approximately a \f$ \chi^{2}_{(r-1)} \f$ distribution [3].
 /// The comparison procedure can include an analysis of the residuals which
@@ -1898,7 +1905,8 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 ///\f]
 /// We may then use the test statistic
 ///\f[
-///  X^{2} = \sum_{i=1}^{r} \frac{(n_{i}-N\hat{p}_{i})^{2}}{N\hat{p}_{i}} + \sum_{i=1}^{r} \frac{(w_{i}-W\hat{p}_{i})^{2}}{s_{i}^{2}}
+///  X^{2} = \sum_{i=1}^{r} \frac{(n_{i}-N\hat{p}_{i})^{2}}{N\hat{p}_{i}} + \sum_{i=1}^{r}
+///  \frac{(w_{i}-W\hat{p}_{i})^{2}}{s_{i}^{2}}
 ///\f]
 /// and it has approximately a \f$ \sigma^{2}_{(r-1)} \f$ distribution [2]. This test, as well
 /// as the original one [3], has a restriction on the expected frequencies. The
@@ -1916,7 +1924,8 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 /// The variance \f$ z_{i}^{2} \f$ of the difference between the weight wi
 /// and the estimated expectation value of the weight is approximately equal to:
 ///\f[
-///  z_{i}^{2} = Var(w_{i}-W\hat{p}_{i}) = N\hat{p}_{i}(1-N\hat{p}_{i})\left(\frac{Ws_{i}^{2}}{\sqrt{(Ns_{i}^{2}-w_{i}W)^{2}+4W^{2}s_{i}^{2}n_{i}}}\right)^{2}+\frac{s_{i}^{2}}{4}\left(1+\frac{Ns_{i}^{2}-w_{i}W}{\sqrt{(Ns_{i}^{2}-w_{i}W)^{2}+4W^{2}s_{i}^{2}n_{i}}}\right)^{2}
+///  z_{i}^{2} = Var(w_{i}-W\hat{p}_{i}) =
+///  N\hat{p}_{i}(1-N\hat{p}_{i})\left(\frac{Ws_{i}^{2}}{\sqrt{(Ns_{i}^{2}-w_{i}W)^{2}+4W^{2}s_{i}^{2}n_{i}}}\right)^{2}+\frac{s_{i}^{2}}{4}\left(1+\frac{Ns_{i}^{2}-w_{i}W}{\sqrt{(Ns_{i}^{2}-w_{i}W)^{2}+4W^{2}s_{i}^{2}n_{i}}}\right)^{2}
 ///\f]
 /// The  residuals
 ///\f[
@@ -1956,7 +1965,9 @@ Int_t TH1::CheckConsistency(const TH1* h1, const TH1* h2)
 ///\f]
 /// We may then use the test statistic
 ///\f[
-/// X^{2} = \sum_{i=1}^{r} \frac{(w_{1i}-W_{1}\hat{p}_{i})^{2}}{s_{1i}^{2}} + \sum_{i=1}^{r} \frac{(w_{2i}-W_{2}\hat{p}_{i})^{2}}{s_{2i}^{2}} = \sum_{i=1}^{r} \frac{(W_{1}w_{2i}-W_{2}w_{1i})^{2}}{W_{1}^{2}s_{2i}^{2}+W_{2}^{2}s_{1i}^{2}}
+/// X^{2} = \sum_{i=1}^{r} \frac{(w_{1i}-W_{1}\hat{p}_{i})^{2}}{s_{1i}^{2}} + \sum_{i=1}^{r}
+/// \frac{(w_{2i}-W_{2}\hat{p}_{i})^{2}}{s_{2i}^{2}} = \sum_{i=1}^{r}
+/// \frac{(W_{1}w_{2i}-W_{2}w_{1i})^{2}}{W_{1}^{2}s_{2i}^{2}+W_{2}^{2}s_{1i}^{2}}
 ///\f]
 /// and it has approximately a \f$ \chi^{2}_{(r-1)} \f$ distribution [2].
 /// The normalized or studentised residuals [6]

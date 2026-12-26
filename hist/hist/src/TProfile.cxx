@@ -417,31 +417,92 @@ Int_t TProfile::BufferFill(Double_t x, Double_t y, Double_t w)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Run a Chi2Test between a TProfileD and another histogram.
-/// If the argument is also a TProfileD, this calls TH1::Chi2Test() with the option "WW".
-/// \see TH1::Chi2Test()
+/// Test whether this profile and `h2` have the same mean in every bin.
+///
+/// If `h2` is a TProfile, it tests whether the bin means statistically compatible bin by bin,
+/// \f$ \mu_{1i} = \mu_{2i} \f$, using their errors on the mean \f$ e_{1i}, e_{2i} \f$.
+/// Unlike TH1::Chi2Test, which is a shape test, scale difference are not ignored.
+///
+/// For each bin with entries in both profiles, a Welch t-test is computed:
+/// \f[
+///    t_i = \frac{m_{1i} - m_{2i}}{\sqrt{e_{1i}^2 + e_{2i}^2}}, \qquad
+///    \nu_i = \frac{\left(e_{1i}^2 + e_{2i}^2\right)^2}{\frac{e_{1i}^4}{n_{1i}-1} + \frac{e_{2i}^4}{n_{2i}-1}},
+/// \f]
+/// where \f$ n_{1i}, n_{2i} \f$ are the effective numbers of entries (see GetBinEffectiveEntries()), and
+/// \f$ e_{1i}^2, e_{2i}^2 \f$ are the squared errors on the mean computed from the unbiased variance, i.e.
+/// GetBinError() squared times \f$ n/(n-1) \f$.
+/// Since the errors are estimated from the data, \f$ t_i^2 \f$ is not \f$ \chi^2 \f$-distributed for bins with few
+/// entries. Therefore, the two-sided p-value of \f$ t_i \f$ with \f$ \nu_i \f$ effective degrees of freedom is
+/// converted into the standard-normal deviate \f$ z_i \f$ with the same p-value, and
+/// \f[
+///    \chi^2 = \sum_i z_i^2, \qquad \mathrm{ndf} = \text{number of bins used}.
+/// \f]
+/// For bins with many entries, \f$ z_i \to t_i \f$, so \f$ \chi^2 \f$ approaches
+/// \f$ \sum_i (m_{1i} - m_{2i})^2 / (e_{1i}^2 + e_{2i}^2) \f$.
+/// The returned p-value is `TMath::Prob(chi2, ndf)`. Note that in the far tails, \f$ |z_i| \f$ can be much
+/// smaller than \f$ |t_i| \f$, because the t distribution has heavier tails than the normal distribution.
+///
+/// Bins are treated as follows:
+/// - Bins that are empty in both profiles are ignored.
+/// - Bins with entries in only one profile are ignored, and an Info message reports how many there were.
+/// - Bins where one of the errors is zero are used. If both errors are zero, the test fails with an error.
+/// - If a bin has fewer than 10 effective entries, an Info message is printed, because the error on the mean is
+///   unreliable. In Chi2TestX(), `igood` is incremented by 1 (first profile) or 2 (second profile) in that case.
+///
+/// Both profiles must use the error option "" (error of the mean, see SetErrorOption()).
+/// The options "UU", "UW", "WW" and "NORM" have no effect. "UF" and "OF" include under- and overflow bins,
+/// and "P", "CHI2" and "CHI2/NDF" work as in TH1::Chi2Test().
+///
+/// If `res` is given, it must have one entry per bin in the tested range. The signed \f$ z_i \f$ is written
+/// into its elements which are standard-normal under the null hypothesis. Bins that were ignored get 0.
+///
+/// If `h2` is not a TProfile, the scale-invariant test TH1::Chi2Test() with option "WW" is used.
+/// This test only compares the shapes, and an Info message is printed. To obtain such a shape-only comparison
+/// for two profiles, they can be converted to histograms with e.g. ProjectionX().
+///
+/// \see TH1::Chi2Test(), Chi2TestX()
 
 Double_t TProfile::Chi2Test(const TH1 *h2, Option_t *option, Double_t *res) const
 {
+   if (dynamic_cast<const TProfile *>(h2))
+      return TH1::Chi2Test(h2, option, res);
+
    TString opt = option;
    opt.ToUpper();
-
-   if (auto other = dynamic_cast<const TProfile *>(h2); other) {
-      if (fErrorMode != kERRORMEAN || other->fErrorMode != kERRORMEAN) {
-         Error("Chi2Test", "Chi2 tests need TProfiles in 'error of mean' mode.");
-         return 0;
-      }
-
-      opt += "WW";
-      opt.ReplaceAll("UU", "WW");
-      opt.ReplaceAll("UW", "WW");
-   } else if (!opt.Contains("WW")) {
+   if (!opt.Contains("WW")) {
       Error("Chi2Test", "TProfiles need to be tested with the 'W' option. Either use option 'WW' or use "
                         "histogram.Chi2Test(<profile>, 'UW')");
       return 0;
    }
 
    return TH1::Chi2Test(h2, opt, res);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Compare this profile with `h2`, and return the p-value, \f$ \chi^2 \f$ and ndf.
+/// See Chi2Test() for the description of the test and its options.
+/// \param[in] h2 The other profile or histogram.
+/// \param[out] chi2 The \f$ \chi^2 \f$ (sum of Welch-calibrated squared deviations).
+/// \param[out] ndf Number of bins used.
+/// \param[out] igood 0 if all bins have at least 10 effective entries, +1 if the first profile has a bin with
+///             fewer, +2 if the second profile has a bin with fewer.
+/// \param[in] option See Chi2Test().
+/// \param[out] res Optional residuals, one per bin in the range.
+
+Double_t
+TProfile::Chi2TestX(const TH1 *h2, Double_t &chi2, Int_t &ndf, Int_t &igood, Option_t *option, Double_t *res) const
+{
+   if (auto other = dynamic_cast<const TProfile *>(h2)) {
+      const auto result = TProfileHelper::ComputeTProfileChi2Test(this, other, option, res);
+      chi2 = result.chi2;
+      ndf = result.ndf;
+      igood = result.goodBinsFlag;
+      return result.pValue;
+   }
+
+   Info("Chi2TestX", "Comparing a profile with a non-profile histogram: using the scale-invariant histogram test, "
+                     "which compares shapes only.");
+   return TH1::Chi2TestX(h2, chi2, ndf, igood, option, res);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

@@ -368,31 +368,52 @@ Int_t TProfile3D::BufferFill(Double_t x, Double_t y, Double_t z, Double_t t, Dou
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-/// Run a Chi2Test between a TProfile3D and another histogram.
-/// If the argument is also a TProfile3D, this calls TH1::Chi2Test() with the option "WW".
-/// \see TH1::Chi2Test()
+/// Test whether this profile and `h2` have the same mean in every bin.
+/// See TProfile::Chi2Test() for the description of the test. If `h2` is not a TProfile3D, the
+/// scale-invariant histogram test TH1::Chi2Test() with option "WW" is used.
+/// \see TProfile::Chi2Test()
 
 Double_t TProfile3D::Chi2Test(const TH1 *h2, Option_t *option, Double_t *res) const
 {
+   if (dynamic_cast<const TProfile3D *>(h2))
+      return TH1::Chi2Test(h2, option, res);
+
    TString opt = option;
    opt.ToUpper();
-
-   if (auto other = dynamic_cast<const TProfile3D *>(h2); other) {
-      if (fErrorMode != kERRORMEAN || other->fErrorMode != kERRORMEAN) {
-         Error("Chi2Test", "Chi2 tests need TProfiles in 'error of mean' mode.");
-         return 0;
-      }
-
-      opt += "WW";
-      opt.ReplaceAll("UU", "WW");
-      opt.ReplaceAll("UW", "WW");
-   } else if (!opt.Contains("WW")) {
+   if (!opt.Contains("WW")) {
       Error("Chi2Test", "TProfiles need to be tested with the 'W' option. Either use option 'WW' or use "
                         "histogram.Chi2Test(<profile>, 'UW')");
       return 0;
    }
 
    return TH1::Chi2Test(h2, opt, res);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Compare this profile with `h2`, and return the p-value, \f$ \chi^2 \f$ and ndf.
+/// See TProfile::Chi2Test() for the description of the test and its options.
+/// \param[in] h2 The other profile or histogram.
+/// \param[out] chi2 The \f$ \chi^2 \f$ (sum of Welch-calibrated squared deviations).
+/// \param[out] ndf Number of bins used.
+/// \param[out] igood 0 if all bins have at least 10 effective entries, +1 if the first profile has a bin with
+///             fewer, +2 if the second profile has a bin with fewer.
+/// \param[in] option See Chi2Test().
+/// \param[out] res Optional residuals, one per bin in the range.
+
+Double_t
+TProfile3D::Chi2TestX(const TH1 *h2, Double_t &chi2, Int_t &ndf, Int_t &igood, Option_t *option, Double_t *res) const
+{
+   if (auto other = dynamic_cast<const TProfile3D *>(h2)) {
+      const auto result = TProfileHelper::ComputeTProfileChi2Test(this, other, option, res);
+      chi2 = result.chi2;
+      ndf = result.ndf;
+      igood = result.goodBinsFlag;
+      return result.pValue;
+   }
+
+   Info("Chi2TestX", "Comparing a profile with a non-profile histogram: using the scale-invariant histogram test, "
+                     "which compares shapes only.");
+   return TH1::Chi2TestX(h2, chi2, ndf, igood, option, res);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
