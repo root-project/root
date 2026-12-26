@@ -3886,8 +3886,15 @@ TF1 Parameters class
 
 Int_t TF1Parameters::GetParNumber(const char *name) const
 {
-   for (unsigned int i = 0; i < fParNames.size(); ++i) {
-      if (fParNames[i] == std::string(name)) return i;
+   if (!name)
+      return -1;
+   if (!fParNameIndex.empty()) {
+      const auto found = fParNameIndex.find(name);
+      return found == fParNameIndex.end() ? -1 : found->second;
+   }
+   for (std::size_t i = 0; i < fParNames.size(); ++i) {
+      if (fParNames[i] == name)
+         return static_cast<Int_t>(i);
    }
    return -1;
 }
