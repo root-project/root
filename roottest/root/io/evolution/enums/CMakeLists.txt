@@ -7,7 +7,7 @@ ROOTTEST_GENERATE_DICTIONARY(libVectorOfEnums
 # At least on Windows, we need to explicit list Core, otherwise the linker will fail.
 ROOTTEST_GENERATE_EXECUTABLE(testVectorOfEnums
                              testVectorOfEnums.cxx
-                             LIBRARIES Core RIO Tree libVectorOfEnumslibgen
+                             LIBRARIES Core RIO Tree libVectorOfEnums
                              FIXTURES_REQUIRED root-io-evolution-enums-dict-fixture
                              FIXTURES_SETUP root-io-evolution-enums-exec-fixture)
 

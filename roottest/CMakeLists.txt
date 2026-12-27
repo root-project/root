@@ -31,8 +31,6 @@ if(MSVC)
   set(exesuffix .exe)
   set(grep_cmd "findstr")
 
-  set(build_config "--config $<CONFIG>")
-
   option(win_broken_tests "Enable broken tests on Windows" FALSE)
   option(llvm13_broken_tests "Enable broken tests with LLVM 13 on Windows" FALSE)
   foreach(_opt ${_root_all_options})
@@ -52,11 +50,6 @@ if(MSVC)
   cmake_path(CONVERT "${ROOT_TUTORIALS_DIR}" TO_CMAKE_PATH_LIST ROOT_TUTORIALS_DIR)
   cmake_path(CONVERT "${ROOT_INCLUDE_DIRS}" TO_CMAKE_PATH_LIST ROOT_INCLUDE_DIRS)
   cmake_path(CONVERT "${ROOT_LIBRARY_DIR}" TO_CMAKE_PATH_LIST ROOT_LIBRARY_DIR)
-  if(CMAKE_GENERATOR MATCHES Ninja)
-    set(ROOT_LIBRARIES Core RIO Net Hist Gpad Graf Tree Rint Matrix MathCore)
-  else()
-    set(ROOT_LIBRARIES libCore libRIO libNet libHist libGpad libGraf libTree libRint libMatrix libMathCore)
-  endif()
 else()
   # We can not use CMAKE_SHARED_LIBRARY_SUFFIX as on macos it uses the standard dylib rather than the .so
   set(libsuffix .so)
@@ -64,9 +57,10 @@ else()
 
   # only for non-Windows platforms
   set(OptionalMultiProc MultiProc)
-
-  set(ROOT_LIBRARIES Core RIO Net Hist Gpad Tree Rint Matrix MathCore)
 endif()
+
+# What the dictionary libraries of the tests are linked against
+set(ROOT_LIBRARIES Core RIO Net Hist Gpad Graf Tree Rint Matrix MathCore)
 
 set(ref_suffix ".ref")
 
@@ -117,6 +111,15 @@ if(NOT MSVC)
   # roottest contains a ton of test classes that have unused members
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-unused-private-field")
 endif()
+
+# What the standalone projects of ROOTTEST_ADD_BUILD_TEST have in common
+set(config_flags)
+foreach(config IN LISTS CMAKE_CONFIGURATION_TYPES CMAKE_BUILD_TYPE)
+  string(TOUPPER ${config} config)
+  string(APPEND config_flags "set(CMAKE_CXX_FLAGS_${config} [==[${CMAKE_CXX_FLAGS_${config}}]==])\n")
+endforeach()
+set(ROOTTEST_BUILD_TEST_PROJECT ${CMAKE_CURRENT_BINARY_DIR}/BuildTestProject.cmake)
+configure_file(cmake/BuildTestProject.cmake.in ${ROOTTEST_BUILD_TEST_PROJECT} @ONLY)
 
 message("-- Scanning subdirectories for tests...")
 ROOTTEST_ADD_TESTDIRS()

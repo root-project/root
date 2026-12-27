@@ -11,7 +11,7 @@ ROOTTEST_GENERATE_DICTIONARY(libForeignCArray
 
 ROOTTEST_GENERATE_EXECUTABLE(TestForeignCArray
                              mytest.cxx
-                             LIBRARIES Core RIO libForeignCArraylibgen
+                             LIBRARIES Core RIO libForeignCArray
                              FIXTURES_REQUIRED root-io-ForeignCArray-libForeignCArray-fixture
                              FIXTURES_SETUP root-io-ForeignCArray-TestForeignCArray-fixture)
 

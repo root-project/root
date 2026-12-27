@@ -12,15 +12,16 @@ ROOTTEST_ADD_TEST(unorderedMap
 
 # Copy of the test above, written as a compiled C++ program based on gtest. Useful for more fine-grained view on
 # potential test failures
+if(MSVC)
+    set(bigobj COMPILE_FLAGS /bigobj)
+endif()
 ROOTTEST_GENERATE_EXECUTABLE(
     unorderedMapUnitTests
     unorderedMapUnitTests.cxx
     LIBRARIES Core RIO Tree TreePlayer Hist GTest::gtest GTest::gtest_main GTest::gmock GTest::gmock_main ROOT::TestSupport
+    ${bigobj}
     FIXTURES_REQUIRED root-io-cpp11Containers-unorderedMapDict-fixture
     FIXTURES_SETUP root-io-cpp11Containers-unorderedMapUnitTests-fixture)
-if(MSVC)
-    set_source_files_properties(unorderedMapUnitTests.cxx COMPILE_FLAGS /bigobj)
-endif()
 
 ROOTTEST_ADD_TEST(unorderedMapUnitTests
     EXEC ${CMAKE_CURRENT_BINARY_DIR}/unorderedMapUnitTests

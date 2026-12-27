@@ -3,11 +3,6 @@ ROOTTEST_GENERATE_DICTIONARY(stl_makeproject_test
                              LINKDEF stl_makeproject_test_linkdef.h
                              NO_ROOTMAP NO_CXXMODULE
                              FIXTURES_SETUP root-meta-MakeProject-stl_makeproject_test-fixture)
-# If we build roottest in-tree, add a dependecy on Hist because the header
-# includes TH1D.
-if(TARGET Hist)
-  add_dependencies(stl_makeproject_test Hist)
-endif()
 
 if(runtime_cxxmodules)
   # FIXME: For C++ modules builds, module.modulemap is generated during configuration time
