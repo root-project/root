@@ -305,3 +305,85 @@ TEST(Logger, ROOTErrorHandlerDiagString)
 
    SetErrorHandler(prevErrorHandler);
 }
+
+// https://github.com/root-project/root/issues/7614
+TEST(Logger, ConfigureFromString)
+{
+   auto &mgr = ROOT::RLogManager::Get();
+   ROOT::RLogScopedVerbosity restoreGlobal(mgr.GetVerbosity());
+   struct ResetChannelConfig {
+      ROOT::RLogManager &fMgr;
+      ~ResetChannelConfig() { fMgr.ConfigureFromString(""); }
+   } resetGuard{mgr};
+
+   mgr.ConfigureFromString("ROOT.InterpreterPerf=Debug(3), ROOT.RBrowser = Error");
+
+   ROOT::RLogChannel interp("ROOT.InterpreterPerf");
+   ROOT::RLogChannel browser("ROOT.RBrowser");
+   ROOT::RLogChannel other("ROOT.Other");
+
+   EXPECT_EQ(interp.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kDebug + 3);
+   EXPECT_EQ(browser.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kError);
+   EXPECT_EQ(other.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kWarning);
+
+   {
+      TestLogger testLogger;
+      R__LOG_DEBUG(3, interp) << "emitted";
+      EXPECT_EQ(testLogger.size(), 1u);
+      R__LOG_DEBUG(4, interp) << "suppressed";
+      EXPECT_EQ(testLogger.size(), 1u);
+
+      R__LOG_WARNING(browser) << "suppressed";
+      EXPECT_EQ(testLogger.size(), 1u);
+      R__LOG_ERROR(browser) << "emitted";
+      EXPECT_EQ(testLogger.size(), 2u);
+
+      // Explicit scoped verbosity overrides configured channel verbosity.
+      {
+         ROOT::RLogScopedVerbosity overrideBrowser(browser, ROOT::ELogLevel::kInfo);
+         R__LOG_INFO(browser) << "emitted";
+         EXPECT_EQ(testLogger.size(), 3u);
+      }
+      R__LOG_WARNING(browser) << "suppressed again";
+      EXPECT_EQ(testLogger.size(), 3u);
+   }
+
+   // Global verbosity via wildcard and Debug+N / case-insensitive syntax.
+   mgr.ConfigureFromString("*=Info, ROOT.InterpreterPerf=kdebug+2");
+   EXPECT_EQ(other.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kInfo);
+   EXPECT_EQ(interp.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kDebug + 2);
+}
+
+TEST(Logger, GDebugIntegration)
+{
+   auto &mgr = ROOT::RLogManager::Get();
+   struct GDebugGuard {
+      Int_t fOld = gDebug;
+      ~GDebugGuard() { gDebug = fOld; }
+   } gDebugGuard;
+   struct ResetChannelConfig {
+      ROOT::RLogManager &fMgr;
+      ~ResetChannelConfig() { fMgr.ConfigureFromString(""); }
+   } resetGuard{mgr};
+
+   ROOT::RLogChannel unconfigured("ROOT.Unconfigured");
+   ROOT::RLogChannel silenced("ROOT.Silenced");
+   mgr.ConfigureFromString("ROOT.Silenced=Error");
+
+   gDebug = 0;
+   EXPECT_EQ(unconfigured.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kWarning);
+   EXPECT_EQ(silenced.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kError);
+
+   gDebug = 2;
+   EXPECT_EQ(unconfigured.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kDebug + 2);
+   // Channel-specific configuration takes precedence over global gDebug.
+   EXPECT_EQ(silenced.GetEffectiveVerbosity(mgr), ROOT::ELogLevel::kError);
+
+   TestLogger testLogger;
+   R__LOG_DEBUG(2, unconfigured) << "emitted via gDebug";
+   EXPECT_EQ(testLogger.size(), 1u);
+   R__LOG_DEBUG(3, unconfigured) << "suppressed";
+   EXPECT_EQ(testLogger.size(), 1u);
+   R__LOG_WARNING(silenced) << "suppressed by channel config";
+   EXPECT_EQ(testLogger.size(), 1u);
+}

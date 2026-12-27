@@ -19,6 +19,8 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 
 namespace ROOT {
@@ -130,8 +132,10 @@ public:
  */
 
 class RLogManager : public RLogChannel, public RLogHandler {
-   std::mutex fMutex;
+   mutable std::mutex fMutex;
    std::list<std::unique_ptr<RLogHandler>> fHandlers;
+   std::unordered_map<std::string, ELogLevel> fChannelVerbosities;
+   std::atomic<bool> fHasChannelConfig{false};
 
 public:
    /// Initialize taking a RLogHandler.
@@ -141,6 +145,17 @@ public:
    }
 
    static RLogManager &Get();
+
+   /// Configure verbosity levels from a comma-separated specification string,
+   /// e.g. `"ROOT.InterpreterPerf=Debug(3),ROOT.RBrowser=Error"`.
+   /// Global verbosity can be set using `"Level"`, `"=Level"`, or `"*=Level"`.
+   void ConfigureFromString(std::string_view spec);
+
+   /// Configure verbosity levels from the `ROOT_LOG` environment variable if set.
+   void ConfigureFromEnv();
+
+   /// Return the configured verbosity for a named channel, or `ELogLevel::kUnset` if none.
+   ELogLevel GetConfiguredVerbosity(const std::string &channelName) const;
 
    /// Add a RLogHandler in the front - to be called before all others.
    void PushFront(std::unique_ptr<RLogHandler> handler) { fHandlers.emplace_front(std::move(handler)); }
@@ -305,13 +320,6 @@ inline RLogChannel &GetChannelOrManager(RLogChannel &channel)
 }
 
 } // namespace Internal
-
-inline ELogLevel RLogChannel::GetEffectiveVerbosity(const RLogManager &mgr) const
-{
-   if (fVerbosity == ELogLevel::kUnset)
-      return mgr.GetVerbosity();
-   return fVerbosity;
-}
 
 } // namespace ROOT
 
