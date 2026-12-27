@@ -4,6 +4,7 @@
 #include <Roo1DTable.h>
 #include <RooAddPdf.h>
 #include <RooAddition.h>
+#include <RooBDecay.h>
 #include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
@@ -11,24 +12,85 @@
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
 #include <RooFitResult.h>
+#include <RooFormulaVar.h>
 #include <RooGaussian.h>
 #include <RooGenericPdf.h>
 #include <RooHelpers.h>
 #include <RooMinimizer.h>
 #include <RooPlot.h>
+#include <RooPolyVar.h>
 #include <RooProdPdf.h>
 #include <RooRandom.h>
 #include <RooRealVar.h>
 #include <RooSimultaneous.h>
 #include <RooSuperCategory.h>
 #include <RooThresholdCategory.h>
+#include <RooTruthModel.h>
 #include <RooUniform.h>
 #include <RooWorkspace.h>
 
 #include "gtest_wrapper.h"
 
+#include <array>
 #include <cmath>
 #include <memory>
+
+#ifdef ROOFIT_LEGACY_EVAL_BACKEND
+// Redirecting the simultaneous channels' parameters rebuilds the coefficient integrals.
+// The integral over x must still follow the conditional observable q on every row.
+TEST(RooSimultaneous, LegacyConditionalDecayCoefficient)
+{
+   using namespace RooFit;
+
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar q{"q", "", -1., 1.};
+   RooRealVar p{"p", "", 0.6, 0.1, 0.9};
+   RooTruthModel resolution{"resolution", "", t};
+   RooFormulaVar slope{"slope", "@0*@1", {q, p}};
+   RooPolyVar polynomial{"polynomial", "", x, {RooConst(1.), slope}};
+   RooFormulaVar formula{"formula", "1+@0*@1", {slope, x}};
+   RooCategory channel{"channel", ""};
+   channel.defineType("a", 0);
+   channel.defineType("b", 1);
+
+   for (auto *coefficient : std::array<RooAbsReal *, 2>{&polynomial, &formula}) {
+      SCOPED_TRACE(coefficient->GetName());
+      auto &zero = RooConst(0.);
+      auto &one = RooConst(1.);
+      RooBDecay decay{"decay", "",   t,    one, zero,       *coefficient,
+                      zero,    zero, zero, one, resolution, RooBDecay::SingleSided};
+      RooSimultaneous sim{"sim", "", {{"a", &decay}, {"b", &decay}}, channel};
+
+      for (int first : {-1, 1}) {
+         SCOPED_TRACE(first);
+         RooArgSet obs{t, x, q, channel};
+         RooDataSet data{"data", "", obs};
+         t.setVal(1.);
+         x.setVal(0.4);
+         for (int index : {0, 1}) {
+            channel.setIndex(index);
+            for (int sign : {first, -first}) {
+               q.setVal(sign);
+               data.add(obs);
+            }
+         }
+
+         std::unique_ptr<RooAbsReal> nll{sim.createNLL(data, ConditionalObservables(q), EvalBackend("legacy"))};
+         // Each channel contains both signs. The integral of 1 + p*q*x over [0,1] is 1 + p*q/2.
+         auto expected = [](double value) {
+            return 2 * std::log((1 - 0.25 * value * value) / (1 - 0.16 * value * value));
+         };
+         p.setVal(0.6);
+         const double initial = nll->getVal();
+         for (double value : {0.4, 0.8, 0.6}) {
+            p.setVal(value);
+            EXPECT_NEAR(nll->getVal() - initial, expected(value) - expected(0.6), 1e-9);
+         }
+      }
+   }
+}
+#endif
 
 /// Forum issue
 /// https://root-forum.cern.ch/t/roofit-failed-to-create-nll-for-simultaneous-pdfs-with-multiple-range-names/49363.
