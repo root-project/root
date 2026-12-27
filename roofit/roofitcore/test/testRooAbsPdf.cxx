@@ -10,6 +10,7 @@
 #include <RooDataSet.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
 #include <RooGaussian.h>
@@ -71,6 +72,61 @@ TEST_P(FitTest, AsymptoticallyCorrectErrors)
    // Set non-verbose because we expect the comparison to fail
    EXPECT_FALSE(result->isIdenticalNoCov(*result2, 1e-6, 1e-3, false))
       << "Asymptotically correct errors should be significantly larger.";
+}
+
+// In p(y) * p(x|y), the background in the mixture depends only on x.
+// Its value must not be divided by the width of y in scalar evaluation.
+TEST(RooAbsPdf, CompiledConditionalMixture)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", 0.5, -5., 5.};
+   RooRealVar y{"y", "y", 0.2, -2., 2.};
+   RooGaussian marginal{"marginal", "marginal", y, RooConst(0.), RooConst(1.)};
+   RooGaussian signal{"signal", "signal", x, y, RooConst(1.)};
+   RooGaussian background{"background", "background", x, RooConst(1.), RooConst(1.)};
+   RooAddPdf mixture{"mixture", "mixture", {signal, background}, RooConst(0.7)};
+   RooProdPdf joint{"joint", "joint", RooArgSet{marginal}, Conditional(mixture, x)};
+   RooArgSet obs{x, y};
+   auto compiled = RooFit::Detail::compileForNormSet<RooAbsPdf>(joint, obs);
+   compiled->fixAddCoefNormalization(obs, false);
+   RooArgSet xSet{x}, ySet{y};
+   double expected = marginal.getVal(ySet) * (0.7 * signal.getVal(xSet) + 0.3 * background.getVal(xSet));
+   EXPECT_NEAR(compiled->getVal(obs), expected, 1e-10);
+}
+
+// The same normalization enters fits of p(y) * p(x|y) if the fraction depends
+// on y. Compare the minimum with the likelihood calculated by hand.
+TEST_P(FitTest, ConditionalMixtureWithEventFractions)
+{
+   using namespace RooFit;
+   RooRealVar x{"x", "x", -5., 5.};
+   RooRealVar y{"y", "y", 0., 4.};
+   RooRealVar slope{"slope", "slope", 0.4, 0.05, 0.95};
+   RooFormulaVar fraction{"fraction", "@0*(0.5+0.125*@1)", {slope, y}};
+   RooGaussian signal{"signal", "signal", x, RooConst(0.), RooConst(1.)};
+   RooUniform background{"background", "background", x};
+   RooUniform marginal{"marginal", "marginal", y};
+   RooAddPdf mixture{"mixture", "mixture", {signal, background}, fraction};
+   RooProdPdf joint{"joint", "joint", marginal, Conditional(mixture, x)};
+   RooDataSet data{"data", "data", {x, y}};
+   for (int i = 0; i < 100; ++i) {
+      x.setVal(i % 2 ? -4.95 + 0.1 * i : -1. + 0.02 * i);
+      y.setVal(0.5 + i % 4);
+      data.add({x, y});
+   }
+   std::unique_ptr<RooFitResult> result{joint.fitTo(data, _evalBackend, Save(), PrintLevel(-1))};
+   ASSERT_TRUE(result);
+   ASSERT_EQ(result->status(), 0);
+
+   RooArgSet xSet{x};
+   double expected = 0.;
+   for (int i = 0; i < data.numEntries(); ++i) {
+      xSet.assign(*data.get(i));
+      y.setVal(data.get(i)->getRealValue("y"));
+      const double f = fraction.getVal();
+      expected -= std::log((f * signal.getVal(xSet) + (1. - f) * 0.1) / 4.);
+   }
+   EXPECT_NEAR(result->minNll(), expected, 1e-6);
 }
 
 // AsymptoticError() must not add the extended term for a non-extended
