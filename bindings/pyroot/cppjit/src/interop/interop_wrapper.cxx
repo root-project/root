@@ -43,6 +43,7 @@ static inline size_t CALL_NARGS(size_t nargs) { return nargs & ~DIRECT_CALL; }
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 #include <typeinfo>
 #include <vector>
 
@@ -1511,19 +1512,21 @@ interop::TCppScope_t interop::GetBaseScope(TCppScope_t klass,
   return Cpp::GetBaseClass(klass, ibase);
 }
 
-bool interop::IsSubclass(TCppScope_t derived, TCppScope_t base) {
+bool interop::IsSubclass(TCppScope_t derived, TCppScope_t base,
+                         bool check_access) {
   std::lock_guard<RInterOpMutex> Lock(InterOpMutex);
   // Checked on every method call that receives 'self' as its first argument
   // (e.g. from pythonizations and protocol slots), so memoize per class
   // pair. A class that is still incomplete can gain bases once its
   // definition is loaded, so a negative answer is only cached for complete
   // classes.
-  static std::map<std::pair<const void*, const void*>, bool> s_subclass_cache;
-  const auto cacheKey = std::make_pair(derived.data, base.data);
+  static std::map<std::tuple<const void*, const void*, bool>, bool>
+      s_subclass_cache;
+  const auto cacheKey = std::make_tuple(derived.data, base.data, check_access);
   auto cached = s_subclass_cache.find(cacheKey);
   if (cached != s_subclass_cache.end())
     return cached->second;
-  bool result = Cpp::IsSubclass(derived, base);
+  bool result = Cpp::IsSubclass(derived, base, check_access);
   if (result || (Cpp::IsComplete(derived) && Cpp::IsComplete(base)))
     s_subclass_cache.emplace(cacheKey, result);
   return result;

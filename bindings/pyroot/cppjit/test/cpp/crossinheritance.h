@@ -42,7 +42,7 @@ public:
   static int call_get_value(IBase2* b);
 };
 
-class IBase3 : IBase2 {
+class IBase3 : public IBase2 {
 public:
   IBase3(int);
   int m_int;

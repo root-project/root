@@ -249,7 +249,8 @@ std::string GetBaseName(TCppScope_t klass, TCppIndex_t ibase);
 RPY_EXPORTED
 TCppScope_t GetBaseScope(TCppScope_t klass, TCppIndex_t ibase);
 RPY_EXPORTED
-bool IsSubclass(TCppScope_t derived, TCppScope_t base);
+bool IsSubclass(TCppScope_t derived, TCppScope_t base,
+                bool check_access = false);
 RPY_EXPORTED
 bool IsSmartPtr(TCppScope_t klass);
 RPY_EXPORTED

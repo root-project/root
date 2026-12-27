@@ -2329,7 +2329,8 @@ bool cpyrt::InstancePtrConverter<ISCONST>::SetArg(PyObject* pyobject,
     return false;
 
   interop::TCppScope_t oisa = pyobj->ObjectIsA();
-  if (oisa && (oisa == fClass || interop::IsSubclass(oisa, fClass))) {
+  if (oisa && (oisa == fClass ||
+               interop::IsSubclass(oisa, fClass, /*check_access=*/true))) {
     // depending on memory policy, some objects need releasing when passed into
     // functions
     if (!KeepControl() && !UseStrictOwnership())
@@ -2390,7 +2391,7 @@ bool cpyrt::InstancePtrConverter<ISCONST>::ToMemory(PyObject* value,
     return false;
   }
 
-  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass)) {
+  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass, /*check_access=*/true)) {
     // depending on memory policy, some objects need releasing when passed into
     // functions
     if (!KeepControl() && !UseStrictOwnership())
@@ -2415,7 +2416,7 @@ bool cpyrt::InstanceConverter::SetArg(PyObject* pyobject, Parameter& para,
     if (oisa && ((oisa == (interop::IsTypedefed(fClass)
                                ? interop::GetUnderlyingScope(fClass)
                                : fClass)) ||
-                 interop::IsSubclass(oisa, fClass))) {
+                 interop::IsSubclass(oisa, fClass, /*check_access=*/true))) {
       // calculate offset between formal and actual arguments
       para.fValue.fVoidp = pyobj->GetObject();
       if (!para.fValue.fVoidp)
@@ -2478,7 +2479,7 @@ bool cpyrt::InstanceRefConverter::SetArg(PyObject* pyobject, Parameter& para,
     interop::TCppScope_t cls;
     if (pyobj->IsSmart()) {
       cls = pyobj->ObjectIsA(false);
-      if (cls && interop::IsSubclass(cls, fClass)) {
+      if (cls && interop::IsSubclass(cls, fClass, /*check_access=*/true)) {
         para.fValue.fVoidp = pyobj->GetObjectRaw();
         argset = true;
       }
@@ -2486,7 +2487,7 @@ bool cpyrt::InstanceRefConverter::SetArg(PyObject* pyobject, Parameter& para,
 
     if (!argset) {
       cls = pyobj->ObjectIsA();
-      if (cls && interop::IsSubclass(cls, fClass)) {
+      if (cls && interop::IsSubclass(cls, fClass, /*check_access=*/true)) {
         para.fValue.fVoidp = pyobj->GetObject();
         argset = true;
       }
@@ -2571,7 +2572,7 @@ bool cpyrt::InstancePtrPtrConverter<ISREFERENCE>::SetArg(
     return false; // not a cppjit object (TODO: handle SWIG etc.)
   }
 
-  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass)) {
+  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass, /*check_access=*/true)) {
     // depending on memory policy, some objects need releasing when passed into
     // functions
     if (!KeepControl() && !UseStrictOwnership())
@@ -2613,7 +2614,7 @@ bool cpyrt::InstancePtrPtrConverter<ISREFERENCE>::ToMemory(
     return false; // not a cppjit object (TODO: handle SWIG etc.)
   }
 
-  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass)) {
+  if (interop::IsSubclass(pyobj->ObjectIsA(), fClass, /*check_access=*/true)) {
     // depending on memory policy, some objects need releasing when passed into
     // functions
     if (!KeepControl() && !UseStrictOwnership())
@@ -2660,7 +2661,8 @@ bool cpyrt::InstanceArrayConverter::SetArg(PyObject* pyobject, Parameter& para,
   if (!CPPInstance_Check(first))
     return false; // should not happen
 
-  if (interop::IsSubclass(((CPPInstance*)first)->ObjectIsA(), fClass)) {
+  if (interop::IsSubclass(((CPPInstance*)first)->ObjectIsA(), fClass,
+                          /*check_access=*/true)) {
     // no memory policies supported; set pointer (may be null) and declare
     // success
     para.fValue.fVoidp = ((CPPInstance*)first)->GetObject();
@@ -3142,7 +3144,7 @@ bool cpyrt::SmartPtrConverter::SetArg(PyObject* pyobject, Parameter& para,
 
   // for the case where we have a 'hidden' smart pointer:
   if (interop::TCppScope_t tsmart = pyobj->GetSmartIsA()) {
-    if (interop::IsSubclass(tsmart, fSmartPtrType)) {
+    if (interop::IsSubclass(tsmart, fSmartPtrType, /*check_access=*/true)) {
       // depending on memory policy, some objects need releasing when passed
       // into functions
       if (!fKeepControl && !UseStrictOwnership())
@@ -3162,7 +3164,8 @@ bool cpyrt::SmartPtrConverter::SetArg(PyObject* pyobject, Parameter& para,
   }
 
   // for the case where we have an 'exposed' smart pointer:
-  if (!pyobj->IsSmart() && interop::IsSubclass(oisa, fSmartPtrType)) {
+  if (!pyobj->IsSmart() &&
+      interop::IsSubclass(oisa, fSmartPtrType, /*check_access=*/true)) {
     // calculate offset between formal and actual arguments
     para.fValue.fVoidp = pyobj->GetObject();
     if (oisa != fSmartPtrType) {
@@ -3177,7 +3180,7 @@ bool cpyrt::SmartPtrConverter::SetArg(PyObject* pyobject, Parameter& para,
 
   // for the case where we have an ordinary object to convert
   if (AllowImplicitSmartPtrConversion(ctxt) && !pyobj->IsSmart() &&
-      interop::IsSubclass(oisa, fUnderlyingType)) {
+      interop::IsSubclass(oisa, fUnderlyingType, /*check_access=*/true)) {
     // create the relevant smart pointer and make the pyobject "smart"
     CPPInstance* pysmart = (CPPInstance*)ConvertImplicit(
         fSmartPtrType, pyobject, para, ctxt, false);
@@ -3204,7 +3207,8 @@ bool cpyrt::SmartPtrConverter::SetArg(PyObject* pyobject, Parameter& para,
   // still a unique_ptr<Base> and must not pass where a unique_ptr<Derived> is
   // expected.
   if (pyobj->IsSmart() &&
-      interop::IsSubclass(pyobj->GetSmartUnderlyingType(), fUnderlyingType)) {
+      interop::IsSubclass(pyobj->GetSmartUnderlyingType(), fUnderlyingType,
+                          /*check_access=*/true)) {
     para.fValue.fVoidp = ((CPPInstance*)pyobject)->GetSmartObject();
     para.fTypeCode = 'V';
     return true;

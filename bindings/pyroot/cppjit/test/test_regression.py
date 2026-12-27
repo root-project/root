@@ -1801,6 +1801,24 @@ class TestREGRESSION:
         )
         subprocess.run([sys.executable, "-c", code], check=True)
 
+    @mark.skipif(not IS_CLING, reason="Cling's value printer only")
+    def test59_str_fallback_without_cling_printer(self):
+        """str() of a type Cling cannot print falls back to the generic repr"""
+
+        import subprocess
+
+        # Cling's printValue appears once its header is included; a fresh
+        # process keeps that from the other tests.
+        code = (
+            "import cppjit\n"
+            "cppjit.include('cling/Interpreter/RuntimePrintValue.h')\n"
+            "cppjit.cppdef('namespace StrFallbackCling { struct Bare { int x; }; }')\n"
+            "bare = cppjit.gbl.StrFallbackCling.Bare()\n"
+            "assert str(bare) == repr(bare), str(bare)\n"
+            "assert str(cppjit.gbl.std.vector[int]([1, 2])) == '{ 1, 2 }'\n"
+        )
+        subprocess.run([sys.executable, "-c", code], check=True)
+
     def test59_repeated_enum_constant_template_argument(self):
         """A template argument spelled as an enum constant resolves repeatedly"""
 

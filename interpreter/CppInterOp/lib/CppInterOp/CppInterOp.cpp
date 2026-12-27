@@ -1591,8 +1591,8 @@ DeclRef GetBaseClass(ConstDeclRef DRef, size_t ibase) {
 
 // FIXME: Consider dropping this interface as it seems the same as
 // IsTypeDerivedFrom.
-bool IsSubclass(ConstDeclRef derived, ConstDeclRef base) {
-  INTEROP_TRACE(derived, base);
+bool IsSubclass(ConstDeclRef derived, ConstDeclRef base, bool check_access) {
+  INTEROP_TRACE(derived, base, check_access);
   if (derived == base)
     return INTEROP_RETURN(true);
 
@@ -1607,45 +1607,24 @@ bool IsSubclass(ConstDeclRef derived, ConstDeclRef base) {
 
   const auto* Derived = cast<CXXRecordDecl>(derived_D);
   const auto* Base = cast<CXXRecordDecl>(base_D);
-
-  // This interface historically ignores access specifiers: interactive and
-  // binding use cases pass derived objects where a base is expected also
-  // for non-public bases. The exception is when both classes are
-  // instantiations of the same class template: there, non-public
-  // derivation is a recursive implementation detail (e.g. MSVC's
-  // std::tuple derives privately from the tuple of its tail elements) and
-  // accepting the derived instantiation for its base instantiation would
-  // silently reinterpret the object - a tuple must never be passed as its
-  // own tail. Require a public path in that case only.
-  if (!IsTypeDerivedFrom(GetTypeFromScope(Derived), GetTypeFromScope(Base)))
-    return INTEROP_RETURN(false);
-
-  const auto* DerivedCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(Derived);
-  const auto* BaseCTSD = llvm::dyn_cast<ClassTemplateSpecializationDecl>(Base);
-  if (!DerivedCTSD || !BaseCTSD ||
-      DerivedCTSD->getSpecializedTemplate()->getCanonicalDecl() !=
-          BaseCTSD->getSpecializedTemplate()->getCanonicalDecl())
-    return INTEROP_RETURN(true);
-
-  // distinct handles may refer to the same class (Sema::IsDerivedFrom above
-  // accepts identical types, the base-path walk below would not)
-  if (Derived->getCanonicalDecl() == Base->getCanonicalDecl())
-    return INTEROP_RETURN(true);
-
-  const CXXRecordDecl* Def = Derived->getDefinition();
-  if (!Def)
-    return INTEROP_RETURN(false);
-
-  CXXBasePaths Paths(/*FindAmbiguities=*/true, /*RecordPaths=*/true,
-                     /*DetectVirtual=*/false);
-  if (!Def->isDerivedFrom(Base, Paths))
-    return INTEROP_RETURN(false);
-
-  for (const CXXBasePath& Path : Paths)
-    if (Path.Access == AS_public)
-      return INTEROP_RETURN(true);
-
-  return INTEROP_RETURN(false);
+  if (check_access) {
+    // Outside the class and its friends a derived-to-base conversion needs a
+    // public path. Of several paths to the base the most accessible counts.
+    auto& S = getSema();
+    CXXBasePaths Paths(/*FindAmbiguities=*/true, /*RecordPaths=*/true,
+                       /*DetectVirtual=*/false);
+    compat::SynthesizingCodeRAII RAII(&getInterp());
+    if (!S.IsDerivedFrom(
+            GetValidSLoc(S),
+            QualType::getFromOpaquePtr(GetTypeFromScope(Derived).data),
+            QualType::getFromOpaquePtr(GetTypeFromScope(Base).data), Paths))
+      return INTEROP_RETURN(false);
+    return INTEROP_RETURN(llvm::any_of(Paths, [](const CXXBasePath& Path) {
+      return Path.Access == AS_public;
+    }));
+  }
+  return INTEROP_RETURN(
+      IsTypeDerivedFrom(GetTypeFromScope(Derived), GetTypeFromScope(Base)));
 }
 
 // Copied from VTableBuilder.cpp
@@ -3974,7 +3953,6 @@ intptr_t GetVariableOffset(compat::Interpreter& I, Decl* D,
   if (auto* VD = llvm::dyn_cast<VarDecl>(D)) {
     auto GD = GlobalDecl(VD);
     std::string mangledName;
-    compat::maybeMangleDeclName(GD, mangledName);
     void* address = nullptr;
     bool EmittedBeforeLookup = false;
     // Why the emission below failed, reported only if the lookup fails too.
@@ -4014,6 +3992,7 @@ intptr_t GetVariableOffset(compat::Interpreter& I, Decl* D,
         }
       }
 
+      compat::maybeMangleDeclName(GD, mangledName);
       address = llvm::sys::DynamicLibrary::SearchForAddressOfSymbol(
           mangledName.c_str());
 
