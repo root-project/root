@@ -117,3 +117,18 @@ else()
                       OUTREF foreign${ref_suffix})
 endif()
 
+ROOTTEST_GENERATE_DICTIONARY(classes8988
+  classes8988.h
+  LINKDEF classes8988_linkdef.h
+  NO_ROOTMAP
+  FIXTURES_SETUP root-meta-MakeProject-classes8988Dict-fixture)
+
+ROOTTEST_ADD_TEST(writeFile8988
+  MACRO writeFile8988.C
+  FIXTURES_REQUIRED root-meta-MakeProject-classes8988Dict-fixture
+  FIXTURES_SETUP root-meta-MakeProject-fileWrite8988-fixture)
+
+ROOTTEST_ADD_TEST(makeProject8988
+  MACRO makeProject8988.C
+  FIXTURES_REQUIRED root-meta-MakeProject-fileWrite8988-fixture)
+  
