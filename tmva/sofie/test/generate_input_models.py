@@ -8440,6 +8440,29 @@ def _maxpool2d_reference(model, feeds):
     return [out]
 
 
+def _averagepool2d_ceil_reference(model, feeds):
+    """AveragePool with ceil_mode and no padding: a window that overhangs the
+    input averages only the elements inside it. With count_include_pad, the
+    ReferenceEvaluator of onnx 1.24.0 divides by the kernel size instead
+    (https://github.com/onnx/onnx/issues/9105)."""
+    node = model.graph.node[0]
+    attrs = {a.name: (list(a.ints) if a.type == onnx.AttributeProto.INTS else a.i) for a in node.attribute}
+    if attrs.get("ceil_mode", 0) != 1 or any(k in attrs for k in ("pads", "dilations", "auto_pad")):
+        raise RuntimeError("only ceil_mode without pads, dilations and auto_pad is implemented")
+    kh, kw = attrs["kernel_shape"]
+    sh, sw = attrs.get("strides", [1, 1])
+    x = feeds[node.input[0]]
+    n, c, h, w = x.shape
+    h_out = -((kh - h) // sh) + 1  # ceil((h - kh) / sh) + 1
+    w_out = -((kw - w) // sw) + 1
+    out = np.empty((n, c, h_out, w_out), np.float32)
+    for i in range(h_out):
+        for j in range(w_out):
+            # numpy clips the slices of the overhanging windows to the input
+            out[:, :, i, j] = x[:, :, i * sh : i * sh + kh, j * sw : j * sw + kw].mean(axis=(2, 3))
+    return [out]
+
+
 def _mean_reference(model, feeds):
     """Mean with multidirectional broadcasting; the ReferenceEvaluator fails
     to broadcast the inputs to a common shape."""
@@ -8558,6 +8581,7 @@ EXPECTED_OVERRIDES = {
     "RNNSequenceBatchwise": _recurrent_reference,
     "RNNClip": _recurrent_reference,
     "MaxPool2d_AsymPad": _maxpool2d_reference,
+    "AveragePool2d_CeilMode_CountIncludePad": _averagepool2d_ceil_reference,
     "MeanMultidirectionalBroadcast": _mean_reference,
     "ConvTranspose2dOutputShape": _convtranspose_outputshape_reference,
     "ConvTransposeGroup2d": _convtranspose_group_reference,
