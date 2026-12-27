@@ -25,6 +25,7 @@
 #include "gtest_wrapper.h"
 
 #include <memory>
+#include <stdexcept>
 
 namespace {
 RooArgList getSortedServers(RooAbsArg const &arg)
@@ -579,4 +580,36 @@ TEST(RooRealIntegral, CompiledIntegralWithoutNormSet)
 
    EXPECT_NEAR(integral->getVal(normSet), 4.0, 1e-8);
    EXPECT_NEAR(evaluator.run()[0], 4.0, 1e-8);
+}
+
+/// Covers GitHub issue #24813: failed numerical integration must restore the
+/// integration coordinates and keep the integral dirty so a retry recomputes.
+TEST(RooRealIntegral, ExceptionSafetyAndRetryGH24813)
+{
+   struct ThrowingIntegrand final : RooAbsReal {
+      RooRealVar &x;
+      bool fail = true;
+
+      explicit ThrowingIntegrand(RooRealVar &v) : RooAbsReal("throwing_integrand", ""), x(v) { addServer(x); }
+      TObject *clone(const char *) const override { return new ThrowingIntegrand(*this); }
+
+      double evaluate() const override
+      {
+         if (fail && x.getVal() != 0.37) {
+            throw std::runtime_error("quadrature failure");
+         }
+         return x.getVal();
+      }
+   };
+
+   RooRealVar x("x", "x", 0.37, 0.0, 1.0);
+   ThrowingIntegrand f(x);
+   std::unique_ptr<RooAbsReal> integral{f.createIntegral(x)};
+
+   EXPECT_THROW(integral->getVal(), std::runtime_error);
+   EXPECT_DOUBLE_EQ(x.getVal(), 0.37);
+
+   f.fail = false;
+   EXPECT_NEAR(integral->getVal(), 0.5, 1e-6);
+   EXPECT_DOUBLE_EQ(x.getVal(), 0.37);
 }

@@ -825,7 +825,12 @@ double RooRealIntegral::getValV(const RooArgSet* nset) const
   }
 
   if (isValueOrShapeDirtyAndClear()) {
-    _value = traceEval(nset) ;
+    try {
+      _value = traceEval(nset) ;
+    } catch (...) {
+      _valueDirty = true;
+      throw;
+    }
   }
 
   return _value ;
@@ -862,12 +867,17 @@ double RooRealIntegral::evaluate() const
         _saveInt.assign(_intList) ;
         _saveSum.assign(_sumList) ;
 
+        struct RestoreVarsGuard {
+           const RooRealIntegral &self;
+           ~RestoreVarsGuard()
+           {
+              self._intList.assign(self._saveInt);
+              self._sumList.assign(self._saveSum);
+           }
+        } restoreGuard{*this};
+
         // Evaluate sum/integral
         retVal = sum() ;
-
-        // Restore integral dependent values
-        _intList.assign(_saveInt) ;
-        _sumList.assign(_saveSum) ;
       break ;
     }
   case Analytic:
