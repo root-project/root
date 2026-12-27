@@ -81,6 +81,8 @@ observable snapshots are stored in the dataset.
 
 #include "RooAbsData.h"
 
+#include "RooFitImplHelpers.h"
+
 #include "TBuffer.h"
 #include "TTree.h"
 
@@ -1437,7 +1439,8 @@ SplittingSetup initSplit(RooAbsData const &data, RooAbsCategory const &splitCat)
 
 std::vector<std::unique_ptr<RooAbsData>>
 splitImpl(RooAbsData const &data, const RooAbsCategory &cloneCat, bool createEmptyDataSets,
-          std::function<std::unique_ptr<RooAbsData>(const char *label)> createEmptyData)
+          std::function<std::unique_ptr<RooAbsData>(const char *label)> createEmptyData,
+          RooHelpers::SplitDataRows *rows = nullptr)
 {
    std::vector<std::unique_ptr<RooAbsData>> dsetList;
 
@@ -1467,6 +1470,11 @@ splitImpl(RooAbsData const &data, const RooAbsCategory &cloneCat, bool createEmp
          static_cast<RooDataHist *>(subset)->add(*row, data.weight(), data.weightSquared());
       } else {
          static_cast<RooDataSet *>(subset)->add(*row, data.weight(), data.weightError());
+      }
+      if (rows) {
+         auto *hist = dynamic_cast<RooDataHist const *>(subset);
+         const int subsetIndex = hist ? hist->getIndex(*row) : subset->numEntries() - 1;
+         (*rows)[subset].push_back({i, subsetIndex});
       }
    }
 
@@ -1559,9 +1567,15 @@ RooAbsData::split(const RooAbsCategory &splitCat, bool createEmptyDataSets) cons
 std::vector<std::unique_ptr<RooAbsData>>
 RooAbsData::split(const RooSimultaneous &simPdf, bool createEmptyDataSets) const
 {
+   return RooHelpers::splitData(*this, simPdf, createEmptyDataSets);
+}
+
+std::vector<std::unique_ptr<RooAbsData>> RooHelpers::splitData(RooAbsData const &data, RooSimultaneous const &simPdf,
+                                                               bool createEmptyDataSets, SplitDataRows *rows)
+{
    auto &splitCat = const_cast<RooAbsCategoryLValue &>(simPdf.indexCat());
 
-   SplittingSetup setup = initSplit(*this, splitCat);
+   SplittingSetup setup = initSplit(data, splitCat);
 
    // Something went wrong
    if (!setup.cloneCat)
@@ -1569,10 +1583,10 @@ RooAbsData::split(const RooSimultaneous &simPdf, bool createEmptyDataSets) const
 
    // Get the observables for a given pdf in the RooSimultaneous, or an empty
    // RooArgSet if no pdf is set
-   auto getPdfObservables = [this, &simPdf](const char *label) {
+   auto getPdfObservables = [&data, &simPdf](const char *label) {
       RooArgSet obsSet;
       if (RooAbsPdf *catPdf = simPdf.getPdf(label)) {
-         catPdf->getObservables(this->get(), obsSet);
+         catPdf->getObservables(data.get(), obsSet);
       }
       return obsSet;
    };
@@ -1589,10 +1603,10 @@ RooAbsData::split(const RooSimultaneous &simPdf, bool createEmptyDataSets) const
       RooArgSet subsetVarsCat(setup.subsetVars);
       subsetVarsCat.add(getPdfObservables(label));
       return std::unique_ptr<RooAbsData>{
-         this->emptyClone(label, label, &subsetVarsCat, setup.addWeightVar ? "weight" : nullptr)};
+         data.emptyClone(label, label, &subsetVarsCat, setup.addWeightVar ? "weight" : nullptr)};
    };
 
-   return splitImpl(*this, *setup.cloneCat, createEmptyDataSets, createEmptyData);
+   return splitImpl(data, *setup.cloneCat, createEmptyDataSets, createEmptyData, rows);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
