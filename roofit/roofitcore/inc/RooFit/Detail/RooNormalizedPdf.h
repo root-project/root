@@ -61,7 +61,10 @@ public:
    double analyticalIntegralWN(Int_t code, const RooArgSet *normSet, const char *rangeName = nullptr) const override
    {
       if (hasNormSet(normSet)) {
-         return _pdf->analyticalIntegralWN(code, normSet, rangeName);
+         const double integral = _pdf->analyticalIntegralWN(code, normSet, rangeName);
+         // A self-normalized pdf doesn't know the range that this wrapper is
+         // normalized in.
+         return _pdf->selfNormalized() ? integral / _normIntegral : integral;
       }
       // Without normalization set (e.g. in a RooGenProdProj), integrate the
       // normalized value as it is. This assumes that the normalization integral
@@ -89,6 +92,7 @@ public:
 
    RooAbsPdf const &pdf() const { return *_pdf; }
    RooAbsReal const &normIntegral() const { return *_normIntegral; }
+   RooArgSet const &normSet() const { return _normSet; }
 
 protected:
    void doEval(RooFit::EvalContext &) const override;

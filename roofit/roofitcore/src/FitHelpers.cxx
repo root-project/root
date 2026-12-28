@@ -17,6 +17,7 @@
 #include <RooAbsData.h>
 #include <RooAbsPdf.h>
 #include <RooAbsReal.h>
+#include <RooAddPdf.h>
 #include <RooAddition.h>
 #include <RooBinSamplingPdf.h>
 #include <RooCategory.h>
@@ -41,6 +42,7 @@
 #include <ROOT/StringUtils.hxx>
 
 #include "ConstraintHelpers.h"
+#include "RooAddHelpers.h"
 #include "RooEvaluatorWrapper.h"
 #include "RooFitImplHelpers.h"
 #include "RooFit/Detail/RooNLLVarNew.h"
@@ -528,18 +530,19 @@ private:
 };
 
 /// RAII helper that sets the `__conditional__` attribute on the conditional
-/// observables in the normalization set. RooSimultaneous::compileForNormSet()
+/// observables in the set of observables. RooSimultaneous::compileForNormSet()
 /// reads this attribute to remove them from the normalization sets of its
-/// channels. These are the variables of the user, so the attribute is removed
-/// again on destruction: otherwise, they would still be conditional
-/// observables in likelihoods that are created later.
+/// channels, and createNLLNew() uses it to find them in the compiled pdf,
+/// where they can have a different name. These are the variables of the user,
+/// so the attribute is removed again on destruction: otherwise, they would
+/// still be conditional observables in likelihoods that are created later.
 class ConditionalObsScope {
 public:
-   ConditionalObsScope(RooArgSet const &normSet, RooArgSet const &conditionalObs)
+   ConditionalObsScope(RooArgSet const &observables, RooArgSet const &conditionalObs)
    {
       // Also unset it on the other variables: the attribute is persistent, so
       // it can come from a workspace that was written before this was fixed.
-      for (RooAbsArg *arg : normSet) {
+      for (RooAbsArg *arg : observables) {
          const bool isConditional = conditionalObs.find(arg->GetName()) != nullptr;
          arg->setAttribute("__conditional__", isConditional);
          if (isConditional) {
@@ -618,6 +621,26 @@ void cloneGlobalObservables(RooAbsReal &nll, RooArgSet const &dataGlobalObservab
    }
 }
 
+/// Scale the coefficients of the RooAddPdfs in the compiled `pdf` per event
+/// where this is needed because of conditional observables.
+void applyRangeProjectionPerEvent(RooAbsPdf &pdf)
+{
+   std::unique_ptr<RooArgSet> variables{pdf.getVariables()};
+   std::unique_ptr<RooArgSet> conditionalObs{variables->selectByAttrib("__conditional__", true)};
+   if (conditionalObs->empty())
+      return;
+
+   // Change RooAddPdfs that are components of other ones first, such that the
+   // other ones are integrated in their final form.
+   std::unique_ptr<RooArgSet> components{pdf.getComponents()};
+   components->sortTopologically();
+   for (auto *addPdf : dynamic_range_cast<RooAddPdf *>(*components)) {
+      if (addPdf) {
+         RooAddHelpers::applyRangeProjectionPerEvent(*addPdf, *conditionalObs);
+      }
+   }
+}
+
 std::unique_ptr<RooAbsReal> createNLLNew(RooAbsPdf &pdf, RooAbsData &data, std::unique_ptr<RooAbsReal> &&constraints,
                                          std::string const &rangeName, RooArgSet const &projDeps, bool isExtended,
                                          double integrateOverBinsPrecision, RooFit::OffsetMode offset)
@@ -657,6 +680,10 @@ std::unique_ptr<RooAbsReal> createNLLNew(RooAbsPdf &pdf, RooAbsData &data, std::
    if (constraints) {
       nllTerms.addOwned(std::move(constraints));
    }
+
+   // The likelihood terms are created before this, because the expected number
+   // of events must be a function of the original coefficients.
+   applyRangeProjectionPerEvent(pdf);
 
    std::string nllName = std::string("nll_") + pdf.GetName() + "_" + data.GetName();
    auto nll = std::make_unique<RooAddition>(nllName.c_str(), nllName.c_str(), nllTerms);
@@ -1020,11 +1047,9 @@ std::unique_ptr<RooAbsReal> createNLL(RooAbsPdf &pdf, RooAbsData &data, const Ro
    // below, but they are observables nevertheless.
    const RooArgSet observables{normSet};
 
-   std::optional<ConditionalObsScope> conditionalObsScope;
+   std::optional<ConditionalObsScope> conditionalObsScope{std::in_place, observables, projDeps};
    auto *simPdfForProjDeps = dynamic_cast<RooSimultaneous const *>(&pdf);
-   if (simPdfForProjDeps && simPdfForProjDeps->indexCatIsObservable(normSet)) {
-      conditionalObsScope.emplace(normSet, projDeps);
-   } else {
+   if (!simPdfForProjDeps || !simPdfForProjDeps->indexCatIsObservable(normSet)) {
       normSet.remove(projDeps);
    }
 

@@ -13,13 +13,23 @@
 #include "RooAddHelpers.h"
 
 #include <RooAbsPdf.h>
+#include <RooAbsRealLValue.h>
+#include <RooAddPdf.h>
 #include <RooArgSet.h>
+#include <RooConstVar.h>
+#include <RooFit/Detail/RooNormalizedPdf.h>
+#include <RooFormulaVar.h>
 #include <RooNaNPacker.h>
 #include <RooProduct.h>
 #include <RooRatio.h>
 #include <RooRealConstant.h>
 #include <RooRealIntegral.h>
 #include <RooRealVar.h>
+
+#include <algorithm>
+#include <string>
+
+using RooFit::Detail::RooNormalizedPdf;
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Create a RooAddPdf cache element for a given normalization set and
@@ -292,6 +302,201 @@ void RooAddHelpers::updateCoefficients(RooAbsPdf const &addPdf, std::size_t nPdf
    for (std::size_t i = 0; i < nPdfs; i++) {
       coefCache[i] /= coefSum;
    }
+}
+
+namespace {
+
+/// Check if two ranges have the same limits for all observables. An empty name
+/// means the full range.
+bool rangesAreEqual(RooArgSet const &observables, std::string const &range1, std::string const &range2)
+{
+   if (range1 == range2)
+      return true;
+   auto isMultiRange = [](std::string const &range) { return range.find(',') != std::string::npos; };
+   if (isMultiRange(range1) || isMultiRange(range2))
+      return false;
+   const char *name1 = range1.empty() ? nullptr : range1.c_str();
+   const char *name2 = range2.empty() ? nullptr : range2.c_str();
+   return std::all_of(observables.begin(), observables.end(), [&](RooAbsArg const *arg) {
+      auto const *obs = dynamic_cast<RooAbsRealLValue const *>(arg);
+      // The limits of parameterized ranges can change later.
+      return obs && !obs->getBinning(name1).isParameterized() && !obs->getBinning(name2).isParameterized() &&
+             obs->getMin(name1) == obs->getMin(name2) && obs->getMax(name1) == obs->getMax(name2);
+   });
+}
+
+/// Check if a compiled pdf is a RooAddPdf with a unit integral over the
+/// `normSet` in its normalization range. This is not the case if some of its
+/// components don't depend on all observables.
+bool isNormalizedAddPdf(RooAbsPdf const &pdf, RooArgSet const &normSet)
+{
+   auto const *addPdf = dynamic_cast<RooAddPdf const *>(&pdf);
+   if (!addPdf)
+      return false;
+   return std::all_of(addPdf->pdfList().begin(), addPdf->pdfList().end(), [&](RooAbsArg const *arg) {
+      RooArgSet obs;
+      arg->getObservables(&normSet, obs);
+      if (!obs.equals(normSet))
+         return false;
+      return dynamic_cast<RooNormalizedPdf const *>(arg) ||
+             isNormalizedAddPdf(static_cast<RooAbsPdf const &>(*arg), normSet);
+   });
+}
+
+} // namespace
+
+////////////////////////////////////////////////////////////////////////////////
+/// If the coefficients are defined in another range than the normalization
+/// range, they have to be scaled by the fraction of each component in the
+/// normalization range. The AddCacheElem does this with one factor per
+/// component, which is wrong if the component shapes depend on conditional
+/// observables: the factors are then different for each event.
+///
+/// This function puts the factors in the computation graph instead, as part of
+/// the coefficients of the compiled `addPdf`. The new coefficients are defined
+/// in the normalization range, so the AddCacheElem has nothing left to scale.
+/// Nothing is done if no factor depends on the `conditionalObs`.
+
+void RooAddHelpers::applyRangeProjectionPerEvent(RooAddPdf &addPdf, RooArgSet const &conditionalObs)
+{
+   const std::string normRange = addPdf.normRange() ? addPdf.normRange() : "";
+   const std::string coefRange = addPdf.getCoefRange();
+   RooArgSet const &normSet = addPdf.getCoefNormalization();
+
+   if (normSet.empty())
+      return;
+
+   RooListProxy &pdfs = addPdf._pdfList;
+
+   // Compiled RooProdPdfs have no normalization range set, and they are not
+   // normalized in it if it consists of multiple ranges.
+   auto hasOtherNormRange = [&](RooAbsArg const *arg) {
+      const char *pdfNormRange = static_cast<RooAbsPdf const *>(arg)->normRange();
+      return normRange != (pdfNormRange ? pdfNormRange : "");
+   };
+   const bool scaleCoefs = !rangesAreEqual(normSet, normRange, coefRange);
+   const bool normalizePdfs =
+      normRange.find(',') != std::string::npos && std::any_of(pdfs.begin(), pdfs.end(), hasOtherNormRange);
+   if (!scaleCoefs && !normalizePdfs)
+      return;
+
+   auto dependsOnConditionalObs = [&](RooAbsArg const *pdf) {
+      RooArgSet obs;
+      pdf->getObservables(&conditionalObs, obs);
+      obs.remove(normSet, true, true);
+      return !obs.empty();
+   };
+   if (std::none_of(pdfs.begin(), pdfs.end(), dependsOnConditionalObs))
+      return;
+
+   const std::string prefix = std::string(addPdf.GetName()) + "_rangeProj_";
+   auto makeName = [&](const char *what, std::size_t i) { return prefix + what + "_" + std::to_string(i); };
+
+   // The ratio of the integrals of each component over the two ranges
+   RooArgList factors;
+   RooArgList newPdfs;
+   for (std::size_t i = 0; i < pdfs.size(); ++i) {
+      auto *pdf = static_cast<RooAbsPdf *>(&pdfs[i]);
+      RooArgSet obs;
+      pdf->getObservables(&normSet, obs);
+
+      // The AddCacheElem corrects for a different normalization range with a
+      // single factor for all events too, so normalize the component here
+      // instead. The name is unique because the same component can be used
+      // several times, also in other RooAddPdfs.
+      if (hasOtherNormRange(pdf)) {
+         const std::string pdfNormRange = pdf->normRange() ? pdf->normRange() : "";
+         pdf->setNormRange(normRange.c_str());
+         auto normalizedPdf = std::make_unique<RooNormalizedPdf>(*pdf, normSet);
+         pdf->setNormRange(pdfNormRange.c_str());
+         normalizedPdf->SetName(makeName("pdf", i).c_str());
+         pdf = normalizedPdf.get();
+         addPdf.addOwnedComponents(std::move(normalizedPdf));
+      }
+      newPdfs.add(*pdf);
+      if (!scaleCoefs)
+         continue;
+
+      // Both integrals have to be over the observables of this component only.
+      // The normalization integral can be reused if that is the case. It is not
+      // if the component doesn't depend on all observables of the RooAddPdf.
+      std::unique_ptr<RooAbsReal> ownedIntegral;
+      RooAbsReal *integral = nullptr;
+      const std::string integralName = makeName("normIntegral", i);
+      if (auto const *normalizedPdf = dynamic_cast<RooNormalizedPdf const *>(pdf)) {
+         pdf = const_cast<RooAbsPdf *>(&normalizedPdf->pdf());
+         if (normalizedPdf->normSet().equals(obs)) {
+            integral = const_cast<RooAbsReal *>(&normalizedPdf->normIntegral());
+         }
+      } else if (isNormalizedAddPdf(*pdf, normSet)) {
+         // Avoid the expensive integral. Don't use RooRealConstant: that is
+         // shared with the graphs of other likelihoods.
+         ownedIntegral = std::make_unique<RooConstVar>(integralName.c_str(), integralName.c_str(), 1.0);
+      }
+      if (!integral && !ownedIntegral) {
+         ownedIntegral = std::unique_ptr<RooAbsReal>{pdf->createIntegral(obs, normRange.c_str())};
+         ownedIntegral->SetName(integralName.c_str());
+      }
+      if (ownedIntegral) {
+         integral = ownedIntegral.get();
+      }
+      std::unique_ptr<RooAbsReal> coefRangeIntegral{pdf->createIntegral(obs, coefRange.c_str())};
+      coefRangeIntegral->SetName(makeName("integral", i).c_str());
+
+      const std::string name = makeName("factor", i);
+      auto factor = std::make_unique<RooRatio>(name.c_str(), name.c_str(), *integral, *coefRangeIntegral);
+      factor->addOwnedComponents(std::move(coefRangeIntegral));
+      if (ownedIntegral) {
+         factor->addOwnedComponents(std::move(ownedIntegral));
+      }
+      factors.addOwned(std::move(factor));
+   }
+
+   // Don't use RooListProxy::replace(), which doesn't register the new element
+   // as a value server.
+   pdfs.removeAll();
+   pdfs.add(newPdfs);
+   if (!scaleCoefs)
+      return;
+
+   RooArgList newCoefs;
+   RooListProxy &coefs = addPdf._coefList;
+   const std::size_t nCoefs = coefs.size();
+
+   if (nCoefs == pdfs.size()) {
+      // The RooAddPdf divides by the sum of the coefficients.
+      for (std::size_t i = 0; i < nCoefs; ++i) {
+         const std::string name = makeName("coef", i);
+         newCoefs.addOwned(std::make_unique<RooProduct>(name.c_str(), name.c_str(), RooArgList{coefs[i], factors[i]}));
+      }
+   } else {
+      // Keep the last coefficient implicit, such that the RooAddPdf still
+      // notices if the fractions are not in the range [0, 1].
+      RooArgList vars{coefs};
+      vars.add(factors);
+      auto var = [](std::size_t i) { return "x[" + std::to_string(i) + "]"; };
+      std::string sum;
+      std::string lastCoef = "1";
+      for (std::size_t i = 0; i < nCoefs; ++i) {
+         sum += var(i) + "*" + var(nCoefs + i) + "+";
+         lastCoef += "-" + var(i);
+      }
+      sum += "(" + lastCoef + ")*" + var(2 * nCoefs);
+      const std::string sumName = prefix + "sum";
+      auto sumVar = std::make_unique<RooFormulaVar>(sumName.c_str(), sumName.c_str(), sum.c_str(), vars);
+      for (std::size_t i = 0; i < nCoefs; ++i) {
+         const std::string name = makeName("coef", i);
+         newCoefs.addOwned(std::make_unique<RooFormulaVar>(name.c_str(), name.c_str(), "x[0]*x[1]/x[2]",
+                                                           RooArgList{coefs[i], factors[i], *sumVar}));
+      }
+      addPdf.addOwnedComponents(std::move(sumVar));
+   }
+
+   coefs.removeAll();
+   coefs.add(newCoefs);
+   addPdf.fixCoefRange(normRange.c_str());
+   addPdf.addOwnedComponents(std::move(factors));
+   addPdf.addOwnedComponents(std::move(newCoefs));
 }
 
 /// \endcond

@@ -109,6 +109,7 @@ public:
 
 
   friend class RooAddGenContext ;
+  friend class RooAddHelpers ;
   friend class RooAddModel ;
   RooAbsGenContext* genContext(const RooArgSet &vars, const RooDataSet *prototype=nullptr,
                                const RooArgSet* auxProto=nullptr, bool verbose= false) const override;

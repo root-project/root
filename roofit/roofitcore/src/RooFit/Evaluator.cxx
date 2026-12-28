@@ -408,6 +408,10 @@ void Evaluator::setInput(std::string const &name, std::span<const double> inputA
 
 void Evaluator::updateOutputSizes()
 {
+   // The variables that are array inputs got their data tokens in setInput(),
+   // so other instances with the same name need them now too.
+   syncDataTokens();
+
    std::map<RooFit::Detail::DataKey, std::size_t> sizeMap;
    for (auto &info : _nodes) {
       if (info.fromArrayInput) {
