@@ -532,11 +532,19 @@ TEST_P(RDatasetSpecTest, FilterDependingOnVariation)
    ROOT::RDataFrame df(spec);
 
    auto sum = df.Vary(
-                   "x", [](ULong64_t x) { return ROOT::RVec<ULong64_t>{x + 5, x + 6}; }, {"x"}, 2)
+                   "x",
+                   [](ULong64_t x) {
+                      return ROOT::RVec<ULong64_t>{x + 5, x + 6};
+                   },
+                   {"x"}, 2)
                  .Filter([](ULong64_t x) { return x > 5u; }, {"x"})
                  .Sum<ULong64_t>("x");
    auto fr_sum = df.Vary(
-                      "friend.x", [](ULong64_t w) { return ROOT::RVec<ULong64_t>{w + 1, w + 2}; }, {"friend.x"}, 2, "w")
+                      "friend.x",
+                      [](ULong64_t w) {
+                         return ROOT::RVec<ULong64_t>{w + 1, w + 2};
+                      },
+                      {"friend.x"}, 2, "w")
                     .Filter([](ULong64_t w) { return w > 5u; }, {"friend.x"})
                     .Sum<ULong64_t>("friend.x");
    EXPECT_EQ(*sum, 90);
@@ -1126,6 +1134,43 @@ TEST_P(RDatasetSpecTest, Issue22741_SampleEntryRangeLocalToSample)
    for (auto v : *res) {
       EXPECT_LE(v, 2);
    }
+}
+
+TEST(RDatasetSpecTest, Issue22741_SampleEntryRangeWithGlobalRange)
+{
+   // A global range spanning two files must be reported relative to each file
+   struct FileRAII {
+      std::vector<std::string> fPaths;
+      ~FileRAII()
+      {
+         for (const auto &p : fPaths)
+            std::remove(p.c_str());
+      }
+   } filesRAII{{"test_issue22741_range1.root", "test_issue22741_range2.root"}};
+
+   for (const auto &fname : filesRAII.fPaths) {
+      auto f = std::make_unique<TFile>(fname.c_str(), "RECREATE");
+      auto t = std::make_unique<TTree>("t", "t");
+      int x = 0;
+      t->Branch("x", &x);
+      t->Fill();
+      t->Fill();
+      f->Write();
+   }
+
+   ROOT::RDF::Experimental::RDatasetSpec spec;
+   spec.AddSample({"sample1", "t", filesRAII.fPaths[0]});
+   spec.AddSample({"sample2", "t", filesRAII.fPaths[1]});
+   spec.WithGlobalRange({1, 3});
+
+   ROOT::RDataFrame df(spec);
+   using Range_t = std::pair<ULong64_t, ULong64_t>;
+   auto ranges =
+      df.DefinePerSample("r", [](unsigned int, const ROOT::RDF::RSampleInfo &info) { return info.EntryRange(); })
+         .Take<Range_t>("r");
+
+   const std::vector<Range_t> expected{{1, 2}, {0, 1}};
+   EXPECT_EQ(*ranges, expected);
 }
 
 // instantiate single-thread tests

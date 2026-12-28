@@ -77,10 +77,6 @@ class RTTreeDS final : public ROOT::RDF::RDataSource {
    CreateSampleInfo(unsigned int,
                     const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap) const final;
 
-   static ROOT::RDF::RSampleInfo
-   CreateSampleInfo(TTreeReader &r,
-                    const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap);
-
    void RunFinalChecks(bool nodesLeftNotRun) const final;
 
    void Setup(std::shared_ptr<TTree> &&tree, const ROOT::TreeUtils::RFriendInfo *friendInfo = nullptr);
@@ -101,6 +97,11 @@ public:
    RTTreeDS(RTTreeDS &&) = delete;
    RTTreeDS &operator=(RTTreeDS &&) = delete;
    ~RTTreeDS() final; // Define destructor where data member types are defined
+
+   /// Build the RSampleInfo of the tree the reader is currently processing, also used by RLoopManager.
+   static ROOT::RDF::RSampleInfo
+   CreateSampleInfo(TTreeReader &r,
+                    const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap);
 
    void Initialize() final;
 
