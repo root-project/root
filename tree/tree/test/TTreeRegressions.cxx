@@ -6,7 +6,10 @@
 #include "TLeaf.h"
 #include "TLeafObject.h"
 #include "TMemFile.h"
+#include "TMap.h"
 #include "TNamed.h"
+#include "TObjString.h"
+#include "TParameter.h"
 #include "TProcessID.h"
 #include "TROOT.h"
 #include "TRefArray.h"
@@ -832,4 +835,48 @@ TEST(TTreeRegressions, TRefArrayReadsCurrentEntry)
    EXPECT_STREQ(refs->At(0)->GetName(), "ev1_hit0");
    ASSERT_NE(refs->At(1), nullptr);
    EXPECT_STREQ(refs->At(1)->GetName(), "ev1_hit1");
+}
+
+// https://its.cern.ch/jira/browse/ROOT-10990
+TEST(TTreeRegressions, TMapReadReplacesContent)
+{
+   TMemFile f("tree_tmapreadreplacescontent.root", "recreate");
+   {
+      TTree t("t", "t");
+      TObjString key("prop");
+      TObjString value("value");
+      TParameter<int> par("par", 4);
+      TMap map;
+      auto *mapPtr = &map;
+      t.Branch("map", &mapPtr);
+
+      map.Add(&key, &value);
+      t.Fill();
+      map.Remove(&key);
+      map.Add(&key, &par);
+      t.Fill();
+      map.Clear();
+      t.Fill();
+      t.Write();
+   }
+
+   auto &t = *f.Get<TTree>("t");
+   TMap *map = nullptr;
+   t.SetBranchAddress("map", &map);
+
+   t.GetEntry(0);
+   ASSERT_EQ(map->GetSize(), 1);
+   auto *str = dynamic_cast<TObjString *>(map->GetValue("prop"));
+   ASSERT_NE(str, nullptr);
+   EXPECT_STREQ(str->GetName(), "value");
+
+   t.GetEntry(1);
+   ASSERT_EQ(map->GetSize(), 1);
+   auto *par = dynamic_cast<TParameter<int> *>(map->GetValue("prop"));
+   ASSERT_NE(par, nullptr);
+   EXPECT_EQ(par->GetVal(), 4);
+
+   t.GetEntry(2);
+   ASSERT_EQ(map->GetSize(), 0);
+
 }
