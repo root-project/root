@@ -114,9 +114,11 @@ void THashTable::AddObject(TObject *obj, Bool_t checkHash)
 {
    if (IsArgNull("Add", obj)) return;
 
-   Int_t slot = checkHash ? GetCheckedHashValue(obj) : GetHashValue(obj);
+   ULong_t hashValue = checkHash ? obj->CheckedHash() : obj->Hash();
 
    R__COLLECTION_WRITE_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    AddImpl(slot,obj);
 
@@ -134,9 +136,12 @@ void THashTable::AddBefore(const TObject *before, TObject *obj)
 {
    if (IsArgNull("Add", obj)) return;
 
-   Int_t slot = GetCheckedHashValue(obj);
+   ULong_t hashValue = obj->CheckedHash();
 
    R__COLLECTION_WRITE_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
+
    if (!fCont[slot]) {
       fCont[slot] = new TList;
       fUsedSlots++;
@@ -211,9 +216,11 @@ void THashTable::Clear(Option_t *option)
 
 Int_t THashTable::Collisions(const char *name) const
 {
-   Int_t slot = GetHashValue(name);
+   ULong_t hashValue = ::Hash(name);
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) return fCont[slot]->GetSize();
    return 0;
@@ -227,9 +234,11 @@ Int_t THashTable::Collisions(TObject *obj) const
 {
    if (IsArgNull("Collisions", obj)) return 0;
 
-   Int_t slot = GetHashValue(obj);
+   ULong_t hashValue = obj->Hash();
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) return fCont[slot]->GetSize();
    return 0;
@@ -258,9 +267,11 @@ void THashTable::Delete(Option_t *)
 
 TObject *THashTable::FindObject(const char *name) const
 {
-   Int_t slot = GetHashValue(name);
+   ULong_t hashValue = ::Hash(name);
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) return fCont[slot]->FindObject(name);
    return nullptr;
@@ -273,9 +284,11 @@ TObject *THashTable::FindObject(const TObject *obj) const
 {
    if (IsArgNull("FindObject", obj)) return nullptr;
 
-   Int_t slot = GetHashValue(obj);
+   ULong_t hashValue = obj->Hash();
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) return fCont[slot]->FindObject(obj);
    return nullptr;
@@ -288,9 +301,11 @@ TObject *THashTable::FindObject(const TObject *obj) const
 
 const TList *THashTable::GetListForObject(const char *name) const
 {
-   Int_t slot = GetHashValue(name);
+   ULong_t hashValue = ::Hash(name);
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    return fCont[slot];
 }
@@ -304,9 +319,11 @@ const TList *THashTable::GetListForObject(const TObject *obj) const
 {
    if (IsArgNull("GetListForObject", obj)) return nullptr;
 
-   Int_t slot = GetHashValue(obj);
+   ULong_t hashValue = obj->Hash();
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    return fCont[slot];
 }
@@ -318,9 +335,11 @@ TObject **THashTable::GetObjectRef(const TObject *obj) const
 {
    if (IsArgNull("GetObjectRef", obj)) return nullptr;
 
-   Int_t slot = GetHashValue(obj);
+   ULong_t hashValue = obj->Hash();
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) return fCont[slot]->GetObjectRef(obj);
    return nullptr;
@@ -437,9 +456,11 @@ void THashTable::Rehash(Int_t newCapacity, Bool_t checkObjValidity)
 
 TObject *THashTable::Remove(TObject *obj)
 {
-   Int_t slot = GetHashValue(obj);
+   ULong_t hashValue = obj->Hash();
 
    R__COLLECTION_READ_LOCKGUARD(ROOT::gCoreMutex);
+
+   Int_t slot = GetSlot(hashValue);
 
    if (fCont[slot]) {
       R__COLLECTION_WRITE_LOCKGUARD(ROOT::gCoreMutex);
