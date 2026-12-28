@@ -175,6 +175,13 @@ Developers' Corner
 [Cling's latest doxygen documentation](http://cling.web.cern.ch/cling/doxygen/)
 
 
+Issues and Pull Requests
+------------------------
+Cling development primarily takes place in the [ROOT repository](https://github.com/root-project/root).
+In general, please open pull requests in `root-project/root` (changes under `interpreter/cling/` are automatically backported to the standalone `root-project/cling` repository).
+Issues should generally be opened in `root-project/root` as well, though bugs specific to standalone Cling may be reported in `root-project/cling`.
+
+
 Contributions
 -------------
 Every contribution is considered a donation and its copyright and any other
