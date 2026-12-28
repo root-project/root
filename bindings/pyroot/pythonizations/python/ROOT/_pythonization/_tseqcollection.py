@@ -101,14 +101,11 @@ def _setitem_pyz(self, idx, val):
                 # No more indices in range, just append
                 self.append(elem)
 
-        # If range is longer than the number of elements in val,
-        # we need to remove the remaining elements of the range
-        try:
-            for i in it:
-                del self[i]
-        except StopIteration:
-            # No more indices in range, we are done
-            pass
+        # Slice deletion removes the remaining items from highest index to lowest
+        # so that deleting one item does not shift the others.
+        first = next(it, None)
+        if first is not None:
+            del self[first:idx.stop:idx.step]
 
     # Number
     else:
