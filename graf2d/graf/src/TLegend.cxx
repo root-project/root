@@ -859,7 +859,7 @@ void TLegend::PaintPrimitives()
       Double_t symbolsize = 0.;
       TMarker entrymarker(xsym, ysym, 0);
       TLine entryline; // here only for line attributes
-      entryline.SetBit(TLine::kLineNDC);
+      entryline.SetNDC();
       std::vector<Double_t> segmx, segmy;
 
 

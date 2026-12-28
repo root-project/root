@@ -26,6 +26,8 @@ protected:
    Double_t      fY1{0};           ///< Y of 1st point
    Double_t      fX2{0};           ///< X of 2nd point
    Double_t      fY2{0};           ///< Y of 2nd point
+   void AlignHorizontal();
+   void AlignVertical();
 
 public:
    // TLine status bits
@@ -53,8 +55,9 @@ public:
    Double_t             GetY2() const {return fY2;}
    Double_t             GetSlope() const;
    Double_t             GetYIntercept() const;
-   Bool_t               IsHorizontal();
-   Bool_t               IsVertical();
+   virtual Bool_t IsHorizontal() const;
+   virtual Bool_t IsNDC() const;
+   virtual Bool_t IsVertical() const;
    void                 ls(Option_t *option="") const override;
    void                 Paint(Option_t *option="") override;
    virtual void         PaintLine(Double_t x1, Double_t y1,Double_t x2, Double_t  y2);
@@ -62,8 +65,8 @@ public:
    void                 Print(Option_t *option="") const override;
    void                 SavePrimitive(std::ostream &out, Option_t *option = "") override;
    virtual void         SetNDC(Bool_t isNDC=kTRUE);
-   void                 SetHorizontal(Bool_t set = kTRUE); // *TOGGLE* *GETTER=IsHorizontal
-   void                 SetVertical(Bool_t set = kTRUE); // *TOGGLE* *GETTER=IsVertical
+   virtual void SetHorizontal(Bool_t set = kTRUE); // *TOGGLE* *GETTER=IsHorizontal
+   virtual void SetVertical(Bool_t set = kTRUE);   // *TOGGLE* *GETTER=IsVertical
    virtual void         SetX1(Double_t x1) {fX1=x1;}
    virtual void         SetX2(Double_t x2) {fX2=x2;}
    virtual void         SetY1(Double_t y1) {fY1=y1;}

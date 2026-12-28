@@ -89,7 +89,8 @@ void TLine::Copy(TObject &obj) const
 Int_t TLine::DistancetoPrimitive(Int_t px, Int_t py)
 {
    if (!gPad) return 9999;
-   if (!TestBit(kLineNDC)) return DistancetoLine(px,py,gPad->XtoPad(fX1),gPad->YtoPad(fY1),gPad->XtoPad(fX2),gPad->YtoPad(fY2));
+   if (!IsNDC())
+      return DistancetoLine(px, py, gPad->XtoPad(fX1), gPad->YtoPad(fY1), gPad->XtoPad(fX2), gPad->YtoPad(fY2));
    Double_t x1 = gPad->GetX1() + fX1*(gPad->GetX2()-gPad->GetX1());
    Double_t y1 = gPad->GetY1() + fY1*(gPad->GetY2()-gPad->GetY1());
    Double_t x2 = gPad->GetX1() + fX2*(gPad->GetX2()-gPad->GetX1());
@@ -115,7 +116,7 @@ TLine *TLine::DrawLine(Double_t x1, Double_t y1, Double_t x2, Double_t  y2)
 TLine *TLine::DrawLineNDC(Double_t x1, Double_t y1, Double_t x2, Double_t  y2)
 {
    TLine *newline = DrawLine(x1, y1, x2, y2);
-   newline->SetBit(kLineNDC);
+   newline->SetNDC();
    return newline;
 }
 
@@ -144,7 +145,7 @@ void TLine::ExecuteEvent(Int_t event, Int_t px, Int_t py)
    case kArrowKeyPress:
    case kButton1Down:
       // create interactive object and assign it
-      inter = parent.MakeInteractive<TLineInteractive>(this, GetX1(), GetY1(), GetX2(), GetY2(), TestBit(kLineNDC));
+      inter = parent.MakeInteractive<TLineInteractive>(this, GetX1(), GetY1(), GetX2(), GetY2(), IsNDC());
       // No break !!!
 
    case kMouseMotion:
@@ -156,7 +157,7 @@ void TLine::ExecuteEvent(Int_t event, Int_t px, Int_t py)
    case kButton1Motion:
       if (!inter)
          return;
-      inter->ChangeCoordinate(parent, px, py, TestBit(kVertical), TestBit(kHorizontal));
+      inter->ChangeCoordinate(parent, px, py, IsVertical(), IsHorizontal());
       if (!opaque) {
          TAttLine::ModifyOn(parent);
          inter->PaintLine(parent);
@@ -250,7 +251,8 @@ void TLine::ls(Option_t *) const
 void TLine::Paint(Option_t *)
 {
    if (!gPad) return;
-   if (TestBit(kLineNDC)) PaintLineNDC(fX1,fY1,fX2,fY2);
+   if (IsNDC())
+      PaintLineNDC(fX1, fY1, fX2, fY2);
    else                   PaintLine(gPad->XtoPad(fX1),gPad->YtoPad(fY1),gPad->XtoPad(fX2),gPad->YtoPad(fY2));
 }
 
@@ -295,13 +297,13 @@ void TLine::SavePrimitive(std::ostream &out, Option_t *option)
 
    SaveLineAttributes(out, "line", 1, 1, 1);
 
-   if (TestBit(kLineNDC))
+   if (IsNDC())
       out << "   line->SetNDC();\n";
 
-   if (TestBit(kVertical))
+   if (IsVertical())
       out << "   line->SetBit(TLine::kVertical);\n";
 
-   if (TestBit(kHorizontal))
+   if (IsHorizontal())
       out << "   line->SetBit(TLine::kHorizontal);\n";
 
    SavePrimitiveDraw(out, "line", option);
@@ -310,15 +312,22 @@ void TLine::SavePrimitive(std::ostream &out, Option_t *option)
 ////////////////////////////////////////////////////////////////////////////////
 /// Check whether this line is to be drawn horizontally.
 
-Bool_t TLine::IsHorizontal()
+Bool_t TLine::IsHorizontal() const
 {
    return TestBit(kHorizontal);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Check whether the line coordinates are in NDC.
+Bool_t TLine::IsNDC() const
+{
+   return TestBit(kLineNDC);
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Check whether this line is to be drawn vertically.
 
-Bool_t TLine::IsVertical()
+Bool_t TLine::IsVertical() const
 {
    return TestBit(kVertical);
 }
@@ -341,15 +350,29 @@ void TLine::SetHorizontal(Bool_t set /*= kTRUE*/)
    SetBit(kHorizontal, set);
    if (set && gPad) {
       SetVertical(kFALSE);
-      Int_t px1 = gPad->XtoAbsPixel(fX1);
-      Int_t px2 = gPad->XtoAbsPixel(fX2);
-      Int_t py1 = gPad->YtoAbsPixel(fY1);
-      Int_t py2 = gPad->YtoAbsPixel(fY2);
-      Int_t l   = Int_t(TMath::Sqrt((px2-px1)*(px2-px1)+(py2-py1)*(py2-py1)));
-      if (fX2 >= fX1) fX2 = gPad->AbsPixeltoX(px1+l);
-      else            fX2 = gPad->AbsPixeltoX(px1-l);
-      fY2 = fY1;
+      AlignHorizontal();
    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Move the 2nd point so that the line becomes horizontal.
+/// Makes fY2 equal to fY1. The line length in pixels is kept.
+/// Used by SetHorizontal() here and in derived classes.
+
+void TLine::AlignHorizontal()
+{
+   if (!gPad)
+      return;
+   Int_t px1 = gPad->XtoAbsPixel(fX1);
+   Int_t px2 = gPad->XtoAbsPixel(fX2);
+   Int_t py1 = gPad->YtoAbsPixel(fY1);
+   Int_t py2 = gPad->YtoAbsPixel(fY2);
+   Int_t l = Int_t(TMath::Sqrt((px2 - px1) * (px2 - px1) + (py2 - py1) * (py2 - py1)));
+   if (fX2 >= fX1)
+      fX2 = gPad->AbsPixeltoX(px1 + l);
+   else
+      fX2 = gPad->AbsPixeltoX(px1 - l);
+   fY2 = fY1;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -362,15 +385,29 @@ void TLine::SetVertical(Bool_t set /*= kTRUE*/)
    SetBit(kVertical, set);
    if (set && gPad) {
       SetHorizontal(kFALSE);
-      Int_t px1 = gPad->XtoAbsPixel(fX1);
-      Int_t px2 = gPad->XtoAbsPixel(fX2);
-      Int_t py1 = gPad->YtoAbsPixel(fY1);
-      Int_t py2 = gPad->YtoAbsPixel(fY2);
-      Int_t l   = Int_t(TMath::Sqrt((px2-px1)*(px2-px1)+(py2-py1)*(py2-py1)));
-      if (fY2 >= fY1) fY2 = gPad->AbsPixeltoY(py1-l);
-      else            fY2 = gPad->AbsPixeltoY(py1+l);
-      fX2 = fX1;
+      AlignVertical();
    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Move the 2nd point so that the line becomes vertical.
+/// Makes fX2 equal to fX1. The line length in pixels is kept.
+/// Used by SetVertical() here and in derived classes.
+
+void TLine::AlignVertical()
+{
+   if (!gPad)
+      return;
+   Int_t px1 = gPad->XtoAbsPixel(fX1);
+   Int_t px2 = gPad->XtoAbsPixel(fX2);
+   Int_t py1 = gPad->YtoAbsPixel(fY1);
+   Int_t py2 = gPad->YtoAbsPixel(fY2);
+   Int_t l = Int_t(TMath::Sqrt((px2 - px1) * (px2 - px1) + (py2 - py1) * (py2 - py1)));
+   if (fY2 >= fY1)
+      fY2 = gPad->AbsPixeltoY(py1 - l);
+   else
+      fY2 = gPad->AbsPixeltoY(py1 + l);
+   fX2 = fX1;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -406,10 +443,10 @@ Rectangle_t TLine::GetBBox()
 {
    Rectangle_t bbox{0, 0, 0, 0};
    if (gPad) {
-      Int_t px1 = TestBit(kLineNDC) ? gPad->UtoPixel(fX1) : gPad->XtoPixel(fX1);
-      Int_t px2 = TestBit(kLineNDC) ? gPad->UtoPixel(fX2) : gPad->XtoPixel(fX2);
-      Int_t py1 = TestBit(kLineNDC) ? gPad->VtoPixel(fY1) : gPad->YtoPixel(fY1);
-      Int_t py2 = TestBit(kLineNDC) ? gPad->VtoPixel(fY2) : gPad->YtoPixel(fY2);
+      Int_t px1 = IsNDC() ? gPad->UtoPixel(fX1) : gPad->XtoPixel(fX1);
+      Int_t px2 = IsNDC() ? gPad->UtoPixel(fX2) : gPad->XtoPixel(fX2);
+      Int_t py1 = IsNDC() ? gPad->VtoPixel(fY1) : gPad->YtoPixel(fY1);
+      Int_t py2 = IsNDC() ? gPad->VtoPixel(fY2) : gPad->YtoPixel(fY2);
 
       if (px1 > px2)
          std::swap(px1, px2);
@@ -430,7 +467,7 @@ Rectangle_t TLine::GetBBox()
 void TLine::SetBBoxCenterX(const Int_t x)
 {
    Double_t w2 = 0.5 * (fX2 - fX1);
-   Double_t midx = GetXCoord(x, TestBit(kLineNDC));
+   Double_t midx = GetXCoord(x, IsNDC());
    SetX1(midx - w2);
    SetX2(midx + w2);
 }
@@ -441,7 +478,7 @@ void TLine::SetBBoxCenterX(const Int_t x)
 void TLine::SetBBoxCenterY(const Int_t y)
 {
    Double_t h2 = 0.5 * (fY2 - fY1);
-   Double_t midy = GetYCoord(y, TestBit(kLineNDC));
+   Double_t midy = GetYCoord(y, IsNDC());
    SetY1(midy - h2);
    SetY2(midy + h2);
 }
@@ -452,7 +489,7 @@ void TLine::SetBBoxCenterY(const Int_t y)
 
 void TLine::SetBBoxX1(const Int_t x)
 {
-   auto xx = GetXCoord(x, TestBit(kLineNDC));
+   auto xx = GetXCoord(x, IsNDC());
    if (fX2 > fX1)
       SetX1(xx);
    else
@@ -465,7 +502,7 @@ void TLine::SetBBoxX1(const Int_t x)
 
 void TLine::SetBBoxX2(const Int_t x)
 {
-   auto xx = GetXCoord(x, TestBit(kLineNDC));
+   auto xx = GetXCoord(x, IsNDC());
    if (fX2 > fX1)
       SetX2(xx);
    else
@@ -477,7 +514,7 @@ void TLine::SetBBoxX2(const Int_t x)
 
 void TLine::SetBBoxY1(const Int_t y)
 {
-   auto yy = GetYCoord(y, TestBit(kLineNDC));
+   auto yy = GetYCoord(y, IsNDC());
    if (fY2 > fY1)
       SetY2(yy);
    else
@@ -490,7 +527,7 @@ void TLine::SetBBoxY1(const Int_t y)
 
 void TLine::SetBBoxY2(const Int_t y)
 {
-   auto yy = GetYCoord(y, TestBit(kLineNDC));
+   auto yy = GetYCoord(y, IsNDC());
    if (fY2 > fY1)
       SetY1(yy);
    else
