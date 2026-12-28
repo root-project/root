@@ -243,6 +243,13 @@ void RCsvDS::GenerateHeaders(size_t size)
    }
 }
 
+void RCsvDS::BuildColumnIndex()
+{
+   fColumnIndices.reserve(fHeaders.size());
+   for (std::size_t i = 0; i < fHeaders.size(); ++i)
+      fColumnIndices.emplace(fHeaders[i], i);
+}
+
 std::vector<void *> RCsvDS::GetColumnReadersImpl(std::string_view, const std::type_info &)
 {
    return {};
@@ -412,6 +419,8 @@ void RCsvDS::Construct()
          GenerateHeaders(columns.size());
       }
 
+      BuildColumnIndex();
+
       // Ensure user is trying to set types only of existing columns
       ValidateColTypes(columns);
 
@@ -569,13 +578,14 @@ std::vector<std::pair<ULong64_t, ULong64_t>> RCsvDS::GetEntryRanges()
 
 RCsvDS::ColType_t RCsvDS::GetType(std::string_view colName) const
 {
-   if (!HasColumn(colName)) {
+   const auto indexIt = fColumnIndices.find(colName);
+   if (indexIt == fColumnIndices.end()) {
       std::string msg = "The dataset does not have column ";
       msg += colName;
       throw std::runtime_error(msg);
    }
 
-   return fColTypes.at(colName.data());
+   return fColTypes.at(fHeaders[indexIt->second]);
 }
 
 std::string RCsvDS::GetTypeName(std::string_view colName) const
@@ -585,7 +595,7 @@ std::string RCsvDS::GetTypeName(std::string_view colName) const
 
 bool RCsvDS::HasColumn(std::string_view colName) const
 {
-   return fHeaders.end() != std::find(fHeaders.begin(), fHeaders.end(), colName);
+   return fColumnIndices.find(colName) != fColumnIndices.end();
 }
 
 bool RCsvDS::SetEntry(unsigned int slot, ULong64_t entry)
@@ -673,8 +683,10 @@ ROOT::RDF::RCsvDS::GetColumnReaders(unsigned int slot, std::string_view colName,
       throw std::runtime_error(err);
    }
 
-   const auto &colNames = GetColumnNames();
-   const auto index = std::distance(colNames.begin(), std::find(colNames.begin(), colNames.end(), colName));
+   const auto indexIt = fColumnIndices.find(colName);
+   if (indexIt == fColumnIndices.end())
+      throw std::runtime_error("Column \"" + std::string(colName) + "\" is not available in the CSV file.");
+   const auto index = indexIt->second;
    auto &val = fColAddresses[index][slot];
 
    if (tid == typeid(double)) {
