@@ -21,7 +21,8 @@ class TPoint;
 
 class TImageDump : public TVirtualPS {
 protected:
-   TImage           *fImage{nullptr};     ///< Image
+   TImage           *fImage = nullptr;     ///< Image
+   Bool_t            fImageOwner = kFALSE; ///< owner of the image instance
    Int_t             fType{0};            ///< PostScript workstation type
    Int_t             fX0{0}, fY0{0};      ///< offset of selected pad to canvas
 
@@ -44,6 +45,7 @@ protected:
 
 public:
    TImageDump();
+   TImageDump(TImage &img);
    TImageDump(const char *filename, Int_t type = -111);
    ~TImageDump() override;
 

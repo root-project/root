@@ -1129,40 +1129,22 @@ void TASImage::FromPad(TVirtualPad *pad, Int_t /* x */, Int_t /* y */, UInt_t /*
    DestroyImage();
    DestroyScaledImage();
 
-   if (gROOT->IsBatch() || pad->IsBatch() || pad->IsWeb()) { // in batch mode
-      TVirtualPS *psave = gVirtualPS;
-      gVirtualPS = new TImageDump();
-      gVirtualPS->Open(pad->GetName(), 114); // in memory
-      gVirtualPS->SetBit(BIT(11)); //kPrintingPS
+   Bool_t is_batch = gROOT->IsBatch() || pad->IsBatch() || pad->IsWeb();
 
-      TASImage *itmp = (TASImage*)gVirtualPS->GetStream();
-
-      if (itmp && itmp->fImage) {
-         itmp->BeginPaint();
-      }
-
-      {
-         TVirtualPad::TContext ctxt(pad, kFALSE);
-         gVirtualPS->NewPage(); // assign pad size and offset
-         pad->PerformPadPaintPS(gVirtualPS);
-      }
-
-      if (itmp && itmp->fImage && (itmp != this)) {
-         fImage = clone_asimage(itmp->fImage, SCL_DO_ALL);
-         if (itmp->fImage->alt.argb32) {
-            UInt_t sz = itmp->fImage->width*itmp->fImage->height;
-            fImage->alt.argb32 = (ARGB32*)safemalloc(sz*sizeof(ARGB32));
-            memcpy(fImage->alt.argb32, itmp->fImage->alt.argb32, sz*4);
-         }
-      }
-      delete gVirtualPS;
-      gVirtualPS = psave;
+   if (auto pp = !is_batch ? pad->GetPainter() : nullptr) {
+      pp->FillImageFromPad(this, pad);
       return;
    }
 
-   auto pp = pad->GetPainter();
-   if (pp)
-      pp->FillImageFromPad(this, pad);
+   auto psave = gVirtualPS;
+   {
+      TImageDump dump(*this);
+      dump.SetBit(BIT(11)); //kPrintingPS
+      TVirtualPad::TContext ctxt(pad, kFALSE);
+      dump.NewPage(); // assign pad size and offset
+      pad->PerformPadPaintPS(&dump);
+   }
+   gVirtualPS = psave;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

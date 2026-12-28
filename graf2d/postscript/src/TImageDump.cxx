@@ -56,6 +56,20 @@ TImageDump::TImageDump() : TVirtualPS()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Constructor with existing image instance
+/// Dump will be redirected to this image
+
+TImageDump::TImageDump(TImage &img)
+{
+   gVirtualPS = this;
+   fImage = &img;
+   fImageOwner = kFALSE;
+   fType = 114; // do not write
+   SetName("IMG");
+   SetTitle("IMG");
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Initialize batch image interface
 ///
 /// fname : image file name
@@ -78,6 +92,7 @@ TImageDump::TImageDump(const char *fname, Int_t wtype) : TVirtualPS(fname, wtype
 void TImageDump::Open(const char *fname, Int_t type)
 {
    fImage  = TImage::Create();
+   fImageOwner = kTRUE;
    fType   = type;
    SetName(fname);
 }
@@ -89,8 +104,10 @@ TImageDump::~TImageDump()
 {
    Close();
 
-   delete fImage;
+   if (fImageOwner)
+      delete fImage;
    fImage = nullptr;
+   fImageOwner = kFALSE;
 
    gVirtualPS = nullptr;
 }
