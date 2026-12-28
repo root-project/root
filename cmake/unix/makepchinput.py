@@ -236,7 +236,6 @@ def isDirForPCH(dirName):
                            "graf3d/gl",
                            "gui/gui",
                            "gui/fitpanel",
-                           "rootx",
                            "roofit/",
                            "tmva",
                            "main"]
@@ -251,6 +250,7 @@ def isDirForPCH(dirName):
                            "math/splot",
                            "math/unuran",
                            "math/vdt",
+                           "rootx"
                           ]
 
    accepted = isAnyPatternInString(PCHPatternsWhitelist,dirName) and \
