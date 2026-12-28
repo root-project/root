@@ -222,6 +222,29 @@ class TCollectionOperators(unittest.TestCase):
             for o in subc:
                 self.assertIs(o, it.Next())
 
+    def test_imul_nonpositive(self):
+        for factor in (0, -2):
+            with self.subTest(factor=factor):
+                obj = ROOT.TObject()
+                c = ROOT.TList()
+                c.Add(obj)
+                original = c
+
+                c *= factor
+
+                self.assertIs(c, original)
+                self.assertEqual(len(c), 0)
+
+    def test_imul_invalid_factor(self):
+        obj = ROOT.TObject()
+        c = ROOT.TList()
+        c.Add(obj)
+
+        with self.assertRaises(TypeError):
+            c *= -0.5
+        self.assertEqual(len(c), 1)
+        self.assertIs(c[0], obj)
+
 
 class TCollectionIterable(unittest.TestCase):
     """

@@ -8,6 +8,8 @@
 # For the list of contributors see $ROOTSYS/README/CREDITS.                    #
 ################################################################################
 
+import operator
+
 from . import pythonization
 
 # Python-list-like methods
@@ -59,6 +61,11 @@ def _imul_pyz(self, n):
     # - n: factor to multiply the collection by
     # Returns:
     # - self *= n
+    n = operator.index(n)
+    if n <= 0:
+        self.Clear()
+        return self
+
     c = self.__class__()
     c.AddAll(self)
     for _ in range(n - 1):
