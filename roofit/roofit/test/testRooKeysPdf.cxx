@@ -1,6 +1,7 @@
 // Tests for the RooKeysPdf and friends
 // Authors: Jonas Rembser, CERN  07/2022
 
+#include <Math/QuantFuncMathCore.h>
 #include <RooGenericPdf.h>
 #include <RooKeysPdf.h>
 #include <RooNDKeysPdf.h>
@@ -80,4 +81,47 @@ TEST(RooKeysPdf, GenerationWithProtoData)
 
    // If the dataset generation worked, the chi-square is not too terrible
    EXPECT_LE(frame->chiSquare(), 2.0);
+}
+
+// Lookup-table filling must match evaluate() grid points and apply asymmetric mirroring (#24690).
+TEST(RooKeysPdf, LookupTableTranslationAndAsymMirror)
+{
+   const double lo = 0.;
+   const double hi = 100.;
+   const double binWidth = (hi - lo) / 999.;
+   const double translation = 800 * binWidth;
+   const double center = 100 * binWidth;
+   const int nEvents = 200;
+
+   RooRealVar x{"x", "x", lo, hi};
+   RooDataSet dataLow{"dataLow", "dataLow", x};
+   RooDataSet dataHigh{"dataHigh", "dataHigh", x};
+   for (int i = 0; i < nEvents; ++i) {
+      const double offset = ROOT::Math::normal_quantile((i + 0.5) / nEvents, 1.0);
+      x.setVal(center + offset);
+      dataLow.add(x);
+      x.setVal(center + translation + offset);
+      dataHigh.add(x);
+   }
+
+   RooKeysPdf keysLow{"keysLow", "keysLow", x, dataLow, RooKeysPdf::NoMirror};
+   RooKeysPdf keysHigh{"keysHigh", "keysHigh", x, dataHigh, RooKeysPdf::NoMirror};
+   RooArgSet normSet{x};
+   for (int k = -40; k <= 40; ++k) {
+      x.setVal(center + k * binWidth);
+      const double low = keysLow.getVal(normSet);
+      x.setVal(center + translation + k * binWidth);
+      const double high = keysHigh.getVal(normSet);
+      EXPECT_NEAR(low, high, 1e-12 * std::max(low, high));
+   }
+
+   RooDataSet dataEdge{"dataEdge", "dataEdge", x};
+   for (int i = 0; i < 100; ++i) {
+      x.setVal(lo + 0.05 * (i % 10));
+      dataEdge.add(x);
+   }
+   RooKeysPdf keysNoMirror{"keysNoMirror", "keysNoMirror", x, dataEdge, RooKeysPdf::NoMirror};
+   RooKeysPdf keysAsymLeft{"keysAsymLeft", "keysAsymLeft", x, dataEdge, RooKeysPdf::MirrorAsymLeft};
+   x.setVal(lo + 0.1);
+   EXPECT_NE(keysNoMirror.getVal(normSet), keysAsymLeft.getVal(normSet));
 }
