@@ -23,15 +23,22 @@ Returns `1.0` if variable is within given a range and `0.0` otherwise.
 **/
 
 #include "RooRangeBoolean.h"
+#include "RooAbsBinning.h"
 #include "RooAbsReal.h"
+#include "RooAbsRealLValue.h"
 
 ////////////////////////////////////////////////////////////////////////////////
 
-RooRangeBoolean::RooRangeBoolean(const char* name, const char* title, RooAbsRealLValue& x, const char* rangeName) :
-  RooAbsReal(name, title),
-  _x("x", "Dependent", this, x),
-  _rangeName(rangeName)
+RooRangeBoolean::RooRangeBoolean(const char *name, const char *title, RooAbsRealLValue &x, const char *rangeName)
+   : RooAbsReal(name, title), _x("x", "Dependent", this, x), _rangeName(rangeName)
 {
+   const auto &binning = x.getBinning(rangeName);
+   if (auto *lo = binning.lowBoundFunc(); lo && lo != &x) {
+      addServer(*lo, /*valueProp=*/true, /*shapeProp=*/false);
+   }
+   if (auto *hi = binning.highBoundFunc(); hi && hi != &x && hi != binning.lowBoundFunc()) {
+      addServer(*hi, /*valueProp=*/true, /*shapeProp=*/false);
+   }
 }
 
 
