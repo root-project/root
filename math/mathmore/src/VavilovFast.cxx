@@ -520,7 +520,7 @@ double VavilovFast::Quantile (double z) const {
          }
       }
       else {
-         fu = Pdf(rlam);  // Pdf already contains the normalization fAC[13]
+         fu = Pdf(rlam); // Pdf already contains the normalization fAC[13]
       }
       s += fl+fu;
       if (s > t) break;
