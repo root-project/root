@@ -152,7 +152,6 @@ public:
   void copyCache(const RooAbsArg* source, bool valueOnly=false, bool setValDirty=true) override ;
   void attachToTree(TTree& t, Int_t bufSize=32000) override ;
   void attachToVStore(RooVectorDataStore& vstore) override ;
-  void fillTreeBranch(TTree& t) override ;
 
   double _error;      ///< Symmetric error associated with current value
   double _asymErrLo ; ///< Low side of asymmetric error associated with current value

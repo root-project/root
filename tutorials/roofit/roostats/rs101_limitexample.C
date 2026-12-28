@@ -17,7 +17,6 @@
 #include "RooRealVar.h"
 #include "RooPlot.h"
 #include "RooDataSet.h"
-#include "RooTreeDataStore.h"
 #include "TTree.h"
 #include "TCanvas.h"
 #include "TLine.h"

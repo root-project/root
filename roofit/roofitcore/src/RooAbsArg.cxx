@@ -81,7 +81,6 @@ for single nodes.
 #include <RooRealIntegral.h>
 #include <RooResolutionModel.h>
 #include <RooSetProxy.h>
-#include <RooTreeDataStore.h>
 #include <RooVectorDataStore.h>
 #include <RooWorkspace.h>
 
@@ -1966,10 +1965,8 @@ RooAbsArg *RooAbsArg::cloneTree(const char *newname) const
 
 void RooAbsArg::attachToStore(RooAbsDataStore &store)
 {
-   if (dynamic_cast<RooTreeDataStore *>(&store)) {
-      attachToTree(*static_cast<RooTreeDataStore &>(store).tree());
-   } else if (dynamic_cast<RooVectorDataStore *>(&store)) {
-      attachToVStore(static_cast<RooVectorDataStore &>(store));
+   if (auto vstore = dynamic_cast<RooVectorDataStore *>(&store)) {
+      attachToVStore(*vstore);
    }
 }
 

@@ -77,7 +77,6 @@ struct HypoTestInvOptions {
    bool writeResult = true;        // write HypoTestInverterResult in a file
    TString resultFileName; // file with results (by default is built automatically using the workspace input file name)
    bool optimize = true;   // optimize evaluation of test statistic
-   bool useVectorStore = true;  // convert data to use new roofit data store
    bool generateBinned = false; // generate binned data sets
    bool noSystematics = false;  // force all systematics to be off (i.e. set all nuisance parameters as constat
                                 // to their nominal values)
@@ -139,7 +138,6 @@ private:
    bool mPlotHypoTestResult;
    bool mWriteResult;
    bool mOptimize;
-   bool mUseVectorStore;
    bool mGenerateBinned;
    bool mRebuild;
    bool mReuseAltToys;
@@ -161,7 +159,7 @@ private:
 } // end namespace RooStats
 
 RooStats::HypoTestInvTool::HypoTestInvTool()
-   : mPlotHypoTestResult(true), mWriteResult(false), mOptimize(true), mUseVectorStore(true), mGenerateBinned(false),
+   : mPlotHypoTestResult(true), mWriteResult(false), mOptimize(true), mGenerateBinned(false),
      mEnableDetOutput(false), mRebuild(false), mReuseAltToys(false),
      mNToyToRebuild(100), mRebuildParamValues(0), mPrintLevel(0), mInitialFit(-1), mRandomSeed(-1), mNToysRatio(2),
      mMaxPoi(-1), mAsimovBins(0), mMassValue(""), mMinimizerType(""), mResultFileName()
@@ -182,8 +180,6 @@ void RooStats::HypoTestInvTool::SetParameter(const char *name, bool value)
       mWriteResult = value;
    if (s_name.find("Optimize") != std::string::npos)
       mOptimize = value;
-   if (s_name.find("UseVectorStore") != std::string::npos)
-      mUseVectorStore = value;
    if (s_name.find("GenerateBinned") != std::string::npos)
       mGenerateBinned = value;
    if (s_name.find("EnableDetailedOutput") != std::string::npos)
@@ -338,7 +334,6 @@ void StandardHypoTestInvDemo(const char *infile = nullptr, const char *wsName = 
    calc.SetParameter("PlotHypoTestResult", optHTInv.plotHypoTestResult);
    calc.SetParameter("WriteResult", optHTInv.writeResult);
    calc.SetParameter("Optimize", optHTInv.optimize);
-   calc.SetParameter("UseVectorStore", optHTInv.useVectorStore);
    calc.SetParameter("GenerateBinned", optHTInv.generateBinned);
    calc.SetParameter("NToysRatio", optHTInv.nToysRatio);
    calc.SetParameter("MaxPOI", optHTInv.maxPOI);
@@ -532,11 +527,6 @@ HypoTestInverterResult *RooStats::HypoTestInvTool::RunInverter(RooWorkspace *w, 
       return nullptr;
    } else
       std::cout << "Using data set " << dataName << std::endl;
-
-   if (mUseVectorStore) {
-      RooAbsData::setDefaultStorageType(RooAbsData::Vector);
-      data->convertToVectorStore();
-   }
 
    // get models from WS
    // get the modelConfig out of the file

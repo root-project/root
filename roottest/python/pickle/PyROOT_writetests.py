@@ -96,8 +96,6 @@ class PickleWritingSimpleObjectsTestCase( MyTestCase ):
       vs = ROOT.RooArgSet ( var , w )
       ds = ROOT.RooDataSet('data', '', vs, ROOT.RooFit.WeightVar(w))
 
-      # Only fails with tree storage
-      ds.convertToTreeStore()
       for i in range ( 10 ) :
            var.setVal(i)
            ds.add(vs, i+0.1)

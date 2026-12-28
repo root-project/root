@@ -136,6 +136,7 @@ set(ROOFITCORE_HEADERS
   RooFitLegacy/RooCatTypeLegacy.h
   RooFitLegacy/RooCategorySharedProperties.h
   RooFitLegacy/RooTreeData.h
+  RooFitLegacy/RooTreeDataStore.h
   RooFitResult.h
   RooFormulaVar.h
   RooFracRemainder.h
@@ -224,7 +225,6 @@ set(ROOFITCORE_HEADERS
   RooTable.h
   RooTemplateProxy.h
   RooThresholdCategory.h
-  RooTreeDataStore.h
   RooTruthModel.h
   RooUniformBinning.h
   RooVectorDataStore.h
@@ -330,6 +330,7 @@ ROOT_STANDARD_LIBRARY_PACKAGE(RooFitCore
     src/RooFit/Evaluator.cxx
     src/RooFitImplHelpers.cxx
     src/RooFitLegacy/RooCatTypeLegacy.cxx
+    src/RooFitLegacy/RooTreeDataStore.cxx
     src/RooFitResult.cxx
     src/RooFoamGenerator.cxx
     src/RooFormulaUtils.cxx
@@ -421,7 +422,6 @@ ROOT_STANDARD_LIBRARY_PACKAGE(RooFitCore
     src/RooTFormulaEvaluator.cxx
     src/RooTObjWrap.cxx
     src/RooThresholdCategory.cxx
-    src/RooTreeDataStore.cxx
     src/RooTruthModel.cxx
     src/RooUniformBinning.cxx
     src/RooUnitTest.cxx

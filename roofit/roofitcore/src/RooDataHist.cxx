@@ -20,8 +20,8 @@
 \ingroup Roofitcore
 
 Container class to hold N-dimensional binned data. Each bin's central
-coordinates in N-dimensional space are represented by a RooArgSet containing RooRealVar, RooCategory
-or RooStringVar objects, thus data can be binned in real and/or discrete dimensions.
+coordinates in N-dimensional space are represented by a RooArgSet containing RooRealVar or RooCategory
+objects, thus data can be binned in real and/or discrete dimensions.
 
 There is an unbinned equivalent, RooDataSet.
 
@@ -56,7 +56,7 @@ See RooAbsDataHelper, rf408_RDataFrameToRooFit.C
 #include "RooCategory.h"
 #include "RooCmdConfig.h"
 #include "RooLinkedListIter.h"
-#include "RooTreeDataStore.h"
+#include "RooFitLegacy/RooTreeDataStore.h"
 #include "RooVectorDataStore.h"
 #include "RooFormulaVar.h"
 #include "RooFormulaUtils.h"
@@ -95,9 +95,7 @@ RooDataHist::RooDataHist()
 std::unique_ptr<RooAbsDataStore>
 RooDataHist::makeDefaultDataStore(RooStringView name, RooStringView title, RooArgSet const &vars)
 {
-   return RooAbsData::defaultStorageType == RooAbsData::Tree
-             ? static_cast<std::unique_ptr<RooAbsDataStore>>(std::make_unique<RooTreeDataStore>(name, title, vars))
-             : static_cast<std::unique_ptr<RooAbsDataStore>>(std::make_unique<RooVectorDataStore>(name, title, vars));
+   return std::make_unique<RooVectorDataStore>(name, title, vars);
 }
 
 
@@ -2514,7 +2512,7 @@ void RooDataHist::Streamer(TBuffer &R__b) {
 
       // Legacy dataset conversion happens here. Legacy RooDataHist inherits from RooTreeData
       // which in turn inherits from RooAbsData. Manually stream RooTreeData contents on
-      // file here and convert it into a RooTreeDataStore which is installed in the
+      // file here and convert it into a RooVectorDataStore which is installed in the
       // new-style RooAbsData base class
 
       // --- This is the contents of the streamer code of RooTreeData version 2 ---
@@ -2529,11 +2527,8 @@ void RooDataHist::Streamer(TBuffer &R__b) {
       R__b.CheckByteCount(R__s1, R__c1, TClass::GetClass("RooTreeData"));
       // --- End of RooTreeData-v1 streamer
 
-      // Construct RooTreeDataStore from X_tree and complete initialization of new-style RooAbsData
-      _dstore = std::make_unique<RooTreeDataStore>(X_tree,_vars);
-      _dstore->SetName(GetName()) ;
-      _dstore->SetTitle(GetTitle()) ;
-      _dstore->checkInit() ;
+      // Construct RooVectorDataStore from X_tree and complete initialization of new-style RooAbsData
+      _dstore = RooTreeDataStore{GetName(), GetTitle(), _vars, X_tree}.convertToVectorStore();
 
       RooDirItem::Streamer(R__b);
       R__b >> _arrSize;

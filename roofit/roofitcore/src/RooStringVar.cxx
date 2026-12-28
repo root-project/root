@@ -24,10 +24,8 @@ A RooAbsArg implementing string values.
 
 #include "RooStringVar.h"
 
-#include "TTree.h"
 #include "RooStreamParser.h"
 #include "RooMsgService.h"
-#include "TBranch.h"
 
 #include <ostream>
 
@@ -35,7 +33,7 @@ A RooAbsArg implementing string values.
 /// Constructor with initial value. The size argument is ignored.
 RooStringVar::RooStringVar(const char *name, const char *title, const char* value, Int_t) :
   RooAbsArg(name, title),
-  _string(value), _stringAddr(&_string)
+  _string(value)
 {
   setValueDirty();
 }
@@ -47,7 +45,7 @@ RooStringVar::RooStringVar(const char *name, const char *title, const char* valu
 
 RooStringVar::RooStringVar(const RooStringVar& other, const char* name) :
   RooAbsArg(other, name),
-  _string(other._string), _stringAddr(&_string)
+  _string(other._string)
 {
   setValueDirty();
 }
@@ -94,39 +92,3 @@ void RooStringVar::copyCache(const RooAbsArg* source, bool /*valueOnly*/, bool s
     setValueDirty() ;
   }
 }
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-/// Attach object to a branch of given TTree
-
-void RooStringVar::attachToTree(TTree& t, Int_t)
-{
-  // First determine if branch is taken
-  TBranch* branch ;
-  if ((branch = t.GetBranch(GetName()))) {
-    t.SetBranchAddress(GetName(), &_stringAddr);
-  } else {
-    t.Branch(GetName(), &_string);
-  }
-}
-
-
-
-////////////////////////////////////////////////////////////////////////////////
-/// Fill tree branch associated with this object
-
-void RooStringVar::fillTreeBranch(TTree& t)
-{
-  // First determine if branch is taken
-  TBranch* branch = t.GetBranch(GetName()) ;
-  if (!branch) {
-    coutE(DataHandling) << "RooAbsString::fillTreeBranch(" << GetName() << ") ERROR: not attached to tree" << std::endl;
-    assert(false);
-    return;
-  }
-  branch->Fill() ;
-}
-
-
-

@@ -167,9 +167,7 @@ class RooDataSet(object):
         Args:
             copy (bool): If False, the data will not be copied. Use with
                          caution, as the numpy arrays and the RooAbsData now
-                         own the same memory. If the dataset uses a
-                         RooTreeDataStore, there will always be a copy and the
-                         copy argument is ignored.
+                         own the same memory.
 
         Returns:
             dict: A dictionary with the variable or weight names as keys and
@@ -182,14 +180,6 @@ class RooDataSet(object):
 
         if isinstance(self.store(), ROOT.RooVectorDataStore):
             for name, array in self.store().to_numpy(copy=copy).items():
-                data[name] = array
-        elif isinstance(self.store(), ROOT.RooTreeDataStore):
-            # first create a VectorDataStore so we can read arrays
-            store = self.store()
-            variables = store.get()
-            store_name = store.GetName()
-            tmp_store = ROOT.RooVectorDataStore(store, variables, store_name)
-            for name, array in tmp_store.to_numpy(copy=copy).items():
                 data[name] = array
         else:
             raise RuntimeError(

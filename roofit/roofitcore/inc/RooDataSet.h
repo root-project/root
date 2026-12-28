@@ -110,8 +110,6 @@ public:
 
   static void cleanup();
 
-  void convertToTreeStore() override;
-
 protected:
 
   friend class RooProdGenContext ;
@@ -129,6 +127,7 @@ private:
 
   void loadValuesFromSlices(RooCategory &indexCat, std::map<std::string, RooAbsData *> const &slices,
                             const char *rangeName, RooFormulaVar const *cutVar, const char *cutSpec);
+  void loadValuesFromTree(const TTree &t, const RooFormulaVar *select);
 
   unsigned short _errorMsgCount{0}; ///<! Counter to silence error messages when filling dataset.
   bool _doWeightErrorCheck{true};   ///<! When adding events with weights, check that weights can actually be stored.
