@@ -215,10 +215,14 @@ class TSeqCollectionItemAccess(unittest.TestCase):
     def test_setitem_shrinking_slice(self):
         sc = self.create_tseqcollection()
         replacement = ROOT.TObject()
-        sc[:] = [replacement]
-        ROOT.SetOwnership(replacement, True)
-        self.assertEqual(len(sc), 1)
-        self.assertIs(sc[0], replacement)
+        try:
+            sc[:] = [replacement]
+            self.assertEqual(len(sc), 1)
+            self.assertIs(sc[0], replacement)
+        finally:
+            # Unlink the replacement before Python can destroy it.
+            sc.Clear()
+            ROOT.SetOwnership(replacement, True)
 
     def test_delitem(self):
         sc = self.create_tseqcollection()

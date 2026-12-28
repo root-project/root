@@ -105,7 +105,7 @@ def _setitem_pyz(self, idx, val):
         # so that deleting one item does not shift the others.
         first = next(it, None)
         if first is not None:
-            del self[first:idx.stop:idx.step]
+            del self[first : idx.stop : idx.step]
 
     # Number
     else:
