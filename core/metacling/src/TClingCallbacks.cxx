@@ -39,6 +39,7 @@
 #include "llvm/ExecutionEngine/Orc/AbsoluteSymbols.h"
 #include "llvm/ExecutionEngine/Orc/Core.h"
 
+#include "llvm/Demangle/Demangle.h"
 #include "llvm/Support/Error.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -47,6 +48,7 @@
 #include "TClingUtils.h"
 #include "ClingRAII.h"
 
+#include <cstdlib>
 #include <optional>
 
 using namespace clang;
@@ -89,6 +91,33 @@ extern "C" {
 class AutoloadLibraryGenerator : public llvm::orc::DefinitionGenerator {
    const TClingCallbacks &fCallbacks;
    cling::Interpreter *fInterpreter;
+
+   // Autoload the scope of a function, e.g. TH1F for TH1F::~TH1F(), and return
+   // the address of the symbol if the loaded libraries provide it. This finds
+   // the library through the rootmap or the module, whereas the first
+   // searchLibrariesForSymbol() reads every library on the search path.
+   // The scope can also be a namespace, whose library might not provide the
+   // symbol; and the demangled name might not match the name in the rootmap.
+   // In those cases, and when autoloading is disabled, nullptr is returned.
+   // Scopes of the standard library are left out: any dictionary can claim
+   // them, but none of the libraries of those dictionaries provides them.
+   static void *LoadLibraryOfScope(const std::string &nameForDlsym)
+   {
+      llvm::ItaniumPartialDemangler demangler;
+      if (demangler.partialDemangle(nameForDlsym.c_str()) || !demangler.isFunction())
+         return nullptr;
+      char *context = demangler.getFunctionDeclContextName(nullptr, nullptr);
+      if (!context)
+         return nullptr;
+      std::string scope = context;
+      std::free(context);
+      llvm::StringRef scopeRef = scope;
+      if (scopeRef.empty() || scopeRef.starts_with("std::") || scopeRef.contains('{') ||
+          scopeRef.contains("(anonymous") || TCling__AutoLoadCallback(scope.c_str()) <= 0)
+         return nullptr;
+      return llvm::sys::DynamicLibrary::SearchForAddressOfSymbol(nameForDlsym);
+   }
+
 public:
    AutoloadLibraryGenerator(cling::Interpreter *interp, const TClingCallbacks& cb)
       : fCallbacks(cb), fInterpreter(interp) {}
@@ -112,12 +141,29 @@ public:
       // provides the symbol and create one MaterializationUnit per library to
       // actually load it if needed.
       std::unordered_map<std::string, llvm::orc::SymbolNameVector> found;
+      llvm::orc::SymbolMap loadedSymbols;
 
       // TODO: Do we need to take gInterpreterMutex?
       // R__LOCKGUARD(gInterpreterMutex);
 
+      // First try to autoload the libraries of the scopes of the symbols.
+      llvm::orc::SymbolNameVector unresolved;
       for (auto &&KV : Symbols) {
          llvm::orc::SymbolStringPtr name = KV.first;
+         if (void *addr = LoadLibraryOfScope(ROOT::TMetaUtils::DemangleNameForDlsym((*name).str())))
+            loadedSymbols[name] = {llvm::orc::ExecutorAddr::fromPtr(addr), llvm::JITSymbolFlags::Exported};
+         else
+            unresolved.push_back(name);
+      }
+
+      for (auto &&name : unresolved) {
+         // The libraries loaded above may provide this symbol, e.g. gRandom
+         // after loading libHist (and libMathCore) for TH1F.
+         if (void *addr = llvm::sys::DynamicLibrary::SearchForAddressOfSymbol(
+                ROOT::TMetaUtils::DemangleNameForDlsym((*name).str()))) {
+            loadedSymbols[name] = {llvm::orc::ExecutorAddr::fromPtr(addr), llvm::JITSymbolFlags::Exported};
+            continue;
+         }
 
          const cling::DynamicLibraryManager &DLM = *fInterpreter->getDynamicLibraryManager();
 
@@ -137,7 +183,6 @@ public:
             found[libName].push_back(name);
       }
 
-      llvm::orc::SymbolMap loadedSymbols;
       for (const auto &KV : found) {
          // Try to load the library which should provide the symbol definition.
          // TODO: Should this interface with the DynamicLibraryManager directly?
