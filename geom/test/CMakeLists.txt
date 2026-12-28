@@ -32,6 +32,10 @@ ROOT_ADD_GTEST(shape_safety
   test_shape_safety.cxx
   LIBRARIES Geom)
 
+ROOT_ADD_GTEST(coneseg_mesh
+  test_coneseg_mesh.cxx
+  LIBRARIES Geom)
+
 ROOT_ADD_GTEST(pgon_normal
   test_pgon_normal.cxx
   LIBRARIES Geom)

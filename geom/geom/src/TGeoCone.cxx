@@ -2416,7 +2416,7 @@ void TGeoConeSeg::SetDimensions(Double_t *param)
 void TGeoConeSeg::SetPoints(Double_t *points) const
 {
    Int_t j, n;
-   Float_t dphi, phi, phi1, phi2, dz;
+   Double_t dphi, phi, phi1, phi2, dz;
 
    n = gGeoManager->GetNsegments() + 1;
    dz = fDz;
