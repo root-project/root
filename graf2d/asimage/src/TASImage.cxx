@@ -1143,7 +1143,8 @@ void TASImage::FromPad(TVirtualPad *pad, Int_t /* x */, Int_t /* y */, UInt_t /*
 
       {
          TVirtualPad::TContext ctxt(pad, kFALSE);
-         pad->Paint();
+         gVirtualPS->NewPage(); // assign pad size and offset
+         pad->PerformPadPaintPS(gVirtualPS);
       }
 
       if (itmp && itmp->fImage && (itmp != this)) {

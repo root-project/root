@@ -48,9 +48,13 @@ class TBox;
 class TString;
 class TVirtualViewer3D;
 class TVirtualPadPainter;
+class TVirtualPS;
+class TASImage;
 
 class TVirtualPad : public TObject, public TAttLine, public TAttFill,
                     public TAttPad, public TQObject {
+
+friend class TASImage; // to use PerformPadPaintPS
 
 public:
 
@@ -86,6 +90,8 @@ protected:
    void  *GetSender() override { return this; }  //used to set gTQSender
 
    virtual TInteractive *Interactive(TObject * /* obj */ = nullptr, TInteractive * /* init */ = nullptr) { return nullptr; }
+
+   virtual void PerformPadPaintPS(TVirtualPS *) {}
 
 public:
 

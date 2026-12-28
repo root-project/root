@@ -145,7 +145,7 @@ protected:
    void          PaintPadBorder();
    Bool_t        Paint3DObjects(Bool_t useps = kFALSE);
    void          PerformPadPaint();
-   void          PerformPadPaintPS(TVirtualPS *ps);
+   void          PerformPadPaintPS(TVirtualPS *ps) override;
 
    TInteractive *Interactive(TObject *obj = nullptr, TInteractive *init = nullptr) override;
 
