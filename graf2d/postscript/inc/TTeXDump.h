@@ -22,11 +22,7 @@ class TPoints;
 class TTeXDump : public TVirtualPS {
 
 protected:
-   Float_t      fXsize = 0.;           ///< Page size along X
-   Float_t      fYsize = 0.;           ///< Page size along Y
-   Int_t        fType = 0;             ///< Workstation type used to know if the Tex is open
    Bool_t       fBoundingBox = kFALSE; ///< True when the TeX header is printed
-   Bool_t       fRange = kFALSE;       ///< True when a range has been defined
    Bool_t       fStandalone = kFALSE;  ///< True when a TeX file should be standalone
    Float_t      fCurrentRed = -1.;     ///< Current Red component
    Float_t      fCurrentGreen = -1.;   ///< Current Green component
@@ -62,7 +58,6 @@ public:
    void    Off();
    void    On();
    void    Open(const char *filename, Int_t type=-111) override;
-   void    Range(Float_t xrange, Float_t yrange);
    void    SetColor(Int_t color = 1);
    void    SetColor(Float_t r, Float_t g, Float_t b) override;
    void    SetFillColor(Color_t cindex=1) override;

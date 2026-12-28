@@ -64,7 +64,7 @@ TImageDump::TImageDump(TImage &img)
    gVirtualPS = this;
    fImage = &img;
    fImageOwner = kFALSE;
-   fType = 114; // do not write
+   SetType(114); // do not write
    SetName("IMG");
    SetTitle("IMG");
 }
@@ -93,7 +93,7 @@ void TImageDump::Open(const char *fname, Int_t type)
 {
    fImage  = TImage::Create();
    fImageOwner = kTRUE;
-   fType   = type;
+   SetType(type);
    SetName(fname);
 }
 
@@ -117,12 +117,12 @@ TImageDump::~TImageDump()
 
 void TImageDump::Close(Option_t *)
 {
-   // if fType == 114 - do not write image
-   if (!fImage || (fType == 114)) {
+   // if type is 114 - do not write image
+   if (!fImage || (GetType() == 114)) {
       return;
    }
 
-   //if (fType == 112) fImage->Flip(90);
+   //if (GetType() == 112) fImage->Flip(90);
    fImage->WriteImage(GetName());
 }
 

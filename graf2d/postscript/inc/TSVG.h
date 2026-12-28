@@ -20,12 +20,8 @@ class TPoints;
 class TSVG : public TVirtualPS {
 
 protected:
-   Float_t      fXsize = 0.;           ///< Page size along X
-   Float_t      fYsize = 0.;           ///< Page size along Y
-   Int_t        fType = 0;             ///< Workstation type used to know if the SVG is open
    Bool_t       fCompact = kFALSE;     ///< True when the SVG header is printed
    Bool_t       fBoundingBox = kFALSE; ///< True when the SVG header is printed
-   Bool_t       fRange = kFALSE;       ///< True when a range has been defined
    Double_t     fYsizeSVG = 0.;        ///< Page's Y size in SVG units
 
    static Int_t fgLineJoin;       ///< Appearance of joining lines
@@ -68,7 +64,6 @@ public:
    void  Off();
    void  On();
    void  Open(const char *filename, Int_t type=-111) override;
-   void  Range(Float_t xrange, Float_t yrange);
    void  SetColorAlpha(Int_t color = 1, Bool_t fill = kTRUE, Bool_t stroke = kTRUE);
    void  SetColor(Int_t color = 1);
    void  SetColor(Float_t r, Float_t g, Float_t b) override;

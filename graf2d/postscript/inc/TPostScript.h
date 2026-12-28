@@ -45,8 +45,6 @@ protected:
    Float_t fXVS2 = 0.;            ///<
    Float_t fYVS1 = 0.;            ///<
    Float_t fYVS2 = 0.;            ///<
-   Float_t fXsize = 0.;           ///< Page size along X
-   Float_t fYsize = 0.;           ///< Page size along Y
    Float_t fMaxsize = 0.;         ///< Largest dimension of X and Y
    Float_t fRed = 0.;             ///< Per cent of red
    Float_t fGreen = 0.;           ///< Per cent of green
@@ -61,13 +59,11 @@ protected:
    Int_t   fIYzone = 0;           ///< Current zone along Y
    Float_t fMarkerSizeCur = 0.;   ///< current transformed value of marker size
    Int_t   fNpages = 0;           ///< number of pages
-   Int_t   fType = 0;             ///< PostScript workstation type
    Int_t   fMode = 0;             ///< PostScript mode
    Int_t   fClip = 0;             ///< Clipping mode
    Bool_t  fBoundingBox = kFALSE; ///< True for Encapsulated PostScript
    Bool_t  fClear = kFALSE;       ///< True when page must be cleared
    Bool_t  fClipStatus = kFALSE;  ///< Clipping Indicator
-   Bool_t  fRange = kFALSE;       ///< True when a range has been defined
    Bool_t  fZone = kFALSE;        ///< Zone indicator
    char    fPatterns[32];         ///< Indicate if pattern n is defined
    Int_t   fNbinCT = 0;           ///< Number of entries in the current Cell Array
@@ -136,7 +132,7 @@ public:
    void  SetWidth(Width_t linewidth = 1);
    void  SetStyle(Style_t linestyle = 1);
    void  MovePS(Int_t x, Int_t y);
-   void  Range(Float_t xrange, Float_t yrange);
+   void  Range(Float_t xrange, Float_t yrange) override;
    void  SetColor(Int_t color = 1);
    void  SetColor(Float_t r, Float_t g, Float_t b) override;
    void  Text(Double_t x, Double_t y, const char *string) override;

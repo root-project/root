@@ -115,7 +115,7 @@ void TSVG::Open(const char *fname, Int_t wtype)
    }
 
    fLenBuffer = 0;
-   fType      = std::abs(wtype);
+   SetType(std::abs(wtype));
    SetLineJoin(gStyle->GetJoinLinePS());
    SetLineCap(gStyle->GetCapLinePS());
    SetLineScale(gStyle->GetLineScalePS());
@@ -186,7 +186,7 @@ void TSVG::On()
    // fType is used to know if the SVG file is open. Unlike TPostScript, TSVG
    // has no "workstation type". In fact there is only one SVG type.
 
-   if (!fType) {
+   if (!GetType()) {
       Error("On", "no SVG file open");
       Off();
       return;
@@ -914,16 +914,6 @@ void TSVG::NewPage()
       Initialize();
       fBoundingBox  = kTRUE;
    }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Set the range for the paper in centimetres
-
-void TSVG::Range(Float_t xsize, Float_t ysize)
-{
-   fXsize = xsize;
-   fYsize = ysize;
-   fRange = kTRUE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
