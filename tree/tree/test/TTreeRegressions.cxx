@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #include <array>
+#include <string>
 #include <vector>
 #include <memory>
 
@@ -879,4 +880,88 @@ TEST(TTreeRegressions, TMapReadReplacesContent)
    t.GetEntry(2);
    ASSERT_EQ(map->GetSize(), 0);
 
+}
+
+// Covers GitHub issue #24145
+TEST(TTreeRegressions, FastCloneLeafCStringTruncationGH24145)
+{
+   constexpr auto shortFile{"test_ttree_leafc_short_gh24145.root"};
+   constexpr auto longFile{"test_ttree_leafc_long_gh24145.root"};
+   constexpr auto mergedFile{"test_ttree_leafc_merged_gh24145.root"};
+   struct FileGuard {
+      ~FileGuard()
+      {
+         std::remove("test_ttree_leafc_short_gh24145.root");
+         std::remove("test_ttree_leafc_long_gh24145.root");
+         std::remove("test_ttree_leafc_merged_gh24145.root");
+      }
+   } _;
+
+   auto writeTree = [](const char *fname, const char *val) {
+      auto file = std::unique_ptr<TFile>(TFile::Open(fname, "RECREATE"));
+      TTree t("t", "t");
+      char s[16]{};
+      std::strncpy(s, val, sizeof(s) - 1);
+      t.Branch("s", s, "s/C");
+      t.Fill();
+      t.Write();
+      file->Close();
+   };
+
+   writeTree(shortFile, "ab");
+   writeTree(longFile, "0123456789");
+
+   {
+      TChain chain("t");
+      chain.Add(shortFile);
+      chain.Add(longFile);
+      auto out = std::unique_ptr<TFile>(TFile::Open(mergedFile, "RECREATE"));
+      auto *cloned = chain.CloneTree(-1, "fast");
+      ASSERT_NE(cloned, nullptr);
+      cloned->Write();
+      out->Close();
+   }
+
+   auto file = std::unique_ptr<TFile>(TFile::Open(mergedFile));
+   auto *tree = file->Get<TTree>("t");
+   ASSERT_NE(tree, nullptr);
+
+   auto *leaf = tree->GetLeaf("s");
+   ASSERT_NE(leaf, nullptr);
+   EXPECT_GE(leaf->GetLen(), 11);
+
+   char s[16]{};
+   tree->SetBranchAddress("s", s);
+   ASSERT_EQ(tree->GetEntries(), 2);
+   tree->GetEntry(0);
+   EXPECT_STREQ(s, "ab");
+   tree->GetEntry(1);
+   EXPECT_STREQ(s, "0123456789");
+}
+
+// Widening the leaf must also grow the buffer that the leaf allocated for itself.
+TEST(TTreeRegressions, FastCloneLeafCOwnedBufferGH24145)
+{
+   const std::string longString(5000, 'x');
+   TMemFile file("mem_gh24145.root", "RECREATE");
+   auto makeTree = [](const char *name, std::string value) {
+      auto tree = std::make_unique<TTree>(name, name);
+      tree->Branch("s", value.data(), "s/C");
+      tree->Fill();
+      tree->FlushBaskets();
+      tree->ResetBranchAddresses();
+      return tree;
+   };
+   auto shortTree = makeTree("short", "ab");
+   auto longTree = makeTree("long", longString);
+
+   std::unique_ptr<TTree> cloned{shortTree->CloneTree(-1, "fast")};
+   ASSERT_NE(cloned, nullptr);
+   cloned->ResetBranchAddresses();
+   cloned->GetEntry(0); // allocates the buffer for the short string
+   ASSERT_GT(cloned->CopyEntries(longTree.get(), -1, "fast"), 0);
+
+   ASSERT_EQ(cloned->GetEntries(), 2);
+   cloned->GetEntry(1);
+   EXPECT_EQ(static_cast<const char *>(cloned->GetLeaf("s")->GetValuePointer()), longString);
 }

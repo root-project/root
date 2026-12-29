@@ -102,6 +102,12 @@ bool TLeafC::IncludeRange(TLeaf *input)
             this->SetMaximum( input->GetMaximum() );
         if (input->GetMinimum() < this->GetMinimum())
             this->SetMinimum( input->GetMinimum() );
+        if (this->GetMaximum() > fLen) {
+           fLen = this->GetMaximum();
+           // Reading uses fLen as the size of the buffer, so if we own the buffer it must grow too.
+           if (TestBit(kNewValue))
+              SetAddress();
+        }
         return true;
     } else {
         return false;
