@@ -127,6 +127,11 @@ public:
          s.Streamer(b);
          ((std::string*)this)->assign(s.Data(), s.Length());
       }
+      void write_std_string(TBuffer &b)
+      {
+         // The constructor taking a std::string also copies embedded NUL characters.
+         TString(*(std::string *)this).Streamer(b);
+      }
       void* read_tstring(TBuffer& b)  {
          *((TString*)this) = "";
          ((TString*)this)->Streamer(b);
@@ -143,7 +148,7 @@ public:
       void write_std_string_pointer(TBuffer& b)  {
          if (ptr()) {
             std::string* strptr = (*(std::string**)this);
-            TString(strptr->data(), strptr->size()).Streamer(b);
+            TString(*strptr).Streamer(b);
          } else {
             TString("").Streamer(b);
          }
