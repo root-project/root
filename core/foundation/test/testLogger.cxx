@@ -6,7 +6,6 @@
 
 #include <memory>
 #include <vector>
-#include <map>
 
 struct TestLogger {
    class Handler : public ROOT::RLogHandler {
@@ -309,11 +308,21 @@ TEST(Logger, ROOTErrorHandlerDiagString)
 
 TEST(Logger, EnvVarParsing)
 {
-   std::map<std::string, ROOT::ELogLevel> cfg;
-   ROOT::Internal::ParseRootLogStr("ROOT.InterpreterPerf=Debug(3),ROOT.RBrowser=Error,Info", cfg);
-   EXPECT_EQ(cfg.size(), 3);
-   EXPECT_EQ(cfg[""], ROOT::ELogLevel::kInfo);
-   EXPECT_EQ(cfg["ROOT.RBrowser"], ROOT::ELogLevel::kError);
-   EXPECT_EQ(cfg["ROOT.InterpreterPerf"], static_cast<ROOT::ELogLevel>(static_cast<int>(ROOT::ELogLevel::kDebug) + 3));
-}
+   using ROOT::ELogLevel;
+   using ROOT::Internal::ParseRootLog;
 
+   auto cfg = ParseRootLog("ROOT.InterpreterPerf=Debug(3),ROOT.RBrowser=Error,Info");
+   EXPECT_EQ(cfg.size(), 3u);
+   EXPECT_EQ(cfg[""], ELogLevel::kInfo);
+   EXPECT_EQ(cfg["ROOT.RBrowser"], ELogLevel::kError);
+   EXPECT_EQ(cfg["ROOT.InterpreterPerf"], ELogLevel::kDebug + 3);
+
+   // Invalid entries must be ignored, without affecting the valid ones.
+   for (const char *invalid : {"", ",", "Unknown", "=Error", "A=", "A=Debug()", "A=Debug(x)", "A=Debug(1",
+                               "A=Debug(-1)", "A=Debug(99999999999)", "A=Debugger"}) {
+      EXPECT_TRUE(ParseRootLog(invalid).empty()) << invalid;
+      cfg = ParseRootLog(std::string(invalid) + ",B=Warning");
+      EXPECT_EQ(cfg.size(), 1u) << invalid;
+      EXPECT_EQ(cfg["B"], ELogLevel::kWarning) << invalid;
+   }
+}

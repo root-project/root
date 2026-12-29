@@ -44,6 +44,16 @@ inline ELogLevel operator+(ELogLevel severity, int offset)
    return static_cast<ELogLevel>(static_cast<int>(severity) + offset);
 }
 
+namespace Internal {
+/// Parse the value of the environment variable `ROOT_LOG`, a comma-separated list of `channel=level` entries. An entry
+/// without channel name sets the global verbosity and is stored with an empty name. The level is one of `Fatal`,
+/// `Error`, `Warning`, `Info`, `Debug` or `Debug(n)`, see `R__LOG_DEBUG()`. Invalid entries are ignored.
+std::map<std::string, ELogLevel> ParseRootLog(const std::string &config);
+
+/// Return the verbosity configured through `ROOT_LOG` for the given channel, or `kUnset` if there is none.
+ELogLevel GetConfiguredVerbosity(const std::string &channelName);
+} // namespace Internal
+
 /**
  Keep track of emitted errors and warnings.
  */
@@ -100,8 +110,7 @@ class RLogChannel : public RLogDiagCount {
    std::string fName;
 
    /// Verbosity of this channel. By default, use the global verbosity.
-   mutable ELogLevel fVerbosity = ELogLevel::kUnset;
-   mutable bool fVerbosityInitialized{false};
+   ELogLevel fVerbosity = ELogLevel::kUnset;
 
 public:
    /// Construct an anonymous channel.
@@ -111,12 +120,12 @@ public:
    explicit RLogChannel(ELogLevel verbosity) : fVerbosity(verbosity) {}
 
    /// Construct a log channel given its name, which is part of the diagnostics.
-   RLogChannel(const std::string &name) : fName(name) {}
+   /// The initial verbosity is taken from the environment variable `ROOT_LOG` if that configures this channel.
+   RLogChannel(const std::string &name) : fName(name), fVerbosity(Internal::GetConfiguredVerbosity(name)) {}
 
    ELogLevel SetVerbosity(ELogLevel verbosity)
    {
       std::swap(fVerbosity, verbosity);
-      fVerbosityInitialized = true;
       return verbosity;
    }
    ELogLevel GetVerbosity() const { return fVerbosity; }
@@ -144,8 +153,6 @@ public:
    }
 
    static RLogManager &Get();
-
-   ELogLevel GetConfiguredVerbosity(const std::string &name) const;
 
    /// Add a RLogHandler in the front - to be called before all others.
    void PushFront(std::unique_ptr<RLogHandler> handler) { fHandlers.emplace_front(std::move(handler)); }
@@ -299,7 +306,6 @@ public:
 };
 
 namespace Internal {
-void ParseRootLogStr(const std::string& env, std::map<std::string, ELogLevel>& out);
 
 inline RLogChannel &GetChannelOrManager()
 {
@@ -314,12 +320,6 @@ inline RLogChannel &GetChannelOrManager(RLogChannel &channel)
 
 inline ELogLevel RLogChannel::GetEffectiveVerbosity(const RLogManager &mgr) const
 {
-   if (!fVerbosityInitialized) {
-      fVerbosityInitialized = true;
-      ELogLevel cfg = mgr.GetConfiguredVerbosity(fName);
-      if (cfg != ELogLevel::kUnset)
-         fVerbosity = cfg;
-   }
    if (fVerbosity == ELogLevel::kUnset)
       return mgr.GetVerbosity();
    return fVerbosity;
