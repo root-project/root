@@ -170,6 +170,38 @@ class STL_vector(unittest.TestCase):
             for entry_array_i, entry_root_i in zip(entry_array, entry_root):
                 self.assertEqual(entry_array_i, entry_root_i)
 
+    def test_vector_polymorphic_after_clear(self):
+        """
+        Test iterating over a std::vector of polymorphic class objects after clear()
+        and in a TTree branch when an empty entry follows a non-empty one (#24865).
+        """
+        v = ROOT.std.vector("TVector3")()
+        self.assertEqual([p.X() for p in v], [])
+        self.assertFalse(v.data())
+
+        v.push_back(ROOT.TVector3(1.0, 0.0, 0.0))
+        self.assertEqual([p.X() for p in v], [1.0])
+
+        v.clear()
+        self.assertEqual(len(v), 0)
+        self.assertEqual([p.X() for p in v], [])
+        self.assertFalse(v.data())
+
+        tree = ROOT.TTree("tree_poly", "Tree with std::vector<TVector3>")
+        branch_vec = ROOT.std.vector("TVector3")()
+        tree.Branch("v", branch_vec)
+
+        counts = (1, 0, 2)
+        for n in counts:
+            branch_vec.clear()
+            for i in range(n):
+                branch_vec.push_back(ROOT.TVector3(float(i), 0.0, 0.0))
+            tree.Fill()
+
+        for entry, n in enumerate(counts):
+            tree.GetEntry(entry)
+            self.assertEqual([p.X() for p in tree.v], [float(i) for i in range(n)])
+
 
 class STL_set(unittest.TestCase):
     """

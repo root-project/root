@@ -649,18 +649,49 @@ PyObject* VectorInit(PyObject* self, PyObject* args, PyObject* /* kwds */) {
 
 //---------------------------------------------------------------------------
 PyObject* VectorData(PyObject* self, PyObject*) {
+  PyObject* pylen = PyObject_CallMethodNoArgs(self, PyStrings::gSize);
+  long clen = -1;
+  if (pylen) {
+    clen = PyLong_AsLong(pylen);
+    if (clen == -1 && PyErr_Occurred())
+      PyErr_Clear();
+    Py_DECREF(pylen);
+  } else {
+    PyErr_Clear();
+  }
+
+  if (clen == 0) {
+    PyObject* pyvalue_type =
+        PyObject_GetAttr((PyObject*)Py_TYPE(self), PyStrings::gValueTypePtr);
+    if (pyvalue_type) {
+      interop::TCppScope_t klass = nullptr;
+      if (PyLong_Check(pyvalue_type)) {
+        interop::TCppType_t value_type =
+            interop::ResolveType(PyLong_AsVoidPtr(pyvalue_type));
+        klass = interop::GetScopeFromType(value_type);
+      } else if (CPPScope_Check(pyvalue_type)) {
+        klass = ((CPPClass*)pyvalue_type)->fCppType;
+      }
+      Py_DECREF(pyvalue_type);
+      if (klass) {
+        // An empty vector with non-zero capacity has a non-null data() pointing
+        // to destroyed or uninitialized storage; avoid probing it for RTTI.
+        PyObject* pydata = BindCppObjectNoCast(nullptr, klass);
+        if (CPPInstance_Check(pydata))
+          ((CPPInstance*)pydata)->CastToArray(0);
+        return pydata;
+      }
+    } else {
+      PyErr_Clear();
+    }
+  }
+
   PyObject* pydata = CallPyObjMethod(self, "__real_data");
   if (!LowLevelView_Check(pydata) && !CPPInstance_Check(pydata))
     return pydata;
 
-  PyObject* pylen = PyObject_CallMethodNoArgs(self, PyStrings::gSize);
-  if (!pylen) {
-    PyErr_Clear();
+  if (clen < 0)
     return pydata;
-  }
-
-  long clen = PyLong_AsLong(pylen);
-  Py_DECREF(pylen);
 
   if (CPPInstance_Check(pydata)) {
     ((CPPInstance*)pydata)->CastToArray(clen);
@@ -683,11 +714,28 @@ PyObject* VectorArray(PyObject* self, PyObject* args, PyObject* kwargs) {
 
 //-----------------------------------------------------------------------------
 static PyObject* vector_iter(PyObject* v) {
+  Py_ssize_t len = PySequence_Size(v);
+  if (len < 0)
+    return nullptr;
+
   vectoriterobject* vi = PyObject_GC_New(vectoriterobject, &VectorIter_Type);
   if (!vi)
     return nullptr;
 
   vi->ii_container = v;
+  vi->ii_pos = 0;
+  vi->ii_len = len;
+  vi->vi_data = nullptr;
+  vi->vi_stride = 0;
+  vi->vi_converter = nullptr;
+  vi->vi_klass = nullptr;
+
+  if (len == 0) {
+    vi->vi_flags = 0;
+    Py_INCREF(v);
+    PyObject_GC_Track(vi);
+    return (PyObject*)vi;
+  }
 
   // tell the iterator code to set a life line if this container is a temporary
   // (checked before taking the iterator's own reference)
@@ -773,9 +821,6 @@ static PyObject* vector_iter(PyObject* v) {
   }
 
   Py_XDECREF(pyvalue_type);
-
-  vi->ii_pos = 0;
-  vi->ii_len = PySequence_Size(v);
 
   PyObject_GC_Track(vi);
   return (PyObject*)vi;

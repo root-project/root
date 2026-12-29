@@ -912,6 +912,40 @@ class TestSTLVECTOR:
             for i, d in zip(range(-5, 5, 1), data):
                 assert d == i
 
+    def test25_polymorphic_clear(self):
+        """Iteration and data() on an empty vector of polymorphic objects after clear()"""
+
+        import cppjit
+
+        cppjit.cppdef("""\
+        namespace PolyClear {
+        struct Item {
+            int x;
+            Item(int x = 0) : x(x) {}
+            virtual ~Item() {}
+        }; }""")
+
+        Item = cppjit.gbl.PolyClear.Item
+        v = cppjit.gbl.std.vector[Item]()
+
+        assert list(v) == []
+        assert not v.data()
+
+        v.reserve(4)
+        assert list(v) == []
+        assert not v.data()
+
+        v.push_back(Item(42))
+        assert [p.x for p in v] == [42]
+
+        v.clear()
+        assert len(v) == 0
+        assert list(v) == []
+        assert not v.data()
+
+        v.push_back(Item(7))
+        assert [p.x for p in v] == [7]
+
 
 class TestSTLSTRING:
     def setup_class(cls):
