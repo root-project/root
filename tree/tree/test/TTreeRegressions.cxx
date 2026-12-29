@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #include <array>
+#include <string>
 #include <vector>
 #include <memory>
 
@@ -936,4 +937,31 @@ TEST(TTreeRegressions, FastCloneLeafCStringTruncationGH24145)
    EXPECT_STREQ(s, "ab");
    tree->GetEntry(1);
    EXPECT_STREQ(s, "0123456789");
+}
+
+// Widening the leaf must also grow the buffer that the leaf allocated for itself.
+TEST(TTreeRegressions, FastCloneLeafCOwnedBufferGH24145)
+{
+   const std::string longString(5000, 'x');
+   TMemFile file("mem_gh24145.root", "RECREATE");
+   auto makeTree = [](const char *name, std::string value) {
+      auto tree = std::make_unique<TTree>(name, name);
+      tree->Branch("s", value.data(), "s/C");
+      tree->Fill();
+      tree->FlushBaskets();
+      tree->ResetBranchAddresses();
+      return tree;
+   };
+   auto shortTree = makeTree("short", "ab");
+   auto longTree = makeTree("long", longString);
+
+   std::unique_ptr<TTree> cloned{shortTree->CloneTree(-1, "fast")};
+   ASSERT_NE(cloned, nullptr);
+   cloned->ResetBranchAddresses();
+   cloned->GetEntry(0); // allocates the buffer for the short string
+   ASSERT_GT(cloned->CopyEntries(longTree.get(), -1, "fast"), 0);
+
+   ASSERT_EQ(cloned->GetEntries(), 2);
+   cloned->GetEntry(1);
+   EXPECT_EQ(static_cast<const char *>(cloned->GetLeaf("s")->GetValuePointer()), longString);
 }
