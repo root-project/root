@@ -45,6 +45,14 @@ ROOT_GENERATE_DICTIONARY(EvolutionStruct ${CMAKE_CURRENT_SOURCE_DIR}/EvolutionSt
                          LINKDEF EvolutionStructLinkDef.h
                          OPTIONS -inlineInputHeader
                          DEPENDENCIES RIO)
+if(NOT MSVC)
+  # This test relies on fork(), which is not available on Windows. It loads the library at run time.
+  ROOT_STANDARD_LIBRARY_PACKAGE(EvolutionIoRule NO_INSTALL_HEADERS NO_SOURCES HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/EvolutionIoRule.hxx LINKDEF EvolutionIoRuleLinkDef.h DEPENDENCIES RIO)
+  configure_file(EvolutionIoRule.hxx . COPYONLY)
+  ROOT_SET_OUTPUT_DIRECTORIES(EvolutionIoRule)
+  ROOT_ADD_GTEST(evolution_iorule evolution_iorule.cxx LIBRARIES RIO Tree)
+  add_dependencies(evolution_iorule EvolutionIoRule)
+endif()
 
 ROOT_ADD_GTEST(testTBranchElementBranchCount TBranchElementBranchCount.cxx LIBRARIES RIO Tree TreePlayer)
 ROOT_GENERATE_DICTIONARY(BranchCountStruct ${CMAKE_CURRENT_SOURCE_DIR}/BranchCountStruct.h
