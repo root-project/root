@@ -18,7 +18,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
+#include <cstdlib>
+#include <limits>
+#include <map>
 #include <memory>
+#include <sstream>
+#include <string>
+#include <system_error>
 #include <vector>
 
 // pin vtable
@@ -54,11 +61,67 @@ inline bool RLogHandlerDefault::Emit(const ROOT::RLogEntry &entry)
                           entry.fMessage.c_str());
    return true;
 }
+
+ROOT::ELogLevel ParseLogLevel(const std::string &level)
+{
+   if (level == "Fatal")
+      return ROOT::ELogLevel::kFatal;
+   if (level == "Error")
+      return ROOT::ELogLevel::kError;
+   if (level == "Warning")
+      return ROOT::ELogLevel::kWarning;
+   if (level == "Info")
+      return ROOT::ELogLevel::kInfo;
+   if (level == "Debug")
+      return ROOT::ELogLevel::kDebug;
+
+   const std::string prefix = "Debug(";
+   if (level.compare(0, prefix.length(), prefix) != 0)
+      return ROOT::ELogLevel::kUnset;
+   constexpr int maxDebugLevel = std::numeric_limits<unsigned char>::max() - static_cast<int>(ROOT::ELogLevel::kDebug);
+   const char *end = level.data() + level.length();
+   int debugLevel = 0;
+   const auto res = std::from_chars(level.data() + prefix.length(), end, debugLevel);
+   if (res.ec != std::errc() || std::string(res.ptr, end) != ")" || debugLevel < 0 || debugLevel > maxDebugLevel)
+      return ROOT::ELogLevel::kUnset;
+   return ROOT::ELogLevel::kDebug + debugLevel;
+}
 } // unnamed namespace
+
+std::map<std::string, ROOT::ELogLevel> ROOT::Internal::ParseRootLog(const std::string &config)
+{
+   std::map<std::string, ELogLevel> verbosities;
+   std::istringstream strm(config);
+   std::string entry;
+   while (std::getline(strm, entry, ',')) {
+      const auto posEq = entry.find('=');
+      const bool hasChannel = posEq != std::string::npos;
+      const auto verbosity = ParseLogLevel(hasChannel ? entry.substr(posEq + 1) : entry);
+      if (verbosity != ELogLevel::kUnset && posEq != 0)
+         verbosities[hasChannel ? entry.substr(0, posEq) : ""] = verbosity;
+   }
+   return verbosities;
+}
+
+ROOT::ELogLevel ROOT::Internal::GetConfiguredVerbosity(const std::string &channelName)
+{
+   static const auto verbosities = [] {
+      const char *config = std::getenv("ROOT_LOG");
+      return ParseRootLog(config ? config : "");
+   }();
+   const auto iter = verbosities.find(channelName);
+   return iter == verbosities.end() ? ELogLevel::kUnset : iter->second;
+}
 
 ROOT::RLogManager &ROOT::RLogManager::Get()
 {
    static RLogManager instance(std::make_unique<RLogHandlerDefault>());
+   [[maybe_unused]] static const bool isConfigured = [] {
+      const auto verbosity = Internal::GetConfiguredVerbosity("");
+      if (verbosity != ELogLevel::kUnset)
+         instance.SetVerbosity(verbosity);
+      return true;
+   }();
    return instance;
 }
 
