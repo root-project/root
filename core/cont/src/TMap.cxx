@@ -363,6 +363,7 @@ void TMap::Streamer(TBuffer &b)
    UInt_t R__s, R__c;
 
    if (b.IsReading()) {
+      Clear();
       Int_t    nobjects;
       TObject *value = nullptr;
 
