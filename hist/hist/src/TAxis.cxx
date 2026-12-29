@@ -1085,6 +1085,47 @@ void TAxis::SetRange(Int_t first, Int_t last)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Return true if the axis user range is symmetric around 0 (or around 1 for log scale).
+/// Applies to 1D histogram y-axis and 2D histogram z-axis.
+
+Bool_t TAxis::GetSymmetricRangeUser() const
+{
+   if (strstr(GetName(), "xaxis"))
+      return kFALSE;
+
+   TH1 *hobj = dynamic_cast<TH1 *>(GetParent());
+   if (!hobj)
+      return kFALSE;
+
+   Bool_t is1DY = (hobj->GetDimension() == 1 && strstr(GetName(), "yaxis"));
+   Bool_t is2DZ = (hobj->GetDimension() == 2 && strstr(GetName(), "zaxis"));
+   if (!is1DY && !is2DZ)
+      return kFALSE;
+
+   Double_t vmin = hobj->GetMinimum();
+   Double_t vmax = hobj->GetMaximum();
+   Double_t absMax = TMath::Max(TMath::Abs(vmin), TMath::Abs(vmax));
+   if (absMax <= 0.0)
+      return kFALSE;
+
+   Bool_t isLog = kFALSE;
+   if (gPad) {
+      if (is2DZ && gPad->GetLogz())
+         isLog = kTRUE;
+      else if (is1DY && gPad->GetLogy())
+         isLog = kTRUE;
+   }
+
+   if (isLog) {
+      if (vmin <= 0.0 || vmax <= 0.0)
+         return kFALSE;
+      return TMath::Abs(vmin * vmax - 1.0) < 1e-6;
+   }
+
+   return TMath::Abs(vmin + vmax) < 1e-6 * absMax;
+}
+
+////////////////////////////////////////////////////////////////////////////////
 ///  Set the viewing range for the axis from `ufirst` to `ulast` (in user coordinates,
 ///  that is, the "natural" axis coordinates).
 ///  To set a range using the axis bin numbers, use TAxis::SetRange.
@@ -1113,6 +1154,78 @@ void TAxis::SetRangeUser(Double_t ufirst, Double_t ulast)
    if (GetBinLowEdge(ilast) >= ulast ) ilast -= 1;
    SetRange(ifirst, ilast);
 }
+
+////////////////////////////////////////////////////////////////////////////////
+/// Set symmetric range around 0 (or around 1 for log scale), or unzoom if sym is false.
+/// Only available for non-binned ranges (1D histogram y-axis and 2D histogram z-axis).
+/// The range is computed from the bin contents, replacing any previous user range. For 1D histograms that store the sum
+/// of squares of weights, it includes the error bars.
+/// Note that the symmetric range is computed once at call time and will not
+/// automatically update if the histogram contents are modified later.
+
+void TAxis::SetSymmetricRangeUser(Bool_t sym)
+{
+   if (strstr(GetName(), "xaxis"))
+      return;
+
+   TH1 *hobj = dynamic_cast<TH1 *>(GetParent());
+   if (!hobj)
+      return;
+
+   Bool_t is1DY = (hobj->GetDimension() == 1 && strstr(GetName(), "yaxis"));
+   Bool_t is2DZ = (hobj->GetDimension() == 2 && strstr(GetName(), "zaxis"));
+   if (!is1DY && !is2DZ)
+      return;
+
+   if (sym) {
+      // GetMinimum() and GetMaximum() return the user range if there is one, so remove it to get the bin contents.
+      const Double_t storedMin = hobj->GetMinimumStored();
+      const Double_t storedMax = hobj->GetMaximumStored();
+      hobj->SetMinimum();
+      hobj->SetMaximum();
+      Double_t ulast = hobj->GetMaximum();
+      Double_t ufirst = hobj->GetMinimum();
+      if (is1DY && hobj->GetSumw2N() > 0) {
+         for (Int_t bin = hobj->GetXaxis()->GetFirst(); bin <= hobj->GetXaxis()->GetLast(); ++bin) {
+            ulast = TMath::Max(ulast, hobj->GetBinContent(bin) + hobj->GetBinError(bin));
+            ufirst = TMath::Min(ufirst, hobj->GetBinContent(bin) - hobj->GetBinError(bin));
+         }
+      }
+
+      Bool_t isLog = kFALSE;
+      if (gPad) {
+         if (is2DZ && gPad->GetLogz())
+            isLog = kTRUE;
+         else if (is1DY && gPad->GetLogy())
+            isLog = kTRUE;
+      }
+
+      if ((ufirst == 0.0 && ulast == 0.0) || (isLog && ulast <= 0.0)) {
+         hobj->SetMinimum(storedMin);
+         hobj->SetMaximum(storedMax);
+         return;
+      }
+
+      if (isLog) {
+         // Only positive contents can be shown.
+         if (ufirst <= 0.0)
+            ufirst = hobj->GetMinimum(0.0);
+         Double_t logMax = TMath::Max(ulast, 1.0 / ufirst);
+         if (logMax <= 1.0)
+            logMax = 10.0; // all contents are 1
+         SetRangeUser(1.0 / logMax, logMax);
+      } else {
+         Double_t margin = (is1DY && gStyle) ? gStyle->GetHistTopMargin() : 0.0;
+         ulast = TMath::Max(TMath::Abs(ulast), TMath::Abs(ufirst)) * (1.0 + margin);
+         SetRangeUser(-ulast, ulast);
+      }
+   } else {
+      hobj->SetMinimum();
+      hobj->SetMaximum();
+      hobj->ResetBit(TH1::kIsZoomed);
+   }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////
 ///  Set ticks orientation.
