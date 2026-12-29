@@ -288,6 +288,7 @@ public:
 
       const int gridSize = getGridSize(nEvents);
       _computeFunctions[computer]<<<gridSize, blockSize, 0, stream>>>(*batchesDevice);
+      ERRCHECK(cudaGetLastError());
 
       // Only the NormalizedPdf and LogNormalizedPdf computers mutate their
       // extra args: they use them as output parameters for the evaluation
@@ -499,7 +500,9 @@ double RooBatchComputeClass::reduceSum(RooBatchCompute::Config const &cfg, Input
    auto hostOut = reinterpret_cast<double *>(slot.host);
    constexpr int shMemSize = 2 * blockSize * sizeof(double);
    kahanSum<<<gridSize, blockSize, shMemSize, stream>>>(input, nullptr, n, devOut, false);
+   ERRCHECK(cudaGetLastError());
    kahanSum<<<1, blockSize, shMemSize, stream>>>(devOut, devOut + gridSize, gridSize, devOut, false);
+   ERRCHECK(cudaGetLastError());
    CudaInterface::copyDeviceToHost(devOut, hostOut, 1, cfg.cudaStream());
    // Release right after the last enqueued use of the slot, so that the slot
    // is protected by its event even if the synchronization below throws.
@@ -543,8 +546,10 @@ ReduceNLLOutput RooBatchComputeClass::reduceNLL(RooBatchCompute::Config const &c
    nllSumKernel<<<gridSize, blockSize, shMemSize, stream>>>(
       probas.data(), weights.data(), offsetProbas.empty() ? nullptr : offsetProbas.data(), probas.size(),
       probas.size() == 1 ? probas[0] : 0.0, logProbas, weights.size(), devOut + 6, devOut + 2);
+   ERRCHECK(cudaGetLastError());
 
    kahanSum<<<1, blockSize, shMemSize, stream>>>(devOut + 6, devOut + 6 + gridSize, gridSize, devOut, false);
+   ERRCHECK(cudaGetLastError());
 
    // The sum, its Kahan carry, and the evaluation error statistics are
    // adjacent in the output buffer, so they can be read back in a single copy.
