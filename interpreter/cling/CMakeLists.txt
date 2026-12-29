@@ -436,6 +436,41 @@ if (NOT LLVM_INSTALL_TOOLCHAIN_ONLY)
       DESTINATION include/cling
       RENAME module.modulemap
       )
+
+    # On macOS, cling mounts std_darwin.modulemap over the modulemap of libc++.
+    # Generate it from the libc++ of the compiler, as ROOT does.
+    if(APPLE)
+      find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+
+      set(libcxx_include_dir)
+      foreach(dir IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+        if(EXISTS "${dir}/__config" AND EXISTS "${dir}/module.modulemap")
+          set(libcxx_include_dir "${dir}")
+          break()
+        endif()
+      endforeach()
+
+      set(std_modulemap_script
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/scripts/std_modulemap_darwin_fix.py)
+      set(std_modulemap ${CMAKE_CURRENT_BINARY_DIR}/std_darwin.modulemap)
+      set(std_modulemap_deps ${std_modulemap_script})
+      if(libcxx_include_dir)
+        list(APPEND std_modulemap_deps ${libcxx_include_dir}/module.modulemap)
+      endif()
+
+      # Quote the paths: CMAKE_OSX_SYSROOT can be empty, and an unquoted empty
+      # argument disappears and shifts the arguments after it.
+      add_custom_command(
+        OUTPUT ${std_modulemap}
+        COMMAND ${Python3_EXECUTABLE} ${std_modulemap_script}
+          "${CMAKE_OSX_SYSROOT}" "${std_modulemap}" "${libcxx_include_dir}"
+        DEPENDS ${std_modulemap_deps}
+        COMMENT "Generating std_darwin.modulemap for libc++"
+        VERBATIM
+        )
+      add_custom_target(cling-std-modulemap ALL DEPENDS ${std_modulemap})
+      install(FILES ${std_modulemap} DESTINATION include/cling)
+    endif()
   endif()
 endif()
 

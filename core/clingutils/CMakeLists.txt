@@ -157,14 +157,14 @@ if (runtime_cxxmodules)
 
       # Regenerate the modulemap when the libc++ modulemap changes, e.g. after
       # an update of the toolchain in place.
-      set(std_modulemap_deps ${PROJECT_SOURCE_DIR}/cmake/scripts/std_modulemap_darwin_fix.py)
+      set(std_modulemap_deps ${PROJECT_SOURCE_DIR}/interpreter/cling/cmake/scripts/std_modulemap_darwin_fix.py)
       if(libcxx_include_dir)
         list(APPEND std_modulemap_deps ${libcxx_include_dir}/module.modulemap)
       endif()
 
       add_custom_command(
         OUTPUT ${GENERATED_MODULEMAP}
-        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/cmake/scripts/std_modulemap_darwin_fix.py ${CMAKE_OSX_SYSROOT} ${GENERATED_MODULEMAP} ${libcxx_include_dir}
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/interpreter/cling/cmake/scripts/std_modulemap_darwin_fix.py ${CMAKE_OSX_SYSROOT} ${GENERATED_MODULEMAP} ${libcxx_include_dir}
         DEPENDS ${std_modulemap_deps}
         COMMENT "Generating wrapped std modulemap for libc++"
       )
