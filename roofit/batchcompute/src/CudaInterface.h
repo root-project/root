@@ -29,6 +29,9 @@ namespace CudaInterface {
 inline void checkCudaErrors(cudaError_t error, std::string const &func, std::string const &file, int line)
 {
    if (error != cudaSuccess) {
+      // Clear the error state of the CUDA runtime. Otherwise, the check after the
+      // next kernel launch would report this error again.
+      cudaGetLastError();
       std::stringstream errMsg;
       errMsg << func << "(), " << file << ":" << std::to_string(line) << " : " << cudaGetErrorString(error);
       throw std::runtime_error(errMsg.str());
