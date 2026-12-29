@@ -1158,6 +1158,8 @@ void TAxis::SetRangeUser(Double_t ufirst, Double_t ulast)
 ////////////////////////////////////////////////////////////////////////////////
 /// Set symmetric range around 0 (or around 1 for log scale), or unzoom if sym is false.
 /// Only available for non-binned ranges (1D histogram y-axis and 2D histogram z-axis).
+/// The range is computed from the bin contents, replacing any previous user range. For 1D histograms that store the sum
+/// of squares of weights, it includes the error bars.
 /// Note that the symmetric range is computed once at call time and will not
 /// automatically update if the histogram contents are modified later.
 
@@ -1176,10 +1178,19 @@ void TAxis::SetSymmetricRangeUser(Bool_t sym)
       return;
 
    if (sym) {
+      // GetMinimum() and GetMaximum() return the user range if there is one, so remove it to get the bin contents.
+      const Double_t storedMin = hobj->GetMinimumStored();
+      const Double_t storedMax = hobj->GetMaximumStored();
+      hobj->SetMinimum();
+      hobj->SetMaximum();
       Double_t ulast = hobj->GetMaximum();
       Double_t ufirst = hobj->GetMinimum();
-      if (ufirst == 0.0 && ulast == 0.0)
-         return;
+      if (is1DY && hobj->GetSumw2N() > 0) {
+         for (Int_t bin = hobj->GetXaxis()->GetFirst(); bin <= hobj->GetXaxis()->GetLast(); ++bin) {
+            ulast = TMath::Max(ulast, hobj->GetBinContent(bin) + hobj->GetBinError(bin));
+            ufirst = TMath::Min(ufirst, hobj->GetBinContent(bin) - hobj->GetBinError(bin));
+         }
+      }
 
       Bool_t isLog = kFALSE;
       if (gPad) {
@@ -1189,12 +1200,19 @@ void TAxis::SetSymmetricRangeUser(Bool_t sym)
             isLog = kTRUE;
       }
 
+      if ((ufirst == 0.0 && ulast == 0.0) || (isLog && ulast <= 0.0)) {
+         hobj->SetMinimum(storedMin);
+         hobj->SetMaximum(storedMax);
+         return;
+      }
+
       if (isLog) {
-         if (ulast <= 0.0)
-            return;
-         Double_t logMax = (ufirst > 0.0) ? TMath::Max(ulast, 1.0 / ufirst) : TMath::Max(ulast, 1.0 / ulast);
-         if (logMax <= 0.0)
-            return;
+         // Only positive contents can be shown.
+         if (ufirst <= 0.0)
+            ufirst = hobj->GetMinimum(0.0);
+         Double_t logMax = TMath::Max(ulast, 1.0 / ufirst);
+         if (logMax <= 1.0)
+            logMax = 10.0; // all contents are 1
          SetRangeUser(1.0 / logMax, logMax);
       } else {
          Double_t margin = (is1DY && gStyle) ? gStyle->GetHistTopMargin() : 0.0;

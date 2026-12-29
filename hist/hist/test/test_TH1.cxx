@@ -580,6 +580,10 @@ TEST(TH1, SymmetricRangeUser1D)
    EXPECT_DOUBLE_EQ(h1.GetMaximum(), 7.5 * (1.0 + gStyle->GetHistTopMargin()));
    EXPECT_DOUBLE_EQ(h1.GetMinimum(), -7.5 * (1.0 + gStyle->GetHistTopMargin()));
 
+   // Repeating the call must not widen the range
+   yaxis->SetSymmetricRangeUser(kTRUE);
+   EXPECT_DOUBLE_EQ(h1.GetMaximum(), 7.5 * (1.0 + gStyle->GetHistTopMargin()));
+
    // Unzoom
    yaxis->SetSymmetricRangeUser(kFALSE);
    EXPECT_FALSE(yaxis->GetSymmetricRangeUser());
@@ -591,6 +595,11 @@ TEST(TH1, SymmetricRangeUser1D)
    EXPECT_TRUE(yaxis->GetSymmetricRangeUser());
    EXPECT_DOUBLE_EQ(h1.GetMaximum(), 12.0 * (1.0 + gStyle->GetHistTopMargin()));
    EXPECT_DOUBLE_EQ(h1.GetMinimum(), -12.0 * (1.0 + gStyle->GetHistTopMargin()));
+
+   // The error bars must be inside the range
+   h1.SetBinError(5, 10.);
+   yaxis->SetSymmetricRangeUser(kTRUE);
+   EXPECT_DOUBLE_EQ(h1.GetMaximum(), 17.5 * (1.0 + gStyle->GetHistTopMargin()));
 
    // Empty histogram should return early without setting symmetric range
    TH1F hEmpty("h1_empty", "h1_empty", 10, -5, 5);
