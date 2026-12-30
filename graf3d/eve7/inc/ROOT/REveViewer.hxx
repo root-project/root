@@ -120,6 +120,9 @@ private:
    bool fMandatory{true};
    std::string fPostStreamFlag;
 
+   /// Client view that shows this viewer, see SetViewType().
+   std::string fViewType;
+
    std::vector<REveCamera*> fCameraList;
 
    ROOT::Experimental::REveCamera* CreateCamera(ECameraType type);
@@ -208,6 +211,9 @@ public:
 
    void SetMandatory(bool x); // MIR{refuse}
    bool GetMandatory() { return fMandatory; }
+
+   void SetViewType(const std::string &t);
+   std::string GetViewType() const;
 
    Int_t WriteCoreJson(REveJson &cj, Int_t rnr_offset) override;
 };

@@ -190,6 +190,11 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             }
             else if (resp.content == "GrabImage") {
                this.GrabImages(resp);
+            }
+            else if (resp.content == "NewWindowUrl") {
+               let callback = this.newWindowCallbacks?.[resp.tag];
+               delete this.newWindowCallbacks?.[resp.tag];
+               if (callback) callback(resp.url);
             } else {
                console.error("OnWebsocketMsg Unhandled message type: msg len=", msg.length, " txt:", msg.substr(0, 120), "...");
             }
@@ -511,6 +516,11 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
                if (obj.fRnrSelf != em.fRnrSelf) {
                   obj.fRnrSelf = em.fRnrSelf;
                   em.rnr_self_changed = true;
+                  if (obj._typename == "ROOT::Experimental::REveViewer")
+                     this.controllers.forEach(ctrl => {
+                        if (typeof ctrl.onViewerRnrSelfChanged === "function")
+                           ctrl.onViewerRnrSelfChanged(obj);
+                     });
                }
                if (obj.fRnrChildren != em.fRnrChildren) {
                   obj.fRnrChildren = em.fRnrChildren;
@@ -579,6 +589,26 @@ sap.ui.define(['rootui5/eve7/lib/ElementMaker'], function(ElementMaker) {
             let res = this.FindViewers(chlds[k].childs);
             if (res) return res;
          }
+      }
+
+      /** Ask server for URL of an additional browser window of this client, with a new connection key when the
+       *  server requires keys. callback(url) gets undefined url when the server refuses. */
+      RequestNewWindowUrl(callback) {
+         if (!this.handle) return;
+         if (!this.newWindowCallbacks) {
+            this.newWindowCallbacks = {};
+            this.newWindowTag = 0;
+         }
+         let tag = String(++this.newWindowTag);
+         this.newWindowCallbacks[tag] = callback;
+         this.handle.send("NEWWINDOWURL:" + tag);
+      }
+
+      /** Returns REveWindowManager element of the world scene */
+      FindWindowManager() {
+         let world = this.map[1];
+         if (!world || !world.childs) return null;
+         return world.childs.find(c => c._typename == "ROOT::Experimental::REveWindowManager") || null;
       }
 
       ImportSceneBinary(rawdata, offset) {

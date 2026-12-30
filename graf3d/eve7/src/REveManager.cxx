@@ -15,6 +15,7 @@
 #include <ROOT/REveUtil.hxx>
 #include <ROOT/REveSelection.hxx>
 #include <ROOT/REveViewer.hxx>
+#include <ROOT/REveWindowManager.hxx>
 #include <ROOT/REveScene.hxx>
 #include <ROOT/REveSceneInfo.hxx>
 #include <ROOT/REveClient.hxx>
@@ -223,6 +224,11 @@ REveManager::REveManager()
    fCameras = new REveElement("Cameras", "Camera list");
    fCameras->IncDenyDestroy();
    fWorld->AddElement(fCameras);
+
+   // The client finds the window manager by class.
+   fWindowManager = new REveWindowManager("WindowManager", "Layout of viewers");
+   fWindowManager->IncDenyDestroy();
+   fWorld->AddElement(fWindowManager);
 
    fGlobalScene = new REveScene("Geometry scene");
    fGlobalScene->IncDenyDestroy();
@@ -1139,6 +1145,23 @@ void REveManager::WindowData(unsigned connid, const std::string &arg)
       auto nn = dynamic_cast<REveGeoTopNodeData*>(n);
       if (nn) nn->SetChannel(connid, chid);
 
+      return;
+   } else if (arg.compare(0, 13, "NEWWINDOWURL:") == 0) {
+      // URL for an additional browser window of this client, e.g. a viewer
+      // dropped outside of the browser window. When the window requires
+      // connection keys, the URL carries a new one-time key, which restricted
+      // public mode does not hand out. Without keys the URL carries only the
+      // connection token, which the client already has.
+      REveJson msg = REveJson::object();
+      msg["content"] = "NewWindowUrl";
+      msg["tag"] = arg.substr(13);
+      if (fHttpPublic && fWebWindow->IsRequireAuthKey())
+         R__LOG_INFO(REveLog())
+            << "REveManager::WindowData, new windows with a connection key are not allowed in restricted public mode";
+      else
+         msg["url"] = fWebWindow->GetUrl(true);
+
+      fWebWindow->Send(connid, msg.dump());
       return;
    }
 

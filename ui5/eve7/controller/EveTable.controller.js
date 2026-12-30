@@ -54,6 +54,7 @@ sap.ui.define([
 
          this.mgr = mgr;
          this.eveViewerId = eveViewerId;
+         this.byId("titleLabel").setText(this.mgr.GetElement(this.eveViewerId).fName);
 
          this.table = this.getView().byId("table");
 
@@ -582,10 +583,6 @@ sap.ui.define([
          oRouter.navTo("Table", { viewName: this.mgr.GetElement(this.eveViewerId).fName });
       },
 
-      swap: function ()
-      {
-         this.mgr.controllers[0].switchViewSides(this.mgr.GetElement(this.eveViewerId));
-      },
 
       detachViewer: function()
       {

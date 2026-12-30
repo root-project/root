@@ -139,6 +139,9 @@
 #pragma link C++ class ROOT::Experimental::REveSceneInfo+;
 #pragma link C++ class ROOT::Experimental::REveViewer+;
 #pragma link C++ class ROOT::Experimental::REveViewerList+;
+#pragma link C++ class ROOT::Experimental::REveWindowManager+;
+#pragma link C++ class ROOT::Experimental::REveWindowPack+;
+#pragma link C++ class ROOT::Experimental::REveWindowSlot+;
 
 // Data classes
 #pragma link C++ class ROOT::Experimental::REveViewContext+;

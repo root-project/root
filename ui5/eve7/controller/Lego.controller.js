@@ -42,6 +42,7 @@ sap.ui.define([
         setupManagerAndViewType: function (eveViewerId, mgr) {
             this.eveViewerId = eveViewerId;
             this.mgr       = mgr;
+            this.byId("titleLabel").setText(this.mgr.GetElement(this.eveViewerId).fName);
 
             let eviewer = this.mgr.GetElement(this.eveViewerId);
             let sceneInfo = eviewer.childs[0];
@@ -55,16 +56,37 @@ sap.ui.define([
             this.eve_lego = chld;
             this.canvas_json = EVE.JSR.parse(atob(chld.fTitle));
         },
+        onAfterRendering: function () {
+            // view was re-rendered, e.g. moved to another splitter by the window layout: the drawing goes into
+            // the new plot place; size may be unchanged so ResizeHandler does not trigger a redraw
+            if (this.plot_dom) {
+                this.getPlotDom();
+                this.onResize();
+            }
+        },
+        // Element of the drawing, kept by the controller and put into the plot place of the view. When the view
+        // is rendered again in a new splitter, the plot place is a new, empty element; the drawing moves there
+        // with its painters and WebGL context.
+        getPlotDom: function () {
+            if (!this.plot_dom) {
+                this.plot_dom = document.createElement("div");
+                this.plot_dom.style.cssText = "width:100%;height:100%";
+            }
+            let place = this.byId("legoPlotPlace").getDomRef();
+            if (place && this.plot_dom.parentNode !== place)
+                place.appendChild(this.plot_dom);
+            return this.plot_dom;
+        },
         onResize : function() {
             // use timeout
             if (this.resize_tmout) clearTimeout(this.resize_tmout);
-            if (this.canvas_painter) this.canvas_painter.CheckCanvasResize();
+            if (this.canv_painter) this.canv_painter.checkCanvasResize();
             this.resize_tmout = setTimeout(this.onResizeTimeout.bind(this), 250); // minimal latency
         },
         drawHist: function () {
             if (!this.controllerIsMapped()) return;
 
-            let domref = this.byId("legoPlotPlace").getDomRef();
+            let domref = this.getPlotDom();
             if (!this.jst_ptr) {
                 this.jst_ptr = 1;
                 EVE.JSR.draw(domref, this.canvas_json).then(hist_painter => {
@@ -99,7 +121,7 @@ sap.ui.define([
         endChanges: function (oEvent) {
             if (!this.controllerIsMapped()) return;
 
-            let domref = this.byId("legoPlotPlace").getDomRef();
+            let domref = this.getPlotDom();
             this.canvas_json = EVE.JSR.parse( atob(this.eve_lego.fTitle) );
             EVE.JSR.redraw(domref, this.canvas_json);
         },
@@ -120,9 +142,6 @@ sap.ui.define([
             oRouter.navTo("Lego", { viewName: this.mgr.GetElement(this.eveViewerId).fName });
         },
 
-        swap: function () {
-            this.mgr.controllers[0].switchViewSides(this.mgr.GetElement(this.eveViewerId));
-        },
 
         detachViewer: function () {
             this.mgr.controllers[0].removeView(this.mgr.GetElement(this.eveViewerId));

@@ -45,6 +45,11 @@
                 <Menu itemSelected="onViewMenuAction" id="menuViewId"/>
               </menu>
             </MenuButton>
+            <MenuButton text="Layouts" type="Transparent" enabled="true">
+              <menu>
+                <Menu id="menuLayoutId"/>
+              </menu>
+            </MenuButton>
             <!--MenuButton text="Tools" type="Transparent"  enabled="true">
               <menu>
                 <Menu itemSelected="onToolsMenuAction">

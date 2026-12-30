@@ -44,6 +44,7 @@ sap.ui.define([
       setupManagerAndViewType: function (eveViewerId, mgr) {
          this.eveViewerId = eveViewerId;
          this.mgr = mgr;
+         this.byId("titleLabel").setText(this.mgr.GetElement(this.eveViewerId).fName);
 
          let eviewer = this.mgr.GetElement(this.eveViewerId),
              sceneInfo = eviewer.childs[0],
@@ -285,9 +286,6 @@ sap.ui.define([
             { viewName: this.mgr.GetElement(this.eveViewerId).fName });
       },
 
-      swap: function () {
-         this.mgr.controllers[0].switchViewSides(this.mgr.GetElement(this.eveViewerId));
-      },
 
       detachViewer: function () {
          this.mgr.controllers[0].removeView(this.mgr.GetElement(this.eveViewerId));

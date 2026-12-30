@@ -140,7 +140,7 @@ sap.ui.define([
          }
 
          // The world holds the viewers and the scenes; other world changes,
-         // such as selections and cameras, do not rebuild the tree.
+         // such as selections, cameras and window slots, do not rebuild the tree.
          if (!this.worldReceiver) {
             const shown = el => /::REve(Viewer|Scene|SceneInfo)$/.test(el?._typename || "");
             this.worldReceiver = {
