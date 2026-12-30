@@ -636,9 +636,6 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
   // server or not.
   _function.setArg(const_cast<RooAbsReal&>(function));
 
-  // Determine auto-dirty status
-  autoSelectDirtyMode() ;
-
   // Create value caches for _intList and _sumList
   _intList.snapshot(_saveInt) ;
   _sumList.snapshot(_saveSum) ;
@@ -656,6 +653,8 @@ RooRealIntegral::RooRealIntegral(const char *name, const char *title,
     }
   }
 
+  // Rebuilt integrals must see conditional observables before selecting their cache mode.
+  autoSelectDirtyMode();
 }
 
 ////////////////////////////////////////////////////////////////////////////////
