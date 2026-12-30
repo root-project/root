@@ -34,6 +34,7 @@ public:
 
    RooAbsRealLValue const &x() const { return *_x; }
    RooArgList const &coefList() const { return _coefList; }
+   const char *refRangeName() const { return _refRangeName.empty() ? nullptr : _refRangeName.c_str(); }
 
    // Implementation detail. Do not use.
    void fillBuffer() const;
