@@ -35,7 +35,7 @@ void validator(float *variables, int m, int n, int k, float *target)
             int _b_idx = (_n - 1) * k + (_k - 1) % k;
             // int _c_idx = (_n - 1) * m + (_m - 1) % m;
 
-            target[0] += variables[0] * variables[_a_idx + offset] * variables[_b_idx + m * k + offset];
+            target[0] += variables[_a_idx + offset] * variables[_b_idx + m * k + offset];
          }
       }
    }
@@ -54,14 +54,14 @@ void validator(float *variables, int m, int n, int k, float *target)
          int _k = ((i - offset) - (i - offset) % m + 1) / m + 1;
          for (int _n = 1; _n < n + 1; ++_n) {
             int index = m * k + (_k - 1) % k + (_n - 1) * k;
-            target[i] += variables[index + offset];
+            target[i] += variables[0] * variables[index + offset];
          }
       } else if ((i - offset) < m * k + k * n) {
          // Check derivative with respect to matB
          int _k = ((i - offset) - m * k) % k + 1;
          for (int _m = 1; _m < m + 1; ++_m) {
             int index = (_m - 1) % m + (_k - 1) * m;
-            target[i] += variables[index + offset];
+            target[i] += variables[0] * variables[index + offset];
          }
       } else {
          // Check derivative with respect to matC
@@ -131,18 +131,20 @@ TEST_P(GemmTest, GemmTestDerivative)
    auto *gradient_ptr = reinterpret_cast<void (*)(float *, int, int, int, float *)>(
       gInterpreter->ProcessLine("static_cast<void (*)(float*, int, int, int, float*)>(gemm_function_grad_0);"));
 
-   float variables[] = {1., 1., 4., 2., 2., 4., 0., 6., 1., 2., 5., 7., 3., 1.,
-                        4., 2., 3., 1., 1., 2., 0., 9., 3., 4., 1., 2., 6., 3.};
-   float grad_output[] = {0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
-                          0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.};
-   float target[] = {0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
-                     0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.};
+   for (float alpha : {1.f, 2.f, 0.5f, 0.f, -2.f}) {
+      float variables[] = {alpha, 1., 4., 2., 2., 4., 0., 6., 1., 2., 5., 7., 3., 1.,
+                           4.,    2., 3., 1., 1., 2., 0., 9., 3., 4., 1., 2., 6., 3.};
+      float grad_output[] = {0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+                             0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.};
+      float target[] = {0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.,
+                        0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.};
 
-   gradient_ptr(variables, m, n, k, grad_output);
-   validator(variables, m, n, k, target);
+      gradient_ptr(variables, m, n, k, grad_output);
+      validator(variables, m, n, k, target);
 
-   for (int i = 0; i < 2 + m * k + k * n; ++i) {
-      EXPECT_EQ(grad_output[i], target[i]);
+      for (int i = 0; i < 2 + m * k + k * n; ++i) {
+         EXPECT_FLOAT_EQ(grad_output[i], target[i]) << "alpha=" << alpha << " i=" << i;
+      }
    }
 };
 

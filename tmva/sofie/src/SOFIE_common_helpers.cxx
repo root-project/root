@@ -369,47 +369,46 @@ inline void Gemm_Call(float *output, bool transa, bool transb, int m, int n, int
 // they are placed and found is explained at the emission site
 // (GenerateHelperFunctionsCode).
 constexpr const char *kGemmCallPullback = R"SOFIE(
-inline void Gemm_Call_pullback(float *output, bool transa, bool transb, int m, int n, int k, float alpha,
+inline void Gemm_Call_pullback(float * /*output*/, bool transa, bool transb, int m, int n, int k, float alpha,
                                const float *A, const float *B, float beta, const float *C, float *_d_output, bool *,
                                bool *, int *, int *, int *, float *_d_alpha, float *_d_A, float *_d_B, float *_d_beta,
                                float *_d_C)
 {
-   // TODO:
-   //    - fix and test the implementation for alpha != 1.0
-   if (alpha != 1.0f) {
-      return;
-   }
-
    // beta needs to be one because we want to add to _d_A and _d_B instead of
    // overwriting it.
    float one = 1.;
 
    // ---- dA ----
    if (!transa) {
-      // dA += dY * op(B)^T
-      Gemm_Call(_d_A, false, !transb, m, k, n, one, _d_output, B, one, _d_A);
+      // dA += alpha * dY * op(B)^T
+      Gemm_Call(_d_A, false, !transb, m, k, n, alpha, _d_output, B, one, _d_A);
    } else {
-      // dA += op(B) * dY^T
-      Gemm_Call(_d_A, transb, true, k, m, n, one, B, _d_output, one, _d_A);
+      // dA += alpha * op(B) * dY^T
+      Gemm_Call(_d_A, transb, true, k, m, n, alpha, B, _d_output, one, _d_A);
    }
 
    // ---- dB ----
    if (!transb) {
-      // dB += op(A)^T * dY
-      Gemm_Call(_d_B, !transa, false, k, n, m, one, A, _d_output, one, _d_B);
+      // dB += alpha * op(A)^T * dY
+      Gemm_Call(_d_B, !transa, false, k, n, m, alpha, A, _d_output, one, _d_B);
    } else {
-      // dB += dY^T * op(A)
-      Gemm_Call(_d_B, true, transa, n, k, m, one, _d_output, A, one, _d_B);
+      // dB += alpha * dY^T * op(A)
+      Gemm_Call(_d_B, true, transa, n, k, m, alpha, _d_output, A, one, _d_B);
    }
 
    int sizeC = n * m;
 
+   if (_d_alpha && sizeC > 0) {
+      std::vector<float> ab(sizeC, 0.0f);
+      Gemm_Call(ab.data(), transa, transb, m, n, k, 1.0f, A, B, 0.0f, nullptr);
+      for (int i = 0; i < sizeC; ++i) {
+         *_d_alpha += _d_output[i] * ab[i];
+      }
+   }
+
    for (int i = 0; i < sizeC; ++i) {
       if (C) {
-         *_d_alpha += _d_output[i] * (output[i] - beta * C[i]);
          *_d_beta += _d_output[i] * C[i];
-      } else {
-         *_d_alpha += _d_output[i] * output[i];
       }
       if (_d_C)
          _d_C[i] += _d_output[i] * beta;
@@ -466,9 +465,7 @@ inline void Relu_pullback(float *output, const float *input, int size, float *_d
 // reverse-mode derivatives of forward-mode code, so the bodies below are
 // themselves reverse-differentiated and must consist of plain loops and of
 // calls with custom pullbacks only (for the namespace alias on the
-// Gemm_Call calls, see the comment at the emission site). Note that
-// Gemm_Call_pullback silently bails out for alpha != 1 (see the TODO there),
-// so Hessians inherit that restriction.
+// Gemm_Call calls, see the comment at the emission site).
 constexpr const char *kGemmCallPushforward = R"SOFIE(
 inline void Gemm_Call_pushforward(float *output, bool transa, bool transb, int m, int n, int k, float alpha,
                                   const float *A, const float *B, float beta, const float *C, float *_d_output, bool,
@@ -1190,7 +1187,7 @@ HelperFunctionsCode GenerateHelperFunctionsCode(const std::set<std::string> &nee
 
    if (im2colFamily || uniBroadcast || convBias || gemm || fill || copy || dynMemory)
       addStd({"algorithm"});
-   if (needConvertLength || uniBroadcast || dynMemory)
+   if (needConvertLength || uniBroadcast || dynMemory || gemm)
       addStd({"vector", "cstddef"});
    if (needConvertString || convBias)
       addStd({"sstream", "string", "stdexcept"});
