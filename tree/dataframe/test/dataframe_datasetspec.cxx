@@ -1088,6 +1088,91 @@ TEST_P(RDatasetSpecTest, CompareWithRNTupleReader)
    EXPECT_FLOAT_EQ(h.GetMean(), mean.GetValue());
 }
 
+TEST_P(RDatasetSpecTest, Issue22741_SampleEntryRangeLocalToSample)
+{
+   // Check that EntryRange of RSampleInfo is local to the sample (file)
+   // when using multi-threading and friends (i.e. TTreeProcessorMT using global clusters)
+   auto makeTree = [](const std::string &fname, int offset) {
+      auto f = std::make_unique<TFile>(fname.c_str(), "RECREATE");
+      auto t = std::make_unique<TTree>("t", "t");
+      int x;
+      t->Branch("x", &x);
+      x = offset;
+      t->Fill();
+      x = offset + 1;
+      t->Fill();
+      f->Write();
+   };
+
+   struct FileRAII {
+      std::vector<std::string> fPaths;
+      ~FileRAII()
+      {
+         for (const auto &p : fPaths)
+            std::remove(p.c_str());
+      }
+   } filesRAII{{"test_issue22741_main1.root", "test_issue22741_main2.root", "test_issue22741_friend1.root",
+                "test_issue22741_friend2.root"}};
+
+   makeTree(filesRAII.fPaths[0], 0);
+   makeTree(filesRAII.fPaths[1], 2);
+   makeTree(filesRAII.fPaths[2], 0);
+   makeTree(filesRAII.fPaths[3], 2);
+
+   ROOT::RDF::Experimental::RDatasetSpec spec;
+   spec.AddSample({"sample1", "t", "test_issue22741_main1.root"});
+   spec.AddSample({"sample2", "t", "test_issue22741_main2.root"});
+   spec.WithGlobalFriends(std::vector<std::string>{"t", "t"},
+                          std::vector<std::string>{"test_issue22741_friend1.root", "test_issue22741_friend2.root"},
+                          "friend");
+
+   ROOT::RDataFrame df(spec);
+   auto res = df.DefinePerSample(
+                   "r2", [](unsigned int, const ROOT::RDF::RSampleInfo &info) { return (int)info.EntryRange().second; })
+                 .Take<int>("r2");
+
+   for (auto v : *res) {
+      EXPECT_LE(v, 2);
+   }
+}
+
+TEST(RDatasetSpecTest, Issue22741_SampleEntryRangeWithGlobalRange)
+{
+   // A global range spanning two files must be reported relative to each file
+   struct FileRAII {
+      std::vector<std::string> fPaths;
+      ~FileRAII()
+      {
+         for (const auto &p : fPaths)
+            std::remove(p.c_str());
+      }
+   } filesRAII{{"test_issue22741_range1.root", "test_issue22741_range2.root"}};
+
+   for (const auto &fname : filesRAII.fPaths) {
+      auto f = std::make_unique<TFile>(fname.c_str(), "RECREATE");
+      auto t = std::make_unique<TTree>("t", "t");
+      int x = 0;
+      t->Branch("x", &x);
+      t->Fill();
+      t->Fill();
+      f->Write();
+   }
+
+   ROOT::RDF::Experimental::RDatasetSpec spec;
+   spec.AddSample({"sample1", "t", filesRAII.fPaths[0]});
+   spec.AddSample({"sample2", "t", filesRAII.fPaths[1]});
+   spec.WithGlobalRange({1, 3});
+
+   ROOT::RDataFrame df(spec);
+   using Range_t = std::pair<ULong64_t, ULong64_t>;
+   auto ranges =
+      df.DefinePerSample("r", [](unsigned int, const ROOT::RDF::RSampleInfo &info) { return info.EntryRange(); })
+         .Take<Range_t>("r");
+
+   const std::vector<Range_t> expected{{1, 2}, {0, 1}};
+   EXPECT_EQ(*ranges, expected);
+}
+
 // instantiate single-thread tests
 INSTANTIATE_TEST_SUITE_P(Seq, RDatasetSpecTest, ::testing::Values(false));
 

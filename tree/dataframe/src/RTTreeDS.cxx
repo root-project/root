@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <sstream>
 
 #include <ROOT/RTTreeDS.hxx>
@@ -366,10 +367,10 @@ ROOT::Internal::RDF::FromTTree(std::string_view treeName, const std::vector<std:
 }
 
 ROOT::RDF::RSampleInfo ROOT::Internal::RDF::RTTreeDS::CreateSampleInfo(
-   unsigned int, const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap) const
+   TTreeReader &r, const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap)
 {
    // one GetTree to retrieve the TChain, another to retrieve the underlying TTree
-   auto *tree = fTreeReader->GetTree()->GetTree();
+   auto *tree = r.GetTree()->GetTree();
    // tree might be missing e.g. when a file in a chain does not exist
    if (!tree)
       return ROOT::RDF::RSampleInfo{};
@@ -378,20 +379,31 @@ ROOT::RDF::RSampleInfo ROOT::Internal::RDF::RTTreeDS::CreateSampleInfo(
    auto *file = tree->GetCurrentFile();
    const std::string fname = file != nullptr ? file->GetName() : "#inmemorytree#";
 
-   std::pair<Long64_t, Long64_t> range = fTreeReader->GetEntriesRange();
+   std::pair<Long64_t, Long64_t> range = r.GetEntriesRange();
    R__ASSERT(range.first >= 0);
-   if (range.second == -1) {
-      range.second = tree->GetEntries(); // convert '-1', i.e. 'until the end', to the actual entry number
-   }
+   // The reader's range refers to the whole TChain, but RSampleInfo expects entry numbers local to the current tree.
+   // The range may also start before or end after this tree. An end of -1 means "until the end".
+   auto *chain = dynamic_cast<TChain *>(r.GetTree());
+   const Long64_t offset = chain ? chain->GetTreeOffset()[chain->GetTreeNumber()] : 0;
+   const Long64_t nEntries = tree->GetEntries();
+   range.second = range.second == -1 ? nEntries : std::clamp(range.second - offset, Long64_t{0}, nEntries);
+   range.first = std::clamp(range.first - offset, Long64_t{0}, nEntries);
+
    // If the tree is stored in a subdirectory, treename will be the full path to it starting with the root directory '/'
    const std::string &id = fname + (treename.rfind('/', 0) == 0 ? "" : "/") + treename;
    if (sampleMap.empty()) {
-      return RSampleInfo(id, range, nullptr, tree->GetEntries());
+      return ROOT::RDF::RSampleInfo(id, range, nullptr, tree->GetEntries());
    } else {
       if (sampleMap.find(id) == sampleMap.end())
          throw std::runtime_error("Full sample identifier '" + id + "' cannot be found in the available samples.");
-      return RSampleInfo(id, range, sampleMap.at(id), tree->GetEntries());
+      return ROOT::RDF::RSampleInfo(id, range, sampleMap.at(id), tree->GetEntries());
    }
+}
+
+ROOT::RDF::RSampleInfo ROOT::Internal::RDF::RTTreeDS::CreateSampleInfo(
+   unsigned int, const std::unordered_map<std::string, ROOT::RDF::Experimental::RSample *> &sampleMap) const
+{
+   return CreateSampleInfo(*fTreeReader, sampleMap);
 }
 
 void ROOT::Internal::RDF::RTTreeDS::ProcessMT(ROOT::Detail::RDF::RLoopManager &lm)
