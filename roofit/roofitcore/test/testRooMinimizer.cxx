@@ -18,6 +18,56 @@
 
 using EvalBackendParametrizedTest = RooFitEvalBackendTest;
 
+TEST(RooMinimizer, MinosUpdatesExistingErrors)
+{
+   RooHelpers::LocalChangeMsgLevel chmsglvl{RooFit::WARNING};
+   RooRealVar x("x", "x", 0.1, -10., 10.);
+   RooFormulaVar objective("f", "x*x", {x});
+   RooMinimizer minim(objective);
+   minim.setPrintLevel(-1);
+   minim.setErrorLevel(1.);
+   ASSERT_EQ(minim.migrad(), 0);
+
+   for (double level : {1., 4.}) {
+      SCOPED_TRACE(level);
+      minim.setErrorLevel(level);
+      ASSERT_EQ(minim.minos(x), 0);
+      EXPECT_NEAR(x.getErrorLo(), -std::sqrt(level), 1.e-3);
+      EXPECT_NEAR(x.getErrorHi(), std::sqrt(level), 1.e-3);
+      std::unique_ptr<RooFitResult> fitResult{minim.save()};
+      const auto &fitParam = static_cast<const RooRealVar &>(fitResult->floatParsFinal()[0]);
+      EXPECT_DOUBLE_EQ(fitParam.getErrorLo(), x.getErrorLo());
+      EXPECT_DOUBLE_EQ(fitParam.getErrorHi(), x.getErrorHi());
+   }
+}
+
+// If MINOS finds a new minimum, the errors of the parameters before it are calculated again.
+TEST(RooMinimizer, MinosErrorsAfterNewMinimum)
+{
+   RooHelpers::LocalChangeMsgLevel chmsglvl{RooFit::WARNING};
+   // MIGRAD ends in the well at b = -1. MINOS for b finds the lower one at b = 1, where the error of a is smaller.
+   RooRealVar a("a", "a", 0.3, -20., 20.);
+   RooRealVar b("b", "b", -1., -3., 3.);
+   RooFormulaVar objective("f", "2*(b*b-1)*(b*b-1)-0.5*b+a*a*exp(b)", {a, b});
+   RooMinimizer minim(objective);
+   minim.setPrintLevel(-1);
+   minim.setErrorLevel(4.);
+   ASSERT_EQ(minim.migrad(), 0);
+   ASSERT_LT(b.getVal(), 0.);
+   minim.minos();
+   ASSERT_GT(b.getVal(), 0.);
+   const double low = a.getErrorLo();
+   const double high = a.getErrorHi();
+
+   RooMinimizer reference(objective);
+   reference.setPrintLevel(-1);
+   reference.setErrorLevel(4.);
+   ASSERT_EQ(reference.migrad(), 0);
+   ASSERT_EQ(reference.minos(a), 0);
+   EXPECT_NEAR(low, a.getErrorLo(), 0.01);
+   EXPECT_NEAR(high, a.getErrorHi(), 0.01);
+}
+
 // Unit test corresponding to the rf601 tutorial, but parametrized for the
 // different evaluation backends.
 TEST_P(EvalBackendParametrizedTest, RF601)
