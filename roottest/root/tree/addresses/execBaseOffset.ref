@@ -1,0 +1,15 @@
+Processing execBaseOffset.cxx+...
+Error in <TTree::SetBranchAddress>: The pointer type given (OffsetBase) is a base class of the class needed (OffsetDerived) by the branch: derived, but the base is not at the start of the object. Use a pointer to OffsetDerived instead.
+derived: SetBranchAddress returned -1, pointer is null
+Error in <TTree::SetBranchAddress>: The pointer type given (OffsetBase) is a base class of the class needed (OffsetDerived) by the branch: derived0, but the base is not at the start of the object. Use a pointer to OffsetDerived instead.
+derived0: SetBranchAddress returned -1, pointer is null
+Error in <TTree::SetBranchAddress>: The pointer type given (OffsetSecond) is a base class of the class needed (OffsetBoth) by the branch: both, but the base is not at the start of the object. Use a pointer to OffsetBoth instead.
+both: SetBranchAddress returned -1, pointer is null
+Error in <TTree::SetBranchAddress>: The pointer type given (VirtualSecond) is a base class of the class needed (VirtualBoth) by the branch: vboth, but the base is not at the start of the object. Use a pointer to VirtualBoth instead.
+vboth: SetBranchAddress returned -1, pointer is null
+both: SetBranchAddress returned 0, pointer is set
+   a=11
+vderived: SetBranchAddress returned 0, pointer is set
+   x=123 y=456
+vboth: SetBranchAddress returned 0, pointer is set
+   a=11 b=22 c=33
