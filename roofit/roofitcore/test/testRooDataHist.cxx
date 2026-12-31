@@ -14,6 +14,7 @@
 #include "RooDataSet.h"
 #include "RooRandom.h"
 #include "RooUniformBinning.h"
+#include "RooFit/Detail/MathFuncs.h"
 #include "RooFit/Detail/NormalizationHelpers.h"
 #include "RooFit/Evaluator.h"
 
@@ -939,6 +940,22 @@ TEST(RooDataHist, BinLookupAtUpperEdge)
    EXPECT_EQ(uniform.binNumber(std::nextafter(uniform.highBound(), uniform.lowBound())), 7);
    EXPECT_EQ(uniform.binNumber(uniform.highBound()), 7);
    EXPECT_EQ(uniform.binNumber(std::numeric_limits<double>::quiet_NaN()), 7);
+}
+
+// The bin lookup of the generated code has to agree with RooUniformBinning also
+// if the index is multiplied with a coefficient, as done for the second and
+// further dimensions of a histogram.
+TEST(RooDataHist, CodegenUniformBinNumberWithCoefficient)
+{
+   RooUniformBinning uniform(0., 4., 4);
+   for (int coef : {1, 5, 10}) {
+      for (double x : {0., 0.25, 0.5, 1.5, 2.75, 3.5, 4.}) {
+         int expected = 0;
+         uniform.binNumbers(&x, &expected, 1, coef);
+         EXPECT_EQ(static_cast<int>(RooFit::Detail::MathFuncs::uniformBinNumber(0., 4., x, 4, coef)), expected)
+            << "x=" << x << " coef=" << coef;
+      }
+   }
 }
 
 TEST(RooDataHist, InvalidBatchInterpolationRejectedBeforeEvaluation)

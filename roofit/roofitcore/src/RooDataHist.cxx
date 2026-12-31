@@ -1022,7 +1022,9 @@ std::string RooDataHist::calculateTreeIndexForCodeSquash(RooFit::Experimental::C
 
    for (std::size_t i = 0; i < _vars.size(); ++i) {
 
-      std::size_t iVar = reverse ? _vars.size() - 1 - i : i;
+      // The last variable varies fastest in a RooDataHist (see _idxMult), and
+      // the first one if the reverse order is requested.
+      std::size_t iVar = reverse ? i : _vars.size() - 1 - i;
       const RooAbsArg *internalVar = _vars[iVar];
       const RooAbsArg *theVar = coords[iVar];
 
