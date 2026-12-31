@@ -1947,6 +1947,15 @@ static ROOT::RResult<void> CheckFeatureFlags(const std::vector<std::uint64_t> &f
    return ROOT::RResult<void>::Success();
 }
 
+// Expects that the flags passed CheckFeatureFlags()
+static void SetFeatureFlags(const std::vector<std::uint64_t> &featureFlags, RNTupleDescriptorBuilder &descBuilder)
+{
+   for (unsigned int flag = 0; flag < ROOT::RNTupleDescriptor::kFeatureFlag_COUNT; ++flag) {
+      if (flag / 64 < featureFlags.size() && (featureFlags[flag / 64] & (std::uint64_t(1) << (flag % 64))))
+         descBuilder.SetFeature(flag);
+   }
+}
+
 ROOT::RResult<void> ROOT::Internal::RNTupleSerializer::DeserializeHeader(const void *buffer, std::uint64_t bufSize,
                                                                          RNTupleDescriptorBuilder &descBuilder)
 {
@@ -1971,6 +1980,7 @@ ROOT::RResult<void> ROOT::Internal::RNTupleSerializer::DeserializeHeader(const v
    if (auto res = CheckFeatureFlags(featureFlags); !res) {
       return R__FORWARD_ERROR(res);
    }
+   SetFeatureFlags(featureFlags, descBuilder);
 
    std::string name;
    std::string description;
@@ -2026,6 +2036,7 @@ ROOT::RResult<void> ROOT::Internal::RNTupleSerializer::DeserializeFooter(const v
    if (auto res = CheckFeatureFlags(featureFlags); !res) {
       return R__FORWARD_ERROR(res);
    }
+   SetFeatureFlags(featureFlags, descBuilder);
 
    std::uint64_t xxhash3{0};
    if (fnBufSizeLeft() < static_cast<int>(sizeof(std::uint64_t)))

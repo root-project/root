@@ -62,6 +62,8 @@ TEST(RNTupleCompat, FeatureFlagSupported)
 
    auto pageSource = RPageSource::Create("ntpl", fileGuard.GetPath());
    EXPECT_NO_THROW(pageSource->Attach());
+   for (unsigned int flag = 0; flag < RNTupleDescriptor::kFeatureFlag_COUNT; ++flag)
+      EXPECT_TRUE(pageSource->GetSharedDescriptorGuard()->HasFeature(flag));
 }
 
 TEST(RNTupleCompat, FeatureFlagSupportedFooter)
@@ -98,6 +100,8 @@ TEST(RNTupleCompat, FeatureFlagSupportedFooter)
 
    auto pageSource = RPageSource::Create("ntpl", fileGuard.GetPath());
    EXPECT_NO_THROW(pageSource->Attach());
+   for (unsigned int flag = 0; flag < RNTupleDescriptor::kFeatureFlag_COUNT; ++flag)
+      EXPECT_TRUE(pageSource->GetSharedDescriptorGuard()->HasFeature(flag));
 }
 
 TEST(RNTupleCompat, FeatureFlagUnsupported)
