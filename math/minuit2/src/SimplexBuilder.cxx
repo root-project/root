@@ -8,7 +8,9 @@
  **********************************************************************/
 
 #include "Minuit2/SimplexBuilder.h"
+#include "Minuit2/FunctionGradient.h"
 #include "Minuit2/FunctionMinimum.h"
+#include "Minuit2/InitialGradientCalculator.h"
 #include "Minuit2/MnFcn.h"
 #include "Minuit2/MinimumSeed.h"
 #include "Minuit2/SimplexParameters.h"
@@ -37,9 +39,13 @@ FunctionMinimum SimplexBuilder::Minimum(const MnFcn &mfcn, const GradientCalcula
 
    const MnMachinePrecision &prec = seed.Precision();
    MnAlgebraicVector x = seed.Parameters().Vec();
-   MnAlgebraicVector step = 10. * seed.Gradient().Gstep();
-
    const unsigned int n = x.size();
+   // The combined minimizer passes the seed of MIGRAD, which has no step sizes if the second derivatives are
+   // analytical. Derive them from the parameter errors then, as the seed generator of SIMPLEX does.
+   FunctionGradient gradient = seed.Gradient();
+   if (gradient.Gstep().size() != n)
+      gradient = calculateInitialGradient(seed.Parameters(), seed.Trafo(), mfcn.ErrorDef());
+   MnAlgebraicVector step = 10. * gradient.Gstep();
 
    // If there are no parameters, we just return a minimum state
    if (n == 0) {
