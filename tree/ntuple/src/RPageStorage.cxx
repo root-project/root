@@ -250,7 +250,12 @@ std::unique_ptr<ROOT::Internal::RPageSource> ROOT::Internal::RPageSource::Clone(
 {
    auto clone = CloneImpl();
    if (fIsAttached) {
-      clone->GetExclDescriptorGuard().MoveIn(GetSharedDescriptorGuard()->Clone());
+      {
+         auto descGuard = GetSharedDescriptorGuard();
+         clone->GetExclDescriptorGuard().MoveIn(descGuard->Clone());
+         // Has to match the cluster groups whose details are loaded in the descriptor
+         clone->fClusterGroupAccessSequence = fClusterGroupAccessSequence;
+      }
       clone->fHasStructure = true;
       clone->fIsAttached = true;
       clone->fDeserializationMode = fDeserializationMode;

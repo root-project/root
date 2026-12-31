@@ -1517,3 +1517,31 @@ TEST(RPageSource, ClusterGroupBudget)
    }
    EXPECT_EQ(30u, reader->GetDescriptor().GetNActiveClusters());
 }
+
+TEST(RPageSource, CloneOnDemandPageLists)
+{
+   FileRaii fileGuard("test_ntuple_page_source_clone_on_demand_page_lists.root");
+   {
+      auto model = RNTupleModel::Create();
+      auto ptrVal = model->MakeField<int>("val");
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntpl", fileGuard.GetPath());
+      for (int i = 0; i < 4; ++i) {
+         *ptrVal = i;
+         writer->Fill();
+         writer->CommitCluster(true /* commitClusterGroup */);
+      }
+   }
+
+   auto reader = RNTupleReader::Open("ntpl", fileGuard.GetPath());
+   reader->LoadEntry(0);
+
+   // The clone starts with the page lists that are loaded in the original reader
+   auto clone = reader->Clone();
+   auto ptrVal = clone->GetModel().GetDefaultEntry().GetPtr<int>("val");
+   for (int i : {3, 0, 2, 1, 0}) {
+      clone->LoadEntry(i);
+      EXPECT_EQ(i, *ptrVal);
+   }
+   // The page lists copied from the original reader are evicted like the others
+   EXPECT_EQ(2u, clone->GetDescriptor().GetNActiveClusters());
+}
