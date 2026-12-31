@@ -40,6 +40,31 @@
 
 using FitTest = RooFitEvalBackendTest;
 
+// Regression for #24729: the range of a conditional observable must not scale the expected count.
+TEST_P(FitTest, ConditionalExtendedYield)
+{
+   RooRealVar x("x", "mass", 0., -10., 10.);
+   RooRealVar y("y", "resolution", 1., 0.5, 3.5);
+   RooArgSet obs{x, y};
+   RooDataSet data("data", "", obs);
+   data.add(obs);
+
+   RooGaussian signal("signal", "", x, 0., y);
+   RooUniform background("background", "", x);
+   RooRealVar ns("ns", "", 0.6, 0., 10.);
+   RooRealVar nb("nb", "", 0.4, 0., 10.);
+   RooAddPdf pdf("pdf", "", {signal, background}, {ns, nb});
+   pdf.fixCoefNormalization(x);
+
+   std::unique_ptr<RooAbsReal> nll{
+      pdf.createNLL(data, RooFit::ConditionalObservables(y), RooFit::Extended(true), _evalBackend)};
+   // Double the expected count without changing the shape. Only the Poisson term changes.
+   const double before = nll->getVal();
+   ns.setVal(1.2);
+   nb.setVal(0.8);
+   EXPECT_NEAR(nll->getVal() - before, 1. - std::log(2.), 1.e-9);
+}
+
 // ROOT-10668: Asympt. correct errors don't work when title and name differ
 TEST_P(FitTest, AsymptoticallyCorrectErrors)
 {
