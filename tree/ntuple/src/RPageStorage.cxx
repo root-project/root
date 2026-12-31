@@ -288,7 +288,10 @@ ROOT::Internal::RPageSource::EnsureClusterDetails(DescriptorId_t cgId, RAnyDescr
    if (exclGuard->GetClusterGroupDescriptor(cgId).HasClusterDetails()) {
       // Either between releasing the shared guard and acquiring the exclusive guard the cluster group details appeared
       // or the cluster group details were present initially but we need to update the access sequence.
-      assert(itrSeq != fClusterGroupAccessSequence.end());
+      if (itrSeq == fClusterGroupAccessSequence.end()) {
+         // Another thread called LoadAllPageLists() in the meantime, there is no access sequence to update
+         return exclGuard;
+      }
       fClusterGroupAccessSequence.erase(itrSeq);
       fClusterGroupAccessSequence.push_front(cgId);
       return exclGuard;
