@@ -1123,7 +1123,7 @@ bool RooMinimizer::calculateMinosErrors()
             iparNewMin = i;
          }
          if (ret)
-            _result->fMinosErrors.emplace(index, std::make_pair(elow, eup));
+            _result->fMinosErrors.insert_or_assign(index, std::make_pair(elow, eup));
          ok |= ret;
       }
 
