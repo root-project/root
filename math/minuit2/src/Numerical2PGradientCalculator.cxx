@@ -23,6 +23,7 @@
 #include <omp.h>
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <cassert>
 #include <iomanip>
@@ -63,7 +64,9 @@ operator()(const MinimumParameters &par, const FunctionGradient &Gradient) const
 
    //print.Trace("Assumed precision eps", eps, "eps2", eps2);
 
-   double dfmin = 8. * eps2 * (std::fabs(fcnmin) + fFcn.Up());
+   // The steps are chosen to change the function by dfmin. Limit it for large function values, as in MnHesse.
+   double dfmin =
+      std::min(8. * eps2 * (std::fabs(fcnmin) + fFcn.Up()), std::max(0.5 * fFcn.Up(), 1000. * eps * std::fabs(fcnmin)));
    double vrysml = 8. * eps * eps;
    //   double vrysml = std::max(1.e-4, eps2);
    //    std::cout<<"dfmin= "<<dfmin<<std::endl;
