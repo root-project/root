@@ -45,13 +45,7 @@ public:
 
 public:
    /// Constructor from only MinimumSeed. Minimum is only from seed result not the full minimization
-   FunctionMinimum(const MinimumSeed &seed, double up)
-      : FunctionMinimum(seed,
-                        std::vector<MinimumState>(1, MinimumState(seed.Parameters(), seed.Error(), seed.Gradient(),
-                                                                  seed.Parameters().Fval(), seed.NFcn())),
-                        up)
-   {
-   }
+   FunctionMinimum(const MinimumSeed &seed, double up) : FunctionMinimum(seed, {&seed.State(), 1}, up) {}
 
    /// Constructor at the end of a minimization from seed and vector of states
    FunctionMinimum(const MinimumSeed &seed, std::span<const MinimumState> states, double up, Status status = MnValid)
@@ -100,7 +94,10 @@ public:
    int NFcn() const { return States().back().NFcn(); }
 
    double Up() const { return fPtr->fErrorDef; }
-   bool IsValid() const { return State().IsValid() && !IsAboveMaxEdm() && !HasReachedCallLimit(); }
+   bool IsValid() const
+   {
+      return State().IsValid() && std::isfinite(Fval()) && !IsAboveMaxEdm() && !HasReachedCallLimit();
+   }
    bool HasValidParameters() const { return State().Parameters().IsValid(); }
    bool HasValidCovariance() const { return State().Error().IsValid(); }
    bool HasAccurateCovar() const { return State().Error().IsAccurate(); }
