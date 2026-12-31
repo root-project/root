@@ -20,6 +20,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace ROOT {
@@ -55,10 +56,9 @@ RResult<void> EnsureValidNameForRNTuple(std::string_view name, std::string_view 
 /// given string the one immutable pointer to that string in the pool. After calling Freeze(), no new string
 /// must be added and the pool is safe to use from multiple threads.
 class RStringPool {
-   std::vector<std::unique_ptr<std::string>> fStrings; // String pointers are always valid and sorted by their pointee
+   /// The keys point to the values. The pointers to the strings stay valid when the pool grows.
+   std::unordered_map<std::string_view, std::unique_ptr<const std::string>> fStrings;
    bool fFrozen = false;
-
-   static bool Less(const std::unique_ptr<std::string> &a, const std::string_view &b) { return *a < b; }
 
 public:
    RStringPool() = default;
