@@ -1,6 +1,7 @@
 // Tests for the ROOT::Fit::Fitter
 
 #include <Fit/Fitter.h>
+#include <Fit/UnBinData.h>
 #include <Math/Functor.h>
 #include <Math/MinimizerOptions.h>
 
@@ -86,6 +87,34 @@ void checkEffectiveChi2ExecPolicy(Graph &g)
 #endif // R__USE_IMT
 
 } // namespace
+
+TEST(UnBinData, WeightedOneDimensional)
+{
+   // The dimension counts coordinates. UnBinData adds a separate weight column.
+   const double x[] = {0.25, 0.75};
+   const double w[] = {2., 3.};
+   auto check = [&](const ROOT::Fit::UnBinData &data) {
+      ASSERT_TRUE(data.IsWeighted());
+      ASSERT_EQ(data.NDim(), 1u);
+      ASSERT_EQ(data.Size(), 2u);
+      for (unsigned int i = 0; i < data.Size(); ++i) {
+         EXPECT_DOUBLE_EQ(data.Coords(i)[0], x[i]);
+         EXPECT_DOUBLE_EQ(data.Weight(i), w[i]);
+      }
+   };
+
+   ROOT::Fit::DataRange range(0., 1.);
+   ROOT::Fit::UnBinData plain(2, 1, true);
+   ROOT::Fit::UnBinData ranged(range, 2, 1, true);
+   ROOT::Fit::UnBinData configured(ROOT::Fit::DataOptions{}, range, 2, 1, true);
+   for (auto *data : {&plain, &ranged, &configured}) {
+      data->Add(x[0], w[0]);
+      data->Add(x[1], w[1]);
+      check(*data);
+   }
+   const double *columns[] = {x, w};
+   check(ROOT::Fit::UnBinData(2, 1, columns, true));
+}
 
 /// Check if we can fix and release parameters, and that this will be correctly
 /// reflected in the FitResult.

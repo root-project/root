@@ -57,7 +57,6 @@ public :
     fWeighted(isWeighted)
   {
     assert( dim >= 1 );
-    assert( !fWeighted || dim >= 2 );
   }
 
 
@@ -70,7 +69,6 @@ public :
     fWeighted(isWeighted)
   {
     assert( dim >= 1 );
-    assert( !fWeighted || dim >= 2 );
   }
 
   /**
@@ -82,7 +80,6 @@ public :
     fWeighted(isWeighted)
   {
     assert( dim >= 1 );
-    assert( !fWeighted || dim >= 2 );
   }
 
   /**
@@ -130,7 +127,6 @@ public :
     fWeighted( isWeighted )
   {
     assert( dim >= 1 );
-    assert( !fWeighted || dim >= 2 );
   }
 
   /**
