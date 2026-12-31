@@ -1455,6 +1455,47 @@ TEST(Minuit2, InternalGradientInMinos)
    EXPECT_TRUE(fcn.PreviousAreFinite());
 }
 
+// ROOT::Fit::Fitter and RooMinimizer look at the bit for a new minimum after each call, also after a failed one.
+TEST(Minuit2, MinimizerMinosStatusOfFailedCalls)
+{
+   // Two wells. MINOS from the one at x = -1 finds the lower one at x = 1.
+   bool failAfterNewMinimum = false;
+   bool fail = false;
+   auto wells = [&](const double *x) {
+      if (fail)
+         return std::numeric_limits<double>::quiet_NaN();
+      const double u = x[0] * x[0] - 1.;
+      const double value = 2. * u * u - 0.5 * x[0];
+      fail = failAfterNewMinimum && value < 0.;
+      return value;
+   };
+   ROOT::Math::Functor fcn(wells, 1);
+   double low, up;
+
+   for (bool failing : {false, true}) {
+      SCOPED_TRACE(failing);
+      ROOT::Minuit2::Minuit2Minimizer minimizer;
+      minimizer.SetPrintLevel(-1);
+      minimizer.SetErrorDef(4.);
+      minimizer.SetFunction(fcn);
+      minimizer.SetVariable(0, "x", -1., 0.1);
+      // No minimization yet.
+      EXPECT_FALSE(minimizer.GetMinosError(0, low, up));
+      EXPECT_EQ(minimizer.MinosStatus(), 0);
+
+      ASSERT_TRUE(minimizer.Minimize());
+      ASSERT_LT(minimizer.X()[0], 0.);
+      failAfterNewMinimum = failing;
+      EXPECT_EQ(minimizer.GetMinosError(0, low, up), !failing);
+      EXPECT_NE(minimizer.MinosStatus() & 8, 0);
+
+      // MINOS does not run for a fixed parameter.
+      minimizer.FixVariable(0);
+      EXPECT_FALSE(minimizer.GetMinosError(0, low, up));
+      EXPECT_EQ(minimizer.MinosStatus(), 0);
+   }
+}
+
 namespace {
 
 // Covariance matrix with variances 4 and 9 and correlation coefficient r.

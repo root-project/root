@@ -237,7 +237,7 @@ public:
    bool GetMinosError(unsigned int i, double &errLow, double &errUp, int = 0) override;
 
    /**
-      MINOS status code of last Minos run
+      MINOS status code of the last call to GetMinosError, 0 if that call did not run Minos
        `status & 1 > 0`  : invalid lower error
        `status & 2 > 0`  : invalid upper error
        `status & 4 > 0`  : invalid because maximum number of function calls exceeded
