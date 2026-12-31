@@ -946,6 +946,12 @@ bool Minuit2Minimizer::GetMinosError(unsigned int i, double &errLow, double &err
       // run again Minos from new Minimum (also lower error needs to be re-computed)
       print.Info("Run now again Minos from the new found Minimum");
       mstatus = RunMinosError(i, errLow, errUp, runopt);
+      // The retry can find yet another minimum. Its state is a profile point with the
+      // scanned parameter fixed. Release it and refit, but do not run Minos a third time.
+      if ((mstatus & 8) != 0) {
+         ReleaseVariable(i);
+         Minimize();
+      }
 
       // do not reset new minimum bit to flag for other parameters
       mstatus |= 8;
