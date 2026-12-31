@@ -1131,6 +1131,23 @@ TEST(Minuit2, MigradCountsCallsWithNoFreeParameters)
    }
 }
 
+TEST(Minuit2, ParameterScanCountsFunctionCalls)
+{
+   using namespace ROOT::Minuit2;
+   SparseQuadraticFCN fcn;
+   MnUserParameters upar;
+   upar.Add("a", 0.5, 0.1);
+   upar.Add("b", 0.5, 0.1);
+   upar.Add("c", 0.5, 0.1);
+   MnScan scan(fcn, upar);
+   for (unsigned int steps : {0u, 1u, 2u, 10u}) {
+      scan.Scan(0, steps);
+      EXPECT_EQ(scan.NumOfCalls(), static_cast<unsigned int>(fcn.fNCalls));
+   }
+   scan.Scan(0, 10, 1., -1.);
+   EXPECT_EQ(scan.NumOfCalls(), static_cast<unsigned int>(fcn.fNCalls));
+}
+
 TEST(Minuit2, ScanCountsFunctionCalls)
 {
    using namespace ROOT::Minuit2;
