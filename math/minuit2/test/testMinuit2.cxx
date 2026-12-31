@@ -832,6 +832,33 @@ TEST(Minuit2, KeepPrecisionAfterFit)
    EXPECT_DOUBLE_EQ(MnSimplex(fcn, state)().UserState().Precision().Eps(), eps);
 }
 
+// SetValue clamps a limited parameter. A fixed parameter is read from the cache on each function call.
+TEST(Minuit2, FixedParameterOutsideLimits)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable double fixed = 0.;
+      double operator()(const std::vector<double> &p) const override
+      {
+         fixed = p[0];
+         return (p[1] - p[0]) * (p[1] - p[0]);
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("fixed", 0., 0.1, -1., 1.);
+   state.Add("free", 0., 0.1);
+   state.Fix(0);
+   for (double limit : {-1., 1.}) {
+      state.SetValue(0, 2. * limit);
+      const FunctionMinimum min = MnMigrad(fcn, state)();
+      ASSERT_TRUE(min.IsValid());
+      EXPECT_DOUBLE_EQ(state.Value(0), limit);
+      EXPECT_DOUBLE_EQ(fcn.fixed, limit);
+      EXPECT_NEAR(min.UserState().Value(1), limit, 1.e-5);
+   }
+}
+
 // The state of a fit stores the point where the fit ended, also at a two-sided
 // limit and with a coarse precision. HESSE on that state is computed there.
 TEST(Minuit2, KeepPointAtLimitWithCoarsePrecision)

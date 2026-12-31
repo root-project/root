@@ -395,7 +395,7 @@ void MnUserTransformation::SetValue(unsigned int n, double val)
    // set value for parameter n (external index)
    assert(n < fParameters.size());
    fParameters[n].SetValue(val);
-   fCache[n] = val;
+   fCache[n] = fParameters[n].Value();
 }
 
 void MnUserTransformation::SetError(unsigned int n, double err)
