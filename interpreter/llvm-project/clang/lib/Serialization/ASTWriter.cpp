@@ -4650,6 +4650,38 @@ static bool isLookupResultNotInteresting(ASTWriter &Writer,
   return true;
 }
 
+/// Returns true if every declaration in the lookup result comes from an
+/// imported AST file.
+static bool isLookupResultEntirelyImported(ASTWriter &Writer,
+                                           StoredDeclsList &Result) {
+  return llvm::all_of(Result.getLookupResult(), [&](NamedDecl *D) {
+    return getDeclForLocalLookup(Writer.getLangOpts(), D)->isFromASTFile();
+  });
+}
+
+/// Returns true if a lookup result in \p DC that only names imported
+/// declarations is redundant with the lookup tables of the AST files that own
+/// those declarations, and therefore does not need to be written.
+///
+/// Each AST file writes its own declarations into the lookup table of their
+/// context, keyed by that context's key declaration. Whenever a reader
+/// attaches our table for \p DC, it attaches theirs as well if the keys are
+/// the same. This holds for the translation unit, and for a namespace that
+/// has at most one imported key declaration. Other contexts, such as classes
+/// whose definitions may be merged from several modules, are left alone.
+static bool canSkipImportedLookupResults(ASTReader *Chain,
+                                         const DeclContext *DC) {
+  if (!Chain || DC->isTranslationUnit())
+    return true;
+  const auto *NS = dyn_cast<NamespaceDecl>(DC);
+  if (!NS)
+    return false;
+  unsigned NumImportedKeyDecls = 0;
+  Chain->forEachImportedKeyDecl(NS,
+                                [&](const Decl *) { ++NumImportedKeyDecls; });
+  return NumImportedKeyDecls <= 1;
+}
+
 void ASTWriter::GenerateNameLookupTable(
     ASTContext &Context, const DeclContext *ConstDC,
     llvm::SmallVectorImpl<char> &LookupTable,
@@ -4679,6 +4711,11 @@ void ASTWriter::GenerateNameLookupTable(
   bool IncludeConstructorNames = false;
   bool IncludeConversionNames = false;
 
+  // Results that only name imported declarations are redundant in some
+  // contexts; see canSkipImportedLookupResults.
+  bool SkipImportedResults =
+      !GeneratingReducedBMI && canSkipImportedLookupResults(Chain, DC);
+
   for (auto &[Name, Result] : *DC->buildLookup()) {
     // If there are no local declarations in our lookup result, we
     // don't need to write an entry for the name at all. If we can't
@@ -4689,6 +4726,8 @@ void ASTWriter::GenerateNameLookupTable(
     // declarations in GMF, so we need to avoid writing declarations
     // that entirely external or unreachable.
     if (GeneratingReducedBMI && isLookupResultNotInteresting(*this, Result))
+      continue;
+    if (SkipImportedResults && isLookupResultEntirelyImported(*this, Result))
       continue;
     // We also skip empty results. If any of the results could be external and
     // the currently available results are empty, then all of the results are
