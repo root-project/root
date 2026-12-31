@@ -51,6 +51,9 @@ protected:
    virtual Bool_t PerformUpdate(Bool_t /* async */) { return kFALSE; }
    virtual TVirtualPadPainter *CreatePadPainter() { return nullptr; }
 
+   template <typename T>
+   static void CallCanvasPerformUpdate(T &canvas);
+
 public:
    TCanvasImp(TCanvas *c = nullptr) : fCanvas(c) {}
    TCanvasImp(TCanvas *c, const char *name, UInt_t width, UInt_t height) : fCanvas(c) { (void) name; (void) width; (void) height; }
@@ -99,5 +102,13 @@ public:
 
    ClassDef(TCanvasImp,0)  //ABC describing main window protocol
 };
+
+
+template <typename T>
+void TCanvasImp::CallCanvasPerformUpdate(T &canvas)
+{
+   canvas.PerformUpdate();
+}
+
 
 #endif

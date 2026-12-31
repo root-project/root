@@ -36,6 +36,8 @@ protected:
    TAttFill   GetAttFillInternal(Bool_t with_transparency);
    virtual Double_t GetTTFScale() const { return 1.; }
 
+   virtual  void GetBorderSize(Int_t bsize, Double_t &realX, Double_t &realY);
+
 public:
 
    /// _____________________________________________________________________
@@ -115,6 +117,9 @@ public:
       if (&att != &fAttText)
          att.Copy(fAttText);
    }
+
+   void DrawBorder(Double_t x1, Double_t y1, Double_t x2, Double_t y2,
+                   Int_t bmode, Int_t bsize, Option_t *option = "") override;
 
    virtual void DrawTTFglyphs(Int_t x, Int_t y, TTFhandle &ttf, ETextMode mode);
 

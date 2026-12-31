@@ -66,6 +66,8 @@ protected:
    Bool_t        fUpdated;         ///<! Set to True when Update method was called
    //
    TVirtualPadPainter *fPainter;   ///<! Canvas (pad) painter.
+   Bool_t              fUseOldGraphics = kTRUE; ///<! use old graphics implementation
+   Bool_t              fUseDoubleBuffers = kTRUE; ///<! use double-buffer, only active with new graphics
 
    TVirtualPad *fHilightPadBorder = nullptr; ///<! pad which border will be hilghlighrt when paint canvas
 
@@ -81,9 +83,12 @@ private:
 
    //Initialize PadPainter.
    void     CreatePainter();
-   Bool_t   EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp);
+   Bool_t   EnsurePSPainter(Bool_t create, TVirtualPadPainter *&oldp, TVirtualPS *ps = nullptr);
 
-   Bool_t   IsOldGraphics() const;
+   Bool_t   IsOldGraphics() const { return fUseOldGraphics; }
+
+   void     PerformUpdate();
+   void     PerformUpdateOld();
 
 protected:
    void     ExecuteEvent(Int_t event, Int_t px, Int_t py) override;

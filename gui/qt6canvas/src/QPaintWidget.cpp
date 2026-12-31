@@ -14,6 +14,7 @@
 
 #include "TCanvas.h"
 #include "TROOT.h"
+#include "TQt6Canvas.h"
 #include "KeySymbols.h"
 
 #include <QtCore/QTimer>
@@ -133,7 +134,6 @@ void QPaintWidget::resizeEvent(QResizeEvent *)
 /// For this temporary QPainter object is created and assigned to fPainter
 /// Any attempt to paint outside this method will be blocked - while fPainter will be 0
 
-
 void QPaintWidget::paintEvent(QPaintEvent *)
 {
    try {
@@ -141,7 +141,8 @@ void QPaintWidget::paintEvent(QPaintEvent *)
 
       fPainter = &painter;
 
-      fCanvas->Paint();
+      if (fCanvas)
+         ROOT::Experimental::TQt6Canvas::CallCanvasPerformUpdate<TCanvas>(*fCanvas);
 
       fPainter = nullptr;
 

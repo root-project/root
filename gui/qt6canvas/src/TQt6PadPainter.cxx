@@ -70,13 +70,13 @@ void TQt6PadPainter::DrawPixels(const unsigned char * /*pixelData*/, UInt_t /*wi
 void TQt6PadPainter::DrawLine(Double_t x1, Double_t y1, Double_t x2, Double_t y2)
 {
    auto painter = fPaintWidget->getPainter();
-   if (!painter || GetAttLine().GetLineWidth() <= 0)
+   if (!painter || !fPaintPad || GetAttLine().GetLineWidth() <= 0)
       return;
 
-   const Int_t px1 = gPad->XtoAbsPixel(x1);
-   const Int_t py1 = gPad->YtoAbsPixel(y1);
-   const Int_t px2 = gPad->XtoAbsPixel(x2);
-   const Int_t py2 = gPad->YtoAbsPixel(y2);
+   const Int_t px1 = fPaintPad->XtoAbsPixel(x1);
+   const Int_t py1 = fPaintPad->YtoAbsPixel(y1);
+   const Int_t px2 = fPaintPad->XtoAbsPixel(x2);
+   const Int_t py2 = fPaintPad->YtoAbsPixel(y2);
 
    painter->setPen(GetLinePen());
 
@@ -92,13 +92,13 @@ void TQt6PadPainter::DrawLine(Double_t x1, Double_t y1, Double_t x2, Double_t y2
 void TQt6PadPainter::DrawLineNDC(Double_t u1, Double_t v1, Double_t u2, Double_t v2)
 {
    auto painter = fPaintWidget->getPainter();
-   if (!painter || GetAttLine().GetLineWidth() <= 0)
+   if (!painter || !fPaintPad || GetAttLine().GetLineWidth() <= 0)
       return;
 
-   const Int_t px1 = gPad->UtoAbsPixel(u1);
-   const Int_t py1 = gPad->VtoAbsPixel(v1);
-   const Int_t px2 = gPad->UtoAbsPixel(u2);
-   const Int_t py2 = gPad->VtoAbsPixel(v2);
+   const Int_t px1 = fPaintPad->UtoAbsPixel(u1);
+   const Int_t py1 = fPaintPad->VtoAbsPixel(v1);
+   const Int_t px2 = fPaintPad->UtoAbsPixel(u2);
+   const Int_t py2 = fPaintPad->VtoAbsPixel(v2);
 
    painter->setPen(GetLinePen());
 
@@ -116,13 +116,13 @@ void TQt6PadPainter::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2,
       return;
 
    auto painter = fPaintWidget->getPainter();
-   if (!painter)
+   if (!painter || !fPaintPad)
       return;
 
-   const Int_t px1 = gPad->XtoAbsPixel(x1);
-   const Int_t py1 = gPad->YtoAbsPixel(y1);
-   const Int_t px2 = gPad->XtoAbsPixel(x2);
-   const Int_t py2 = gPad->YtoAbsPixel(y2);
+   const Int_t px1 = fPaintPad->XtoAbsPixel(x1);
+   const Int_t py1 = fPaintPad->YtoAbsPixel(y1);
+   const Int_t px2 = fPaintPad->XtoAbsPixel(x2);
+   const Int_t py2 = fPaintPad->YtoAbsPixel(y2);
 
    if (mode == TVirtualPadPainter::kHollow) {
       // draw only border
@@ -146,13 +146,13 @@ void TQt6PadPainter::DrawFillArea(Int_t nPoints, const Double_t *xs, const Doubl
 {
    auto painter = fPaintWidget->getPainter();
 
-   if (!painter || (GetAttFill().GetFillStyle() <= 0) || (nPoints < 3))
+   if (!painter || !fPaintPad || (GetAttFill().GetFillStyle() <= 0) || (nPoints < 3))
       return;
 
    QList<QPointF> points;
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = gPad->XtoAbsPixel(xs[n]);
-      auto py = gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintPad->YtoAbsPixel(ys[n]);
       points.push_back({(qreal) px, (qreal) py});
    }
 
@@ -168,13 +168,13 @@ void TQt6PadPainter::DrawFillArea(Int_t nPoints, const Float_t *xs, const Float_
 {
    auto painter = fPaintWidget->getPainter();
 
-   if (!painter || (GetAttFill().GetFillStyle() <= 0) || (nPoints < 3))
+   if (!painter || !fPaintPad || (GetAttFill().GetFillStyle() <= 0) || (nPoints < 3))
       return;
 
    QList<QPointF> points;
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = gPad->XtoAbsPixel(xs[n]);
-      auto py = gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintPad->YtoAbsPixel(ys[n]);
       points.push_back({(qreal) px, (qreal) py});
    }
 
@@ -189,13 +189,13 @@ void TQt6PadPainter::DrawFillArea(Int_t nPoints, const Float_t *xs, const Float_
 void TQt6PadPainter::DrawPolyLine(Int_t nPoints, const Double_t *xs, const Double_t *ys)
 {
    auto painter = fPaintWidget->getPainter();
-   if (!painter || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
+   if (!painter || !fPaintPad || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
       return;
 
    QList<QPointF> points;
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = gPad->XtoAbsPixel(xs[n]);
-      auto py = gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintPad->YtoAbsPixel(ys[n]);
       points.push_back({(qreal) px, (qreal) py});
    }
 
@@ -212,13 +212,13 @@ void TQt6PadPainter::DrawPolyLine(Int_t nPoints, const Double_t *xs, const Doubl
 void TQt6PadPainter::DrawPolyLine(Int_t nPoints, const Float_t *xs, const Float_t *ys)
 {
    auto painter = fPaintWidget->getPainter();
-   if (!painter || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
+   if (!painter || !fPaintPad || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
       return;
 
    QList<QPointF> points;
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = gPad->XtoAbsPixel(xs[n]);
-      auto py = gPad->YtoAbsPixel(ys[n]);
+      auto px = fPaintPad->XtoAbsPixel(xs[n]);
+      auto py = fPaintPad->YtoAbsPixel(ys[n]);
       points.push_back({(qreal) px, (qreal) py});
    }
 
@@ -235,13 +235,13 @@ void TQt6PadPainter::DrawPolyLine(Int_t nPoints, const Float_t *xs, const Float_
 void TQt6PadPainter::DrawPolyLineNDC(Int_t nPoints, const Double_t *u, const Double_t *v)
 {
    auto painter = fPaintWidget->getPainter();
-   if (!painter || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
+   if (!painter || !fPaintPad || (GetAttLine().GetLineWidth() <= 0) || (nPoints < 2))
       return;
 
    QList<QPointF> points;
    for (Int_t n = 0; n < nPoints; ++n) {
-      auto px = gPad->UtoAbsPixel(u[n]);
-      auto py = gPad->VtoAbsPixel(v[n]);
+      auto px = fPaintPad->UtoAbsPixel(u[n]);
+      auto py = fPaintPad->VtoAbsPixel(v[n]);
       points.push_back({(qreal) px, (qreal) py});
    }
 
@@ -256,16 +256,19 @@ void TQt6PadPainter::DrawPolyLineNDC(Int_t nPoints, const Double_t *u, const Dou
 /// Helper function to paint markers
 
 template<typename T>
-void drawMarkersHelper(Int_t nPoints, const T *x, const T *y,
-                       const TAttMarker &attr, const QColor &col, QPainter *painter)
+void TQt6PadPainter::DrawMarkersHelper(Int_t nPoints, const T *x, const T *y)
 {
-   if (!painter || nPoints < 1)
+   auto painter = fPaintWidget->getPainter();
+   if (!painter || !fPaintPad || nPoints < 1)
       return;
 
-   auto markerLineWidth = TAttMarker::GetMarkerLineWidth(attr.GetMarkerStyle());
+   auto &att = GetAttMarker();
+
+   auto col = GetQColor(att.GetMarkerColor());
+   auto markerLineWidth = TAttMarker::GetMarkerLineWidth(att.GetMarkerStyle());
    Int_t markerSize = 0;              ///< size of simple markers
    std::vector<TPoint> markerShape;   ///< marker shape points
-   auto markerType = attr.GetMarkerShape(markerSize, markerShape);
+   auto markerType = att.GetMarkerShape(markerSize, markerShape);
 
    painter->setRenderHint(QPainter::Antialiasing);
 
@@ -283,8 +286,8 @@ void drawMarkersHelper(Int_t nPoints, const T *x, const T *y,
    }
 
    for (Int_t n = 0; n < nPoints; ++n) {
-      Int_t px = gPad->XtoAbsPixel(x[n]);
-      Int_t py = gPad->YtoAbsPixel(y[n]);
+      Int_t px = fPaintPad->XtoAbsPixel(x[n]);
+      Int_t py = fPaintPad->YtoAbsPixel(y[n]);
 
       QList<QPointF> points;
       for (auto &pnt : markerShape)
@@ -330,8 +333,7 @@ void drawMarkersHelper(Int_t nPoints, const T *x, const T *y,
 
 void TQt6PadPainter::DrawPolyMarker(Int_t nPoints, const Double_t *x, const Double_t *y)
 {
-   drawMarkersHelper<Double_t>(nPoints, x, y,
-                              GetAttMarker(), GetQColor(GetAttMarker().GetMarkerColor()), fPaintWidget->getPainter());
+   DrawMarkersHelper<Double_t>(nPoints, x, y);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -339,8 +341,7 @@ void TQt6PadPainter::DrawPolyMarker(Int_t nPoints, const Double_t *x, const Doub
 
 void TQt6PadPainter::DrawPolyMarker(Int_t nPoints, const Float_t *x, const Float_t *y)
 {
-   drawMarkersHelper<Float_t>(nPoints, x, y,
-                              GetAttMarker(), GetQColor(GetAttMarker().GetMarkerColor()), fPaintWidget->getPainter());
+   DrawMarkersHelper<Float_t>(nPoints, x, y);
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -566,3 +567,21 @@ TVirtualPadPainter::ESaveImageResult TQt6PadPainter::SaveAsImage(TVirtualPad *pa
    return kSaveOk;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Handle paint stages
+
+void TQt6PadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
+{
+   switch(stage) {
+      case kBeginCanvas:
+         break;
+      case kBeginPad:
+         fPaintPad = &pad;
+         break;
+      case kEndCanvas:
+         fPaintPad = nullptr;
+         break;
+      default:
+         Error("PaintStage", "Wrong stage id %d", (int) stage);
+   }
+}

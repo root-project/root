@@ -56,6 +56,20 @@ TImageDump::TImageDump() : TVirtualPS()
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Constructor with existing image instance
+/// Dump will be redirected to this image
+
+TImageDump::TImageDump(TImage &img)
+{
+   gVirtualPS = this;
+   fImage = &img;
+   fImageOwner = kFALSE;
+   SetType(114); // do not write
+   SetName("IMG");
+   SetTitle("IMG");
+}
+
+////////////////////////////////////////////////////////////////////////////////
 /// Initialize batch image interface
 ///
 /// fname : image file name
@@ -78,7 +92,8 @@ TImageDump::TImageDump(const char *fname, Int_t wtype) : TVirtualPS(fname, wtype
 void TImageDump::Open(const char *fname, Int_t type)
 {
    fImage  = TImage::Create();
-   fType   = type;
+   fImageOwner = kTRUE;
+   SetType(type);
    SetName(fname);
 }
 
@@ -89,8 +104,10 @@ TImageDump::~TImageDump()
 {
    Close();
 
-   delete fImage;
+   if (fImageOwner)
+      delete fImage;
    fImage = nullptr;
+   fImageOwner = kFALSE;
 
    gVirtualPS = nullptr;
 }
@@ -100,12 +117,12 @@ TImageDump::~TImageDump()
 
 void TImageDump::Close(Option_t *)
 {
-   // if fType == 114 - do not write image
-   if (!fImage || (fType == 114)) {
+   // if type is 114 - do not write image
+   if (!fImage || (GetType() == 114)) {
       return;
    }
 
-   //if (fType == 112) fImage->Flip(90);
+   //if (GetType() == 112) fImage->Flip(90);
    fImage->WriteImage(GetName());
 }
 

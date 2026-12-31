@@ -25,7 +25,6 @@
 #include "TPoints.h"
 #include "TTeXDump.h"
 #include "TStyle.h"
-#include "TMath.h"
 
 
 /** \class TTeXDump
@@ -119,7 +118,7 @@ void TTeXDump::Open(const char *fname, Int_t wtype)
 
    SetLineScale(gStyle->GetLineScalePS());
    fLenBuffer = 0;
-   fType      = abs(wtype);
+   SetType(std::abs(wtype));
 
    gStyle->GetPaperSize(fXsize, fYsize);
 
@@ -209,7 +208,7 @@ void TTeXDump::On()
    // fType is used to know if the TeX file is open. Unlike TPostScript, TTeXDump
    // has no "workstation type". In fact there is only one TeX type.
 
-   if (!fType) {
+   if (!GetType()) {
       Error("On", "no TeX file open");
       Off();
       return;
@@ -514,7 +513,7 @@ void TTeXDump::DrawPolyMarker(Int_t n, Double_t *xw, Double_t *yw)
 
 void TTeXDump::DrawPS(Int_t nn, Double_t *xw, Double_t *yw)
 {
-   Int_t  n = TMath::Abs(nn);
+   Int_t  n = std::abs(nn);
    Float_t x, y;
 
    if( n <= 1) {
@@ -652,17 +651,6 @@ void TTeXDump::NewPage()
       PrintStr("\\CheckTikzLibraryLoaded{plotmarks}@");
       fBoundingBox = kTRUE;
    }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Set the range for the paper in centimetres
-
-void TTeXDump::Range(Float_t xsize, Float_t ysize)
-{
-   fXsize = xsize;
-   fYsize = ysize;
-
-   fRange = kTRUE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

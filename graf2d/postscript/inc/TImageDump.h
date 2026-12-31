@@ -21,9 +21,9 @@ class TPoint;
 
 class TImageDump : public TVirtualPS {
 protected:
-   TImage           *fImage{nullptr};     ///< Image
-   Int_t             fType{0};            ///< PostScript workstation type
-   Int_t             fX0{0}, fY0{0};      ///< offset of selected pad to canvas
+   TImage           *fImage = nullptr;     ///< Image
+   Bool_t            fImageOwner = kFALSE; ///< owner of the image instance
+   Int_t             fX0 = 0, fY0 = 0;     ///< offset of selected pad to canvas
 
    std::vector<UInt_t> fCellArrayColors;
    Int_t               fCellArrayW{0};
@@ -44,6 +44,7 @@ protected:
 
 public:
    TImageDump();
+   TImageDump(TImage &img);
    TImageDump(const char *filename, Int_t type = -111);
    ~TImageDump() override;
 
@@ -67,8 +68,6 @@ public:
    void  TextUrl(Double_t x, Double_t y, const char *string, const char *url) override;
    void  SetColor(Float_t r, Float_t g, Float_t b) override;
    void *GetStream() const override { return (void*)fImage; }
-   void  SetType(Int_t type = -111) override { fType = type; }
-   Int_t GetType() const override { return fType; }
    TImage *GetImage() const { return fImage; }
 
    ClassDefOverride(TImageDump,0)  // create image in batch mode

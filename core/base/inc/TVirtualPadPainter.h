@@ -22,6 +22,7 @@ class TAttFill;
 class TAttLine;
 class TAttMarker;
 class TAttText;
+class TCanvas;
 
 class TVirtualPadPainter {
 public:
@@ -111,6 +112,7 @@ public:
    //TASImage support.
    virtual void     R__DEPRECATED(7,00, "Use DrawImage instead") DrawPixels(const unsigned char * /* pixelData */, UInt_t /* width */, UInt_t /* height */,
                                Int_t /* dstX */, Int_t /* dstY */, Bool_t /* enableAlphaBlending */) {}
+
    //
    //These functions are not required by X11/GDI.
    virtual void     InitPainter();
@@ -132,6 +134,9 @@ public:
    virtual void     DrawLineNDC(Double_t u1, Double_t v1, Double_t u2, Double_t v2) = 0;
 
    virtual void     DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EBoxMode mode) = 0;
+
+   virtual void     DrawBorder(Double_t /* x1 */, Double_t /* y1 */, Double_t /* x2 */, Double_t /* y2 */,
+                               Int_t /* bmode */, Int_t /* bsize */, Option_t * /* option */ = "") {}
 
    virtual void     DrawFillArea(Int_t n, const Double_t *x, const Double_t *y) = 0;
    virtual void     DrawFillArea(Int_t n, const Float_t *x, const Float_t *y) = 0;
@@ -169,6 +174,19 @@ public:
    virtual Bool_t   IsCocoa() const { return kFALSE; }
    virtual TVirtualPS *GetPS() const { return nullptr; }
    virtual Bool_t   IsSupportAlpha() const { return kFALSE; }
+   virtual Bool_t   IsImplementDoubleBuffer() const { return kFALSE; }
+
+   enum EPaintStage {
+      kBeginCanvas,      // begin direct canvas painting
+      kBeginPad,         // begin direct pad painting - using absolute coordinates
+      kBeginCanvasDbl,   // begin canvas painting in double-buffer mode
+      kBeginPixamp,      // begin pad painting on pixmap - using local pad coordinates
+      kBeginCopyPixmaps, // beging copying of pixmaps
+      kEndCanvas         // end canvas painting (in any modes)
+   };
+
+   virtual void     PaintStage(TVirtualPad & /* pad*/, EPaintStage /* stage */) {}
+
 
    static TVirtualPadPainter *PadPainter(Option_t *opt = "");
 

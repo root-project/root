@@ -137,113 +137,13 @@ void TWbox::PaintFrame(Double_t x1, Double_t y1,Double_t x2, Double_t  y2,
                        Color_t color, Short_t bordersize, Short_t bordermode,
                        Bool_t /* tops */)
 {
-   if (bordermode == 0)
+   if ((bordermode == 0) || !gPad)
       return;
 
-   auto oldcolor = GetFillColor();
-   SetFillColor(color);
+   TAttFill att(color, GetFillStyle());
+   att.ModifyOn(*gPad);
 
-   PaintBorderOn(gPad, x1, y1, x2, y2, bordersize, bordermode);
-
-   SetFillColor(oldcolor);
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Paint a 3D border around a box.
-/// Used also by the pad painter
-
-void TWbox::PaintBorderOn(TVirtualPad *pad,
-                          Double_t x1, Double_t y1,Double_t x2 ,Double_t y2,
-                          Short_t bordersize, Short_t bordermode, Bool_t with_selection)
-{
-   if (bordermode == 0)
-      return;
-   if (bordersize <= 0)
-      bordersize = 2;
-
-   auto pp = pad->GetPainter();
-   if (!pp)
-      return;
-
-   Double_t ww = pad->GetWw(), wh = pad->GetWh();
-
-   if (pp->GetPS()) {
-      // SL: need to calculate page size to get real coordiantes for border
-      // TODO: Code can be removed if border not need to be exact pixel size
-      Float_t xsize = 20, ysize = 26;
-      gStyle->GetPaperSize(xsize, ysize);
-      Double_t ratio = wh/ww;
-      if (xsize * ratio > ysize)
-         xsize = ysize/ratio;
-      else
-         ysize = xsize*ratio;
-      ww = 72 / 2.54 * xsize;
-      wh = 72 / 2.54 * ysize;
-   }
-
-   const Double_t realBsX = bordersize / (pad->GetAbsWNDC() * ww) * (pad->GetX2() - pad->GetX1());
-   const Double_t realBsY = bordersize / (pad->GetAbsHNDC() * wh) * (pad->GetY2() - pad->GetY1());
-
-   // GetColorDark() and GetColorBright() use GetFillColor()
-   Color_t fillcolor = GetFillColor();
-   Color_t light = !fillcolor ? 0 : GetLightColor();
-   Color_t dark = !fillcolor ? 0 : GetDarkColor();
-
-   Double_t xl, xt, yl, yt;
-
-   // Compute real left bottom & top right of the box in pixels
-   if (pad->XtoPixel(x1) < pad->XtoPixel(x2)) {
-      xl = x1;
-      xt = x2;
-   } else {
-      xl = x2;
-      xt = x1;
-   }
-   if (pad->YtoPixel(y1) > pad->YtoPixel(y2)) {
-      yl = y1;
-      yt = y2;
-   } else {
-      yl = y2;
-      yt = y1;
-   }
-
-   Double_t frameXs[7] = {}, frameYs[7] = {};
-
-   // Draw top&left part of the box
-   frameXs[0] = xl;           frameYs[0] = yl;
-   frameXs[1] = xl + realBsX; frameYs[1] = yl + realBsY;
-   frameXs[2] = frameXs[1];   frameYs[2] = yt - realBsY;
-   frameXs[3] = xt - realBsX; frameYs[3] = frameYs[2];
-   frameXs[4] = xt;           frameYs[4] = yt;
-   frameXs[5] = xl;           frameYs[5] = yt;
-   frameXs[6] = xl;           frameYs[6] = yl;
-
-   SetFillColor(bordermode == -1 ? dark : light);
-   pp->SetAttFill(*this);
-   pp->DrawFillArea(7, frameXs, frameYs);
-
-   // Draw bottom&right part of the box
-   frameXs[0] = xl;              frameYs[0] = yl;
-   frameXs[1] = xl + realBsX;    frameYs[1] = yl + realBsY;
-   frameXs[2] = xt - realBsX;    frameYs[2] = frameYs[1];
-   frameXs[3] = frameXs[2];      frameYs[3] = yt - realBsY;
-   frameXs[4] = xt;              frameYs[4] = yt;
-   frameXs[5] = xt;              frameYs[5] = yl;
-   frameXs[6] = xl;              frameYs[6] = yl;
-
-   SetFillColor(bordermode == -1 ? light : dark);
-   pp->SetAttFill(*this);
-   pp->DrawFillArea(7, frameXs, frameYs);
-
-   SetFillColor(fillcolor);
-
-   if (with_selection) {
-      Color_t oldlinecolor = GetLineColor();
-      SetLineColor(GetFillColor() != 2 ? 2 : 4);
-      pp->SetAttLine(*this);
-      pp->DrawBox(xl + realBsX, yl + realBsY, xt - realBsX, yt - realBsY, TVirtualPadPainter::kHollow);
-      SetLineColor(oldlinecolor);
-   }
+   gPad->PaintBorder(x1, y1, x2, y2, bordermode, bordersize);
 }
 
 ////////////////////////////////////////////////////////////////////////////////

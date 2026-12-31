@@ -48,6 +48,73 @@ TAttFill TPadPainterBase::GetAttFillInternal(Bool_t with_transparency)
 }
 
 ////////////////////////////////////////////////////////////////////////////////
+/// Internal methods to get real border size in coordinate units
+
+void TPadPainterBase::GetBorderSize(Int_t bsize, Double_t &realBsX, Double_t &realBsY)
+{
+   Double_t ww = fPad->GetPadWidth();
+   Double_t wh = fPad->GetPadHeight();
+   realBsX = bsize / ww * (fPad->GetX2() - fPad->GetX1());
+   realBsY = bsize / wh * (fPad->GetY2() - fPad->GetY1());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+/// Draw border inside specified region
+
+void TPadPainterBase::DrawBorder(Double_t x1, Double_t y1, Double_t x2, Double_t y2,
+                                 Int_t bmode, Int_t bsize, Option_t *option)
+{
+   if (!fPad)
+      return;
+
+   Style_t style = GetAttFill().GetFillStyle();
+   Color_t color = GetAttFill().GetFillColor();
+
+   Color_t dark = !color ? 0 : TColor::GetColorDark(color);
+   Color_t light = !color ? 0 : TColor::GetColorBright(color);
+
+   Double_t realBsX, realBsY;
+
+   GetBorderSize(bsize, realBsX, realBsY);
+
+   Double_t frameXs[7] = {}, frameYs[7] = {};
+
+   // Draw top&left part of the box
+   frameXs[0] = x1;           frameYs[0] = y1;
+   frameXs[1] = x1 + realBsX; frameYs[1] = y1 + realBsY;
+   frameXs[2] = frameXs[1];   frameYs[2] = y2 - realBsY;
+   frameXs[3] = x2 - realBsX; frameYs[3] = frameYs[2];
+   frameXs[4] = x2;           frameYs[4] = y2;
+   frameXs[5] = x1;           frameYs[5] = y2;
+   frameXs[6] = x1;           frameYs[6] = y1;
+
+   SetAttFill({bmode == -1 ? dark : light, style});
+   DrawFillArea(7, frameXs, frameYs);
+
+   // Draw bottom&right part of the box
+   frameXs[0] = x1;              frameYs[0] = y1;
+   frameXs[1] = x1 + realBsX;    frameYs[1] = y1 + realBsY;
+   frameXs[2] = x2 - realBsX;    frameYs[2] = frameYs[1];
+   frameXs[3] = frameXs[2];      frameYs[3] = y2 - realBsY;
+   frameXs[4] = x2;              frameYs[4] = y2;
+   frameXs[5] = x2;              frameYs[5] = y1;
+   frameXs[6] = x1;              frameYs[6] = y1;
+
+   SetAttFill({bmode == -1 ? light : dark, style});
+   DrawFillArea(7, frameXs, frameYs);
+
+   if (option && strncmp(option, "frame", 5) == 0) {
+      Color_t linec = option[5] == '2' ? 2 : 4;
+      TAttLine att = GetAttLine();
+      att.SetLineColor(linec);
+      SetAttLine(att);
+      DrawBox(x1 + realBsX, y1 + realBsY, x2 - realBsX, y2 - realBsY, TVirtualPadPainter::kHollow);
+   }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
 /// Returns text extend
 
 void TPadPainterBase::GetTextExtent(Font_t font, Double_t size, UInt_t &w, UInt_t &h, const char *mess)

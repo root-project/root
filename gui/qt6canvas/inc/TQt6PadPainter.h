@@ -30,10 +30,14 @@ friend class TQt6Canvas;
 protected:
 
    QPaintWidget *fPaintWidget = nullptr;
+   TVirtualPad *fPaintPad = nullptr;
 
    static QColor GetQColor(Color_t id);
    QPen GetLinePen();
    QBrush GetFillBrush();
+
+   template<typename T>
+   void DrawMarkersHelper(Int_t nPoints, const T *x, const T *y);
 
 public:
 
@@ -86,6 +90,8 @@ public:
 
    ESaveImageResult  SaveAsImage(TVirtualPad *pad, const char *fileName, Int_t type) const override;
    Bool_t   FillImageFromPad(TImage *image, TVirtualPad *pad) const override;
+
+   void     PaintStage(TVirtualPad &pad, EPaintStage stage) override;
 
 private:
    //Let's make this clear:

@@ -152,12 +152,23 @@ class X11DrawableTTF : public X11Drawable {
 protected:
    Bool_t fUseTTF = kTRUE;
 
+   Bool_t CanGetBackground()
+   {
+      if (fIsPixmap)
+         return kTRUE;
+
+      XWindowAttributes attr;
+      XGetWindowAttributes((Display*)fX11.fDisplay, (Window_t) fDrawing, &attr);
+      return attr.map_state == IsViewable;
+   }
+
    ////////////////////////////////////////////////////////////////////////////////
    /// Get the background of the current window in an XImage.
 
    RXImage *GetBackground(Int_t x, Int_t y, UInt_t w, UInt_t h)
    {
       auto cws = (Window_t) fDrawing;
+
       UInt_t width;
       UInt_t height;
       Int_t xy;
@@ -244,6 +255,10 @@ public:
 
       XGCValues values;
       XGetGCValues((Display*)fX11.fDisplay, fGClist[kGCtext], GCForeground | GCBackground, &values);
+
+      // workaround for case when window is not yet painted
+      if (!CanGetBackground())
+         mode = TVirtualX::kOpaque;
 
       // get the background
       if (mode == TVirtualX::kClear) {

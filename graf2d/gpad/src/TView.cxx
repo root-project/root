@@ -12,6 +12,7 @@
 #include "TView.h"
 #include "TROOT.h"
 #include "TPluginManager.h"
+#include "TVirtualPad.h"
 
 
 /** \class TView
@@ -33,4 +34,15 @@ TView *TView::CreateView(Int_t system, const Double_t *rmin, const Double_t *rma
       view = (TView*)h->ExecPlugin(3,system,rmin,rmax);
    }
    return view;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// @deprecated  Use TView::PadResized(pad) instead
+/// Handle pad resize
+
+void TView::ResizePad()
+{
+   Error("ResizePad", "Deprecated, use PadResized instead");
+   if (gPad)
+      PadResized(*gPad);
 }

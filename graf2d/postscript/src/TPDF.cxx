@@ -1327,7 +1327,7 @@ void TPDF::On()
    // fType is used to know if the PDF file is open. Unlike TPostScript, TPDF
    // has no "workstation type".
 
-   if (!fType) {
+   if (!GetType()) {
       Error("On", "no PDF file open");
       Off();
       return;
@@ -1350,7 +1350,7 @@ void TPDF::Open(const char *fname, Int_t wtype)
    fGreen     = -1;
    fBlue      = -1;
    fAlpha     = -1.;
-   fType      = abs(wtype);
+   SetType(std::abs(wtype));
    SetLineJoin(gStyle->GetJoinLinePS());
    SetLineCap(gStyle->GetCapLinePS());
    SetLineScale(gStyle->GetLineScalePS()/4.);
@@ -1359,7 +1359,7 @@ void TPDF::Open(const char *fname, Int_t wtype)
    if (gPad) {
       Double_t ww = gPad->GetWw();
       Double_t wh = gPad->GetWh();
-      if (fType == 113) {
+      if (GetType() == 113) {
          ww *= gPad->GetWNDC();
          wh *= gPad->GetHNDC();
       }
@@ -1383,7 +1383,7 @@ void TPDF::Open(const char *fname, Int_t wtype)
    // The page orientation is last digit of PDF workstation type
    //  orientation = 1 for portrait
    //  orientation = 2 for landscape
-   fPageOrientation = fType%10;
+   fPageOrientation = GetType() % 10;
    if (fPageOrientation < 1 || fPageOrientation > 2) {
       Error("Open", "Invalid page orientation %d", fPageOrientation);
       return;
@@ -1393,7 +1393,7 @@ void TPDF::Open(const char *fname, Int_t wtype)
    // format = 100 is the US format  8.5x11.0 inch
    // format = 200 is the US format  8.5x14.0 inch
    // format = 300 is the US format 11.0x17.0 inch
-   fPageFormat = fType/1000;
+   fPageFormat = GetType() / 1000;
    if (fPageFormat == 0)  fPageFormat = 4;
    if (fPageFormat == 99) fPageFormat = 0;
 
@@ -1543,16 +1543,6 @@ void TPDF::PrintFast(Int_t len, const char *str)
    } else {
       TVirtualPS::PrintFast(len, str);
    }
-}
-
-////////////////////////////////////////////////////////////////////////////////
-/// Set the range for the paper in centimetres
-
-void TPDF::Range(Float_t xsize, Float_t ysize)
-{
-   fXsize = xsize;
-   fYsize = ysize;
-   fRange = kTRUE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

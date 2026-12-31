@@ -16,14 +16,15 @@
 
 #include "TPadPainter.h"
 #include "TVirtualX.h"
-#include "TSystem.h"
 #include "TASUtils.h"
+#include "TSystem.h"
 #include "TCanvas.h"
 #include "TPoint.h"
 #include "TError.h"
 #include "TImage.h"
 #include "TROOT.h"
 #include "TMath.h"
+#include "TEnv.h"
 #include "TPad.h"
 
 namespace {
@@ -246,6 +247,13 @@ Implement TVirtualPadPainter which abstracts painting operations.
 
 TPadPainter::TPadPainter()
 {
+   fUsesDoubleBuffer = kTRUE;
+
+   Int_t value = gEnv->GetValue("Canvas.UseDoubleBuffer", -1);
+   if (value == 1)
+      fUsesDoubleBuffer = kTRUE;
+   else if (value == 0)
+      fUsesDoubleBuffer = kFALSE;
 }
 
 /*
@@ -540,6 +548,20 @@ void TPadPainter::DrawBox(Double_t x1, Double_t y1, Double_t x2, Double_t y2, EB
    fDrawable->DrawBox(px1, py1, px2, py2, (TVirtualX::EBoxMode)mode);
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Paint a frame border
+/// Handle workaround for old graphics where active pad frame has
+/// to be always painted in global coordinates
+
+void TPadPainter::DrawBorder(Double_t x1, Double_t y1, Double_t x2, Double_t y2, Int_t bmode, Int_t bsize,
+                             Option_t *option)
+{
+   auto old = fDoubleBuffer;
+   if (option && strstr(option, "active"))
+      fDoubleBuffer = false; // switch to global coordinates
+   TPadPainterBase::DrawBorder(x1, y1, x2, y2, bmode, bsize, option);
+   fDoubleBuffer = old;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Paint filled area aux.
@@ -670,8 +692,8 @@ void TPadPainter::DrawPolyLineNDC(Int_t n, const Double_t *u, const Double_t *v)
    std::vector<TPoint> xy(n);
 
    for (Int_t i = 0; i < n; ++i) {
-      xy[i].fX = (SCoord_t)gPad->UtoPixel(u[i]);
-      xy[i].fY = (SCoord_t)gPad->VtoPixel(v[i]);
+      xy[i].fX = (SCoord_t) (fDoubleBuffer ? gPad->UtoPixel(u[i]) : gPad->UtoAbsPixel(u[i]));
+      xy[i].fY = (SCoord_t) (fDoubleBuffer ? gPad->VtoPixel(v[i]) : gPad->VtoAbsPixel(v[i]));
    }
 
    fDrawable->DrawPolyLine(xy);
@@ -691,7 +713,7 @@ void TPadPainter::DrawSegments(Int_t n, Double_t *x, Double_t *y)
    }
 
    std::vector<TPoint> xy(n*2);
-   Int_t cnt = 0;
+   std::size_t cnt = 0;
    for (Int_t i = 0; i < n*2; ++i) {
       if ((i % 2 == 0) && (x[i] == x[i+1]) && (y[i] == y[i+1])) {
          // exclude empty segment
@@ -699,10 +721,12 @@ void TPadPainter::DrawSegments(Int_t n, Double_t *x, Double_t *y)
          continue;
       }
 
-      xy[cnt].fX = (SCoord_t)gPad->XtoPixel(x[i]);
-      xy[cnt].fY = (SCoord_t)gPad->YtoPixel(y[i]);
+      xy[cnt].fX = (SCoord_t) (fDoubleBuffer ? gPad->XtoPixel(x[i]) : gPad->XtoAbsPixel(x[i]));
+      xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->YtoPixel(y[i]) : gPad->YtoAbsPixel(y[i]));
       cnt++;
    }
+
+   xy.resize(cnt);
 
    if (cnt > 1)
       fDrawable->DrawLinesSegments(xy);
@@ -722,7 +746,7 @@ void TPadPainter::DrawSegmentsNDC(Int_t n, Double_t *u, Double_t *v)
    }
 
    std::vector<TPoint> xy(n*2);
-   Int_t cnt = 0;
+   std::size_t cnt = 0;
    for (Int_t i = 0; i < n*2; ++i) {
       if ((i % 2 == 0) && (u[i] == u[i+1]) && (v[i] == v[i+1])) {
          // exclude empty segment
@@ -730,10 +754,11 @@ void TPadPainter::DrawSegmentsNDC(Int_t n, Double_t *u, Double_t *v)
          continue;
       }
 
-      xy[cnt].fX = (SCoord_t)gPad->UtoPixel(u[i]);
-      xy[cnt].fY = (SCoord_t)gPad->VtoPixel(v[i]);
+      xy[cnt].fX = (SCoord_t) (fDoubleBuffer ? gPad->UtoPixel(u[i]) : gPad->UtoAbsPixel(u[i]));
+      xy[cnt].fY = (SCoord_t) (fDoubleBuffer ? gPad->VtoPixel(v[i]) : gPad->VtoAbsPixel(v[i]));
       cnt++;
    }
+   xy.resize(cnt);
 
    if (cnt > 1)
       fDrawable->DrawLinesSegments(xy);
@@ -782,6 +807,11 @@ void TPadPainter::DrawPolyMarker(Int_t n, const Float_t *x, const Float_t *y)
 
 void TPadPainter::DrawTTFglyphs(Int_t x, Int_t y, TTFhandle &ttf, ETextMode mode)
 {
+   if (!fDoubleBuffer) {
+      x += gPad->UtoAbsPixel(0);
+      y += gPad->VtoAbsPixel(1);
+   }
+
    if (fDrawable)
       fDrawable->DrawTTFglyphs(x, y, ttf, (TVirtualX::ETextMode) mode);
 }
@@ -845,4 +875,40 @@ Bool_t TPadPainter::FillImageFromPad(TImage *image, TVirtualPad *pad) const
 
    Window_t wd = gVirtualX->GetCurrentWindow();
    return TASUtils::FillImageFromWindow(image, wd, width, height);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+/// Handle stage change during canvas/pad painting
+
+void TPadPainter::PaintStage(TVirtualPad &pad, EPaintStage stage)
+{
+   switch(stage) {
+      case kBeginCanvas:
+         SetDoubleBuffer(pad.GetCanvasID(), kFALSE);
+         SelectDrawable(pad.GetCanvasID());
+         SetDrawMode(pad.GetCanvasID(), TVirtualX::kCopy);
+         ClearDrawable();
+         break;
+      case kBeginPad:
+         // switch to abs coordinates?
+         break;
+      case kBeginCanvasDbl:
+         SetDoubleBuffer(pad.GetCanvasID(), kTRUE);
+         SelectDrawable(pad.GetCanvasID());
+         break;
+      case kBeginPixamp:
+         SelectDrawable(pad.GetPixmapID());
+         SetDrawMode(pad.GetPixmapID(), TVirtualX::kCopy);
+         ClearDrawable();
+         break;
+      case kBeginCopyPixmaps:
+         // SetDoubleBuffer(pad.GetCanvasID(), kFALSE); // make flicking
+         fDoubleBuffer = 0; // need to switch to global coordinates
+         SelectDrawable(pad.GetCanvasID());
+         SetDrawMode(pad.GetCanvasID(), TVirtualX::kCopy);
+         break;
+      case kEndCanvas:
+         UpdateDrawable(1);
+         break;
+   }
 }

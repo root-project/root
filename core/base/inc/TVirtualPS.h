@@ -36,13 +36,17 @@ private:
    TVirtualPS& operator=(const TVirtualPS&) = delete;
 
 protected:
-   Int_t          fNByte{0};                // Number of bytes written in the file (PDF)
-   Int_t          fLenBuffer{0};            // Buffer length
-   Int_t          fSizBuffer{0};            // Buffer size
-   Bool_t         fPrinted{kFALSE};         // True when a page must be printed
-   std::ofstream *fStream{nullptr};         // File stream identifier
-   char          *fBuffer{nullptr};         // File buffer
-   const char    *fImplicitCREsc{nullptr};  // Escape symbol before enforced new line
+   Int_t          fType = 0;                ///< Workstation type used to know if the SVG is open
+   Float_t        fXsize = 0.;              ///< Page size along X
+   Float_t        fYsize = 0.;              ///< Page size along Y
+   Bool_t         fRange = kFALSE;          ///< True when a range has been defined
+   Int_t          fNByte = 0;               ///< Number of bytes written in the file (PDF)
+   Int_t          fLenBuffer = 0;           ///< Buffer length
+   Int_t          fSizBuffer = 0;           ///< Buffer size
+   Bool_t         fPrinted = kFALSE;        ///< True when a page must be printed
+   std::ofstream *fStream = nullptr;        ///< File stream identifier
+   char          *fBuffer = nullptr;        ///< File buffer
+   const char    *fImplicitCREsc = nullptr; ///< Escape symbol before enforced new line
 
    Bool_t         OpenStream(const char *fname, Bool_t binary = kFALSE);
    void           CloseStream();
@@ -83,8 +87,10 @@ public:
    virtual void *GetStream() const { return (void*)fStream; }
    virtual void  SetStream(std::ofstream *os) { fStream = os; }
 
-   virtual void  SetType(Int_t /*type*/ = -111) { }
-   virtual Int_t GetType() const { return 111; }
+   virtual void  SetType(Int_t type = -111) { fType = type; }
+   virtual Int_t GetType() const { return fType; }
+
+   virtual void  Range(Float_t xrange, Float_t yrange);
 
    ClassDefOverride(TVirtualPS,0)  //Abstract interface to a PostScript driver
 };

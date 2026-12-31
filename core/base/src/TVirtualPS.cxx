@@ -74,6 +74,15 @@ void TVirtualPS::ClearBuffer()
       fBuffer[i] = ' ';
 }
 
+////////////////////////////////////////////////////////////////////////////////
+/// Set the range for the paper in centimetres
+
+void TVirtualPS::Range(Float_t xsize, Float_t ysize)
+{
+   fXsize = xsize;
+   fYsize = ysize;
+   fRange = kTRUE;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Open output stream

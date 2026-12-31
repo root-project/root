@@ -315,7 +315,7 @@ void TPostScript::Open(const char *fname, Int_t wtype)
    fBlue          = -1;
    fLenBuffer     = 0;
    fClip          = 0;
-   fType          = std::abs(wtype);
+   SetType(std::abs(wtype));
    fClear         = kTRUE;
    fZone          = kFALSE;
    fSave          = 0;
@@ -324,17 +324,17 @@ void TPostScript::Open(const char *fname, Int_t wtype)
    SetLineCap(gStyle->GetCapLinePS());
    SetLineScale(gStyle->GetLineScalePS());
    gStyle->GetPaperSize(fXsize, fYsize);
-   fMode          = fType%10;
+   fMode          = GetType() % 10;
    Float_t xrange, yrange;
    if (gPad) {
       Double_t ww = gPad->GetWw();
       Double_t wh = gPad->GetWh();
-      if (fType == 113) {
+      if (GetType() == 113) {
          ww *= gPad->GetWNDC();
          wh *= gPad->GetHNDC();
       }
       Double_t ratio = wh/ww;
-      if (fType == 112) {
+      if (GetType() == 112) {
          xrange = fYsize;
          yrange = xrange*ratio;
          if (yrange > fXsize) { yrange = fXsize; xrange = yrange/ratio;}
@@ -356,7 +356,7 @@ void TPostScript::Open(const char *fname, Int_t wtype)
 
    ClearBuffer();
 
-   if( fType == 113) {
+   if(GetType() == 113) {
       fBoundingBox = kFALSE;
       PrintStr("%!PS-Adobe-2.0 EPSF-2.0@");
    } else {
@@ -372,7 +372,7 @@ void TPostScript::Open(const char *fname, Int_t wtype)
    Range(fXsize, fYsize);
 
    fPrinted    = kFALSE;
-   if (fType == 113)
+   if (GetType() == 113)
       NewPage();
 }
 
@@ -465,7 +465,7 @@ void TPostScript::Close(Option_t *)
 
 void TPostScript::On()
 {
-   if (!fType) {
+   if (!GetType()) {
       Error("On", "no postscript file open");
       Off();
       return;
@@ -1673,8 +1673,8 @@ void TPostScript::Initialize()
    //    mode=3 for Encapsulated PostScript File
    //    mode=4 for portrait colour
    //    mode=5 for lanscape colour
-   Int_t atype = abs(fType);
-   fMode       = atype%10;
+   Int_t atype = std::abs(GetType());
+   fMode       = atype % 10;
    if( fMode <= 0 || fMode > 5) {
       Error("Initialize", "invalid file type %d", fMode);
       return;
@@ -1956,7 +1956,7 @@ void TPostScript::NewPage()
       fYsize       = fXsize*wh/ww;
    } else fYsize = 27;
 
-   if(fType  == 113 && !fBoundingBox) {
+   if(GetType() == 113 && !fBoundingBox) {
       Bool_t psave = fPrinted;
       PrintStr("@%%BoundingBox: ");
       Double_t xlow=0, ylow=0, xup=1, yup=1;
@@ -1988,55 +1988,41 @@ void TPostScript::NewPage()
 
 void TPostScript::Range(Float_t xsize, Float_t ysize)
 {
-   Float_t xps=0, yps=0, xncm=0, yncm=0, dxwn=0, dywn=0, xwkwn=0, ywkwn=0, xymax=0;
+   TVirtualPS::Range(xsize, ysize);
 
-   fXsize = xsize;
-   fYsize = ysize;
-   if( fType != 113) { xps = fXsize;  yps = fYsize; }
-   else {              xps = xsize;   yps = ysize; }
+   Float_t xps = xsize, yps = ysize, xncm = 0, yncm = 0, dxwn = 0, dywn = 0;
 
-   if( xsize <= xps && ysize < yps) {
-      if ( xps > yps ) xymax = xps;
-      else             xymax = yps;
-      xncm  = xsize/xymax;
-      yncm  = ysize/xymax;
-      dxwn  = ((xps/xymax)-xncm)/2;
-      dywn  = ((yps/xymax)-yncm)/2;
-   } else {
-      if (xps/yps < 1) xwkwn = xps/yps;
-      else             xwkwn = 1;
-      if (yps/xps < 1) ywkwn = yps/xps;
-      else             ywkwn = 1;
+   Float_t xwkwn = TMath::Min(xps / yps, (Float_t)1.);
+   Float_t ywkwn = TMath::Min(yps / xps, (Float_t)1.);
 
-      if (xsize < ysize)  {
-         xncm = ywkwn*xsize/ysize;
-         yncm = ywkwn;
-         dxwn = (xwkwn-xncm)/2;
-         dywn = 0;
-         if( dxwn < 0) {
-            xncm = xwkwn;
-            dxwn = 0;
-            yncm = xwkwn*ysize/xsize;
-            dywn = (ywkwn-yncm)/2;
-         }
-      } else {
+   if (xsize < ysize)  {
+      xncm = ywkwn*xsize/ysize;
+      yncm = ywkwn;
+      dxwn = (xwkwn-xncm)/2;
+      dywn = 0;
+      if(dxwn < 0) {
          xncm = xwkwn;
-         yncm = xwkwn*ysize/xsize;
          dxwn = 0;
+         yncm = xwkwn*ysize/xsize;
          dywn = (ywkwn-yncm)/2;
-         if( dywn < 0) {
-            yncm = ywkwn;
-            dywn = 0;
-            xncm = ywkwn*xsize/ysize;
-            dxwn = (xwkwn-xncm)/2;
-         }
+      }
+   } else {
+      xncm = xwkwn;
+      yncm = xwkwn*ysize/xsize;
+      dxwn = 0;
+      dywn = (ywkwn-yncm)/2;
+      if(dywn < 0) {
+         yncm = ywkwn;
+         dywn = 0;
+         xncm = ywkwn*xsize/ysize;
+         dxwn = (xwkwn-xncm)/2;
       }
    }
+
    fXVP1  = dxwn;
    fXVP2  = xncm+dxwn;
    fYVP1  = dywn;
    fYVP2  = yncm+dywn;
-   fRange = kTRUE;
 }
 
 ////////////////////////////////////////////////////////////////////////////////

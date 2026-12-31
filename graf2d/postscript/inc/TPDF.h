@@ -36,9 +36,6 @@ protected:
    Float_t fBlue = 0.;                  ///< Per cent of blue
    Float_t fAlpha = 1.;                 ///< Per cent of transparency
    std::vector<float> fAlphas;          ///< List of alpha values used
-   Float_t fXsize = 0.;                 ///< Page size along X
-   Float_t fYsize = 0.;                 ///< Page size along Y
-   Int_t fType = 0;                     ///< Workstation type used to know if the PDF is open
    Int_t fPageFormat = 0;               ///< Page format (A4, Letter etc ...)
    Int_t fPageOrientation = 0;          ///< Page orientation (Portrait, Landscape)
    Int_t fStartStream = 0;              ///< Stream start
@@ -55,7 +52,6 @@ protected:
    Bool_t fObjectIsOpen = kFALSE;       ///< True if an object is opened
    Bool_t fPageNotEmpty = kFALSE;       ///< True if the current page is not empty
    Bool_t fCompress = kFALSE;           ///< True when fBuffer must be compressed
-   Bool_t fRange = kFALSE;              ///< True when a range has been defined
    Bool_t fUrl = kFALSE;                ///< True when the text has an URL
    Int_t fNbUrl = 1;                    ///< Number of URLs in the current page
    Double_t fA = 1.;                    ///< "a" value of the Current Transformation Matrix (CTM)
@@ -132,7 +128,6 @@ public:
    void PatternEncode();
    void PrintFast(Int_t nch, const char *string = "") override;
    void PrintStr(const char *string = "") override;
-   void Range(Float_t xrange, Float_t yrange);
    void SetAlpha(Float_t alpha = 1.);
    void SetColor(Int_t color = 1);
    void SetColor(Float_t r, Float_t g, Float_t b) override;
