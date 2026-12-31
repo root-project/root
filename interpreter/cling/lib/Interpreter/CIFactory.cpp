@@ -476,9 +476,12 @@ namespace {
     }
 
     //Opts.Modules = 1;
-#ifndef __APPLE__
+    // ROOT's libc.modulemap lists clang's builtin headers, like stdarg.h, which
+    // only resolve if they belong to the system modules. Set it on all
+    // platforms, rather than leaving it to the driver (which on Darwin depends
+    // on the SDK version), so that modules built with one SDK keep working with
+    // another.
     Opts.BuiltinHeadersInSystemModules = 1;
-#endif
 
     // See test/CodeUnloading/PCH/VTables.cpp which implicitly compares clang
     // to cling lang options. They should be the same, we should not have to
@@ -743,11 +746,6 @@ namespace {
       llvm::SmallString<512> clingModuleMap(clingIncLoc);
       llvm::sys::path::append(clingModuleMap, "module.modulemap");
       ModuleMapFiles.push_back(clingModuleMap.str().str());
-      if (Triple.isMacOSX()) {
-        llvm::SmallString<512> libcModuleMap(cIncLoc);
-        llvm::sys::path::append(libcModuleMap, "module.modulemap");
-        ModuleMapFiles.push_back(libcModuleMap.str().str());
-      }
     }
 
     std::string MOverlay;
@@ -772,6 +770,10 @@ namespace {
                             /*RegisterModuleMap=*/ true,
                             /*AllowModulemapOverride=*/ false);
 #elif __APPLE__
+    maybeAppendOverlayEntry(cIncLoc.str(), "libc.modulemap",
+                            clingIncLoc.str().str(), MOverlay,
+                            /*RegisterModuleMap=*/ true,
+                            /*AllowModulemapOverride=*/false);
     if (Triple.isMacOSX()) {
       maybeAppendOverlayEntry(stdIncLoc.str(), "std_darwin.modulemap",
                               clingIncLoc.str().str(), MOverlay,

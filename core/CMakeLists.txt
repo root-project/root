@@ -105,9 +105,9 @@ endif()
 
 # Inclusion of `complex.h` causes havoc: `complex` and `I` become CPP macros.
 # Darwin's complex.h does not implement C11's __STDC_NO_COMPLEX__, use the
-# header guard instead. This prevents inclusion of complex.h in Darwin.pcm.
+# header guard instead. This prevents inclusion of complex.h in libc.pcm.
 # GCC <=5 has _COMPLEX_H but none of the others.
-# __CLANG_STDATOMIC_H prevents inclusion of stdatomic in our Darwin.pcm: its
+# __CLANG_STDATOMIC_H prevents inclusion of stdatomic in our libc.pcm: its
 # macros cause conflics with boost.
 target_compile_definitions(Core PRIVATE
   __STDC_NO_COMPLEX__
