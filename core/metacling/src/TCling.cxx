@@ -473,8 +473,9 @@ void TCling::UpdateEnumConstants(TEnum* enumObj, TClass* cl) const {
             enumConstant = new TEnumConstant(dmInfo, constantName, value, enumObj);
          }
 
-         // Add the global constants to the list of Globals.
-         if (!cl) {
+         // Add the global constants to the list of Globals. The constants of a scoped
+         // enum are only reachable through the enum.
+         if (!cl && !ED->isScoped()) {
             TCollection* globals = gROOT->GetListOfGlobals(false);
             if (!globals->FindObject(constantName)) {
                globals->Add(enumConstant);
