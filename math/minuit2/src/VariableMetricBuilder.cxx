@@ -112,6 +112,11 @@ FunctionMinimum VariableMetricBuilder::Minimum(const MnFcn &fcn, const GradientC
 
       min = Minimum(fcn, gc, seed, result, maxfcn_eff, edmval);
 
+      // An early exit, for example with an EDM of NaN, does not check the call limit. HESSE can then ask for another
+      // pass from the same point again and again.
+      if (fcn.NumOfCalls() >= static_cast<unsigned int>(maxfcn_eff) && !min.HasReachedCallLimit())
+         min = FunctionMinimum(seed, result, fcn.Up(), FunctionMinimum::MnReachedCallLimit);
+
       // if max function call reached exits
       if (min.HasReachedCallLimit()) {
          print.Warn("FunctionMinimum is invalid, reached function call limit");

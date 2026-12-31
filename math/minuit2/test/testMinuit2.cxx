@@ -35,6 +35,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 class QuadraticFCNBase : public ROOT::Minuit2::FCNBase {
@@ -992,6 +993,37 @@ private:
 };
 
 } // namespace
+
+// If the gradient is NaN next to the current point, each pass of MIGRAD ends at the same point again, and an accurate
+// Hessian asks for another one. This went on forever, because the call limit was not checked.
+TEST(Minuit2, MigradStopsAtCallLimitWithNaNGradient)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable int calls = 0;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         if (++calls > 1000)
+            throw std::runtime_error("MIGRAD does not stop");
+         return (p[0] - 1.) * (p[0] - 1.);
+      }
+      bool HasGradient() const override { return true; }
+      bool HasHessian() const override { return true; }
+      std::vector<double> Gradient(const std::vector<double> &p) const override
+      {
+         return {p[0] > 0.4 ? std::numeric_limits<double>::quiet_NaN() : 2. * (p[0] - 1.)};
+      }
+      std::vector<double> Hessian(const std::vector<double> &) const override { return {2.}; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 0., 0.1);
+   const auto min = MnMigrad(fcn, state, MnStrategy{2})(100);
+   EXPECT_FALSE(min.IsValid());
+   EXPECT_TRUE(min.HasReachedCallLimit());
+   EXPECT_LT(fcn.calls, 150);
+   EXPECT_EQ(min.UserState().Value("x"), 0.);
+}
 
 TEST(Minuit2, HesseNearTwoSidedLimit)
 {
