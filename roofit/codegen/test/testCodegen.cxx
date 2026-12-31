@@ -6,13 +6,17 @@
 #include <RooAddition.h>
 #include <RooArgList.h>
 #include <RooArgSet.h>
+#include <RooBinning.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
 #include <RooConstraintSum.h>
+#include <RooDataHist.h>
 #include <RooGaussian.h>
 #include <RooGlobalFunc.h>
+#include <RooHistFunc.h>
 #include <RooLognormal.h>
 #include <RooRealVar.h>
+#include <RooStats/HistFactory/ParamHistFunc.h>
 
 #include <TInterpreter.h>
 
@@ -25,6 +29,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 // ROOT knows the class name, but Cling has no declaration for this test-only type.
 class CodegenUnknownGaussian : public RooGaussian {
@@ -122,7 +127,8 @@ std::string normalized(std::string const &code)
 /// it. The signature is the one that CodegenContext::buildFunction() emits.
 using CodegenFunc = double (*)(double *params, double const *obs, double const *xlArr);
 
-CodegenFunc compileFunction(RooAbsArg &arg, RooArgList const &params, std::string *code = nullptr)
+CodegenFunc compileFunction(RooAbsArg &arg, RooArgList const &params, std::string *code = nullptr,
+                            std::vector<double> *xlArr = nullptr)
 {
    RooFit::Experimental::CodegenContext ctx;
    for (std::size_t i = 0; i < params.size(); ++i) {
@@ -131,6 +137,9 @@ CodegenFunc compileFunction(RooAbsArg &arg, RooArgList const &params, std::strin
    const std::string funcName = ctx.buildFunction(arg);
    if (code) {
       *code = ctx.collectedCode();
+   }
+   if (xlArr) {
+      *xlArr = ctx.xlArr();
    }
    gInterpreter->Declare("#include <RooFit/CodegenImpl.h>\n");
    if (!gInterpreter->Declare(ctx.collectedCode().c_str())) {
@@ -221,6 +230,49 @@ TEST(RooFitCodegen, LognormalParametrizations)
       double paramVals[] = {x.getVal(), m0.getVal(), k.getVal()};
       EXPECT_DOUBLE_EQ(func(paramVals, nullptr, nullptr), pdf.getVal())
          << "useStandardParametrization = " << useStandardParametrization;
+   }
+}
+
+// The bin index in the generated code has to follow the order in which the
+// RooDataHist stores its bins, also with more than one variable. The parameters
+// of a ParamHistFunc are stored in the opposite order.
+TEST(RooFitCodegen, MultiDimensionalHistogram)
+{
+   for (bool uniform : {true, false}) {
+      RooRealVar x{"x", "x", 0., 3.};
+      RooRealVar y{"y", "y", 0., 4.};
+      RooRealVar z{"z", "z", 0., 2.};
+      x.setBins(3);
+      y.setBins(4);
+      z.setBins(2);
+      if (!uniform) {
+         const double edges[] = {0., 0.5, 1., 2., 4.};
+         y.setBinning(RooBinning{4, edges});
+      }
+      RooArgList params{x, y, z};
+      RooDataHist hist{"hist", "hist", RooArgSet{x, y, z}};
+      for (int i = 0; i < hist.numEntries(); ++i) {
+         hist.set(i, i + 1., 0.);
+      }
+      RooHistFunc histFunc{"histFunc", "histFunc", RooArgSet{x, y, z}, hist};
+      RooArgList binParams;
+      for (int i = 0; i < hist.numEntries(); ++i) {
+         binParams.add(RooFit::RooConst(i));
+      }
+      ParamHistFunc paramHistFunc{"paramHistFunc", "paramHistFunc", params, binParams};
+
+      for (RooAbsReal *arg : {static_cast<RooAbsReal *>(&histFunc), static_cast<RooAbsReal *>(&paramHistFunc)}) {
+         std::vector<double> xlArr;
+         CodegenFunc func = compileFunction(*arg, params, nullptr, &xlArr);
+         ASSERT_NE(func, nullptr) << arg->GetName() << ", uniform = " << uniform;
+
+         for (int i = 0; i < hist.numEntries(); ++i) {
+            params.assign(*hist.get(i));
+            double paramVals[] = {x.getVal(), y.getVal(), z.getVal()};
+            EXPECT_DOUBLE_EQ(func(paramVals, nullptr, xlArr.data()), arg->getVal())
+               << arg->GetName() << ", bin " << i << ", uniform = " << uniform;
+         }
+      }
    }
 }
 

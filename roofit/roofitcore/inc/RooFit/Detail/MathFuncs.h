@@ -186,7 +186,9 @@ double multipdf(int idx, DoubleArray pdfs)
 inline unsigned int uniformBinNumber(double low, double high, double val, unsigned int numBins, double coef)
 {
    double binWidth = (high - low) / numBins;
-   return coef * (val >= high ? numBins - 1 : std::abs((val - low) / binWidth));
+   // Truncate to the bin index before multiplying with the coefficient
+   const int bin = val >= high ? numBins - 1 : std::abs((val - low) / binWidth);
+   return coef * bin;
 }
 
 template <typename DoubleArray>
