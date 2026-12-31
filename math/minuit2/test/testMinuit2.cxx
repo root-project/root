@@ -1110,6 +1110,32 @@ public:
    }
 };
 
+TEST(Minuit2, MigradCountsCallsBeforeNaN)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable unsigned int calls = 0;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0];
+      }
+      bool HasGradient() const override { return true; }
+      std::vector<double> Gradient(const std::vector<double> &) const override
+      {
+         return {std::numeric_limits<double>::quiet_NaN()};
+      }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 1., 0.1);
+   MnMigrad migrad(fcn, state, MnStrategy{0});
+   const auto min = migrad();
+   EXPECT_FALSE(min.IsValid());
+   EXPECT_EQ(static_cast<unsigned int>(min.NFcn()), fcn.calls);
+   EXPECT_EQ(migrad.NumOfCalls(), fcn.calls);
+}
+
 // The calls of a last line search without improvement have to be counted.
 TEST(Minuit2, MigradCountsLastLineSearch)
 {

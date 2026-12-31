@@ -297,7 +297,8 @@ FunctionMinimum VariableMetricBuilder::Minimum(const MnFcn &fcn, const GradientC
 
       if (std::isnan(edm)) {
          print.Warn("Edm is NaN; stop iterations");
-         AddResult(result, s0);
+         // Keep the last accepted point and count the calls since it was found.
+         AddResult(result, MinimumState(s0.Parameters(), s0.Error(), s0.Gradient(), s0.Edm(), fcn.NumOfCalls()));
          return FunctionMinimum(seed, result, fcn.Up());
       }
 
