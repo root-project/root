@@ -169,6 +169,29 @@ TEST(Minuit2, HesseFromStateWithGradientOnly)
       EXPECT_NEAR(result.Error(i), min.UserState().Error(i), 1.e-6);
 }
 
+TEST(Minuit2, HesseFromStateWithAnalyticalHessianCountsCalls)
+{
+   using namespace ROOT::Minuit2;
+   struct CountingBowl : QuadraticFCNWithHessian {
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++fCalls;
+         return QuadraticFCNWithHessian::operator()(p);
+      }
+      mutable unsigned int fCalls = 0;
+   } fcn;
+
+   MnUserParameterState state;
+   for (auto name : {"x", "y", "z"})
+      state.Add(name, 0., 0.1);
+   for (unsigned int pass = 1; pass <= 2; ++pass) {
+      state = MnHesse{}(fcn, state);
+      EXPECT_EQ(state.CovarianceStatus(), 3);
+      EXPECT_EQ(fcn.fCalls, pass);
+      EXPECT_EQ(state.NFcn(), fcn.fCalls);
+   }
+}
+
 // Minuit2Minimizer::Hesse has to use the current error definition, as GetMinosError and Contour do. It can change
 // after the minimization: the user sets a new one, or computes a contour at another level and sets it back.
 TEST(Minuit2, MinimizerHesseUsesCurrentErrorDef)
