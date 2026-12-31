@@ -3475,6 +3475,11 @@ def fno_modules_prune_non_affecting_module_map_files :
     Group<f_Group>, Flags<[]>, Visibility<[CC1Option]>,
     MarshallingInfoNegativeFlag<HeaderSearchOpts<"ModulesPruneNonAffectingModuleMaps">>,
     HelpText<"Do not prune non-affecting module map files when writing module files">;
+defm modules_skip_unreferenced_implicit_instantiations : BoolFOption<"modules-skip-unreferenced-implicit-instantiations",
+    HeaderSearchOpts<"ModulesSkipUnreferencedImplicitInstantiations">, DefaultFalse,
+    PosFlag<SetTrue, [], [], "Do not write implicit template instantiations "
+            "that nothing else in a module file refers to">,
+    NegFlag<SetFalse>, BothFlags<[], [CC1Option]>>;
 def fmodules_single_module_parse_mode :
   Flag<["-"], "fmodules-single-module-parse-mode">,
   Group<f_Group>, Flags<[]>, Visibility<[CC1Option]>,

@@ -258,6 +258,11 @@ public:
   LLVM_PREFERRED_TYPE(bool)
   unsigned ModulesPruneNonAffectingModuleMaps : 1;
 
+  /// Whether to leave implicit template instantiations that nothing else in
+  /// the module file refers to out of module files.
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned ModulesSkipUnreferencedImplicitInstantiations : 1;
+
   LLVM_PREFERRED_TYPE(bool)
   unsigned ModulesHashContent : 1;
 
@@ -298,7 +303,9 @@ public:
         ModulesSkipDiagnosticOptions(false),
         ModulesSkipHeaderSearchPaths(false),
         ModulesSkipPragmaDiagnosticMappings(false),
-        ModulesPruneNonAffectingModuleMaps(true), ModulesHashContent(false),
+        ModulesPruneNonAffectingModuleMaps(true),
+        ModulesSkipUnreferencedImplicitInstantiations(false),
+        ModulesHashContent(false),
         ModulesSerializeOnlyPreprocessor(false),
         ModulesStrictContextHash(false), ModulesIncludeVFSUsage(false),
         AllowModuleMapSubdirectorySearch(true) {}

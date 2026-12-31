@@ -391,6 +391,11 @@ void MultiplexConsumer::HandleVTable(CXXRecordDecl *RD) {
     Consumer->HandleVTable(RD);
 }
 
+void MultiplexConsumer::HandleSerializationRoot(const Decl *D) {
+  for (auto &Consumer : Consumers)
+    Consumer->HandleSerializationRoot(D);
+}
+
 ASTMutationListener *MultiplexConsumer::GetASTMutationListener() {
   return MutationListener.get();
 }
