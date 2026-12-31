@@ -40,6 +40,7 @@ FunctionMinimum MnApplication::operator()(unsigned int maxfcn, double toler)
 
    if (npar == 0) {
       double fval = fcn(fState.Params());
+      ++fNumCall;
       print.Info("Function has zero parameters - returning current function value - ",fval);
       // create a valid Minuit-Parameter object with just the function value
       MinimumParameters mparams(fval, MinimumParameters::MnValid);

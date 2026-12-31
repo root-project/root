@@ -1111,6 +1111,26 @@ TEST(Minuit2, MigradCountsLastLineSearch)
    EXPECT_EQ(migrad.NumOfCalls(), fcn.calls);
 }
 
+TEST(Minuit2, MigradCountsCallsWithNoFreeParameters)
+{
+   using namespace ROOT::Minuit2;
+   SparseQuadraticFCN fcn;
+   MnUserParameterState state;
+   state.Add("a", 0.1);
+   state.Add("b", 0.3);
+   state.Add("c", 0.5, 0.1);
+   state.Fix("c");
+
+   MnMigrad migrad(fcn, state);
+   for (unsigned int pass = 1; pass <= 2; ++pass) {
+      const auto min = migrad();
+      ASSERT_TRUE(min.IsValid());
+      EXPECT_EQ(min.NFcn(), 1);
+      EXPECT_EQ(fcn.fNCalls, pass);
+      EXPECT_EQ(migrad.NumOfCalls(), fcn.fNCalls);
+   }
+}
+
 TEST(Minuit2, ScanCountsFunctionCalls)
 {
    using namespace ROOT::Minuit2;
