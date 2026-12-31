@@ -5,6 +5,8 @@
 #include <Minuit2/FCNBase.h>
 #include <Minuit2/FumiliFCNBase.h>
 #include <Minuit2/FumiliMinimizer.h>
+#include <Minuit2/MnContours.h>
+#include <Minuit2/ContoursError.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
 #include <Minuit2/MnParameterTransformation.h>
@@ -742,6 +744,29 @@ private:
 };
 
 } // namespace
+
+TEST(Minuit2, ContourCountsBorderSearches)
+{
+   using namespace ROOT::Minuit2;
+   struct Circle : FCNBase {
+      mutable unsigned int calls = 0;
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0] + p[1] * p[1];
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 0., 0.1, -0.8, 0.8);
+   state.Add("y", 0., 0.1);
+   const auto minimum = MnMigrad(fcn, state)();
+   ASSERT_TRUE(minimum.IsValid());
+   fcn.calls = 0;
+   const auto contour = MnContours(fcn, minimum).Contour(0, 1, 8);
+   ASSERT_EQ(contour().size(), 8u);
+   EXPECT_EQ(contour.NFcn(), fcn.calls);
+}
 
 TEST(Minuit2, MinosInSmallUnits)
 {

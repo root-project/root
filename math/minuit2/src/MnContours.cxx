@@ -98,6 +98,7 @@ ContoursError MnContours::Contour(unsigned int px, unsigned int py, unsigned int
       std::vector<double> vdir(1, direction);
       ustate.Fix(ipar);
       MnCross crossResult = cross1(vpar, vmid, vdir, toler, maxcalls);
+      nfcn += crossResult.NFcn();
       status = crossResult.IsValid();
       print.Debug("result of findCrossValue for par",ipar,"status: ",status," searching from ",vmid[0],"dir",vdir[0],
                   " -> ",crossResult.Value()," fcn = ",crossResult.State().Fval());
