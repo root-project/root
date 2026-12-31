@@ -19,6 +19,7 @@
 #include <cstring>
 #include <new>
 #include <ostream>
+#include <utility>
 
 // comment out this line and recompile if you want to gain additional
 // performance (the gain is mainly for "simple" functions which are easy
@@ -459,19 +460,16 @@ public:
    LASymMatrix(const LASymMatrix &v)
       : fSize(v.size()),
         fNRow(v.Nrow()),
-        fData((double *)StackAllocatorHolder::Get().Allocate(sizeof(double) * v.size()))
+        fData((fSize > 0) ? (double *)StackAllocatorHolder::Get().Allocate(sizeof(double) * fSize) : nullptr)
    {
-      std::memcpy(fData, v.Data(), fSize * sizeof(double));
+      if (fSize > 0)
+         std::memcpy(fData, v.Data(), fSize * sizeof(double));
    }
 
    LASymMatrix(LASymMatrix &&v)
-      : fSize(v.size()),
-        fNRow(v.Nrow()),
-        fData(v.fData)
+      : fSize(std::exchange(v.fSize, 0)), fNRow(std::exchange(v.fNRow, 0)), fData(std::exchange(v.fData, nullptr))
    {
-      v.fData = nullptr;
    }
-
 
    LASymMatrix &operator=(const LASymMatrix &v)
    {
@@ -484,16 +482,20 @@ public:
       } else if (fSize > v.size()) {
          throw std::runtime_error("Can't assign smaller LASymMatrix to larger LASymMatrix");
       }
-      std::memcpy(fData, v.Data(), fSize * sizeof(double));
+      if (fSize > 0 && this != &v)
+         std::memcpy(fData, v.Data(), fSize * sizeof(double));
       return *this;
    }
 
    LASymMatrix &operator=(LASymMatrix &&v)
    {
-      fSize = v.size();
-      fNRow = v.Nrow();
-      fData = v.Data();
-      v.fData = nullptr;
+      if (this == &v)
+         return *this;
+      if (fData)
+         StackAllocatorHolder::Get().Deallocate(fData);
+      fSize = std::exchange(v.fSize, 0);
+      fNRow = std::exchange(v.fNRow, 0);
+      fData = std::exchange(v.fData, nullptr);
       return *this;
    }
 
@@ -842,18 +844,16 @@ public:
          StackAllocatorHolder::Get().Deallocate(fData);
    }
 
-   LAVector(LAVector &&v)
-      : fSize(v.size()), fData(v.Data())
-   {
-      v.fData = nullptr;
-   }
+   LAVector(LAVector &&v) : fSize(std::exchange(v.fSize, 0)), fData(std::exchange(v.fData, nullptr)) {}
 
    LAVector(const LAVector &v) : LAVector{std::span<const double>{v.Data(), v.size()}} {}
 
    explicit LAVector(std::span<const double> v)
-      : fSize(v.size()), fData((double *)StackAllocatorHolder::Get().Allocate(sizeof(double) * v.size()))
+      : fSize(v.size()),
+        fData((fSize > 0) ? (double *)StackAllocatorHolder::Get().Allocate(sizeof(double) * fSize) : nullptr)
    {
-      std::memcpy(fData, v.data(), fSize * sizeof(double));
+      if (fSize > 0)
+         std::memcpy(fData, v.data(), fSize * sizeof(double));
    }
 
    LAVector &operator=(const LAVector &v)
@@ -867,15 +867,19 @@ public:
       } else if (fSize > v.size()) {
          throw std::runtime_error("Can't assign smaller LAVector to larger LAVector");
       }
-      std::memcpy(fData, v.Data(), fSize * sizeof(double));
+      if (fSize > 0 && this != &v)
+         std::memcpy(fData, v.Data(), fSize * sizeof(double));
       return *this;
    }
 
    LAVector &operator=(LAVector &&v)
    {
-      fSize = v.fSize;
-      fData = v.fData;
-      v.fData = nullptr;
+      if (this == &v)
+         return *this;
+      if (fData)
+         StackAllocatorHolder::Get().Deallocate(fData);
+      fSize = std::exchange(v.fSize, 0);
+      fData = std::exchange(v.fData, nullptr);
       return *this;
    }
 

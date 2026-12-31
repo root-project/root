@@ -1578,6 +1578,44 @@ TEST(Minuit2, InitialCovarianceWithFixedParameter)
    EXPECT_NEAR(state.IntCovariance()(0, 0), 0.5, 1.e-12);
 }
 
+TEST(Minuit2, ReuseMovedVector)
+{
+   using namespace ROOT::Minuit2;
+
+   MnAlgebraicVector vector(1);
+   vector(0) = 2.;
+   MnAlgebraicVector movedVector(2);
+   movedVector = std::move(vector);
+   ASSERT_EQ(vector.size(), 0u);
+   ASSERT_EQ(movedVector.size(), 1u);
+   EXPECT_DOUBLE_EQ(movedVector(0), 2.);
+   vector = movedVector;
+   EXPECT_DOUBLE_EQ(vector(0), 2.);
+   MnAlgebraicVector movedAgain(std::move(vector));
+   ASSERT_EQ(vector.size(), 0u);
+   vector = movedAgain;
+   EXPECT_DOUBLE_EQ(vector(0), 2.);
+}
+
+TEST(Minuit2, ReuseMovedMatrix)
+{
+   using namespace ROOT::Minuit2;
+
+   MnAlgebraicSymMatrix matrix(1);
+   matrix(0, 0) = 3.;
+   MnAlgebraicSymMatrix movedMatrix(2);
+   movedMatrix = std::move(matrix);
+   ASSERT_EQ(matrix.Nrow(), 0u);
+   ASSERT_EQ(movedMatrix.Nrow(), 1u);
+   EXPECT_DOUBLE_EQ(movedMatrix(0, 0), 3.);
+   matrix = movedMatrix;
+   EXPECT_DOUBLE_EQ(matrix(0, 0), 3.);
+   MnAlgebraicSymMatrix movedMatrixAgain(std::move(matrix));
+   ASSERT_EQ(matrix.Nrow(), 0u);
+   matrix = movedMatrixAgain;
+   EXPECT_DOUBLE_EQ(matrix(0, 0), 3.);
+}
+
 TEST(Minuit2, InvertSymMatrix)
 {
    using namespace ROOT::Minuit2;
