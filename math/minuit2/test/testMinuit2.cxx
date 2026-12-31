@@ -857,6 +857,23 @@ TEST(Minuit2, KeepPointAtLimitWithCoarsePrecision)
    EXPECT_NEAR(hesse.Fval(), min.Fval(), 1.e-6);
 }
 
+TEST(Minuit2, MinimizerHesseReportsEvaluationFailure)
+{
+   // MIGRAD, at strategy 0, can converge even with a completely flat direction.
+   // An explicit HESSE then cannot compute its second derivative.
+   ROOT::Math::Functor fcn([](const double *x) { return x[0] * x[0]; }, 2);
+   ROOT::Minuit2::Minuit2Minimizer minimizer;
+   minimizer.SetStrategy(0);
+   minimizer.SetFunction(fcn);
+   minimizer.SetVariable(0, "x", 0.1, 0.1);
+   minimizer.SetVariable(1, "flat", 0.2, 0.1);
+   ASSERT_TRUE(minimizer.Minimize());
+   ASSERT_EQ(minimizer.Status(), 0);
+
+   EXPECT_FALSE(minimizer.Hesse());
+   EXPECT_EQ(minimizer.Status(), 100);
+}
+
 // A precision <= 0 leaves the choice to Minuit2, also after a fit of the same minimizer with a precision.
 TEST(Minuit2, MinimizerPrecisionBackToDefault)
 {
