@@ -895,6 +895,8 @@ bool Minuit2Minimizer::GetMinosError(unsigned int i, double &errLow, double &err
    // if runopt = 0 both, = 1 only lower, + 2 only upper errors
    errLow = 0;
    errUp = 0;
+   // callers check for a new minimum also if the call fails
+   fMinosStatus = 0;
 
    assert(fMinuitFCN);
 
@@ -927,6 +929,7 @@ bool Minuit2Minimizer::GetMinosError(unsigned int i, double &errLow, double &err
       fMinimum->SetErrorDef(ErrorDef());
 
    int mstatus = RunMinosError(i, errLow, errUp, runopt);
+   fMinosStatus = mstatus;
 
    // run again the Minimization in case of a new minimum
    // bit 8 is set
