@@ -5,12 +5,17 @@
 #include <RooAddPdf.h>
 #include <RooArgList.h>
 #include <RooArgSet.h>
+#include <RooCachedPdf.h>
+#include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooDataSet.h>
+#include <RooFFTConvPdf.h>
+#include <RooFit/Detail/NormalizationHelpers.h>
 #include <RooFitResult.h>
 #include <RooGenericPdf.h>
 #include <RooProdPdf.h>
 #include <RooRealVar.h>
+#include <RooSimultaneous.h>
 #include <RooWorkspace.h>
 #include <RooHelpers.h>
 #include <RooMinimizer.h>
@@ -26,6 +31,36 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+
+TEST(RooProdPdf, RebuildIntegralWithoutNormalization)
+{
+   RooWorkspace ws;
+   ws.factory("PROD::prod(Gaussian(x[-5,5],0.,1.),Gaussian(y[-5,5],0.,1.))");
+   auto &prod = *ws.pdf("prod");
+   auto &x = *ws.var("x");
+   auto &y = *ws.var("y");
+   RooRealVar replacement{"y", "", 1., -5., 5.};
+   const double area = std::sqrt(2. * std::acos(-1.)) * std::erf(5. / std::sqrt(2.));
+
+   // Integrate over x, leaving the Gaussian in y as a non-constant factor.
+   y.setVal(0.5);
+   for (bool normalize : {false, true}) {
+      RooArgSet normSet{x, y};
+      std::unique_ptr<RooAbsReal> integral{prod.createIntegral(x, normalize ? &normSet : nullptr)};
+      const double scale = normalize ? 1. / area : area;
+      const double ref = scale * std::exp(-0.125);
+      EXPECT_NEAR(integral->getVal(), ref, 1.e-12);
+
+      std::unique_ptr<RooAbsReal> clone{static_cast<RooAbsReal *>(integral->cloneTree())};
+      EXPECT_NEAR(clone->getVal(), ref, 1.e-12);
+      auto compiled = RooFit::Detail::compileForNormSet(*integral, RooArgSet{});
+      EXPECT_NEAR(compiled->getVal(), ref, 1.e-12);
+
+      integral->recursiveRedirectServers(RooArgSet{replacement});
+      EXPECT_NEAR(integral->getVal(), scale * std::exp(-0.5), 1.e-12);
+      integral->recursiveRedirectServers(RooArgSet{y});
+   }
+}
 
 TEST(RooProdPdf, TestGetPartIntList)
 {
@@ -539,11 +574,119 @@ TEST(RooProdPdf, RooProdPdfWithExtendedTerm)
    RooDataSet data("data", "data", *ws.set("obs"), RooFit::WeightVar("weightVar"));
    data.add(*ws.set("obs"), 5);
 
-   std::unique_ptr<RooAbsReal> nll1{ws.pdf("full_model")->createNLL(data)};
-   double refVal = -std::log(ROOT::Math::gaussian_pdf(10, 0.2, 10)) + (10. - 5 * std::log(10.));
-   double nll1Val = nll1->getVal();
-   EXPECT_FLOAT_EQ(nll1Val, refVal);
+   auto &model = *ws.pdf("full_model");
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(data, RooFit::EvalBackend::Cpu())};
+
+   RooCategory channel{"channel", ""};
+   channel.defineType("count");
+   RooSimultaneous sim{"sim", "", channel};
+   sim.addPdf(model, "count");
+   RooArgSet obs{*ws.set("obs"), channel};
+   RooDataSet combined{"combined", "", obs, RooFit::WeightVar("weightVar")};
+   combined.add(obs, 5.);
+   std::unique_ptr<RooAbsReal> simNll{sim.createNLL(combined, RooFit::EvalBackend::Cpu())};
+
+   // Neither likelihood has an event observable in the product. Away from the
+   // nominal value we can distinguish one constraint from one per event.
+   for (double l : {10., 9.5, 10.1, 10.3}) {
+      ws.var("L")->setVal(l);
+      double ref = -std::log(ROOT::Math::gaussian_pdf(10., 0.2, l)) + l - 5 * std::log(l);
+      EXPECT_FLOAT_EQ(nll->getVal(), ref) << "L = " << l;
+      EXPECT_FLOAT_EQ(simNll->getVal(), ref) << "L = " << l;
+   }
 }
+
+// A RooRealSumPdf uses the products as functions, so all their factors must
+// survive compilation even though their local normalization sets are empty.
+TEST(RooProdPdf, UnnormalizedProductInRealSumPdf)
+{
+   RooWorkspace ws;
+   ws.factory("PROD::p1(Gaussian(x[-5, 5], -1.0, 1.5), Gaussian(y[-5, 5], 0.5, 2.0))");
+   ws.factory("PROD::p2(Gaussian(x, 1.0, 2.5), Gaussian(y, -1.5, 1.0))");
+   ws.factory("ASUM::model(c[0.3, 0, 1] * p1, p2)");
+   auto &x = *ws.var("x");
+   auto &y = *ws.var("y");
+   auto &model = *ws.pdf("model");
+   RooArgSet obs{x, y};
+   RooDataSet data{"data", "", obs};
+   double ref = 0.;
+   for (double xVal : {-3., -0.5, 1., 4.}) {
+      for (double yVal : {-4., -1., 0.5, 2.}) {
+         x.setVal(xVal);
+         y.setVal(yVal);
+         data.add(obs);
+         ref -= std::log(model.getVal(&obs));
+      }
+   }
+
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(data, RooFit::EvalBackend::Cpu())};
+   EXPECT_NEAR(nll->getVal(), ref, 1.e-10 * ref);
+}
+
+namespace {
+
+// Both wrappers compile their input without a normalization set. The product
+// of these two Gaussians is a Gaussian with unit width after normalization.
+class CachedProduct : public testing::Test {
+protected:
+   RooWorkspace ws;
+
+   void SetUp() override
+   {
+      ws.import(RooConstVar{"width", "", std::sqrt(2.)});
+      ASSERT_TRUE(ws.factory("PROD::product(Gaussian::g1(x[-12.5,12.5],mean[0,-2,2],width),"
+                             "Gaussian::g2(x,mean,width))"));
+      // Place all integer data points at bin centres.
+      ws.var("x")->setBins(25 * 81, "cache");
+   }
+
+   void checkLikelihood(RooAbsPdf &model, double sigma)
+   {
+      auto &x = *ws.var("x");
+      auto &mean = *ws.var("mean");
+      RooArgSet obs{x};
+      RooDataSet data{"data", "", obs};
+      const std::array points{-2., -1., 0., 1., 3.};
+      for (double value : points) {
+         x.setVal(value);
+         data.add(obs);
+      }
+
+      std::unique_ptr<RooAbsReal> nll{model.createNLL(data, RooFit::EvalBackend::Cpu())};
+      auto evaluate = [&](double mu) {
+         mean.setVal(mu);
+         const double value = nll->getVal();
+         double ref = 0.;
+         for (double point : points) {
+            x.setVal(point);
+            ref -= std::log(model.getVal(&obs));
+         }
+         EXPECT_NEAR(value, ref, 1.e-8) << "mean = " << mu;
+         return value;
+      };
+
+      // The Gaussian NLL curvature is independent of the FFT grid offset.
+      const double left = evaluate(-1.);
+      const double centre = evaluate(0.);
+      const double right = evaluate(1.);
+      EXPECT_NEAR(left - 2. * centre + right, points.size() / (sigma * sigma), 1.e-6);
+   }
+};
+
+TEST_F(CachedProduct, RooCachedPdf)
+{
+   RooCachedPdf model{"model", "", *ws.pdf("product")};
+   checkLikelihood(model, 1.);
+}
+
+TEST_F(CachedProduct, RooFFTConvPdf)
+{
+   ASSERT_TRUE(ws.factory("Gaussian::resolution(x,0.,1.)"));
+   RooFFTConvPdf model{"model", "", *ws.var("x"), *ws.pdf("product"), *ws.pdf("resolution")};
+   checkLikelihood(model, std::sqrt(2.));
+}
+
+} // namespace
 
 // A RooProdPdf that just wraps a (extended) RooAddPdf must give the same result
 // in a ranged fit as the bare RooAddPdf. In particular, the RooAddPdf yield must

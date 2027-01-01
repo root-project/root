@@ -46,6 +46,8 @@ public:
    void markAsCompiled(RooAbsArg &arg) const;
    void markSubtreeAsCompiled(RooAbsArg &arg) const;
 
+   RooArgSet const &topLevelNormSet() const { return _topLevelNormSet; }
+
    // This information is used for the binned likelihood optimization.
    void setLikelihoodMode(bool flag) { _likelihoodMode = flag; }
    bool likelihoodMode() const { return _likelihoodMode; }
