@@ -306,6 +306,57 @@ void cpyrt::Instance_SetReduceMethod(PyCFunction reduceMethod) {
   CPPInstance::ReduceMethod() = reduceMethod;
 }
 
+//- function pointers to the above, for code that does not link to cpyrt ----
+namespace {
+
+// Fixes the signature that a capsule promises and selects the overload.
+template <typename Signature> void* CAPIFunc(Signature* func) {
+  return (void*)func;
+}
+
+} // unnamed namespace
+
+namespace cppjit::cpyrt {
+PyObject* CreateCAPI() {
+  // Create the "capi" namespace of the extension module. It holds a PyCapsule
+  // per function, so that PyCapsule_Import("cppjit.libcppjit.capi.<name>", 0)
+  // returns a pointer to a function with the signature listed here.
+  // clang-format off
+#define CPYRT_CAPI(name, ...)                                                  \
+  {#name, "cppjit.libcppjit.capi." #name, CAPIFunc<__VA_ARGS__>(&name)}
+  static const struct {
+    const char* fName;
+    const char* fCapsuleName; // has to outlive the capsule
+    void* fFunc;
+  } funcs[] = {
+      CPYRT_CAPI(Instance_AsVoidPtr, void*(PyObject*)),
+      CPYRT_CAPI(Instance_FromVoidPtr, PyObject*(void*, const char*, int)),
+      CPYRT_CAPI(Instance_Check, bool(PyObject*)),
+      CPYRT_CAPI(Instance_CheckExact, bool(PyObject*)),
+      CPYRT_CAPI(Instance_SetCppOwns, void(PyObject*)),
+      CPYRT_CAPI(Overload_Check, bool(PyObject*)),
+      CPYRT_CAPI(Overload_CheckExact, bool(PyObject*)),
+  };
+#undef CPYRT_CAPI
+  // clang-format on
+
+  PyObject* capi = PyModule_New("cppjit.libcppjit.capi");
+  if (!capi)
+    return nullptr;
+
+  for (const auto& func : funcs) {
+    PyObject* capsule = PyCapsule_New(func.fFunc, func.fCapsuleName, nullptr);
+    if (!capsule || PyModule_AddObject(capi, func.fName, capsule) < 0) {
+      Py_XDECREF(capsule);
+      Py_DECREF(capi);
+      return nullptr;
+    }
+  }
+
+  return capi;
+}
+} // namespace cppjit::cpyrt
+
 //- access to the python interpreter ----------------------------------------
 bool cpyrt::Import(const std::string& mod_name) {
   // Import the named python module and create Cling equivalents for its

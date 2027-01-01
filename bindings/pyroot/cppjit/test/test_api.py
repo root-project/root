@@ -229,3 +229,57 @@ class TestAPI:
         assert Sequence_Check(tuple())
         assert Sequence_Check(cppjit.gbl.std.vector[ns.MyClass]())
         assert not Sequence_Check(cppjit.gbl.std.list[ns.MyClass]())
+
+    def test07_capi(self):
+        """Function pointers to the API in PyCapsules"""
+
+        import ctypes
+
+        import cppjit
+
+        cppjit.cppdef("""
+        class APICheck7 {
+        public:
+          void some_method() {}
+        };""")
+
+        get_pointer = ctypes.pythonapi.PyCapsule_GetPointer
+        get_pointer.restype = ctypes.c_void_p
+        get_pointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
+
+        def capi(name, restype, *argtypes):
+            # as PyCapsule_Import("cppjit.libcppjit.capi.<name>", 0) from C++
+            capsule = getattr(cppjit._backend.capi, name)
+            addr = get_pointer(capsule, b"cppjit.libcppjit.capi." + name.encode())
+            return ctypes.PYFUNCTYPE(restype, *argtypes)(addr)
+
+        pyobj = ctypes.py_object
+
+        a = cppjit.gbl.APICheck7()
+        assert capi("Instance_Check", ctypes.c_bool, pyobj)(a)
+        assert not capi("Instance_Check", ctypes.c_bool, pyobj)(42)
+        assert not capi("Instance_CheckExact", ctypes.c_bool, pyobj)(a)
+
+        m = a.some_method
+        assert capi("Overload_Check", ctypes.c_bool, pyobj)(m)
+        assert capi("Overload_CheckExact", ctypes.c_bool, pyobj)(m)
+        assert not capi("Overload_Check", ctypes.c_bool, pyobj)(a)
+
+        addr = capi("Instance_AsVoidPtr", ctypes.c_void_p, pyobj)(a)
+        assert addr == cppjit.addressof(a)
+
+        from_voidptr = capi(
+            "Instance_FromVoidPtr",
+            pyobj,
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_int,
+        )
+        a2 = from_voidptr(addr, b"APICheck7", 0)
+        assert type(a2) is cppjit.gbl.APICheck7
+        assert cppjit.addressof(a2) == addr
+
+        assert a.__python_owns__
+        capi("Instance_SetCppOwns", None, pyobj)(a)
+        assert not a.__python_owns__
+        a.__python_owns__ = True
