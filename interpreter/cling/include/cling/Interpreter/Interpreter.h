@@ -17,6 +17,7 @@
 #include "cling/Interpreter/InvocationOptions.h"
 #include "cling/Interpreter/RuntimeOptions.h"
 
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ExecutionEngine/Orc/ThreadSafeModule.h"
 
@@ -834,13 +835,19 @@ namespace cling {
     void GenerateAutoLoadingMap(llvm::StringRef inFile, llvm::StringRef outFile,
                                 bool enableMacros = false, bool enableLogs = true);
 
-    void forwardDeclare(Transaction& T, clang::Preprocessor& P,
-                        clang::ASTContext& Ctx,
-                        llvm::raw_ostream& out,
-                        bool enableMacros = false,
-                        llvm::raw_ostream* logs = nullptr,
-                        IgnoreFilesFunc_t ignoreFiles =
-                          [](const clang::PresumedLoc&) { return false;}) const;
+    ///\brief Print forward declarations of the declarations in T, annotated
+    /// with the header to #include to get their definition.
+    ///
+    ///\param[in] topLevelHeaders - The headers the declarations come from,
+    ///   spelled as they are to be #included.
+    ///
+    void forwardDeclare(
+        Transaction& T, clang::Preprocessor& P, clang::ASTContext& Ctx,
+        llvm::raw_ostream& out, bool enableMacros = false,
+        llvm::raw_ostream* logs = nullptr,
+        IgnoreFilesFunc_t ignoreFiles =
+            [](const clang::PresumedLoc&) { return false; },
+        llvm::ArrayRef<std::string> topLevelHeaders = {}) const;
 
     // Forward to TSCtx->WithContextDo
     template <typename Func> decltype(auto) withLLVMContextDo(Func&& F) {

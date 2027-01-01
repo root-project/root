@@ -16,9 +16,10 @@
 #include "clang/AST/DeclVisitor.h"
 #include "clang/AST/PrettyPrinter.h"
 #include "clang/Basic/Specifiers.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/DenseMap.h"
-#include <stack>
 #include <set>
+#include <stack>
 
 ///\brief Generates forward declarations for a Decl or Transaction
 ///       by implementing a DeclVisitor
@@ -59,6 +60,7 @@ namespace clang {
   class EnumDecl;
   class EnumConstantDecl;
   class FieldDecl;
+  class FileEntry;
   class FileScopeAsmDecl;
   class FriendDecl;
   class FunctionDecl;
@@ -109,21 +111,25 @@ namespace cling {
     std::stack<llvm::raw_ostream*> m_StreamStack;
     std::set<std::string> m_BuiltinNames;
     IgnoreFilesFunc_t m_IgnoreFile; // Call back to ignore some top level files.
+    // Top level headers and how they are to be #included.
+    llvm::DenseMap<const clang::FileEntry*, std::string> m_TopLevelHeaders;
 
     void printTypedefOrAliasDecl(clang::TypedefNameDecl* D);
 
   public:
-    ForwardDeclPrinter(llvm::raw_ostream& OutS,
-                       llvm::raw_ostream& LogS,
-                       clang::Preprocessor& P,
-                       clang::ASTContext& Ctx,
-                       const Transaction& T,
-                       unsigned Indentation = 0,
-                       bool printMacros = false,
-                       IgnoreFilesFunc_t ignoreFiles =
-                          [](const clang::PresumedLoc&) { return false; } );
+    ///\param[in] topLevelHeaders - The headers the declarations come from,
+    ///   spelled as they are to be #included. A declaration reached through
+    ///   one of them is annotated with that spelling.
+    ForwardDeclPrinter(
+        llvm::raw_ostream& OutS, llvm::raw_ostream& LogS,
+        clang::Preprocessor& P, clang::ASTContext& Ctx, const Transaction& T,
+        unsigned Indentation = 0, bool printMacros = false,
+        IgnoreFilesFunc_t ignoreFiles =
+            [](const clang::PresumedLoc&) { return false; },
+        llvm::ArrayRef<std::string> topLevelHeaders = {});
 
-//    void VisitDeclContext(clang::DeclContext *DC, bool shouldIndent = true);
+    //    void VisitDeclContext(clang::DeclContext *DC, bool shouldIndent =
+    //    true);
 
     void Visit(clang::Decl *D);
     void VisitTranslationUnitDecl(clang::TranslationUnitDecl *D);

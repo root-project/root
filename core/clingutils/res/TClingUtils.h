@@ -916,9 +916,9 @@ bool IsHeaderName(const std::string &filename);
 namespace AST2SourceTools {
 
 //______________________________________________________________________________
-const std::string Decls2FwdDecls(const std::vector<const clang::Decl*> &decls,
-                                 bool (*ignoreFiles)(const clang::PresumedLoc&) ,
-                                 const cling::Interpreter& interp, std::string *logs);
+const std::string Decls2FwdDecls(const std::vector<const clang::Decl *> &decls,
+                                 bool (*ignoreFiles)(const clang::PresumedLoc &), const cling::Interpreter &interp,
+                                 std::string *logs, const std::vector<std::string> &topLevelHeaders = {});
 
 //______________________________________________________________________________
 int PrepareArgsForFwdDecl(std::string& templateArgs,
