@@ -13,6 +13,8 @@
 #include <Minuit2/MnUserParameters.h>
 #include <Minuit2/MnUserParameterState.h>
 #include <Minuit2/MnUserTransformation.h>
+#include <Minuit2/MnCross.h>
+#include <Minuit2/MnFunctionCross.h>
 #include <Minuit2/MnMinos.h>
 #include <Minuit2/MinosError.h>
 #include <Minuit2/Minuit2Minimizer.h>
@@ -752,6 +754,32 @@ TEST(Minuit2, MinosInSmallUnits)
          EXPECT_NEAR(error.Lower() / unit, -0.1, 1.e-4);
          EXPECT_NEAR(error.Upper() / unit, std::min(upper, 1.6) - 1.5, 1.e-4);
       }
+   }
+}
+
+// If the third point of the crossing search is exactly at minimum + up, none of the three points is above it.
+TEST(Minuit2, MinosCrossingExactlyOnTarget)
+{
+   using namespace ROOT::Minuit2;
+   // All values of the search are exact in binary floating point: 0.25, 0.75 and 1 at |x| = 1, 2 and 2.5.
+   struct FlatBottom final : FCNBase {
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         return std::max(0., 0.5 * (std::abs(p[0]) - 0.5));
+      }
+   } fcn;
+
+   MnUserParameterState state;
+   state.Add("x", 0., 1.);
+   state.Fix(0u);
+   const unsigned int par[] = {0};
+   for (double direction : {-1., 1.}) {
+      SCOPED_TRACE(direction);
+      const double start[] = {direction};
+      const auto cross = MnFunctionCross(fcn, state, 0., MnStrategy{1})(par, start, start, 0.1, 0);
+      ASSERT_TRUE(cross.IsValid());
+      EXPECT_DOUBLE_EQ(1. + cross.Value(), 2.5);
    }
 }
 
