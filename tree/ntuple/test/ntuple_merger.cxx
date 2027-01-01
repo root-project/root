@@ -5965,3 +5965,66 @@ TEST(RNTupleMerger, MergeWithAttributesDuplicateEach)
       }
    }
 }
+
+// Covers GitHub issue #24804
+TEST(RNTupleMerger, AlternatingColumnRepresentationsGH24804)
+{
+   FileRaii fileGuardSplit("test_ntuple_merge_alt_split_gh24804.root");
+   FileRaii fileGuardUnsplit("test_ntuple_merge_alt_unsplit_gh24804.root");
+
+   auto writeSingle = [](const std::string &path, ROOT::ENTupleColumnType colType, int val) {
+      auto field = std::make_unique<RField<int>>("x");
+      field->SetColumnRepresentatives({{colType}});
+      auto model = RNTupleModel::Create();
+      model->AddField(std::move(field));
+      auto writer = RNTupleWriter::Recreate(std::move(model), "ntpl", path);
+      auto entry = writer->CreateEntry();
+      *entry->GetPtr<int>("x") = val;
+      writer->Fill(*entry);
+   };
+
+   writeSingle(fileGuardSplit.GetPath(), ROOT::ENTupleColumnType::kSplitInt32, 42);
+   writeSingle(fileGuardUnsplit.GetPath(), ROOT::ENTupleColumnType::kInt32, 43);
+
+   FileRaii fileGuardOut1("test_ntuple_merge_alt_out1_gh24804.root");
+   {
+      std::vector<std::unique_ptr<RPageSource>> sources;
+      for (const auto &path : {fileGuardSplit.GetPath(), fileGuardUnsplit.GetPath(), fileGuardSplit.GetPath()}) {
+         sources.push_back(RPageSource::Create("ntpl", path));
+      }
+      std::vector<RPageSource *> sourcePtrs;
+      for (const auto &s : sources) {
+         sourcePtrs.push_back(s.get());
+      }
+      auto destination = std::make_unique<RPageSinkFile>("ntpl", fileGuardOut1.GetPath(), RNTupleWriteOptions());
+      RNTupleMerger merger{std::move(destination)};
+      auto res = merger.Merge(sourcePtrs);
+      ASSERT_TRUE(bool(res)) << res.GetError()->GetReport();
+   }
+   {
+      auto reader = ROOT::RNTupleReader::Open("ntpl", fileGuardOut1.GetPath());
+      ASSERT_EQ(reader->GetNEntries(), 3u);
+      auto viewX = reader->GetView<int>("x");
+      EXPECT_EQ(viewX(0), 42);
+      EXPECT_EQ(viewX(1), 43);
+      EXPECT_EQ(viewX(2), 42);
+   }
+
+   FileRaii fileGuardOut2("test_ntuple_merge_alt_out2_gh24804.root");
+   {
+      TFileMerger fileMerger(/*isLocal=*/true, /*histFile=*/false);
+      ASSERT_TRUE(fileMerger.OutputFile(fileGuardOut2.GetPath().c_str(), "RECREATE"));
+      ASSERT_TRUE(fileMerger.AddFile(fileGuardUnsplit.GetPath().c_str()));
+      ASSERT_TRUE(fileMerger.AddFile(fileGuardSplit.GetPath().c_str()));
+      ASSERT_TRUE(fileMerger.AddFile(fileGuardUnsplit.GetPath().c_str()));
+      ASSERT_TRUE(fileMerger.Merge());
+   }
+   {
+      auto reader = ROOT::RNTupleReader::Open("ntpl", fileGuardOut2.GetPath());
+      ASSERT_EQ(reader->GetNEntries(), 3u);
+      auto viewX = reader->GetView<int>("x");
+      EXPECT_EQ(viewX(0), 43);
+      EXPECT_EQ(viewX(1), 42);
+      EXPECT_EQ(viewX(2), 43);
+   }
+}

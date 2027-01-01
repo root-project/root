@@ -389,6 +389,7 @@ struct RColumnMergeInfo {
    // If nullopt, use the default in-memory type
    std::optional<std::type_index> fInMemoryType;
    const ROOT::RFieldDescriptor *fParentFieldDescriptor = nullptr;
+   const ROOT::RFieldDescriptor *fDstFieldDescriptor = nullptr;
    const ROOT::RNTupleDescriptor *fParentNTupleDescriptor = nullptr;
 };
 
@@ -1292,6 +1293,7 @@ void RNTupleMergeStrategyDefault::AddColumnsFromField(std::vector<RColumnMergeIn
       // check the column's *input* id inside fParentFieldDescriptor to see if it's a suppressed column (see
       // GenerateZeroPagesForColumns()).
       info.fParentFieldDescriptor = &srcFieldDesc;
+      info.fDstFieldDescriptor = &dstFieldDesc;
       // Save the parent field descriptor since this may be either the source or destination descriptor depending on
       // whether this is an extraDstField or a commonField. We will need this in GenerateZeroPagesForColumns() to
       // properly walk up the field hierarchy.
@@ -1635,7 +1637,7 @@ ROOT::RResult<void> RNTupleMergeStrategyDefault::MergeSourceClusters(RPageSource
          if (clusterDesc.ContainsColumn(column.fInputId)) {
             const auto &colRange = clusterDesc.GetColumnRange(column.fInputId);
             ++nCommonColumnsInCluster;
-            columnsInCluster[column.fParentFieldDescriptor].push_back(column.fOutputId);
+            columnsInCluster[column.fDstFieldDescriptor].push_back(column.fOutputId);
             if (!colRange.IsSuppressed()) {
                commonColumnSet.emplace(column.fInputId);
                return true;
@@ -1656,7 +1658,7 @@ ROOT::RResult<void> RNTupleMergeStrategyDefault::MergeSourceClusters(RPageSource
       // specifically only query those columns that belong to a field that has at least 1 column in commonColumns
       // (remember that commonColumns contains all columns associated to the common fields for this source).
       for (const auto &[fieldDesc, columnIds] : columnsInCluster) {
-         const auto &fieldFQName = fSrcDescriptor->GetQualifiedFieldName(fieldDesc->GetId());
+         const auto &fieldFQName = fDstDescriptor.GetQualifiedFieldName(fieldDesc->GetId());
          const auto cardinality = fieldDesc->GetColumnCardinality();
          for (auto i = 0u; i < fieldDesc->GetLogicalColumnIds().size(); ++i) {
             const auto colIndex = i % cardinality;
