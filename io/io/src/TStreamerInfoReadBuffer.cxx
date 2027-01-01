@@ -378,11 +378,8 @@ Int_t TStreamerInfo::ReadBufferSkip(TBuffer &b, const T &arr, const TCompInfo *c
       case TStreamerInfo::kSkip + TStreamerInfo::kStreamLoop:
       case TStreamerInfo::kSkip + TStreamerInfo::kStreamLoop + TStreamerInfo::kOffsetL:
       case TStreamerInfo::kSkip + TStreamerInfo::kStreamer: {
-         DOLOOP {
-            for (Int_t j = 0; j < compinfo->fLength; j++) {
-               b.SkipObjectAny();
-            }
-         }
+         // The writers put one byte-counted header around all entries and array elements.
+         b.SkipObjectAny();
          break;
       }
       default:
@@ -1698,6 +1695,12 @@ Int_t TStreamerInfo::ReadBuffer(TBuffer &b, const T &arr,
 
          case TStreamerInfo::kCacheNew: b.PushDataCache(new TVirtualArray(aElement->GetClassPointer(), narr)); continue;
          case TStreamerInfo::kCacheDelete: delete b.PopDataCache(); continue;
+
+         case TStreamerInfo::kSkip + TStreamerInfo::kStreamer:
+         case TStreamerInfo::kSkip + TStreamerInfo::kStreamLoop:
+         case TStreamerInfo::kSkip + TStreamerInfo::kStreamLoop + TStreamerInfo::kOffsetL:
+            thisVar->ReadBufferSkip(b, arr, compinfo[i], kase, aElement, narr, eoffset);
+            continue;
 
          case -1:
             // -- Skip an ignored TObject base class.
