@@ -636,17 +636,20 @@ void ROOT::Internal::RPageSource::UnzipCluster(RCluster *cluster)
    // In general, the number of uncompressed pages is larger than the number of sealed pages because we
    // may decompress the same page into different in-memory representations.
    std::size_t nPages = 0;
-   // We run a short version of the main loop to determine the number of uncompressed pages
+   std::size_t nElements = 0;
+   // We run a short version of the main loop to determine the number of uncompressed pages and column elements
    for (const auto columnId : columnsInCluster) {
       if (fActivePhysicalColumns.HasColumnInfos(columnId)) {
-         nPages += fActivePhysicalColumns.GetColumnInfos(columnId).size() *
-                   clusterDescriptor.GetPageRange(columnId).GetPageInfos().size();
+         const auto nColumnInfos = fActivePhysicalColumns.GetColumnInfos(columnId).size();
+         nPages += nColumnInfos * clusterDescriptor.GetPageRange(columnId).GetPageInfos().size();
+         nElements += nColumnInfos;
       }
    }
    allPages.resize(nPages);
    std::size_t iPage = 0;
 
    std::vector<std::unique_ptr<RColumnElementBase>> allElements;
+   allElements.reserve(nElements);
    for (const auto columnId : columnsInCluster) {
       // By the time we unzip a cluster, the set of active columns may have already changed wrt. to the moment when
       // we requested reading the cluster. That doesn't matter much, we simply decompress what is now in the list
@@ -656,7 +659,6 @@ void ROOT::Internal::RPageSource::UnzipCluster(RCluster *cluster)
       const auto &columnInfos = fActivePhysicalColumns.GetColumnInfos(columnId);
       const auto indexOffset = clusterDescriptor.GetColumnRange(columnId).GetFirstElementIndex();
 
-      allElements.reserve(allElements.size() + columnInfos.size());
       for (const auto &info : columnInfos) {
          allElements.emplace_back(CreateColumnElement(info.fElementId));
          const auto element = allElements.back().get();
