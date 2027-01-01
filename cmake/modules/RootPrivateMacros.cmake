@@ -13,8 +13,6 @@
 #----------------------------------------------------------------------------
 # macro ROOT_CHECK_CONNECTION(option)
 # Try to download a file to check internet connection.
-# If fail-on-missing=ON is set, a failed connection check will cause a fatal
-# configuration error.
 # Input variables:
 #    option:
 #        A hint to the user on which option to set to avoid the part of the
@@ -22,13 +20,15 @@
 # Output variables:
 #    NO_CONNECTION:
 #        This variable is set based on the result of the connection check:
-#          - FALSE: An active internet connection was found.
+#          - FALSE: An active internet connection was found, or the connection was considered unnecessary.
 #          - TRUE: No internet connection was found or the download failed.
 # Note: if the value of NO_CONNECTION is already FALSE, when calling the
 #       macro, the connection check will not run again.
+# Note: if forbid_downloads is ON, the check is skipped and NO_CONNECTION is set to FALSE
 # Note: if ROOT_DOWNLOAD_DIR already contains archives, the check is skipped:
 #       the archives of the builtins are taken from there, so the build is
-#       expected to work without network access (see RootBuildOptions.cmake).
+#       expected to work without network access (see RootBuildOptions.cmake),
+#       so NO_CONNECTION is set to FALSE.
 #----------------------------------------------------------------------------
 macro(ROOT_CHECK_CONNECTION option)
   # Do something only if connection check is not already done
@@ -63,10 +63,7 @@ macro(ROOT_CHECK_CONNECTION option)
         set(NO_CONNECTION FALSE)
       else()
         # Error
-        if(fail-on-missing)
-          message(FATAL_ERROR "No internet connection. Please check your connection, set '-D${option}' or disable 'fail-on-missing' to automatically disable options requiring internet access. You can also bypass the connection check with -Dcheck_connection=OFF.")
-        endif()
-        message(STATUS "Checking internet connectivity - failed: will not automatically download external dependencies. You can bypass the connection check with -Dcheck_connection=OFF.")
+        message(SEND_ERROR "No internet connection. Please check your connection, or unset '-D${option}'. You can also bypass the connection check with -Dcheck_connection=OFF.")
         set(NO_CONNECTION TRUE)
       endif()
     endif()
@@ -189,16 +186,3 @@ function(ROOT_CHECK_DOWNLOADS)
     message(STATUS "All ${_n_archives} source archives found in ${ROOT_DOWNLOAD_DIR} with the expected hash, nothing to download")
   endif()
 endfunction()
-
-#----------------------------------------------------------------------------
-# macro ROOT_CHECK_CONNECTION_AND_DISABLE_OPTION(option_name)
-# Check internet connection. If no connection, either disable the option or
-# stop the configuration with a FATAL_ERROR in case of fail-on-missing=ON.
-#----------------------------------------------------------------------------
-macro(ROOT_CHECK_CONNECTION_AND_DISABLE_OPTION option_name)
-  ROOT_CHECK_CONNECTION("${option_name}=OFF")
-  if(NO_CONNECTION)
-    message(STATUS "No internet connection, disabling '${option_name}' option")
-    set(${option_name} OFF CACHE BOOL "Disabled because there is no internet connection" FORCE)
-  endif()
-endmacro()
