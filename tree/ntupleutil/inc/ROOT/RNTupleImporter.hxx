@@ -72,7 +72,10 @@ importer->SetWriteOptions(writeOptions);
 Most RNTuple fields have a type identical to the corresponding TTree input branch. Exceptions are
   - C string branches are translated to `std::string` fields
   - C style arrays are translated to `std::array<...>` fields
-  - Leaf lists are translated to untyped records
+  - Leaf lists are translated to untyped records. A leaf count array at the end of a leaf list, such as
+    `"foo/F:n/I:values[n]/I"`, becomes a `std::vector` member of that record. The count stays a member of the record
+    if it is part of the leaf list. If the count leaf is a branch of its own that is used only by such arrays, it is
+    imported as a plain `std::int32_t` field.
   - Leaf count arrays are translated to anonymous collections with generic names (`_collection0`, `_collection1`, etc.).
     In order to keep field names and branch names aligned, RNTuple projects the members of these collections and
     its collection counter to the input branch names. For instance, the following input leafs:
@@ -213,6 +216,27 @@ private:
    struct RCStringTransformation : public RImportTransformation {
       RCStringTransformation(std::size_t b, std::size_t f) : RImportTransformation(b, f) {}
       ~RCStringTransformation() override = default;
+      RResult<void> Transform(const RImportBranch &branch, RImportField &field) final;
+   };
+
+   /// Transform a leaf list that ends with a leaf count array into a record whose last member is a `std::vector`.
+   /// TTree stores the array inline after the other leaves, so the record cannot share the branch buffer.
+   struct RLeafListCountArrayTransformation : public RImportTransformation {
+      struct RLeafCopy {
+         std::size_t fSrcOffset = 0; ///< Offset in the branch buffer
+         std::size_t fDstOffset = 0; ///< Offset in the record
+         std::size_t fSize = 0;
+      };
+      std::vector<RLeafCopy> fFixedLeaves; ///< The leaves before the array
+      std::size_t fArraySrcOffset = 0;
+      std::size_t fArrayDstOffset = 0;
+      std::size_t fItemSize = 0;
+      Int_t fMaxCount = 0;              ///< The branch buffer holds at most this many array items
+      const Int_t *fCountPtr = nullptr; ///< Set if the count leaf is in a branch of its own
+      std::size_t fCountSrcOffset = 0;  ///< Used if the count leaf is part of the leaf list
+
+      RLeafListCountArrayTransformation(std::size_t b, std::size_t f) : RImportTransformation(b, f) {}
+      ~RLeafListCountArrayTransformation() override = default;
       RResult<void> Transform(const RImportBranch &branch, RImportField &field) final;
    };
 

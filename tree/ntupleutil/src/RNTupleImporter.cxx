@@ -102,12 +102,45 @@ public:
    }
 };
 
+std::string UnregisteredCountLeafError(const TLeaf &countLeaf, const TLeaf &leaf)
+{
+   return std::string("unsupported: count leaf ") + countLeaf.GetName() + " of leaf count array " + leaf.GetName() +
+          " is neither a branch of its own nor in the same leaf list";
+}
+
 } // anonymous namespace
 
 ROOT::RResult<void>
 ROOT::Experimental::RNTupleImporter::RCStringTransformation::Transform(const RImportBranch &branch, RImportField &field)
 {
    *reinterpret_cast<std::string *>(field.fFieldBuffer) = reinterpret_cast<const char *>(branch.fBranchBuffer.get());
+   return RResult<void>::Success();
+}
+
+ROOT::RResult<void>
+ROOT::Experimental::RNTupleImporter::RLeafListCountArrayTransformation::Transform(const RImportBranch &branch,
+                                                                                  RImportField &field)
+{
+   const auto *src = branch.fBranchBuffer.get();
+   auto *dst = static_cast<unsigned char *>(field.fFieldBuffer);
+   for (const auto &leaf : fFixedLeaves)
+      std::memcpy(dst + leaf.fDstOffset, src + leaf.fSrcOffset, leaf.fSize);
+
+   Int_t count = 0;
+   if (fCountPtr)
+      count = *fCountPtr;
+   else
+      std::memcpy(&count, src + fCountSrcOffset, sizeof(count)); // the count may sit at an unaligned offset
+   if (count < 0 || count > fMaxCount) {
+      return R__FAIL("leaf count array size " + std::to_string(count) + " outside of [0, " + std::to_string(fMaxCount) +
+                     "], branch " + branch.fBranchName);
+   }
+
+   // Like RVectorField, treat the std::vector<T> as an std::vector<char> holding the raw items
+   auto *items = reinterpret_cast<std::vector<char> *>(dst + fArrayDstOffset);
+   items->resize(count * fItemSize);
+   if (count > 0) // data() of an empty vector may be a null pointer, which memcpy does not accept
+      std::memcpy(items->data(), src + fArraySrcOffset, items->size());
    return RResult<void>::Success();
 }
 
@@ -210,8 +243,6 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
       const bool isClass = (firstLeaf->IsA() == TLeafElement::Class()); // STL or user-defined class
       if (isLeafList && isClass)
          return R__FAIL("unsupported: classes in leaf list, branch " + std::string(b->GetName()));
-      if (isLeafList && isCountLeaf)
-         return R__FAIL("unsupported: count leaf arrays in leaf list, branch " + std::string(b->GetName()));
 
       // Only plain leafs with type identifies 'C' are C strings. Otherwise, they are char arrays.
       // We use GetLeafCounter instead of GetLeafCount and GetLenStatic because the latter don't distinguish between
@@ -220,11 +251,12 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
       const bool isCString = !isLeafList && (firstLeaf->IsA() == TLeafC::Class()) &&
                              (!firstLeaf->GetLeafCounter(firstLeafCountval)) && (firstLeafCountval == 1);
 
-      if (isCountLeaf) {
-         // This is a count leaf.  We expect that this is not part of a leaf list. We also expect that the
-         // leaf count comes before any array leaves that use it.
+      if (isCountLeaf && !isLeafList) {
+         // This is a count leaf in a branch of its own (a count leaf in a leaf list stays a member of the record).
+         // We expect that the leaf count comes before any array leaves that use it.
          // Count leaf branches do not end up as (physical) fields but they trigger the creation of an untyped
          // collection, together the collection mode.
+         // A count branch used only by leaf count arrays inside leaf lists becomes a plain std::int32_t field instead.
          RImportLeafCountCollection c;
          c.fMaxLength = firstLeaf->GetMaximum();
          c.fCountVal = std::make_unique<Int_t>(); // count leafs are integers
@@ -240,6 +272,8 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
       // For leaf count arrays, we expect to find a single leaf; we don't add a field right away but only
       // later through a projection
       bool isLeafCountArray = false;
+      // Set if the leaf list ends with a leaf count array
+      std::unique_ptr<RLeafListCountArrayTransformation> leafListCountArray;
       for (auto l : TRangeDynCast<TLeaf>(b->GetListOfLeaves())) {
          if (l->IsA() == TLeafObject::Class()) {
             return R__FAIL("unsupported: TObject branches, branch: " + std::string(b->GetName()));
@@ -250,7 +284,47 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
          Int_t countval = l->GetLenStatic();
          auto *countleaf = l->GetLeafCount();
          const bool isFixedSizeArray = !isCString && (countleaf == nullptr) && (countval > 1);
-         isLeafCountArray = (countleaf != nullptr);
+         isLeafCountArray = !isLeafList && (countleaf != nullptr);
+         const bool isLeafListCountArray = isLeafList && (countleaf != nullptr);
+
+         if (isLeafListCountArray) {
+            const std::string leafName = l->GetName();
+            // TTree does not advance the offset of the following leaves by the array size
+            if (l != b->GetListOfLeaves()->Last()) {
+               return R__FAIL("unsupported: leaf count array " + leafName +
+                              " must be the last leaf of the leaf list, branch " + b->GetName());
+            }
+            if (countval > 1) {
+               return R__FAIL("unsupported: multi-dimensional leaf count array " + leafName + " in leaf list, branch " +
+                              b->GetName());
+            }
+            if (static_cast<std::size_t>(countleaf->GetLenType()) != sizeof(Int_t)) {
+               return R__FAIL("unsupported: count leaf " + std::string(countleaf->GetName()) + " of leaf count array " +
+                              leafName + " must be of type Int_t, branch " + b->GetName());
+            }
+            leafListCountArray =
+               std::make_unique<RLeafListCountArrayTransformation>(fImportBranches.size(), fImportFields.size());
+            leafListCountArray->fArraySrcOffset = l->GetOffset();
+            leafListCountArray->fItemSize = l->GetLenType();
+            if (countleaf->GetBranch() == b) {
+               leafListCountArray->fCountSrcOffset = countleaf->GetOffset();
+               leafListCountArray->fMaxCount = countleaf->GetMaximum();
+            } else {
+               auto itrCollection = fLeafCountCollections.find(countleaf->GetName());
+               if (itrCollection == fLeafCountCollections.end())
+                  return R__FAIL(UnregisteredCountLeafError(*countleaf, *l));
+               leafListCountArray->fCountPtr = itrCollection->second.fCountVal.get();
+               leafListCountArray->fMaxCount = itrCollection->second.fMaxLength;
+            }
+         }
+
+         RImportLeafCountCollection *countCollection = nullptr;
+         if (isLeafCountArray) {
+            auto itrCollection = fLeafCountCollections.find(countleaf->GetName());
+            if (itrCollection == fLeafCountCollections.end())
+               return R__FAIL(UnregisteredCountLeafError(*countleaf, *l));
+            countCollection = &itrCollection->second;
+         }
 
          // The base case for branches with fundamental, single numerical types.
          // For other types of branches, different field names or types are necessary,
@@ -269,6 +343,9 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
 
          if (isFixedSizeArray)
             fieldType = "std::array<" + fieldType + "," + std::to_string(countval) + ">";
+
+         if (isLeafListCountArray)
+            fieldType = "std::vector<" + fieldType + ">";
 
          if (fConvertDotsInBranchNames) {
             // Replace any occurrence of a dot ('.') with an underscore.
@@ -292,7 +369,17 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
                // calling SetBranchAddress()
                branchBufferSize = sizeof(void *) * countval;
             } else if (isLeafCountArray) {
-               branchBufferSize = fLeafCountCollections[countleaf->GetName()].fMaxLength * field->GetValueSize();
+               branchBufferSize = countCollection->fMaxLength * field->GetValueSize();
+            } else if (isLeafListCountArray) {
+               // The transformation copies the items as raw bytes, which needs an RVectorField of matching item size
+               // (e.g., not std::vector<bool>)
+               auto vectorField = dynamic_cast<ROOT::RVectorField *>(field.get());
+               if (!vectorField ||
+                   vectorField->GetConstSubfields()[0]->GetValueSize() != leafListCountArray->fItemSize) {
+                  return R__FAIL("unsupported: leaf count array " + std::string(l->GetName()) + " of type " +
+                                 fieldType + " in leaf list, branch " + b->GetName());
+               }
+               branchBufferSize = l->GetOffset() + leafListCountArray->fMaxCount * leafListCountArray->fItemSize;
             } else {
                branchBufferSize = l->GetOffset() + field->GetValueSize();
             }
@@ -302,9 +389,8 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
          if (isLeafList) {
             recordItems.emplace_back(std::move(field));
          } else if (isLeafCountArray) {
-            const std::string countleafName = countleaf->GetName();
-            fLeafCountCollections[countleafName].fLeafFields.emplace_back(std::move(field));
-            fLeafCountCollections[countleafName].fLeafBranchIndexes.emplace_back(fImportBranches.size());
+            countCollection->fLeafFields.emplace_back(std::move(field));
+            countCollection->fLeafBranchIndexes.emplace_back(fImportBranches.size());
             R__ASSERT(b->GetListOfLeaves()->GetEntries() == 1);
             break;
          } else {
@@ -316,6 +402,20 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
          auto recordField = std::make_unique<ROOT::RRecordField>(b->GetName(), std::move(recordItems));
          RImportField f;
          f.fField = recordField.get();
+         if (leafListCountArray) {
+            // The record gets its own memory; the transformation copies the leaves from TTree's packed offsets
+            const auto subfields = recordField->GetConstSubfields();
+            const auto &offsets = recordField->GetOffsets();
+            for (std::size_t i = 0; i + 1 < subfields.size(); ++i) {
+               const auto leaf = static_cast<TLeaf *>(b->GetListOfLeaves()->At(i));
+               leafListCountArray->fFixedLeaves.push_back(
+                  {static_cast<std::size_t>(leaf->GetOffset()), offsets[i], subfields[i]->GetValueSize()});
+            }
+            leafListCountArray->fArrayDstOffset = offsets.back();
+            f.fValue = std::make_unique<ROOT::RFieldBase::RValue>(recordField->CreateValue());
+            f.fFieldBuffer = f.fValue->GetPtr<void>().get();
+            fImportTransformations.emplace_back(std::move(leafListCountArray));
+         }
          fImportFields.emplace_back(std::move(f));
          fModel->AddField(std::move(recordField));
       }
@@ -351,6 +451,23 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
       auto countLeafName = p.first;
       auto &c = p.second;
 
+      if (fConvertDotsInBranchNames) {
+         // Replace any occurrenceof a dot ('.') in the count leaf name with an underscore.
+         std::replace(countLeafName.begin(), countLeafName.end(), '.', '_');
+      }
+
+      if (c.fLeafFields.empty()) {
+         // Only leaf count arrays inside leaf lists use this count leaf. They store their own copy of the count,
+         // so there is no collection to create and the count leaf becomes a plain field.
+         auto countField = ROOT::RFieldBase::Create(countLeafName, "std::int32_t").Unwrap();
+         RImportField f;
+         f.fField = countField.get();
+         f.fFieldBuffer = c.fCountVal.get();
+         fModel->AddField(std::move(countField));
+         fImportFields.emplace_back(std::move(f));
+         continue;
+      }
+
       c.fFieldName = "_collection" + std::to_string(iLeafCountCollection);
       auto recordField = std::make_unique<ROOT::RRecordField>("_0", std::move(c.fLeafFields));
       auto collectionField = ROOT::RVectorField::CreateUntyped(c.fFieldName, std::move(recordField));
@@ -368,11 +485,6 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
             else
                return c.fFieldName + "._0." + name;
          });
-      }
-
-      if (fConvertDotsInBranchNames) {
-         // Replace any occurrenceof a dot ('.') in the count leaf name with an underscore.
-         std::replace(countLeafName.begin(), countLeafName.end(), '.', '_');
       }
 
       // Add projected fields for count leaf
@@ -395,6 +507,8 @@ ROOT::RResult<void> ROOT::Experimental::RNTupleImporter::PrepareSchema()
       fEntry->BindRawPtr(f.fField->GetFieldName(), f.fFieldBuffer);
    }
    for (auto &[_, c] : fLeafCountCollections) {
+      if (!c.fRecordField)
+         continue; // count leaf imported as a plain field
       fEntry->BindRawPtr<void>(c.fFieldName, &c.fFieldBuffer);
       c.fSizeOfRecord = c.fRecordField->GetValueSize();
       const auto subfields = c.fRecordField->GetConstSubfields();
@@ -469,6 +583,8 @@ void ROOT::Experimental::RNTupleImporter::Import()
          fSourceTree->GetEntry(i);
 
          for (auto &[_, c] : fLeafCountCollections) {
+            if (!c.fRecordField)
+               continue; // count leaf imported as a plain field
             const auto nItems = static_cast<std::size_t>(*c.fCountVal);
             const auto sizeOfRecord = c.fSizeOfRecord;
             c.fFieldBuffer.resize(sizeOfRecord * nItems);

@@ -5,6 +5,7 @@
 #include <TChain.h>
 
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -12,6 +13,8 @@
 
 #include "CustomStructUtil.hxx"
 #include "ntupleutil_test.hxx"
+
+#include "gmock/gmock.h"
 
 using ROOT::RNTupleReader;
 using ROOT::Experimental::RNTupleImporter;
@@ -513,6 +516,448 @@ TEST(RNTupleImporter, LeafCountArray)
    EXPECT_EQ(1U, viewProjectedNmuons(2));
    EXPECT_EQ(1U, viewProjectedMuonPt(2).size());
    EXPECT_FLOAT_EQ(12.0, viewProjectedMuonPt(2).at(0));
+}
+
+namespace {
+constexpr int kLeafListMaxCount = 4;
+
+/// Returns the items of the collection field `fieldName` (e.g., a leaf count array inside a leaf list) for `entry`
+template <typename T>
+std::vector<T> GetCollectionItems(RNTupleReader &reader, std::string_view fieldName, ROOT::NTupleSize_t entry)
+{
+   auto collection = reader.GetCollectionView(fieldName);
+   auto items = collection.GetView<T>("_0");
+   std::vector<T> result;
+   for (auto i : collection.GetCollectionRange(entry))
+      result.emplace_back(items(i));
+   return result;
+}
+
+/// The array values written by the leaf count array tests: 10 * entry + i
+template <typename T>
+std::vector<T> GetExpectedItems(std::size_t entry, Int_t count)
+{
+   std::vector<T> result;
+   for (Int_t i = 0; i < count; ++i)
+      result.emplace_back(10 * entry + i);
+   return result;
+}
+
+void ExpectImportError(const std::string &path, const std::string &message)
+{
+   auto importer = RNTupleImporter::Create(path, "tree", path);
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   try {
+      importer->Import();
+      FAIL() << "import should fail with: " << message;
+   } catch (const ROOT::RException &e) {
+      EXPECT_THAT(e.what(), testing::HasSubstr(message));
+   }
+}
+} // anonymous namespace
+
+TEST(RNTupleImporter, LeafListCountArray)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array.root");
+   // Includes an empty entry and an entry that fills the array
+   const std::vector<Int_t> counts{0, 1, 3, kLeafListMaxCount};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      Int_t count = 0;
+      struct {
+         Float_t foo = 0;
+         Int_t values[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("count", &count);
+      tree->Branch("leaflist", &leafList, "foo/F:values[count]/I");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         count = counts[e];
+         leafList.foo = e + 0.5;
+         for (Int_t i = 0; i < count; ++i)
+            leafList.values[i] = 10 * e + i;
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   // The count branch is used by no top-level leaf count array, so it is imported as a plain field
+   auto viewCount = reader->GetView<std::int32_t>("count");
+   auto viewFoo = reader->GetView<float>("leaflist.foo");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_EQ(counts[e], viewCount(e));
+      EXPECT_FLOAT_EQ(e + 0.5, viewFoo(e));
+      EXPECT_EQ(GetExpectedItems<std::int32_t>(e, counts[e]),
+                GetCollectionItems<std::int32_t>(*reader, "leaflist.values", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArrayCountFirst)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_count_first.root");
+   const std::vector<Int_t> counts{0, 1, 3, kLeafListMaxCount};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Int_t n = 0;
+         Float_t x[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("leaflist", &leafList, "n/I:x[n]/F");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         leafList.n = counts[e];
+         for (Int_t i = 0; i < leafList.n; ++i)
+            leafList.x[i] = 10 * e + i;
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewN = reader->GetView<std::int32_t>("leaflist.n");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_EQ(counts[e], viewN(e));
+      EXPECT_EQ(GetExpectedItems<float>(e, counts[e]), GetCollectionItems<float>(*reader, "leaflist.x", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArrayCountInside)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_count_inside.root");
+   const std::vector<Int_t> counts{0, 1, 3, kLeafListMaxCount};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Float_t foo = 0;
+         Int_t n = 0;
+         Float_t x[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("leaflist", &leafList, "foo/F:n/I:x[n]/F");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         leafList.foo = e + 0.5;
+         leafList.n = counts[e];
+         for (Int_t i = 0; i < leafList.n; ++i)
+            leafList.x[i] = 10 * e + i;
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewFoo = reader->GetView<float>("leaflist.foo");
+   auto viewN = reader->GetView<std::int32_t>("leaflist.n");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_FLOAT_EQ(e + 0.5, viewFoo(e));
+      EXPECT_EQ(counts[e], viewN(e));
+      EXPECT_EQ(GetExpectedItems<float>(e, counts[e]), GetCollectionItems<float>(*reader, "leaflist.x", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArrayUnaligned)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_unaligned.root");
+   const std::vector<Int_t> counts{0, 1, 3, kLeafListMaxCount};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      // TTree packs the leaves without padding: c at offset 0, n at offset 1, x at offset 5
+      unsigned char buffer[sizeof(Char_t) + sizeof(Int_t) + kLeafListMaxCount * sizeof(Double_t)] = {};
+      tree->Branch("leaflist", buffer, "c/B:n/I:x[n]/D");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         const Char_t c = 'a' + e;
+         const Int_t n = counts[e];
+         std::memcpy(buffer, &c, sizeof(c));
+         std::memcpy(buffer + 1, &n, sizeof(n));
+         for (Int_t i = 0; i < n; ++i) {
+            const Double_t x = 10 * e + i;
+            std::memcpy(buffer + 5 + i * sizeof(x), &x, sizeof(x));
+         }
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewC = reader->GetView<char>("leaflist.c");
+   auto viewN = reader->GetView<std::int32_t>("leaflist.n");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_EQ(static_cast<char>('a' + e), viewC(e));
+      EXPECT_EQ(counts[e], viewN(e));
+      EXPECT_EQ(GetExpectedItems<double>(e, counts[e]), GetCollectionItems<double>(*reader, "leaflist.x", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArrayChain)
+{
+   FileRaii fileGuard1("test_ntuple_importer_leaflist_count_array_chain_1.root");
+   FileRaii fileGuard2("test_ntuple_importer_leaflist_count_array_chain_2.root");
+   FileRaii fileGuardOut("test_ntuple_importer_leaflist_count_array_chain_out.root");
+   // Both files have the same maximum count: the importer sizes its buffers from the first tree only
+   const std::vector<Int_t> counts{1, 3, 3, 0};
+   auto writeTree = [&counts](const std::string &path, std::size_t firstEntry) {
+      std::unique_ptr<TFile> file(TFile::Open(path.c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      Int_t count = 0;
+      struct {
+         Float_t foo = 0;
+         Int_t values[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("count", &count);
+      tree->Branch("leaflist", &leafList, "foo/F:values[count]/I");
+      for (std::size_t e = firstEntry; e < firstEntry + 2; ++e) {
+         count = counts[e];
+         leafList.foo = e + 0.5;
+         for (Int_t i = 0; i < count; ++i)
+            leafList.values[i] = 10 * e + i;
+         tree->Fill();
+      }
+      tree->Write();
+   };
+   writeTree(fileGuard1.GetPath(), 0);
+   writeTree(fileGuard2.GetPath(), 2);
+
+   TChain chain("tree");
+   chain.Add(fileGuard1.GetPath().c_str());
+   chain.Add(fileGuard2.GetPath().c_str());
+   auto importer = RNTupleImporter::Create(&chain, fileGuardOut.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuardOut.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewFoo = reader->GetView<float>("leaflist.foo");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_FLOAT_EQ(e + 0.5, viewFoo(e));
+      EXPECT_EQ(GetExpectedItems<std::int32_t>(e, counts[e]),
+                GetCollectionItems<std::int32_t>(*reader, "leaflist.values", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArraySharedCount)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_shared_count.root");
+   const std::vector<Int_t> counts{0, 1, 3, kLeafListMaxCount};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      Int_t n = 0;
+      Float_t px[kLeafListMaxCount] = {};
+      struct {
+         Float_t foo = 0;
+         Int_t v[kLeafListMaxCount] = {};
+      } leafList;
+      // The count branch is used by a top-level leaf count array and by a leaf count array inside a leaf list
+      tree->Branch("n", &n);
+      tree->Branch("px", px, "px[n]/F");
+      tree->Branch("leaflist", &leafList, "foo/F:v[n]/I");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         n = counts[e];
+         leafList.foo = e + 0.5;
+         for (Int_t i = 0; i < n; ++i) {
+            px[i] = 10 * e + i;
+            leafList.v[i] = 10 * e + i;
+         }
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewN = reader->GetView<ROOT::RNTupleCardinality<std::uint32_t>>("n");
+   auto viewPx = reader->GetView<ROOT::RVec<float>>("px");
+   auto viewFoo = reader->GetView<float>("leaflist.foo");
+   for (std::size_t e = 0; e < counts.size(); ++e) {
+      EXPECT_EQ(static_cast<std::uint32_t>(counts[e]), viewN(e));
+      EXPECT_EQ(GetExpectedItems<float>(e, counts[e]), std::vector<float>(viewPx(e).begin(), viewPx(e).end()));
+      EXPECT_FLOAT_EQ(e + 0.5, viewFoo(e));
+      EXPECT_EQ(GetExpectedItems<std::int32_t>(e, counts[e]),
+                GetCollectionItems<std::int32_t>(*reader, "leaflist.v", e));
+   }
+}
+
+TEST(RNTupleImporter, LeafListCountArrayBool)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_bool.root");
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Float_t foo = 0;
+         Int_t n = 1;
+         bool b[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("leaflist", &leafList, "foo/F:n/I:b[n]/O");
+      tree->Fill();
+      tree->Write();
+   }
+   // std::vector<bool> does not store its items as an array of bool
+   ExpectImportError(fileGuard.GetPath(), "leaf count array b of type std::vector<Bool_t>");
+}
+
+TEST(RNTupleImporter, LeafListCountArrayUnregisteredCount)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_unregistered_count.root");
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Float_t foo = 0;
+         Int_t n = 1;
+      } leafList;
+      Float_t x[kLeafListMaxCount] = {};
+      // The count leaf of the top-level array x is part of another branch's leaf list
+      tree->Branch("leaflist", &leafList, "foo/F:n/I");
+      tree->Branch("x", x, "x[n]/F");
+      tree->Fill();
+      tree->Write();
+   }
+   ExpectImportError(fileGuard.GetPath(), "neither a branch of its own nor in the same leaf list");
+}
+
+TEST(RNTupleImporter, LeafListCountArrayNonIntCount)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_non_int_count.root");
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Float_t foo = 0;
+         Short_t n = 1;
+         Float_t x[kLeafListMaxCount] = {};
+      } leafList;
+      tree->Branch("leaflist", &leafList, "foo/F:n/S:x[n]/F");
+      tree->Fill();
+      tree->Write();
+   }
+   ExpectImportError(fileGuard.GetPath(), "must be of type Int_t");
+}
+
+TEST(RNTupleImporter, LeafListCountArrayMultiDim)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_multi_dim.root");
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      struct {
+         Float_t foo = 0;
+         Int_t n = 1;
+         Float_t x[kLeafListMaxCount][3] = {};
+      } leafList;
+      tree->Branch("leaflist", &leafList, "foo/F:n/I:x[n][3]/F");
+      tree->Fill();
+      tree->Write();
+   }
+   ExpectImportError(fileGuard.GetPath(), "multi-dimensional leaf count array");
+}
+
+TEST(RNTupleImporter, LeafListCountArrayNotLast)
+{
+   FileRaii fileGuard("test_ntuple_importer_leaflist_count_array_not_last.root");
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      // TTree places y at the offset of x, so this layout cannot be read back correctly
+      struct {
+         Float_t foo = 0;
+         Int_t n = 0;
+         Float_t x[kLeafListMaxCount] = {};
+         Float_t y = 0;
+      } leafList;
+      tree->Branch("leaflist", &leafList, "foo/F:n/I:x[n]/F:y/F");
+      leafList.n = 1;
+      tree->Fill();
+      tree->Write();
+   }
+   ExpectImportError(fileGuard.GetPath(), "must be the last leaf");
+}
+
+TEST(RNTupleImporter, LeafCountArrayManualLeafList)
+{
+   // The struct members are written as separate leaf count array branches that share one count branch;
+   // the leaf names (px., py.) differ from the branch names and repeat across branches
+   FileRaii fileGuard("test_ntuple_importer_leaf_count_array_manual_leaflist.root");
+   const std::vector<Int_t> counts{0, 1, 3};
+   {
+      std::unique_ptr<TFile> file(TFile::Open(fileGuard.GetPath().c_str(), "RECREATE"));
+      auto tree = std::make_unique<TTree>("tree", "");
+      Int_t count = 0;
+      struct {
+         Float_t px[kLeafListMaxCount] = {};
+         Float_t py[kLeafListMaxCount] = {};
+      } leafList, leafList2;
+      tree->Branch("leaflist_count", &count);
+      tree->Branch("leaflist_px", &leafList.px[0], "px.[leaflist_count]/F");
+      tree->Branch("leaflist_py", &leafList.py[0], "py.[leaflist_count]/F");
+      tree->Branch("leaflist2_px", &leafList2.px[0], "px.[leaflist_count]/F");
+      tree->Branch("leaflist2_py", &leafList2.py[0], "py.[leaflist_count]/F");
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         count = counts[e];
+         for (Int_t i = 0; i < count; ++i) {
+            leafList.px[i] = 10 * e + i;
+            leafList.py[i] = 100 + 10 * e + i;
+            leafList2.px[i] = 200 + 10 * e + i;
+            leafList2.py[i] = 300 + 10 * e + i;
+         }
+         tree->Fill();
+      }
+      tree->Write();
+   }
+
+   auto importer = RNTupleImporter::Create(fileGuard.GetPath(), "tree", fileGuard.GetPath());
+   importer->SetIsQuiet(true);
+   importer->SetNTupleName("ntuple");
+   importer->Import();
+
+   auto reader = RNTupleReader::Open("ntuple", fileGuard.GetPath());
+   ASSERT_EQ(counts.size(), reader->GetNEntries());
+   auto viewCount = reader->GetView<ROOT::RNTupleCardinality<std::uint32_t>>("leaflist_count");
+   const std::vector<std::pair<std::string, float>> branches{
+      {"leaflist_px", 0}, {"leaflist_py", 100}, {"leaflist2_px", 200}, {"leaflist2_py", 300}};
+   for (const auto &[name, base] : branches) {
+      auto view = reader->GetView<ROOT::RVec<float>>(name);
+      for (std::size_t e = 0; e < counts.size(); ++e) {
+         auto expected = GetExpectedItems<float>(e, counts[e]);
+         for (auto &v : expected)
+            v += base;
+         EXPECT_EQ(expected, std::vector<float>(view(e).begin(), view(e).end())) << name << " entry " << e;
+      }
+   }
+   for (std::size_t e = 0; e < counts.size(); ++e)
+      EXPECT_EQ(static_cast<std::uint32_t>(counts[e]), viewCount(e));
 }
 
 TEST(RNTupleImporter, STL)
