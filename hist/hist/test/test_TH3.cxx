@@ -131,3 +131,74 @@ TEST(TH3D, axesLabels)
       }
    }
 }
+
+TEST(TH3, Normalize)
+{
+   TH3F h1("h1", "h1", 2, 0, 6, 2, 0, 4, 2, 0, 3);
+   h1.SetBinContent(1, 1, 1, -2.);
+   h1.SetBinContent(1, 1, 2, 1.);
+   h1.SetBinContent(1, 2, 1, 3.);
+   h1.SetBinContent(1, 2, 2, 4.);
+   h1.SetBinContent(2, 1, 1, -6.);
+   h1.SetBinContent(2, 1, 2, 5.);
+   h1.SetBinContent(2, 2, 1, 2.);
+   EXPECT_FLOAT_EQ(h1.GetEntries(), 7.);
+   EXPECT_FLOAT_EQ(h1.GetSumOfWeights(), 7.);
+   EXPECT_FLOAT_EQ(h1.Integral(), 7.);
+   EXPECT_FLOAT_EQ(h1.Integral("width"), 63.);
+   EXPECT_FLOAT_EQ(h1.GetMaximum(), 5.);
+   TH3F h2(h1);
+   h2.Normalize();
+   EXPECT_FLOAT_EQ(h2.GetEntries(), 7.);
+   EXPECT_FLOAT_EQ(h2.GetSumOfWeights(), 1. / 9);
+   EXPECT_FLOAT_EQ(h2.Integral(), 1. / 9);
+   EXPECT_FLOAT_EQ(h2.Integral("width"), 1.);
+   EXPECT_FLOAT_EQ(h2.GetMaximum(), 5. / 63);
+   TH3F h3(h1);
+   h3.Normalize("sum");
+   EXPECT_FLOAT_EQ(h3.GetEntries(), 7.);
+   EXPECT_FLOAT_EQ(h3.GetSumOfWeights(), 1.);
+   EXPECT_FLOAT_EQ(h3.Integral(), 1.);
+   EXPECT_FLOAT_EQ(h3.Integral("width"), 9.);
+   EXPECT_FLOAT_EQ(h3.GetMaximum(), 5. / 7);
+   TH3F h4(h1);
+   h4.Normalize("max");
+   EXPECT_FLOAT_EQ(h4.GetEntries(), 7.);
+   EXPECT_FLOAT_EQ(h4.GetSumOfWeights(), 7. / 5);
+   EXPECT_FLOAT_EQ(h4.Integral(), 7. / 5);
+   EXPECT_FLOAT_EQ(h4.Integral("width"), 63. / 5);
+   EXPECT_FLOAT_EQ(h4.GetMaximum(), 1.);
+}
+
+TEST(TH3, NormalizeVariableBinWidths)
+{
+   const Double_t xbins[] = {0., 2., 5.};
+   const Double_t ybins[] = {0., 1., 5., 8.};
+   const Double_t zbins[] = {0., 3., 4.};
+   TH3F h1("h1", "h1", 2, xbins, 3, ybins, 2, zbins);
+   h1.SetBinContent(1, 1, 1, 4.);
+   h1.SetBinContent(1, 1, 2, 2.);
+   h1.SetBinContent(1, 2, 1, -3.);
+   h1.SetBinContent(1, 2, 2, 1.);
+   h1.SetBinContent(1, 3, 1, 6.);
+   h1.SetBinContent(2, 1, 1, -1.);
+   h1.SetBinContent(2, 1, 2, 5.);
+   h1.SetBinContent(2, 2, 1, 4.);
+   h1.SetBinContent(2, 2, 2, 8.);
+   h1.SetBinContent(2, 3, 1, -4.);
+   h1.SetBinContent(2, 3, 2, 3.);
+   EXPECT_FLOAT_EQ(h1.GetEntries(), 11.);
+   EXPECT_FLOAT_EQ(h1.GetSumOfWeights(), 25.);
+   EXPECT_FLOAT_EQ(h1.Integral(), 25.);
+   EXPECT_FLOAT_EQ(h1.Integral("width"), 237.);
+   EXPECT_FLOAT_EQ(h1.GetMaximum(), 8.);
+   TH3F h2(h1);
+   h2.Normalize();
+   EXPECT_FLOAT_EQ(h2.GetBinContent(1, 2, 1), -3. / 237);
+   EXPECT_FLOAT_EQ(h2.GetBinContent(2, 2, 2), 8. / 237);
+   EXPECT_FLOAT_EQ(h2.GetEntries(), 11.);
+   EXPECT_FLOAT_EQ(h2.GetSumOfWeights(), 25. / 237);
+   EXPECT_FLOAT_EQ(h2.Integral(), 25. / 237);
+   EXPECT_FLOAT_EQ(h2.Integral("width"), 1.);
+   EXPECT_FLOAT_EQ(h2.GetMaximum(), 8. / 237);
+}
