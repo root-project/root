@@ -1387,7 +1387,9 @@ void TList::Streamer(TBuffer &b)
          b << obj;
 
          nbig = strlen(lnk->GetAddOption());
-         if (nbig > 254) {
+         // An explicit empty option is stored in the long form (255 followed by a zero length),
+         // which distinguishes it from an object added without any option.
+         if (nbig > 254 || (nbig == 0 && dynamic_cast<TObjOptLink *>(lnk))) {
             nch = 255;
             b << nch;
             b << nbig;

@@ -5,6 +5,10 @@
 #include "TClass.h"
 #include "TInterpreter.h"
 #include "TKey.h"
+#include "TList.h"
+#include "TNamed.h"
+#include <memory>
+#include <string>
 #include <vector>
 #include <iostream>
 
@@ -48,4 +52,43 @@ TEST(TBufferFile, ForeignZeroVersionClass)
    EXPECT_NE(f.Get<MyS0>("s0"), nullptr); // Before the fix, even if return was already not nullptr, this line was raising an Error thus test would fail with unexpected diagnostic
    EXPECT_NE(f.Get<MyS1>("s1"), nullptr);
    EXPECT_EQ(f.GetKey("s0")->GetObjlen(), 10);
+}
+
+// https://github.com/root-project/root/issues/17206
+TEST(TBufferFile, TListEmptyOption)
+{
+   const std::string longOption(300, 'x');
+
+   TList input;
+   input.SetOwner();
+   input.Add(new TNamed("none", "")); // without option
+   input.Add(new TNamed("empty", ""), "");
+   input.Add(new TNamed("short", ""), "option");
+   input.Add(new TNamed("long", ""), longOption.c_str());
+
+   TMemFile f("mem17206.root", "RECREATE");
+   f.WriteObject(&input, "list");
+   std::unique_ptr<TList> output{f.Get<TList>("list")};
+   ASSERT_NE(output, nullptr);
+   output->SetOwner();
+   ASSERT_EQ(output->GetSize(), 4);
+
+   auto link = output->FirstLink();
+   EXPECT_STREQ(link->GetObject()->GetName(), "none");
+   EXPECT_EQ(dynamic_cast<TObjOptLink *>(link), nullptr);
+
+   link = link->Next();
+   EXPECT_STREQ(link->GetObject()->GetName(), "empty");
+   EXPECT_NE(dynamic_cast<TObjOptLink *>(link), nullptr);
+   EXPECT_STREQ(link->GetAddOption(), "");
+   link->SetOption("changed"); // has no effect on a link without option
+   EXPECT_STREQ(link->GetOption(), "changed");
+
+   link = link->Next();
+   EXPECT_STREQ(link->GetObject()->GetName(), "short");
+   EXPECT_STREQ(link->GetAddOption(), "option");
+
+   link = link->Next();
+   EXPECT_STREQ(link->GetObject()->GetName(), "long");
+   EXPECT_STREQ(link->GetAddOption(), longOption.c_str());
 }

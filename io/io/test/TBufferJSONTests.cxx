@@ -86,7 +86,7 @@ TEST(TBufferJSON, TList_Add_Without_Option)
    EXPECT_STREQ("name1", link->GetObject()->GetName());
    EXPECT_STREQ("title1", link->GetObject()->GetTitle());
    EXPECT_STREQ("", link->GetAddOption());
-   EXPECT_NE(dynamic_cast<TObjOptLink *>(link), nullptr); // this will fail in normal ROOT I/O
+   EXPECT_NE(dynamic_cast<TObjOptLink *>(link), nullptr);
 
    link = link->Next();
 
