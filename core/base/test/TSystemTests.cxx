@@ -1,15 +1,55 @@
 #include "gtest/gtest.h"
 
+#include "TROOT.h"
 #include "TString.h"
 #include "TSystem.h"
 #include "TSystemDirectory.h"
 #include "TSystemFile.h"
 
+#include <atomic>
 #include <string>
 #include <cstdio>
 #include <cstdint>
 #include <fstream>
 #include <streambuf>
+#include <thread>
+#include <vector>
+
+// https://github.com/root-project/root/issues/24844
+// Keep this test first so that HostName() has not been warmed up before threads start.
+TEST(TSystem, HostNameThreadSafety)
+{
+   ROOT::EnableThreadSafety();
+
+   constexpr std::size_t nThreads = 12;
+   std::atomic<bool> go{false};
+   std::vector<const char *> ptrs(nThreads, nullptr);
+   std::vector<std::string> names(nThreads);
+   std::vector<std::thread> threads;
+   threads.reserve(nThreads);
+
+   for (std::size_t k = 0; k < nThreads; ++k) {
+      threads.emplace_back([&, k] {
+         while (!go.load(std::memory_order_acquire)) {
+         }
+         ptrs[k] = gSystem->HostName();
+         names[k] = ptrs[k] ? ptrs[k] : "";
+         for (int i = 0; i < 20; ++i)
+            gSystem->IsPathLocal("root://localhost//x");
+      });
+   }
+
+   go.store(true, std::memory_order_release);
+   for (auto &t : threads)
+      t.join();
+
+   ASSERT_NE(ptrs[0], nullptr);
+   EXPECT_FALSE(names[0].empty());
+   for (std::size_t k = 1; k < nThreads; ++k) {
+      EXPECT_EQ(ptrs[k], ptrs[0]);
+      EXPECT_EQ(names[k], names[0]);
+   }
+}
 
 TEST(TSystem, TempFile)
 {
