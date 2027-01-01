@@ -19,15 +19,19 @@
 #include <RooAbsPdf.h>
 #include <RooAbsRealLValue.h>
 #include <RooArgList.h>
+#include <RooCategory.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
 #include <RooProdPdf.h>
+#include <RooAddPdf.h>
 #include <RooRealSumPdf.h>
 #include <RooSimultaneous.h>
 
 #include <ROOT/StringUtils.hxx>
 #include <TClass.h>
 
+#include <algorithm>
+#include <cstring>
 #include <unordered_map>
 
 namespace RooHelpers {
@@ -63,13 +67,115 @@ std::pair<double, double> getRangeOrBinningInterval(RooAbsArg const *arg, const 
    return {-std::numeric_limits<double>::infinity(), +std::numeric_limits<double>::infinity()};
 }
 
+/// Selection coordinates are not necessarily integration variables. A
+/// conditional observable excluded from the normalization set can still
+/// decide which of several named regions contains the event.
+RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *reference, RooAbsArg *watcher)
+{
+   RooArgSet axes;
+   pdf.getObservables(&normSet, axes);
+   auto watch = [watcher](RooAbsArg *arg) {
+      if (watcher && !arg->shapeClients().containsByPointer(watcher))
+         watcher->addServer(*arg, false, true);
+   };
+   for (auto *axis : axes)
+      watch(axis);
+   auto *prod = dynamic_cast<RooProdPdf const *>(&pdf);
+   if (prod && (pdf.normRange() || reference || prod->refRange())) {
+      // Outside a fit only Conditional(pdf, conditions, true) identifies
+      // omitted axes. A parameter can have the same ranges as the data.
+      RooArgSet declared;
+      auto collect = [&](auto &self, RooProdPdf const &product) -> void {
+         for (auto *factor : product.pdfList()) {
+            // Changing the coefficient reference changes the shape of the
+            // projected mixture even if all yields and observables stay fixed.
+            if (dynamic_cast<RooAddPdf *>(factor))
+               watch(factor);
+            auto *set = product.findPdfNSet(static_cast<RooAbsPdf const &>(*factor));
+            if (set && std::strcmp(set->GetName(), "cset") == 0)
+               declared.add(*set, true);
+            if (auto *nested = dynamic_cast<RooProdPdf const *>(factor))
+               self(self, *nested);
+         }
+      };
+      collect(collect, *prod);
+      std::vector<std::string> ranges;
+      for (auto name : {pdf.normRange(), reference, prod->refRange()})
+         if (name)
+            for (auto const &r : ROOT::Split(name, ",", true))
+               ranges.push_back(r);
+      RooArgSet leaves;
+      pdf.treeNodeServerList(&leaves, nullptr, false, true, true);
+      for (auto *arg : leaves) {
+         if (!arg->isLValue() || axes.contains(*arg))
+            continue;
+         if (!declared.contains(*arg) && !arg->getTransientAttribute("DataObservable"))
+            continue;
+         // A conditional column can acquire its first range after evaluation.
+         watch(arg);
+         if (std::any_of(ranges.begin(), ranges.end(), [&](auto const &r) { return arg->hasRange(r.c_str()); }))
+            axes.add(*arg);
+      }
+   }
+   return axes;
+}
+
+/// A conditional factor can use a reference domain different from both
+/// the requested integral and the product's normalization domain.
+RooArgSet
+normalizationParameters(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *region, RooAbsArg &watcher)
+{
+   auto *product = dynamic_cast<RooProdPdf const *>(&pdf);
+   auto axes = selectionAxes(pdf, normSet, region, &watcher);
+   RooArgSet params;
+   for (auto *range : {pdf.normRange(), region, product ? product->refRange() : nullptr})
+      params.add(rangeParameters(axes, range), true);
+   return params;
+}
+
+/// Changing a parameterized normalization limit changes the integral even
+/// when the integration domain itself has fixed bounds.
+RooArgSet rangeParameters(RooArgSet const &obs, const char *ranges)
+{
+   RooArgSet params;
+   if (!ranges)
+      return params;
+   for (auto const &range : ROOT::Split(ranges, ",", true)) {
+      for (auto *arg : obs) {
+         auto *real = dynamic_cast<RooAbsRealLValue *>(arg);
+         if (!real)
+            continue;
+         auto const &binning = real->getBinning(range.c_str());
+         if (!binning.isParameterized())
+            continue;
+         // For x < k*y, y can be integrated, but k must remain a server.
+         for (auto *bound : {binning.lowBoundFunc(), binning.highBoundFunc()}) {
+            if (!bound)
+               continue;
+            RooArgSet leaves;
+            bound->treeNodeServerList(&leaves, nullptr, false, true, true);
+            leaves.remove(obs, true, true);
+            params.add(leaves, true);
+         }
+      }
+   }
+   return params;
+}
+
 /// Check if there is any overlap when a list of ranges is applied to a set of observables.
 /// \param[in] observables The observables to check for overlap
 /// \param[in] rangeNames The names of the ranges.
-bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string> const &rangeNames)
+bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string> const &rangeNames,
+                          bool encloseMovingBounds, RooArgSet const *inclusiveAxes, bool encloseParameters)
 {
+   std::vector<RooCategory const *> categories;
+   for (auto *obs : observables)
+      if (auto *cat = dynamic_cast<RooCategory const *>(obs))
+         categories.push_back(cat);
+
    // cache the range limits in a flat vector
    std::vector<std::pair<double, double>> limits;
+   std::vector<bool> inclusive;
    limits.reserve(rangeNames.size() * observables.size());
 
    for (auto const &range : rangeNames) {
@@ -77,7 +183,25 @@ bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string>
          if (dynamic_cast<RooAbsCategory const *>(obs)) {
             // Nothing to be done for category observables
          } else if (auto *rlv = dynamic_cast<RooAbsRealLValue const *>(obs)) {
-            limits.emplace_back(rlv->getMin(range.c_str()), rlv->getMax(range.c_str()));
+            if (inclusiveAxes)
+               inclusive.push_back(inclusiveAxes->contains(*obs));
+            auto const &bin = rlv->getBinning(range.c_str());
+            // An event-dependent endpoint cannot prove disjointness.
+            // Keep the opposite fixed endpoint and all other coordinates.
+            auto endpoint = [&](RooAbsReal const *bound, double value, bool lower) {
+               if (!bound)
+                  return value;
+               const double unbounded = (lower ? -1 : 1) * std::numeric_limits<double>::infinity();
+               if (encloseMovingBounds && bound->dependsOn(observables))
+                  return unbounded;
+               if (!encloseParameters || bound->isConstant())
+                  return value;
+               if (auto *parameter = dynamic_cast<RooAbsRealLValue const *>(bound))
+                  return lower ? parameter->getMin() : parameter->getMax();
+               return unbounded;
+            };
+            limits.emplace_back(endpoint(bin.lowBoundFunc(), bin.lowBound(), true),
+                                endpoint(bin.highBoundFunc(), bin.highBound(), false));
          } else {
             throw std::logic_error(
                "Classes that represent observables are expected to inherit from RooAbsRealLValue or RooAbsCategory!");
@@ -99,10 +223,26 @@ bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string>
          for (size_t io1 = 0; io1 < nObs; ++io1) {
             auto r1 = limits[ir1 * nObs + io1];
             auto r2 = limits[ir2 * nObs + io1];
-            overlaps +=
-               (r1.second > r2.first && r1.first < r2.second) || (r2.second > r1.first && r2.first < r1.second);
+            // A shared endpoint has zero integration measure, but a
+            // conditional event there activates both windows.
+            if (inclusiveAxes && inclusive[io1])
+               overlaps += r1.second >= r2.first && r1.first <= r2.second;
+            else
+               overlaps += r1.second > r2.first && r1.first < r2.second;
          }
-         if (overlaps == nObs)
+         // A disjoint set of states separates boxes even when all real projections overlap.
+         auto shareState = [&](RooCategory const *cat) {
+            for (auto const &state : *cat) {
+               // No cut on this axis if only the other observables define the range.
+               auto accepts = [&](const char *name) {
+                  return !cat->hasRange(name) || cat->isStateInRange(name, state.second);
+               };
+               if (accepts(rangeNames[ir1].c_str()) && accepts(rangeNames[ir2].c_str()))
+                  return true;
+            }
+            return false;
+         };
+         if (overlaps == nObs && std::all_of(categories.begin(), categories.end(), shareState))
             return true;
       }
    }

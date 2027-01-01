@@ -185,6 +185,39 @@ TEST_F(RooBatchComputeMT, ReduceNLLFromLogarithms)
    }
 }
 
+TEST_F(RooBatchComputeMT, JointProductDenominator)
+{
+   // All values are exact powers of two. The reciprocal of the first
+   // denominator overflows even though the normalized product is finite.
+   std::array<double, 2> x{0x1p-500, 2.}, y{0x1p-530, 3.}, den{0x1p-1032, 4.}, output{};
+   std::vector<std::span<const double>> args;
+   for (const auto *values : {&x, &y, &den})
+      args.emplace_back(values->data(), values->size());
+   std::array<double, 1> nFactors{2.};
+   RooBatchCompute::compute(makeConfig(1), RooBatchCompute::ProdPdf, output, args, nFactors);
+   EXPECT_DOUBLE_EQ(output[0], 4.);
+   EXPECT_DOUBLE_EQ(output[1], 1.5);
+
+   x = {std::log(x[0]), std::log(x[1])};
+   std::array<double, 2> counts{1., 2.};
+   RooBatchCompute::compute(makeConfig(1), RooBatchCompute::LogProdPdf, output, args, counts);
+   EXPECT_NEAR(output[0], std::log(4.), 1.e-12);
+   EXPECT_NEAR(output[1], std::log(1.5), 1.e-14);
+
+   // Neither the product nor its joint denominator fits in a double.
+   x[0] = y[0] = 0x1p-600;
+   x[1] = 2.;
+   den = {-1202. * std::log(2.), std::log(4.)};
+   std::array<double, 2> logMass{2., 1.};
+   RooBatchCompute::compute(makeConfig(1), RooBatchCompute::ProdPdf, output, args, logMass);
+   EXPECT_NEAR(output[0], 4., 1.e-12);
+   EXPECT_NEAR(output[1], 1.5, 1.e-14);
+   std::array<double, 3> logCounts{0., 2., 1.};
+   RooBatchCompute::compute(makeConfig(1), RooBatchCompute::LogProdPdf, output, args, logCounts);
+   EXPECT_NEAR(output[0], std::log(4.), 1.e-12);
+   EXPECT_NEAR(output[1], std::log(1.5), 1.e-14);
+}
+
 /// The LogProdPdf computer sums the factors given as logarithms and
 /// multiplies the others, without underflow for many small factors.
 TEST_F(RooBatchComputeMT, ComputeLogProdPdf)

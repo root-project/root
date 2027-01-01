@@ -97,7 +97,14 @@ namespace RooHelpers {
 
 std::pair<double, double> getRangeOrBinningInterval(RooAbsArg const *arg, const char *rangeName);
 
-bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string> const &rangeNames);
+RooArgSet selectionAxes(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *reference = nullptr,
+                        RooAbsArg *watcher = nullptr);
+RooArgSet rangeParameters(RooArgSet const &obs, const char *ranges);
+RooArgSet
+normalizationParameters(RooAbsPdf const &pdf, RooArgSet const &normSet, const char *region, RooAbsArg &watcher);
+bool checkIfRangesOverlap(RooArgSet const &observables, std::vector<std::string> const &rangeNames,
+                          bool encloseMovingBounds = false, RooArgSet const *inclusiveAxes = nullptr,
+                          bool encloseParameters = false);
 
 std::string getColonSeparatedNameString(RooArgSet const &argSet, char delim = ':');
 RooArgSet selectFromArgSet(RooArgSet const &, std::string const &names);

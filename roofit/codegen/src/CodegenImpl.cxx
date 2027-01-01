@@ -176,11 +176,15 @@ realSumPdfTranslateImpl(CodegenContext &ctx, RooArgList const &funcList, RooArgL
 
 void codegenImpl(RooFit::Detail::RooFixedProdPdf &arg, CodegenContext &ctx)
 {
-   if (arg.isRearranged()) {
-      ctx.addResult(&arg, ctx.buildCall(mathFunc("ratio"), *arg.rearrangedNum(), *arg.rearrangedDen()));
-   } else {
-      ctx.addResult(&arg, ctx.buildCall(mathFunc("product"), *arg.partList(), arg.partList()->size()));
+   if (arg.hasLogMass()) {
+      ctx.addResult(&arg, "std::exp(" + sumOfLogs(arg, *arg.partList(), ctx) + " - (" +
+                             ctx.getResult(*arg.denominator()) + "))");
+      return;
    }
+   auto result = ctx.buildCall(mathFunc("product"), *arg.partList(), arg.partList()->size());
+   if (auto *den = arg.denominator())
+      result += " / (" + ctx.getResult(*den) + ")";
+   ctx.addResult(&arg, result);
 }
 
 void codegenImpl(ParamHistFunc &arg, CodegenContext &ctx)
@@ -737,10 +741,10 @@ std::string codegenLogImpl(RooAbsArg &arg, CodegenContext &ctx)
 
 std::string codegenLogImpl(RooFit::Detail::RooFixedProdPdf &arg, CodegenContext &ctx)
 {
-   if (arg.isRearranged()) {
-      return codegenLogImpl(static_cast<RooAbsArg &>(arg), ctx);
-   }
-   return sumOfLogs(arg, *arg.partList(), ctx);
+   auto result = sumOfLogs(arg, *arg.partList(), ctx);
+   if (auto *den = arg.denominator())
+      result += " - (" + (arg.hasLogMass() ? ctx.getResult(*den) : ctx.getLogResult(*den)) + ")";
+   return result;
 }
 
 std::string codegenLogImpl(RooFit::Detail::RooNormalizedPdf &arg, CodegenContext &ctx)

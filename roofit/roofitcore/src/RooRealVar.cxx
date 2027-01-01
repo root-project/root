@@ -498,6 +498,7 @@ void RooRealVar::setBinning(const RooAbsBinning& binning, const char* name, bool
       _altNonSharedBinning[name] = std::move(newBinning);
     }
   }
+  setShapeDirty();
 }
 
 

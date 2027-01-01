@@ -69,6 +69,31 @@ TEST(RooSimultaneous, IntegralCacheCoordinates)
    EXPECT_STREQ(f.getStringAttribute("CACHEPARAMINT"), "s:scale");
 }
 
+TEST(RooSimultaneous, IntegralAfterNormRangeChange)
+{
+   RooWorkspace ws;
+   ws.factory("SIMUL::sim(cat[A, B], A = Gaussian::g(x[0, 10], m[5, 0, 10], 1.5), B = Uniform::u({x}))");
+   auto &x = *ws.var("x");
+   auto &m = *ws.var("m");
+   auto &sim = *ws.pdf("sim");
+   x.setRange("sig", 4., 6.);
+   x.setRange("fit", 2., 8.);
+
+   std::unique_ptr<RooAbsReal> integral{sim.createIntegral(x, RooFit::NormSet(x), RooFit::Range("sig"))};
+   const double before = integral->getVal();
+   EXPECT_NEAR(before, std::erf(1. / (1.5 * std::sqrt(2.))) / std::erf(5. / (1.5 * std::sqrt(2.))), 1.e-12);
+
+   // This is what sim.fitTo(data, Range("fit")) does to the pdf it is called on.
+   sim.setNormRange("fit");
+   sim.setNormRange(nullptr);
+
+   // Change a parameter and change it back, so that the integral is evaluated again.
+   m.setVal(5.5);
+   EXPECT_LT(integral->getVal(), before);
+   m.setVal(5.0);
+   EXPECT_DOUBLE_EQ(integral->getVal(), before);
+}
+
 /// Forum issue
 /// https://root-forum.cern.ch/t/roofit-failed-to-create-nll-for-simultaneous-pdfs-with-multiple-range-names/49363.
 /// Multi-range likelihoods should also work with RooSimultaneous, where one

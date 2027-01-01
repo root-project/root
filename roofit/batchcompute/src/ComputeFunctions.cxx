@@ -835,9 +835,16 @@ __rooglobal__ void computePower(Batches &batches)
    }
 }
 
+__roodevice__ inline double logOfProduct(Batches const &, std::size_t, std::size_t, std::size_t);
+
 __rooglobal__ void computeProdPdf(Batches &batches)
 {
    const int nPdfs = batches.extra[0];
+   if (batches.nExtra > 1 && batches.extra[1]) {
+      for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
+         batches.output[i] = std::exp(logOfProduct(batches, 0, nPdfs, i) - batches.args[nPdfs][i]);
+      return;
+   }
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
       batches.output[i] = 1.;
    }
@@ -845,6 +852,10 @@ __rooglobal__ void computeProdPdf(Batches &batches)
       for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
          batches.output[i] *= batches.args[pdf][i];
       }
+   }
+   if (static_cast<std::size_t>(nPdfs) < batches.nBatches) {
+      for (size_t i = BEGIN; i < batches.nEvents; i += STEP)
+         batches.output[i] /= batches.args[nPdfs][i];
    }
 }
 
@@ -883,9 +894,13 @@ __roodevice__ inline double logOfProduct(Batches const &batches, std::size_t beg
 __rooglobal__ void computeLogProdPdf(Batches &batches)
 {
    const std::size_t nLogFactors = batches.extra[0];
-   const std::size_t nFactors = batches.nBatches;
+   // An optional final argument is the joint normalization, not a factor.
+   const std::size_t nFactors = batches.nExtra > 1 ? batches.extra[1] : batches.nBatches;
    for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
-      batches.output[i] = 0.0;
+      const bool logMass = batches.nExtra > 2 && batches.extra[2];
+      batches.output[i] = nFactors == batches.nBatches
+                             ? 0.
+                             : -(logMass ? batches.args[nFactors][i] : std::log(batches.args[nFactors][i]));
    }
    for (std::size_t k = 0; k < nLogFactors; ++k) {
       for (size_t i = BEGIN; i < batches.nEvents; i += STEP) {
