@@ -1164,7 +1164,17 @@ void TStreamerLoop::Init(TVirtualStreamerInfo *directive)
 
 const char *TStreamerLoop::GetInclude() const
 {
-   IncludeNameBuffer().Form("<%s>","TString.h"); //to be generalized
+   const std::string shortname(TClassEdit::ShortType(GetTypeName(), TClassEdit::kDropTrailStar));
+   if (TDataType *dt = gROOT->GetType(shortname.c_str()); dt && dt->GetType() > 0) {
+      // Fundamental type, no header needed.
+      return "";
+   }
+   auto cl = TClass::GetClass(shortname.c_str());
+   if (cl && cl->HasInterpreterInfo()) {
+      IncludeNameBuffer().Form("\"%s\"", cl->GetDeclFileName());
+   } else {
+      IncludeNameBuffer().Form("\"%s.h\"", shortname.c_str());
+   }
    return IncludeNameBuffer();
 }
 
