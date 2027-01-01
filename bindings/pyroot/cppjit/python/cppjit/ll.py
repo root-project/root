@@ -26,6 +26,7 @@ __all__ = [
     "array_new",
     "array_delete",
     "bind_value",
+    "as_std_any",
     "signals_as_exception",
     "set_signals_as_exception",
     "FatalError",
@@ -69,6 +70,20 @@ def bind_value(type_name, address, dims=None):
     the address, the type and the shape.
     """
     return cppjit._backend.bind_value(type_name, address, dims)
+
+
+def as_std_any(obj):
+    """Wrap a reference to the Python object `obj` in a `std::any`.
+
+    For C++ code that has to keep `obj` alive, such as a data source reading
+    from the memory of a NumPy array: the `std::any` and the copies that C++
+    makes of it share one reference to `obj`. The last of them to be
+    destroyed releases it with the GIL taken, so C++ may do this from any
+    thread.
+
+        keepalive = ll.as_std_any(array)
+    """
+    return cppjit._backend.as_std_any(obj)
 
 
 # import low-level python converters
