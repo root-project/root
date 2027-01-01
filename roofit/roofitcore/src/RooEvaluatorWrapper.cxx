@@ -408,6 +408,7 @@ RooEvaluatorWrapper::RooEvaluatorWrapper(const RooEvaluatorWrapper &other, const
      _data{other._data},
      _paramSet("paramSet", "Set of parameters", this),
      _rangeName{other._rangeName},
+     _selectedRows{other._selectedRows},
      _pdf{other._pdf},
      _takeGlobalObservablesFromData{other._takeGlobalObservablesFromData},
      _useGPU{other._useGPU},
@@ -1053,8 +1054,10 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
    const bool isChi2 = _topNode->getAttribute("Chi2EvaluationActive");
    bool skipZeroWeights = !isChi2 && (!_pdf || !_pdf->getAttribute("BinnedLikelihoodActive"));
    RooAbsReal const *model = _pdf ? _pdf : &*_topNode;
+   const bool recordSelection = !_rangeName.empty() && _topNode->getAttribute("AsymptoticError");
    _dataSpans = RooFit::BatchModeDataHelpers::getDataSpans(*_data, _rangeName, model, skipZeroWeights,
-                                                           _takeGlobalObservablesFromData, *_vectorBuffers);
+                                                           _takeGlobalObservablesFromData, *_vectorBuffers,
+                                                           recordSelection ? &_selectedRows : nullptr);
    if (_rangeName.empty()) {
       validateObservableRanges(_pdf, *_data, _dataSpans);
    }
@@ -1078,6 +1081,11 @@ bool RooEvaluatorWrapper::setData(RooAbsData &data, bool /*cloneData*/)
       _funcWrapper->loadData(*_data, model, _rangeName, skipZeroWeights);
    }
    return true;
+}
+
+bool RooEvaluatorWrapper::splitRange() const
+{
+   return _pdf && _pdf->getAttribute("SplitRange");
 }
 
 void RooEvaluatorWrapper::createFuncWrapper()
