@@ -145,9 +145,11 @@ protected:
   static Int_t _cacheAllNDim ; ///<! Cache all integrals with given numeric dimension
 
 private:
-  void addNumIntDep(RooAbsArg const &arg);
+   friend class RooSimultaneous;
+   void refreshAnalyticalCode();
+   void addNumIntDep(RooAbsArg const &arg);
 
-  ClassDefOverride(RooRealIntegral,5) // Real-valued function representing an integral over a RooAbsReal object
+   ClassDefOverride(RooRealIntegral, 5) // Real-valued function representing an integral over a RooAbsReal object
 };
 
 #endif
