@@ -384,6 +384,75 @@ TEST_P(RDFRegressionTests, NonExistingDataset)
                   "unsupported data format for dataset \"tnamed\" in file \"NonExistingDataset.root\"")));
 }
 
+// https://github.com/root-project/root/issues/24841
+TEST_P(RDFRegressionTests, StdVectorBool)
+{
+   const auto inFname = "dataframe_regression_stdvectorbool_in.root";
+   const auto outFname = "dataframe_regression_stdvectorbool_out.root";
+   constexpr auto treeName = "Events";
+
+   {
+      TFile f(inFname, "RECREATE");
+      TTree t(treeName, "");
+      std::vector<bool> v;
+      t.Branch("v", &v);
+      for (int i = 0; i < 100; ++i) {
+         v.clear();
+         const int n = i % 5;
+         for (int j = 0; j < n; ++j)
+            v.push_back(j % 2 == 0);
+         t.Fill();
+      }
+      t.Write();
+   }
+
+   auto countAll = [](const auto &v) { return static_cast<ULong64_t>(v.size()); };
+   auto countTrue = [](const auto &v) {
+      ULong64_t n = 0;
+      for (std::size_t i = 0; i < v.size(); ++i)
+         n += static_cast<ULong64_t>(v[i]);
+      return n;
+   };
+
+   auto asRVecSize = [countAll](const ROOT::RVec<bool> &v) { return countAll(v); };
+   auto asRVecTrue = [countTrue](const ROOT::RVec<bool> &v) { return countTrue(v); };
+   auto asVecSize = [countAll](const std::vector<bool> &v) { return countAll(v); };
+   auto asVecTrue = [countTrue](const std::vector<bool> &v) { return countTrue(v); };
+
+   // 20 cycles of sizes {0, 1, 2, 3, 4} => 200 total elements, 120 true elements
+   constexpr ULong64_t expectedTotal = 200;
+   constexpr ULong64_t expectedTrue = 120;
+
+   ROOT::RDataFrame in(treeName, inFname);
+   auto rvecSize = in.Define("n", asRVecSize, {"v"}).Sum<ULong64_t>("n");
+   auto rvecTrue = in.Define("n", asRVecTrue, {"v"}).Sum<ULong64_t>("n");
+   auto vecSize = in.Define("n", asVecSize, {"v"}).Sum<ULong64_t>("n");
+   auto vecTrue = in.Define("n", asVecTrue, {"v"}).Sum<ULong64_t>("n");
+
+   ROOT::RDF::RSnapshotOptions opts;
+   opts.fVector2RVec = false;
+   in.Snapshot(treeName, outFname, {"v"}, opts);
+
+   EXPECT_EQ(*rvecSize, expectedTotal);
+   EXPECT_EQ(*rvecTrue, expectedTrue);
+   EXPECT_EQ(*vecSize, expectedTotal);
+   EXPECT_EQ(*vecTrue, expectedTrue);
+
+   ROOT::RDataFrame out(treeName, outFname);
+   auto snapRVecSize = out.Define("n", asRVecSize, {"v"}).Sum<ULong64_t>("n");
+   auto snapRVecTrue = out.Define("n", asRVecTrue, {"v"}).Sum<ULong64_t>("n");
+   auto snapVecSize = out.Define("n", asVecSize, {"v"}).Sum<ULong64_t>("n");
+   auto snapVecTrue = out.Define("n", asVecTrue, {"v"}).Sum<ULong64_t>("n");
+
+   EXPECT_EQ(*snapRVecSize, expectedTotal);
+   EXPECT_EQ(*snapRVecTrue, expectedTrue);
+   EXPECT_EQ(*snapVecSize, expectedTotal);
+   EXPECT_EQ(*snapVecTrue, expectedTrue);
+
+   gSystem->Unlink(inFname);
+   gSystem->Unlink(outFname);
+}
+
 // run single-thread tests
 INSTANTIATE_TEST_SUITE_P(Seq, RDFRegressionTests, ::testing::Values(false));
 
