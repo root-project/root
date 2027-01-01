@@ -265,6 +265,26 @@ public:
    DeleteAssignment &operator=(DeleteAssignment &&) = delete;
 };
 
+class LAVector;
+class LASymMatrix;
+
+// How an expression keeps its operand. Expression objects are small and are kept by value.
+// Vectors and matrices are referred to: a copy would allocate memory for every operand of
+// every expression. So an expression must be used before its vectors and matrices go away,
+// which is the case if it is assigned or passed on in the statement that builds it.
+template <class M>
+struct ABOperand {
+   using type = M;
+};
+template <>
+struct ABOperand<LAVector> {
+   using type = const LAVector &;
+};
+template <>
+struct ABOperand<LASymMatrix> {
+   using type = const LASymMatrix &;
+};
+
 template <class Type, class M, class T = double>
 class ABObj : public DeleteAssignment {
 
@@ -276,7 +296,7 @@ public:
    T f() const { return fFactor; }
 
 private:
-   M fObject;
+   typename ABOperand<M>::type fObject;
    T fFactor;
 };
 
@@ -704,7 +724,9 @@ public:
          assert(fSize == v.Obj().size());
       }
       // std::cout<<"fData= "<<fData[0]<<" "<<fData[1]<<std::endl;
-      std::memcpy(fData, v.Obj().Data(), fSize * sizeof(double));
+      // the operand can be this object, as in m = 2. * m
+      if (v.Obj().Data() != fData)
+         std::memcpy(fData, v.Obj().Data(), fSize * sizeof(double));
       (*this) *= v.f();
       return *this;
    }
@@ -1050,7 +1072,9 @@ public:
       } else {
          assert(fSize == v.Obj().size());
       }
-      std::memcpy(fData, v.Obj().Data(), fSize * sizeof(double));
+      // the operand can be this object, as in x = 2. * x
+      if (v.Obj().Data() != fData)
+         std::memcpy(fData, v.Obj().Data(), fSize * sizeof(double));
       (*this) *= T(v.f());
       return *this;
    }
