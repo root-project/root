@@ -4,16 +4,20 @@
 #include <RooAbsAnaConvPdf.h>
 #include <RooBCPGenDecay.h>
 #include <RooBDecay.h>
+#include <RooCachedReal.h>
 #include <RooCategory.h>
 #include <RooConstVar.h>
 #include <RooConvCoefVar.h>
 #include <RooDataSet.h>
 #include <RooDecay.h>
+#include <RooExponential.h>
 #include <RooFit/Evaluator.h>
 #include <RooFormulaVar.h>
 #include <RooLinearVar.h>
 #include <RooPolyVar.h>
+#include <RooProduct.h>
 #include <RooRealIntegral.h>
+#include <RooRealSumFunc.h>
 #include <RooRealVar.h>
 #include <RooTruthModel.h>
 #include <RooWorkspace.h>
@@ -162,6 +166,142 @@ TEST(RooBDecay, CompositeCoefficientSubrange)
    EXPECT_NEAR(integral->getVal(), 0.25, 1.e-12);
    scale.setVal(4.);
    EXPECT_NEAR(integral->getVal(), 0.5, 1.e-12);
+}
+
+/// A product advertises factorisation only through the WN interface.
+TEST(RooBDecay, ProductCoefficientSubrange)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar scale{"scale", "", 2., 1., 5.};
+   RooPolyVar linear{"linear", "", x, {RooConst(1)}, 1};
+   RooProduct coeff{"coeff", "", {scale, linear}};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",          t,           RooConst(1), RooConst(0), coeff,
+                 RooConst(0), RooConst(0), RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   x.setRange("half", 0., 0.5);
+   std::unique_ptr<RooArgSet> vars{pdf.coefVars(0)};
+   RooConvCoefVar proxy{"proxy", "", pdf, 0, vars.get()};
+   std::unique_ptr<RooAbsReal> integral{proxy.createIntegral({x}, "half")};
+   EXPECT_TRUE(dynamic_cast<RooRealIntegral &>(*integral).numIntRealVars().empty());
+   EXPECT_NEAR(integral->getVal(), 0.25, 1.e-12);
+   scale.setVal(4.);
+   EXPECT_NEAR(integral->getVal(), 0.5, 1.e-12);
+}
+
+TEST(RooBDecay, FactorisedCoefficient)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar y{"y", "", 0., 2.};
+   RooPolyVar a{"a", "", x, {RooConst(1)}, 1};
+   RooPolyVar b{"b", "", y, {RooConst(1)}, 2};
+   RooProduct coeff{"coeff", "", {a, b}};
+   RooTruthModel model{"model", "", t};
+   RooBDecay pdf{"pdf",       "",    t,           RooConst(1), RooConst(0), RooConst(1),
+                 RooConst(0), coeff, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+   RooArgSet vars{x, y}, accepted;
+   const int code = pdf.getCoefAnalyticalIntegral(2, vars, accepted);
+   ASSERT_NE(code, 0);
+   EXPECT_TRUE(accepted.equals(vars));
+   EXPECT_NEAR(pdf.coefAnalyticalIntegral(2, code), 4. / 3., 1.e-12);
+}
+
+/// Coefficients are offered the observables of the other coefficients too.
+TEST(RooBDecay, OtherCoefficientObservable)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 0., 1.};
+   RooRealVar y{"y", "", 0., 2.};
+   RooRealVar alpha{"alpha", "", 0.4, -5., 5.};
+   RooFormulaVar k{"k", "1+0.2*@0", {alpha}};
+   RooPolyVar px{"px", "", x, {RooConst(1), RooConst(0.5)}};
+   RooPolyVar py{"py", "", y, {RooConst(0.5), RooConst(1)}};
+   RooTruthModel model{"model", "", t};
+   auto check = [&](RooAbsReal &coef) {
+      SCOPED_TRACE(coef.GetName());
+      // exp(-t) * ((1 + 0.5 x) * k(alpha) + (0.5 + y) * cos(t))
+      RooBDecay pdf{"pdf",       "", t,           RooConst(1), RooConst(0), coef,
+                    RooConst(0), py, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+      const double expInt = 1. - std::exp(-5.);
+      const double cosInt = 0.5 * (1. + std::exp(-5.) * (std::sin(5.) - std::cos(5.)));
+      auto integralXY = [&](double yMax) { return 1.25 * 1.08 * yMax * expInt + 0.5 * yMax * (1. + yMax) * cosInt; };
+      t.setVal(1.3);
+      x.setVal(0.3);
+      y.setVal(0.7);
+      RooArgSet normSet{t, x, y};
+      EXPECT_NEAR(pdf.getVal(&normSet), std::exp(-1.3) * (1.15 * 1.08 + 1.2 * std::cos(1.3)) / integralXY(2.), 1.e-9);
+      std::unique_ptr<RooAbsReal> overX{pdf.createIntegral({t, x})};
+      std::unique_ptr<RooAbsReal> overXY{pdf.createIntegral({t, x, y})};
+      EXPECT_NEAR(overX->getVal(), 1.25 * 1.08 * expInt + 1.2 * cosInt, 1.e-9);
+      EXPECT_NEAR(overXY->getVal(), integralXY(2.), 1.e-9);
+      y.setMax(1.5);
+      EXPECT_NEAR(overXY->getVal(), integralXY(1.5), 1.e-9);
+      y.setMax(2.);
+      EXPECT_NEAR(overXY->getVal(), integralXY(2.), 1.e-9);
+   };
+   RooRealSumFunc sum{"sum", "", {px}, {k}};
+   RooProduct product{"product", "", {px, k}};
+   check(sum);
+   check(product);
+}
+
+/// Coefficients whose integral cannot be left to the WN interface.
+TEST(RooBDecay, ProductCoefficientNotDelegated)
+{
+   using namespace RooFit;
+   RooRealVar t{"t", "", 0., 5.};
+   RooRealVar x{"x", "", 1., 2.};
+   RooRealVar y{"y", "", 0., 3.};
+   RooRealVar scale{"scale", "", 2., 1., 5.};
+   RooCategory tag{"tag", "", {{"B0", 1}, {"B0bar", -1}}};
+   RooPolyVar linear{"linear", "", x, {RooConst(1)}, 1};
+   RooExponential shape{"shape", "", x, RooConst(-4.)};
+   RooCachedReal cached{"cached", "", linear, x};
+   RooTruthModel model{"model", "", t};
+   // exp(-t) * (coshCoef + cosCoef * cos(t)), normalised over t and x, at t = 1, x = 1.5
+   auto value = [&](RooAbsReal &coshCoef, RooAbsReal &cosCoef) {
+      RooBDecay pdf{"pdf",       "",      t,           RooConst(1), RooConst(0), coshCoef,
+                    RooConst(0), cosCoef, RooConst(0), RooConst(1), model,       RooBDecay::SingleSided};
+      RooArgSet normSet{t, x};
+      return pdf.getVal(&normSet);
+   };
+   const double expInt = 1. - std::exp(-5.);
+   const double cosInt = 0.5 * (1. + std::exp(-5.) * (std::sin(5.) - std::cos(5.)));
+   const double plain = std::exp(-1.) / expInt; // for a cosh coefficient proportional to x
+   t.setVal(1.);
+   x.setVal(1.5);
+   tag.setIndex(-1);
+   // An observable as factor: RooProduct cannot integrate an lvalue.
+   RooProduct withObservable{"withObservable", "", {scale, x}};
+   EXPECT_NEAR(value(withObservable, RooConst(0)), plain, 1.e-9);
+   // Inside a RooLinearVar, which the product is then offered.
+   RooLinearVar twoX{"twoX", "", x, RooConst(2.), RooConst(0.)};
+   RooPolyVar inTwoX{"inTwoX", "", twoX, {RooConst(1)}, 1};
+   RooProduct withLinearVar{"withLinearVar", "", {scale, inTwoX}};
+   EXPECT_NEAR(value(withLinearVar, RooConst(0)), plain, 1.e-9);
+   // A category factor is left out of the partial integrals.
+   RooProduct withCategory{"withCategory", "", {tag, scale, linear}};
+   EXPECT_NEAR(value(RooConst(4), withCategory), std::exp(-1.) * (4. - 3. * std::cos(1.)) / (4. * expInt - 3. * cosInt),
+               1.e-9);
+   // A pdf two levels down is evaluated normalised over x.
+   RooProduct withPdf{"withPdf", "", {scale, shape}};
+   RooFormulaVar wrapped{"wrapped", "@0", {withPdf}};
+   RooProduct withDeepPdf{"withDeepPdf", "", {scale, wrapped}};
+   EXPECT_NEAR(value(withDeepPdf, RooConst(0)), plain * 4. * std::exp(-6.) / (std::exp(-4.) - std::exp(-8.)), 1.e-6);
+   // An integral as factor forgets its range when integrated over x.
+   y.setRange("sub", 0., 1.);
+   RooFormulaVar xy{"xy", "@0*@1", {x, y}};
+   std::unique_ptr<RooAbsReal> overSub{xy.createIntegral(y, "sub")};
+   RooProduct withIntegral{"withIntegral", "", {scale, *overSub}};
+   EXPECT_NEAR(value(withIntegral, RooConst(0)), plain, 1.e-9);
+   // A RooCachedReal takes over the integration (binned: wide tolerance), as factor and as coefficient.
+   RooProduct withCached{"withCached", "", {scale, cached}};
+   EXPECT_NEAR(value(withCached, RooConst(0)), plain, 5.e-3);
+   EXPECT_NEAR(value(cached, RooConst(0)), plain, 5.e-3);
 }
 
 /// A coefficient that is a polynomial in a linear transformation of an
