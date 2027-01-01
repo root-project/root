@@ -114,6 +114,19 @@ Concretely, this means:
     the `cpu` backend overestimated the parameter uncertainties by a factor
     of sqrt(2).
 
+### Mixture normalization in projections and ranged fits
+
+* When a `RooAddPdf` is a direct factor of a `RooProdPdf` with overlapping observables,
+  product projections now preserve the relative normalization of the mixture components.
+  This can change plotted densities, generated toys and ranged fits: by default the
+  fractions and yields refer to the full observable range, not the fit range. Both scalar
+  and CPU evaluation respect a reference range set with `fixCoefRange()`.
+  CPU likelihoods can still disagree with scalar evaluation when a component
+  omits a mixture observable or is itself a jointly normalized product.
+* CPU fits in a sub-range now use the correct normalization for mixtures
+  containing a convolution, such as a smeared decay plus a Gaussian, even
+  without a product. This also applies to channels of a `RooSimultaneous`.
+
 ### Getting and setting all values of a collection at once
 
 The new `RooAbsCollection::getRealValues()` and `RooAbsCollection::setRealValues()`

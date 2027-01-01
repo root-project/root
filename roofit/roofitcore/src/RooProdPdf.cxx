@@ -51,6 +51,7 @@ have to appear in any specific place in the list.
 #include "RooFormulaVar.h"
 #include "RooRealVar.h"
 #include "RooAddition.h"
+#include "RooAddPdf.h"
 #include "RooGlobalFunc.h"
 #include "RooConstVar.h"
 #include "RooWorkspace.h"
@@ -633,7 +634,26 @@ Int_t RooProdPdf::getPartIntList(const RooArgSet* nset, const RooArgSet* iset, c
   return _cacheMgr.setObj(nset, iset, cache.release(), RooNameReg::ptr(isetRangeName));
 }
 
+// Both RooGenProdProj and the per-range products integrate unnormalised factors.
+// Establish their relative mixture fractions once, without changing the input PDFs.
+static void fixMixtureFractions(RooArgSet &term, const RooArgSet &normSet, RooArgList &owned)
+{
+   for (auto *factor : term) {
+      auto *sum = dynamic_cast<const RooAddPdf *>(factor);
+      if (!sum || !sum->getCoefNormalization().empty())
+         continue;
 
+      RooArgSet obs;
+      sum->getObservables(&normSet, obs);
+      if (obs.empty())
+         continue;
+
+      auto copy = std::unique_ptr<RooAddPdf>{static_cast<RooAddPdf *>(sum->clone(sum->GetName()))};
+      copy->fixCoefNormalization(obs);
+      term.replace(*sum, *copy);
+      owned.addOwned(std::move(copy));
+   }
+}
 
 std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgSet* nset,
                                                        const RooArgSet* iset,
@@ -716,6 +736,9 @@ std::unique_ptr<RooProdPdf::CacheElem> RooProdPdf::createCacheElem(const RooArgS
      term->add(ratioTerms[str.str()]);
      cache->_ownedList.addOwned(std::move(ratioTerms[str.str()]));
    }
+
+   if (term->size() > 1 || _normRange.Contains(","))
+      fixMixtureFractions(*term, termNSet, cache->_ownedList);
       }
   }
 

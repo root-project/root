@@ -615,6 +615,13 @@ bool RooAddPdf::checkObservables(const RooArgSet* nset) const
   return RooRealSumPdf::checkObservables(*this, nset, _pdfList, _coefList);
 }
 
+// Products and convolutions bind the normalization set to the integration
+// code. Request and evaluate that code with the same coefficient convention.
+static const RooArgSet *integralNormSet(const RooAddPdf &pdf, const RooArgSet *normSet)
+{
+   const auto &reference = pdf.getCoefNormalization();
+   return (!normSet || normSet->empty()) && !reference.empty() ? &reference : normSet;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 /// Determine which part (if any) of given integral can be performed analytically.
@@ -630,7 +637,7 @@ Int_t RooAddPdf::getAnalyticalIntegralWN(RooArgSet& allVars, RooArgSet& analVars
                 const RooArgSet* normSet, const char* rangeName) const
 {
   // Make sure _refCoefNorm is defined
-  materializeRefCoefNormFromAttribute();
+  normSet = integralNormSet(*this, normSet);
 
   RooArgSet allAnalVars(*std::unique_ptr<RooArgSet>{getObservables(allVars)}) ;
 
@@ -712,10 +719,7 @@ double RooAddPdf::analyticalIntegralWN(Int_t code, const RooArgSet* normSet, con
 
   cxcoutD(Caching) << "RooAddPdf::aiWN(" << GetName() << ") calling getProjCache with nset = " << (normSet?*normSet:RooArgSet()) << std::endl ;
 
-  if ((normSet==nullptr || normSet->empty()) && !_refCoefNorm.empty()) {
-//     std::cout << "WVE integration of RooAddPdf without normalization, but have reference set, using ref set for normalization" << std::endl ;
-    normSet = &_refCoefNorm ;
-  }
+  normSet = integralNormSet(*this, normSet);
 
   AddCacheElem* cache = getProjCache(normSet,intSet);
   updateCoefficients(*cache,normSet);

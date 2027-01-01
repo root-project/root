@@ -160,6 +160,8 @@ RooAbsReal* RooGenProdProj::makeIntegral(const char* name, const RooArgSet& comp
   // set and an empty normalization set is not equivalent. The former implies
   // taking the last-used normalization set, and the latter means explicitly no
   // normalization.
+  // The relative normalizations of components within a mixture, however,
+  // do not cancel and must be preserved.
   RooArgSet emptyNormSet{};
 
   RooArgSet keepAlive;
