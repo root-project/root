@@ -192,6 +192,8 @@ protected:
 
 /// The field for a class with dictionary
 class RClassField : public RRuleField {
+   friend class ROOT::Internal::RSimpleRecordReader; // to access fSubfieldsInfo and the I/O rules
+
 private:
    enum ESubfieldRole {
       kBaseClass,
