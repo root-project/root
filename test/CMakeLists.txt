@@ -164,6 +164,7 @@ if(opengl AND TARGET TreeViewer)
   if(webgui AND CHROME_EXECUTABLE)
     ROOT_ADD_TEST(test-stressgraphics-chrome
                   RUN_SERIAL
+                  ENVIRONMENT TMPDIR=${CMAKE_CURRENT_BINARY_DIR}
                   COMMAND stressGraphics -b -k -p=sgc --web=chrome
                   FAILREGEX "FAILED|Error in"
                   LABELS longtest)
