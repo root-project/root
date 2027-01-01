@@ -4438,8 +4438,7 @@ static const char *DynamicPath(const char *newpath = nullptr, Bool_t reset = kFA
 
    if (!initialized) {
       // force one time initialization of gROOT before we start
-      // (otherwise it might be done as a side effect of gEnv->GetValue and
-      // TROOT's initialization will call this routine).
+      // (TROOT's initialization will call this routine).
       gROOT;
    }
 
