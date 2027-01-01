@@ -13,7 +13,9 @@
 #include "RooAddHelpers.h"
 
 #include <RooAbsPdf.h>
+#include <RooAbsRealLValue.h>
 #include <RooArgSet.h>
+#include <RooCategory.h>
 #include <RooNaNPacker.h>
 #include <RooProduct.h>
 #include <RooRatio.h>
@@ -45,9 +47,9 @@ AddCacheElem::AddCacheElem(RooAbsPdf const &addPdf, RooArgList const &pdfList, R
    // Retrieve the combined set of dependents of this PDF ;
    RooArgSet fullDepList;
    addPdf.getObservables(nset, fullDepList);
-   if (iset) {
-      fullDepList.remove(*iset, true, true);
-   }
+   RooArgSet integrated;
+   if (iset)
+      addPdf.getObservables(iset, integrated);
 
    // Reduce iset/nset to actual dependents of this PDF
    RooArgSet nset2;
@@ -81,6 +83,17 @@ AddCacheElem::AddCacheElem(RooAbsPdf const &addPdf, RooArgList const &pdfList, R
       // Remove coef dependents
       if (auto coefDeps = std::unique_ptr<RooArgSet>{coef ? coef->getObservables(nset) : nullptr}) {
          supNSet.remove(*coefDeps, true, true);
+      }
+
+      // Keep the density's supplemental normalization. The analytical
+      // subcode integrates only the component's own observables, so we
+      // must integrate the remaining constant dimensions ourselves.
+      for (auto *obs : integrated) {
+         if (!pdf->dependsOnValue(*obs) && !(coef && coef->dependsOnValue(*obs))) {
+            if (_suppIntDeps.empty())
+               _suppIntDeps.resize(pdfList.size());
+            _suppIntDeps[i].push_back(obs);
+         }
       }
 
       std::unique_ptr<RooAbsReal> snorm;
@@ -169,6 +182,27 @@ AddCacheElem::AddCacheElem(RooAbsPdf const &addPdf, RooArgList const &pdfList, R
          _rangeProjList.emplace_back(std::move(rangeProj2));
       }
    }
+}
+
+/// The integration range is not part of the projection cache key.
+/// Read its bounds here so that different ranges can share a cache.
+double AddCacheElem::supplementalVolume(std::size_t idx, const char *rangeName) const
+{
+   if (_suppIntDeps.empty())
+      return 1.;
+
+   double volume = 1.;
+   for (auto *obs : _suppIntDeps[idx]) {
+      if (auto *real = dynamic_cast<RooAbsRealLValue const *>(obs)) {
+         volume *= real->volume(rangeName);
+      } else if (auto *cat = dynamic_cast<RooCategory const *>(obs)) {
+         unsigned selected = 0;
+         for (auto const &state : *cat)
+            selected += !rangeName || !*rangeName || cat->isStateInRange(rangeName, state.second);
+         volume *= selected;
+      }
+   }
+   return volume;
 }
 
 void AddCacheElem::print() const
