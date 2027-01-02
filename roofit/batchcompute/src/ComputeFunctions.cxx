@@ -33,6 +33,7 @@ https://developer.nvidia.com/blog/cuda-pro-tip-write-flexible-kernels-grid-strid
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #ifdef __CUDACC__
@@ -46,6 +47,7 @@ https://developer.nvidia.com/blog/cuda-pro-tip-write-flexible-kernels-grid-strid
 namespace RooBatchCompute {
 namespace RF_ARCH {
 
+#ifdef __CUDACC__
 __rooglobal__ void computeAddPdf(Batches &batches)
 {
    const int nPdfs = batches.nExtra;
@@ -58,6 +60,66 @@ __rooglobal__ void computeAddPdf(Batches &batches)
       }
    }
 }
+#else
+namespace {
+
+// The CPU kernels below process several inputs in each pass over the output
+// array, to save loads and stores. The number of inputs per pass is a template
+// parameter, so the compiler can unroll the loop over the inputs.
+constexpr int inputsPerPass = 4;
+
+/// Add N weighted inputs to the output, or initialize the output with them.
+template <bool Init, std::size_t... K>
+void addTerms(Batches &batches, int first, std::index_sequence<K...>)
+{
+   const double coefs[] = {batches.extra[first + K]...};
+   const Batch in[] = {batches.args[first + K]...};
+   double *out = batches.output;
+   const std::size_t nEvents = batches.nEvents;
+   for (std::size_t i = 0; i < nEvents; ++i) {
+      double sum = Init ? coefs[0] * in[0][i] : out[i];
+      ((Init && K == 0 ? void() : void(sum += coefs[K] * in[K][i])), ...);
+      out[i] = sum;
+   }
+}
+
+template <bool Init>
+void addGroup(Batches &batches, int first, int n)
+{
+   switch (n) {
+   case 4: addTerms<Init>(batches, first, std::make_index_sequence<4>{}); break;
+   case 3: addTerms<Init>(batches, first, std::make_index_sequence<3>{}); break;
+   case 2: addTerms<Init>(batches, first, std::make_index_sequence<2>{}); break;
+   default: addTerms<Init>(batches, first, std::make_index_sequence<1>{}); break;
+   }
+}
+
+} // namespace
+
+__rooglobal__ void computeAddPdf(Batches &batches)
+{
+   const int nPdfs = batches.nExtra;
+   // Keep the original loop for small sums, where grouping inputs does not
+   // amortize its setup cost.
+   if (nPdfs <= 2) {
+      if (nPdfs > 0) {
+         for (std::size_t i = 0; i < batches.nEvents; ++i) {
+            batches.output[i] = batches.extra[0] * batches.args[0][i];
+         }
+         for (int pdf = 1; pdf < nPdfs; ++pdf) {
+            for (std::size_t i = 0; i < batches.nEvents; ++i) {
+               batches.output[i] += batches.extra[pdf] * batches.args[pdf][i];
+            }
+         }
+      }
+      return;
+   }
+   addGroup<true>(batches, 0, std::min(nPdfs, inputsPerPass));
+   for (int pdf = inputsPerPass; pdf < nPdfs; pdf += inputsPerPass) {
+      addGroup<false>(batches, pdf, std::min(nPdfs - pdf, inputsPerPass));
+   }
+}
+#endif // #ifdef __CUDACC__
 
 __rooglobal__ void computeArgusBG(Batches &batches)
 {
@@ -835,6 +897,7 @@ __rooglobal__ void computePower(Batches &batches)
    }
 }
 
+#ifdef __CUDACC__
 __rooglobal__ void computeProdPdf(Batches &batches)
 {
    const int nPdfs = batches.extra[0];
@@ -847,6 +910,57 @@ __rooglobal__ void computeProdPdf(Batches &batches)
       }
    }
 }
+#else
+namespace {
+
+/// Multiply N inputs into the output, or initialize the output with them.
+template <bool Init, std::size_t... K>
+void multiplyFactors(Batches &batches, int first, std::index_sequence<K...>)
+{
+   const Batch in[] = {batches.args[first + K]...};
+   double *out = batches.output;
+   const std::size_t nEvents = batches.nEvents;
+   for (std::size_t i = 0; i < nEvents; ++i) {
+      double prod = Init ? 1.0 : out[i];
+      ((prod *= in[K][i]), ...);
+      out[i] = prod;
+   }
+}
+
+template <bool Init>
+void multiplyGroup(Batches &batches, int first, int n)
+{
+   switch (n) {
+   case 4: multiplyFactors<Init>(batches, first, std::make_index_sequence<4>{}); break;
+   case 3: multiplyFactors<Init>(batches, first, std::make_index_sequence<3>{}); break;
+   case 2: multiplyFactors<Init>(batches, first, std::make_index_sequence<2>{}); break;
+   default: multiplyFactors<Init>(batches, first, std::make_index_sequence<1>{}); break;
+   }
+}
+
+} // namespace
+
+__rooglobal__ void computeProdPdf(Batches &batches)
+{
+   const int nPdfs = batches.extra[0];
+   if (nPdfs == 0) {
+      std::fill_n(batches.output, batches.nEvents, 1.0);
+      return;
+   }
+   if (nPdfs == 1) {
+      // Retain the original initialization and multiplication passes.
+      std::fill_n(batches.output, batches.nEvents, 1.0);
+      for (std::size_t i = 0; i < batches.nEvents; ++i) {
+         batches.output[i] *= batches.args[0][i];
+      }
+      return;
+   }
+   multiplyGroup<true>(batches, 0, std::min(nPdfs, inputsPerPass));
+   for (int pdf = inputsPerPass; pdf < nPdfs; pdf += inputsPerPass) {
+      multiplyGroup<false>(batches, pdf, std::min(nPdfs - pdf, inputsPerPass));
+   }
+}
+#endif // #ifdef __CUDACC__
 
 /// Logarithm of the product of the factors [begin, end) for event `i`. The
 /// binary exponent is kept separate, so that the product can't underflow.
