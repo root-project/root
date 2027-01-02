@@ -5,6 +5,8 @@
 #include <Minuit2/FCNBase.h>
 #include <Minuit2/FumiliFCNBase.h>
 #include <Minuit2/FumiliMinimizer.h>
+#include <Minuit2/MnContours.h>
+#include <Minuit2/ContoursError.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
 #include <Minuit2/MnParameterTransformation.h>
@@ -167,6 +169,29 @@ TEST(Minuit2, HesseFromStateWithGradientOnly)
    MnHesse{}(fcn, min);
    for (unsigned int i = 0; i < 3; i++)
       EXPECT_NEAR(result.Error(i), min.UserState().Error(i), 1.e-6);
+}
+
+TEST(Minuit2, HesseFromStateWithAnalyticalHessianCountsCalls)
+{
+   using namespace ROOT::Minuit2;
+   struct CountingBowl : QuadraticFCNWithHessian {
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++fCalls;
+         return QuadraticFCNWithHessian::operator()(p);
+      }
+      mutable unsigned int fCalls = 0;
+   } fcn;
+
+   MnUserParameterState state;
+   for (auto name : {"x", "y", "z"})
+      state.Add(name, 0., 0.1);
+   for (unsigned int pass = 1; pass <= 2; ++pass) {
+      state = MnHesse{}(fcn, state);
+      EXPECT_EQ(state.CovarianceStatus(), 3);
+      EXPECT_EQ(fcn.fCalls, pass);
+      EXPECT_EQ(state.NFcn(), fcn.fCalls);
+   }
 }
 
 // Minuit2Minimizer::Hesse has to use the current error definition, as GetMinosError and Contour do. It can change
@@ -720,6 +745,29 @@ private:
 
 } // namespace
 
+TEST(Minuit2, ContourCountsBorderSearches)
+{
+   using namespace ROOT::Minuit2;
+   struct Circle : FCNBase {
+      mutable unsigned int calls = 0;
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0] + p[1] * p[1];
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 0., 0.1, -0.8, 0.8);
+   state.Add("y", 0., 0.1);
+   const auto minimum = MnMigrad(fcn, state)();
+   ASSERT_TRUE(minimum.IsValid());
+   fcn.calls = 0;
+   const auto contour = MnContours(fcn, minimum).Contour(0, 1, 8);
+   ASSERT_EQ(contour().size(), 8u);
+   EXPECT_EQ(contour.NFcn(), fcn.calls);
+}
+
 TEST(Minuit2, MinosInSmallUnits)
 {
    using namespace ROOT::Minuit2;
@@ -1114,6 +1162,32 @@ public:
    }
 };
 
+TEST(Minuit2, MigradCountsCallsBeforeNaN)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable unsigned int calls = 0;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0];
+      }
+      bool HasGradient() const override { return true; }
+      std::vector<double> Gradient(const std::vector<double> &) const override
+      {
+         return {std::numeric_limits<double>::quiet_NaN()};
+      }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 1., 0.1);
+   MnMigrad migrad(fcn, state, MnStrategy{0});
+   const auto min = migrad();
+   EXPECT_FALSE(min.IsValid());
+   EXPECT_EQ(static_cast<unsigned int>(min.NFcn()), fcn.calls);
+   EXPECT_EQ(migrad.NumOfCalls(), fcn.calls);
+}
+
 // The calls of a last line search without improvement have to be counted.
 TEST(Minuit2, MigradCountsLastLineSearch)
 {
@@ -1136,6 +1210,43 @@ TEST(Minuit2, MigradCountsLastLineSearch)
    const auto min = migrad();
    EXPECT_EQ(static_cast<unsigned int>(min.NFcn()), fcn.calls);
    EXPECT_EQ(migrad.NumOfCalls(), fcn.calls);
+}
+
+TEST(Minuit2, MigradCountsCallsWithNoFreeParameters)
+{
+   using namespace ROOT::Minuit2;
+   SparseQuadraticFCN fcn;
+   MnUserParameterState state;
+   state.Add("a", 0.1);
+   state.Add("b", 0.3);
+   state.Add("c", 0.5, 0.1);
+   state.Fix("c");
+
+   MnMigrad migrad(fcn, state);
+   for (unsigned int pass = 1; pass <= 2; ++pass) {
+      const auto min = migrad();
+      ASSERT_TRUE(min.IsValid());
+      EXPECT_EQ(min.NFcn(), 1);
+      EXPECT_EQ(fcn.fNCalls, pass);
+      EXPECT_EQ(migrad.NumOfCalls(), fcn.fNCalls);
+   }
+}
+
+TEST(Minuit2, ParameterScanCountsFunctionCalls)
+{
+   using namespace ROOT::Minuit2;
+   SparseQuadraticFCN fcn;
+   MnUserParameters upar;
+   upar.Add("a", 0.5, 0.1);
+   upar.Add("b", 0.5, 0.1);
+   upar.Add("c", 0.5, 0.1);
+   MnScan scan(fcn, upar);
+   for (unsigned int steps : {0u, 1u, 2u, 10u}) {
+      scan.Scan(0, steps);
+      EXPECT_EQ(scan.NumOfCalls(), static_cast<unsigned int>(fcn.fNCalls));
+   }
+   scan.Scan(0, 10, 1., -1.);
+   EXPECT_EQ(scan.NumOfCalls(), static_cast<unsigned int>(fcn.fNCalls));
 }
 
 TEST(Minuit2, ScanCountsFunctionCalls)

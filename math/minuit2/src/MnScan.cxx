@@ -21,6 +21,8 @@ std::vector<std::pair<double, double>> MnScan::Scan(unsigned int par, unsigned i
    double amin = scan.Fval();
 
    std::vector<std::pair<double, double>> result = scan(par, maxsteps, low, high);
+   // The first point was evaluated by the constructor, one call per point thereafter.
+   fNumCall += result.size();
    if (scan.Fval() < amin) {
       fState.SetValue(par, scan.Parameters().Value(par));
       amin = scan.Fval();
