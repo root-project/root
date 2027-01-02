@@ -58,3 +58,13 @@ ROOTTEST_ADD_TEST(selectTemplateInvalidArg
 # Test reproducing a failure seen in CMS builds with LLVM 20
 # ROOT get confused normalizing variadic template arguments
 ROOTTEST_GENERATE_DICTIONARY(VariadicTemplateConflict variadicTemplate.h LINKDEF variadicTemplate.xml)
+
+# Issue #7708
+ROOTTEST_GENERATE_DICTIONARY(twoIntsDict
+                             streamerInfoStdFunction.h
+                             LINKDEF twoIntsLinkDef.h
+                             FIXTURES_SETUP root-meta-roocling-twoInts-fixture)
+
+ROOTTEST_ADD_TEST(twoIntsCheck
+                  MACRO twoInts.C
+                  FIXTURES_REQUIRED root-meta-roocling-twoInts-fixture)

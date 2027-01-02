@@ -538,7 +538,13 @@ int RScanner::AddAnnotatedRecordDecl(const ClassSelectionRule* selected,
                                       unsigned int indexOffset)
 {
 
-   bool has_attr_name = selected->HasAttributeName();
+   // A rule only names a specific type if that name could be resolved to a type.
+   // Pattern rules coming from a LinkDef (e.g. `#pragma link C++ class A::*;`) carry
+   // the pattern itself as "name" attribute, but no requested type: in that case the
+   // name of the selected class must be derived from its declaration, otherwise an
+   // empty name ends up in the dictionary and the generated code does not compile.
+   // See https://github.com/root-project/root/issues/7708
+   bool has_attr_name = selected->HasAttributeName() && req_type;
 
    if (recordDecl->isUnion() &&
        0 != ROOT::TMetaUtils::GetClassVersion(recordDecl,fInterpreter)) {
