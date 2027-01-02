@@ -986,6 +986,39 @@ TEST(Minuit2, TwoSidedTransformationNearLimit)
    }
 }
 
+// A constant in the function must not change the fit, as long as the function resolves the minimum. The derivatives
+// were computed with steps that grow with the function value, here far beyond the range where it is a parabola.
+TEST(Minuit2, LargeConstantInFunction)
+{
+   using namespace ROOT::Minuit2;
+
+   // Two times the negative log-likelihood of 25 and 100 counts
+   struct Counts : FCNBase {
+      double constant = 0.;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         return constant + 2. * (std::exp(p[0]) - 25. * p[0]) + 2. * (std::exp(p[1]) - 100. * p[1]);
+      }
+   } fcn;
+   for (double constant : {0., 1.e8, -1.e10}) {
+      fcn.constant = constant;
+      for (unsigned int strategy : {0u, 1u, 2u}) {
+         SCOPED_TRACE(testing::Message() << "constant " << constant << " strategy " << strategy);
+         MnUserParameterState state;
+         state.Add("x", 3., 0.1);
+         state.Add("y", 5., 0.1);
+         FunctionMinimum min = MnMigrad(fcn, state, MnStrategy{strategy})();
+         EXPECT_TRUE(min.IsValid());
+         EXPECT_NEAR(min.UserState().Value(0), std::log(25.), 0.01);
+         EXPECT_NEAR(min.UserState().Value(1), std::log(100.), 0.005);
+         MnHesse{}(fcn, min);
+         EXPECT_NEAR(min.UserState().Error(0), 0.2, 0.01);
+         EXPECT_NEAR(min.UserState().Error(1), 0.1, 0.005);
+      }
+   }
+}
+
 namespace {
 
 // Parabola that records where it is evaluated first. Only Fumili uses the derivatives from EvaluateAll.

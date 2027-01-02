@@ -192,7 +192,11 @@ MinimumState ComputeNumerical(const MnFcn &mfcn, const MinimumState &st, const M
    const MnMachinePrecision &prec = trafo.Precision();
    // make sure starting at the right place
    double amin = mfcnCaller(st.Vec());
-   double aimsag = std::sqrt(prec.Eps2()) * (std::fabs(amin) + mfcn.Up());
+   // The steps are chosen to change the function by aimsag. For a large function value that would be many errors away
+   // from the minimum, where the curvature can be very different. A change of 0.5 Up() is enough to measure the
+   // curvature, as long as it is well above the rounding errors of the function.
+   const double aimsag = std::min(std::sqrt(prec.Eps2()) * (std::fabs(amin) + mfcn.Up()),
+                                  std::max(0.5 * mfcn.Up(), 1000. * prec.Eps() * std::fabs(amin)));
 
    // diagonal Elements first
 
