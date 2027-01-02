@@ -1323,7 +1323,7 @@ bool Minuit2Minimizer::Hesse()
       if (fMinimum) {
          if (fMinimum->Error().HesseFailed())
             hstatus = 1;
-         if (fMinimum->Error().InvertFailed())
+         else if (fMinimum->Error().InvertFailed())
             hstatus = 2;
          else if (!(fMinimum->Error().IsPosDef()))
             hstatus = 3;
