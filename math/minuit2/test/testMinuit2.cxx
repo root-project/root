@@ -1221,6 +1221,34 @@ TEST(Minuit2, SecondDerivativeAlwaysVanishes)
    EXPECT_LT(nCallsSparse, nCallsDense);
 }
 
+// If a minimizer returns the seed, the EDM of the result is that of the seed and
+// not the function value.
+TEST(Minuit2, EdmWithoutFreeParameters)
+{
+   using namespace ROOT::Minuit2;
+
+   QuadraticFCNBase fcn;
+   MnUserParameterState state;
+   for (auto name : {"x", "y", "z"}) {
+      state.Add(name, 1., 0.1);
+      state.Fix(name);
+   }
+   const FunctionMinimum min = MnMigrad(fcn, state)();
+   EXPECT_TRUE(min.IsValid());
+   EXPECT_DOUBLE_EQ(min.Fval(), 125.);
+   EXPECT_DOUBLE_EQ(min.Edm(), 0.);
+   EXPECT_EQ(min.NFcn(), 1);
+
+   // The EDM is still zero when the function value is undefined.
+   struct Undefined : QuadraticFCNBase {
+      double operator()(const std::vector<double> &) const override { return std::numeric_limits<double>::quiet_NaN(); }
+   } undefined;
+   const FunctionMinimum bad = MnMigrad(undefined, state)();
+   EXPECT_TRUE(std::isnan(bad.Fval()));
+   EXPECT_DOUBLE_EQ(bad.Edm(), 0.);
+   EXPECT_FALSE(bad.IsValid());
+}
+
 TEST(Minuit2, HessianStepWithFixedLimitedParameter)
 {
    using namespace ROOT::Minuit2;
