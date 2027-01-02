@@ -1643,6 +1643,62 @@ TEST(Minuit2, ReuseMovedMatrix)
    EXPECT_DOUBLE_EQ(matrix(0, 0), 3.);
 }
 
+// Expressions refer to their vectors and matrices. Each of these is also the target of the assignment.
+TEST(Minuit2, ExpressionWithTargetAsOperand)
+{
+   using namespace ROOT::Minuit2;
+
+   MnAlgebraicSymMatrix m(2);
+   m(0, 0) = 2.;
+   m(1, 0) = 1.;
+   m(1, 1) = 3.;
+   MnAlgebraicVector x(2);
+   x(0) = 1.;
+   x(1) = -2.;
+   MnAlgebraicVector y(2);
+   y(0) = 10.;
+   y(1) = 20.;
+
+   x = 2. * x;
+   EXPECT_EQ(x(0), 2.);
+   EXPECT_EQ(x(1), -4.);
+   x = x + y;
+   EXPECT_EQ(x(0), 12.);
+   EXPECT_EQ(x(1), 16.);
+   x = y - 0.5 * x;
+   EXPECT_EQ(x(0), 4.);
+   EXPECT_EQ(x(1), 12.);
+   x = m * x;
+   EXPECT_EQ(x(0), 20.);
+   EXPECT_EQ(x(1), 40.);
+   x += 0.5 * x;
+   EXPECT_EQ(x(0), 30.);
+   EXPECT_EQ(x(1), 60.);
+
+   m = 2. * m;
+   EXPECT_EQ(m(0, 0), 4.);
+   EXPECT_EQ(m(1, 0), 2.);
+   EXPECT_EQ(m(1, 1), 6.);
+   m = m + m;
+   EXPECT_EQ(m(0, 0), 8.);
+   EXPECT_EQ(m(1, 1), 12.);
+   m += 0.25 * m;
+   EXPECT_EQ(m(0, 0), 10.);
+   EXPECT_EQ(m(1, 0), 5.);
+   EXPECT_EQ(m(1, 1), 15.);
+   // (10 5; 5 15) has the inverse (0.12 -0.04; -0.04 0.08)
+   m = Inverse(m);
+   EXPECT_NEAR(m(0, 0), 0.12, 1e-15);
+   EXPECT_NEAR(m(1, 0), -0.04, 1e-15);
+   EXPECT_NEAR(m(1, 1), 0.08, 1e-15);
+   y(0) = 1.;
+   y(1) = 2.;
+   m = Outer_product(y) - 0.5 * m;
+   EXPECT_NEAR(m(0, 0), 0.94, 1e-15);
+   EXPECT_NEAR(m(1, 0), 2.02, 1e-15);
+   EXPECT_NEAR(m(1, 1), 3.96, 1e-15);
+}
+
 TEST(Minuit2, InvertSymMatrix)
 {
    using namespace ROOT::Minuit2;
