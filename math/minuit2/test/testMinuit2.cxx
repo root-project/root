@@ -755,6 +755,47 @@ TEST(Minuit2, MinosInSmallUnits)
    }
 }
 
+TEST(Minuit2, MinosWithoutCovariance)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable unsigned int calls = 0;
+      double operator()(const std::vector<double> &p) const override
+      {
+         ++calls;
+         return p[0] * p[0] + p[1] * p[1];
+      }
+      double Up() const override { return 1.; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 1., 0.1);
+   state.Add("y", 2., 0.1);
+   FunctionMinimum min = MnSimplex(fcn, state)();
+   ASSERT_TRUE(min.IsValid());
+   ASSERT_FALSE(min.HasCovariance());
+   fcn.calls = 0;
+   const auto error = MnMinos(fcn, min).Minos(0);
+   EXPECT_FALSE(error.IsValid());
+   EXPECT_EQ(error.NFcn(), 0u);
+   EXPECT_EQ(fcn.calls, 0u);
+   MnHesse{}(fcn, min);
+   ASSERT_TRUE(min.HasCovariance());
+   EXPECT_TRUE(MnMinos(fcn, min).Minos(0).IsValid());
+
+   // A scan of the only free parameter does not need a covariance.
+   state.SetValue("y", 0.);
+   state.Fix("y");
+   auto one = MnSimplex(fcn, state)(0, 1.e-8);
+   ASSERT_TRUE(one.IsValid());
+   ASSERT_FALSE(one.HasCovariance());
+   fcn.calls = 0;
+   const auto interval = MnMinos(fcn, one).Minos(0);
+   ASSERT_TRUE(interval.IsValid());
+   EXPECT_NEAR(one.UserState().Value(0) + interval.Lower(), -1., 0.01);
+   EXPECT_NEAR(one.UserState().Value(0) + interval.Upper(), 1., 0.01);
+   EXPECT_EQ(interval.NFcn(), fcn.calls);
+}
+
 TEST(Minuit2, MinosAtExactLimit)
 {
    using namespace ROOT::Minuit2;

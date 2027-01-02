@@ -126,6 +126,14 @@ MnCross MnMinos::FindCrossValue(int direction, unsigned int par, unsigned int ma
       return MnCross(upar, 0, MnCross::CrossParLimit());
    }
 
+   // Only the displacement of the other free parameters needs a covariance.
+   // Scaling a missing matrix would pass NaNs to the FCN.
+   const bool hasNuisance = upar.VariableParameters() > 1;
+   if (hasNuisance && !fMinimum.HasCovariance()) {
+      print.Warn("Cannot compute Minos errors without a covariance matrix");
+      return MnCross(upar, 0);
+   }
+
    double err = direction * upar.Error(par);
    double val = upar.Value(par) + err;
    // check if we do not cross limits
@@ -147,7 +155,7 @@ MnCross MnMinos::FindCrossValue(int direction, unsigned int par, unsigned int ma
    // get internal parameters
    const MnAlgebraicVector &xt = fMinimum.Parameters().Vec();
    // LM:  change to use err**2 (m(i,i) instead of err as in F77 version
-   double xunit = std::sqrt(up / m(ind, ind));
+   double xunit = hasNuisance ? std::sqrt(up / m(ind, ind)) : 0.;
    // LM (29/04/08) bug: change should be done in internal variables
    // set the initial value for the other parameters that we are going to fit in MnCross
    for (unsigned int i = 0; i < m.Nrow(); i++) {
