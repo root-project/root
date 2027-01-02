@@ -205,6 +205,25 @@ class TSeqCollectionItemAccess(unittest.TestCase):
         with self.assertRaises(ValueError):
             sc6[::0] = [ ROOT.TObject() ]
 
+    def test_setitem_empty_slice_replacement(self):
+        sc = self.create_tseqcollection()
+        last = sc[-1]
+        sc[:2] = []
+        self.assertEqual(len(sc), 1)
+        self.assertIs(sc[0], last)
+
+    def test_setitem_shrinking_slice(self):
+        sc = self.create_tseqcollection()
+        replacement = ROOT.TObject()
+        try:
+            sc[:] = [replacement]
+            self.assertEqual(len(sc), 1)
+            self.assertIs(sc[0], replacement)
+        finally:
+            # Unlink the replacement before Python can destroy it.
+            sc.Clear()
+            ROOT.SetOwnership(replacement, True)
+
     def test_delitem(self):
         sc = self.create_tseqcollection()
 
