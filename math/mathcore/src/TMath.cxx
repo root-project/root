@@ -1940,7 +1940,7 @@ Double_t TMath::StruveL0(Double_t x)
       }
       sl0=a0*s;
    } else {
-      km=int(5*(x+1.0));
+      km = int(0.5 * (x + 1.0));
       if(x>=50.0)km=25;
       for (i=1; i<=km; i++) {
          r*=(2*i-1)*(2*i-1)/x/x;
