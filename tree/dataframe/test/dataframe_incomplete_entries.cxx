@@ -1299,6 +1299,24 @@ TEST_P(RDFIndexedFriendsOrder, GlobalJoinDifferentCardinality)
    expect_vec_eq(expectedX, valuesX);
 }
 
+// Regression test for https://github.com/root-project/root/issues/24872
+// DefaultValueFor with a type that does not match the branch type should throw.
+TEST(RDefaultValueFor, TypeMismatchThrows)
+{
+   const auto *fname = "dataframe_incomplete_entries_type_mismatch.root";
+   {
+      TFile f(fname, "RECREATE");
+      TTree t("Events", "");
+      float x = 42.f;
+      t.Branch("x", &x);
+      t.Fill();
+      t.Write();
+   }
+   ROOT::RDataFrame df("Events", fname);
+   EXPECT_THROW(df.DefaultValueFor("x", 0.), std::runtime_error);
+   std::remove(fname);
+}
+
 // run single-thread tests
 INSTANTIATE_TEST_SUITE_P(Seq, RDFMissingBranches, ::testing::Values(false));
 INSTANTIATE_TEST_SUITE_P(Seq, RDFIndexNoMatchSimple,

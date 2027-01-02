@@ -738,6 +738,22 @@ public:
          retTypeName = "CLING_UNKNOWN_TYPE_" + demangledType;
       }
 
+      // Check that the type T of the default value matches the branch type.
+      // A mismatch (e.g. double default for a float branch) would silently
+      // cause every entry to use the default, even entries with real data.
+      {
+         const auto colTypeName = GetColumnType(column);
+         if (!colTypeName.empty()) {
+            const auto &colTypeId = RDFInternal::TypeName2TypeID(colTypeName);
+            if (colTypeId != typeid(T)) {
+               throw std::runtime_error(std::string("DefaultValueFor: type mismatch for column \"") +
+                                        std::string(column) + "\": the column has type " + colTypeName +
+                                        " but the default value has type " + retTypeName +
+                                        ". Please pass a default value of the correct type.");
+            }
+         }
+      }
+
       const auto validColumnNames = ColumnNames_t{column.data()};
       auto newColumn = std::make_shared<ROOT::Internal::RDF::RDefaultValueFor<T>>(
          column, retTypeName, defaultValue, validColumnNames, fColRegister, *fLoopManager);
