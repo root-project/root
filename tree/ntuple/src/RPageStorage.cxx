@@ -250,7 +250,12 @@ std::unique_ptr<ROOT::Internal::RPageSource> ROOT::Internal::RPageSource::Clone(
 {
    auto clone = CloneImpl();
    if (fIsAttached) {
-      clone->GetExclDescriptorGuard().MoveIn(GetSharedDescriptorGuard()->Clone());
+      {
+         auto descGuard = GetSharedDescriptorGuard();
+         clone->GetExclDescriptorGuard().MoveIn(descGuard->Clone());
+         // Has to match the cluster groups whose details are loaded in the descriptor
+         clone->fClusterGroupAccessSequence = fClusterGroupAccessSequence;
+      }
       clone->fHasStructure = true;
       clone->fIsAttached = true;
       clone->fDeserializationMode = fDeserializationMode;
@@ -283,7 +288,10 @@ ROOT::Internal::RPageSource::EnsureClusterDetails(DescriptorId_t cgId, RAnyDescr
    if (exclGuard->GetClusterGroupDescriptor(cgId).HasClusterDetails()) {
       // Either between releasing the shared guard and acquiring the exclusive guard the cluster group details appeared
       // or the cluster group details were present initially but we need to update the access sequence.
-      assert(itrSeq != fClusterGroupAccessSequence.end());
+      if (itrSeq == fClusterGroupAccessSequence.end()) {
+         // Another thread called LoadAllPageLists() in the meantime, there is no access sequence to update
+         return exclGuard;
+      }
       fClusterGroupAccessSequence.erase(itrSeq);
       fClusterGroupAccessSequence.push_front(cgId);
       return exclGuard;
