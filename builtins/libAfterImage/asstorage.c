@@ -64,8 +64,13 @@ ASStorage *_as_default_storage = NULL ;
 #define StorageID2BlockIdx(id)    	(((((CARD32)(id))>>14)&0x0003FFFF)-1)
 #define StorageID2SlotIdx(id)    	 ((((CARD32)(id))&0x00003FFF)-1)
 
+#if (defined TEST_ASSTORAGE || defined DEBUG_ALLOCS)
+#define NEEDS_USED_MEMORY
 static size_t UsedMemory = 0 ;
+#endif
+#if TEST_ASSTORAGE
 static size_t UncompressedSize = 0, CompressedSize = 0 ;
+#endif
 
 static inline ASStorageID 
 make_asstorage_id( int block_id, int slot_id )
@@ -810,8 +815,10 @@ compress_stored_data( ASStorage *storage, CARD8 *data, int size, ASFlagType *fla
 			}else
 			{	
 				set_flags( *flags, ASStorage_RLEDiffCompress );
+#if TEST_ASSTORAGE
 				UncompressedSize += size ;
 				CompressedSize += comp_size ;
+#endif
 			}
 		}else
 			buffer = data ;	 
@@ -916,7 +923,9 @@ add_storage_slots( ASStorageBlock *block )
 		show_debug( __FILE__,"add_storage_slots",__LINE__,"reallocating %d slots pointers", block->slots_count );
 	block->slots = guarded_realloc( block->slots, block->slots_count*sizeof(ASStorageSlot*));
 #endif
+#ifdef NEEDS_USED_MEMORY
 	UsedMemory += count*sizeof(ASStorageSlot*) ;
+#endif
 	memset( &(block->slots[i]),	0x00, count*sizeof(ASStorageSlot*) );
 }
 
@@ -941,7 +950,9 @@ create_asstorage_block( int useable_size )
 		PRINT_MEM_STATS(msg);
 	}
 #endif
+#ifdef NEEDS_USED_MEMORY
 	UsedMemory += allocate_size ;
+#endif
 	if( ptr == NULL ) 
 		return NULL;
 	block = ptr ;
@@ -954,7 +965,9 @@ create_asstorage_block( int useable_size )
 	if( block->slots == NULL ) 
 	{	
 		free( ptr ); 
+#ifdef NEEDS_USED_MEMORY
 		UsedMemory -= allocate_size ;
+#endif
 #ifdef DEBUG_ALLOCS
 		show_debug( __FILE__,"create_asstorage_block",__LINE__,"freeing block %p, size = %d, total used = %d", ptr, allocate_size, UsedMemory );
 #endif
@@ -979,8 +992,10 @@ create_asstorage_block( int useable_size )
 static void
 destroy_asstorage_block( ASStorageBlock *block )
 {
+#ifdef NEEDS_USED_MEMORY
 	UsedMemory -= block->slots_count * sizeof(ASStorageSlot*) ;
 	UsedMemory -= block->size + sizeof(ASStorageBlock) ;
+#endif
 
 #ifndef DEBUG_ALLOCS
 	free( block->slots );
@@ -1030,7 +1045,9 @@ select_storage_block( ASStorage *storage, int compressed_size, ASFlagType flags,
 		storage->blocks = guarded_realloc( storage->blocks, storage->blocks_count*sizeof(ASStorageBlock*));
 		show_debug( __FILE__,"select_storage_block",__LINE__,"reallocated %d blocks pointers", storage->blocks_count );
 #endif		   
+#ifdef NEEDS_USED_MEMORY
 		UsedMemory += 16*sizeof(ASStorageBlock*) ;
+#endif
 
 		while( ++i < storage->blocks_count )
 			storage->blocks[i] = NULL ;
@@ -1716,7 +1733,9 @@ create_asstorage()
 #else
 	ASStorage *storage = guarded_calloc(1, sizeof(ASStorage));
 #endif
+#ifdef NEEDS_USED_MEMORY
 	UsedMemory += sizeof(ASStorage) ;
+#endif
 	if( storage )
 		storage->default_block_size = AS_STORAGE_DEF_BLOCK_SIZE ;
 	return storage ;
@@ -1753,7 +1772,9 @@ destroy_asstorage(ASStorage **pstorage)
 			for( i = 0 ; i < storage->blocks_count ; ++i ) 
 				if( storage->blocks[i] ) 
 					destroy_asstorage_block( storage->blocks[i] );
+#ifdef NEEDS_USED_MEMORY
 			UsedMemory -= storage->blocks_count * sizeof(ASStorageBlock*) ;
+#endif
 #ifndef DEBUG_ALLOCS
 			free( storage->blocks );
 #else	
@@ -1766,7 +1787,9 @@ destroy_asstorage(ASStorage **pstorage)
 		if( storage->diff_buf )
 			free( storage->diff_buf);
 
+#ifdef NEEDS_USED_MEMORY
 		UsedMemory -= sizeof(ASStorage) ;
+#endif
 #ifndef DEBUG_ALLOCS
 		free( storage );
 #else	
