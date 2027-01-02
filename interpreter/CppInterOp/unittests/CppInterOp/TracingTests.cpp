@@ -99,6 +99,17 @@ TEST_F(NoTracingTest, RespectsEnvVar) {
   EXPECT_FALSE(TI.isEnabled());
 }
 
+#ifndef NDEBUG
+// The argument count check parses the signature of a traced function once
+// per call site, not on every call.
+TEST_F(NoTracingTest, ParsesSignatureOncePerCallSite) {
+  unsigned Before = TraceRegion::NumSignatureParses;
+  for (int I = 0; I < 3; ++I)
+    EXPECT_EQ(AnnotatedFunction(I), 2 * I);
+  EXPECT_LE(TraceRegion::NumSignatureParses - Before, 1U);
+}
+#endif
+
 // ---------------------------------------------------------------------------
 // Tests: basic tracing
 // ---------------------------------------------------------------------------
@@ -1141,7 +1152,7 @@ TEST_F(TracingTest, WriteToFileSuppressesSelfTrace) {
 // Tests: reproducer compiles via interpreter
 // ---------------------------------------------------------------------------
 
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 TEST_F(TracingTest, ReproducerCompilesViaInterpreter) {
   // Create an interpreter so we can exercise real API calls.
   Cpp::CreateInterpreter({});
@@ -1217,7 +1228,7 @@ TEST_F(TracingTest, ReproducerCompilesViaInterpreter) {
 // ---------------------------------------------------------------------------
 
 TEST_F(TracingTest, JitCallWrapperSourceLogged) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
@@ -1273,6 +1284,27 @@ TEST_F(TracingTest, JitCallInvokeLogged) {
 
   // And the function should have actually executed.
   EXPECT_EQ(result, 49);
+}
+
+// The hooks a JitCall points to are filled when tracing starts, so a JitCall
+// made before is traced as well.
+TEST_F(TracingTest, JitCallMadeBeforeTracingIsTraced) {
+  TheTraceInfo = nullptr;
+  Cpp::CreateInterpreter({});
+  Cpp::Declare("#include <new>");
+  Cpp::Declare("namespace EarlyNS { int twice(int x) { return 2 * x; } }");
+  auto JC = Cpp::MakeFunctionCallable(
+      Cpp::FuncRef{Cpp::GetNamed("twice", Cpp::GetScope("EarlyNS")).data});
+  ASSERT_TRUE(JC.isValid());
+
+  InitTracing();
+  int arg = 4;
+  int result = 0;
+  void* argp = &arg;
+  JC.Invoke(&result, {&argp, 1});
+
+  EXPECT_THAT(getFullLog(), HasSubstr("JitCall::Invoke EarlyNS::twice"));
+  EXPECT_EQ(result, 8);
 }
 
 TEST_F(TracingTest, JitCallConstructorInvokeLogged) {
@@ -1387,7 +1419,7 @@ TEST_F(TracingTest, LogEntriesIncludeTimingAnnotation) {
 // Tests: StartTracing / StopTracing region-based tracing
 // ---------------------------------------------------------------------------
 
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
 static std::string ReadFileToString(const std::string& path) {
   std::ifstream ifs(path);
   return {std::istreambuf_iterator<char>(ifs),
@@ -1567,15 +1599,8 @@ TEST(TracingCoverageTest, AllPublicAPIsAreTraced) {
 
   // Exclude JitCall member functions declared with CPPINTEROP_API — they
   // are class members, not free API functions we annotate.
-  ApiNames.erase("AreArgumentsValid");
   ApiNames.erase("ReportInvokeStart");
   ApiNames.erase("ReportInvokeEnd");
-  // Exclude the JitCall trace-hook impls: they are reached only from
-  // INTEROP_TRACE-instrumented inline code; tracing them recursively
-  // would just nest entries for no benefit.
-  ApiNames.erase("CppInterOpTraceJitCallInvokeImpl");
-  ApiNames.erase("CppInterOpTraceJitCallInvokeDestructorImpl");
-  ApiNames.erase("CppInterOpTraceJitCallInvokeReturnImpl");
 
   ASSERT_GT(ApiNames.size(), 100u)
       << "Suspiciously few API functions found — regex may be broken";

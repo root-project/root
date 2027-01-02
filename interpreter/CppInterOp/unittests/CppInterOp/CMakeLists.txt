@@ -9,9 +9,6 @@ if (EMSCRIPTEN)
   # Enables the test binary as the main WebAssembly module, allowing dynamic
   # linking of side modules (TestSharedLib).
   #
-  # WASM_BIGINT:
-  # Enables JS BigInt integration in WASM so 64-bit integer types round-trip.
-  #
   # ALLOW_MEMORY_GROWTH=1:
   # Lets the WebAssembly linear memory grow at runtime. Without it we hit
   # abortOnCannotGrowMemory during the tests.
@@ -33,7 +30,6 @@ if (EMSCRIPTEN)
   set(CPPINTEROP_COMMON_WASM_TEST_LINK_FLAGS
     "SHELL:${CPPINTEROP_EXTRA_WASM_FLAGS}"
     "SHELL:-s MAIN_MODULE=1"
-    "SHELL:-s WASM_BIGINT"
     "SHELL:-s ALLOW_MEMORY_GROWTH=1"
     "SHELL:-s STACK_SIZE=32mb"
     "SHELL:-s INITIAL_MEMORY=64mb"
@@ -64,6 +60,9 @@ if (NOT EMSCRIPTEN)
   # compile under the Emscripten clang-repl (see FunctionReflection_Construct,
   # likewise skipped there).
   target_sources(CppInterOpTests PRIVATE CUDATest.cpp VTableOverlayTest.cpp)
+endif()
+if (CPPINTEROP_ENABLE_CLAD)
+  target_sources(CppInterOpTests PRIVATE CladTest.cpp)
 endif()
 
 if(NOT WIN32)
@@ -139,6 +138,18 @@ endif()
 add_subdirectory(TestSharedLib)
 add_dependencies(DynamicLibraryManagerTests TestSharedLib)
 
+# The shared library carries CppInterOp's version in its SONAME, so that a
+# client built against another release does not load it.
+if(BUILD_SHARED_LIBS AND CPPINTEROP_SHARED_LIBRARY_VERSIONING AND UNIX
+   AND NOT APPLE AND NOT EMSCRIPTEN AND CMAKE_READELF)
+  add_test(NAME cppinterop-Soname
+    COMMAND ${CMAKE_READELF} -d $<TARGET_FILE:CppInterOp>)
+  string(REPLACE "." "\\." _soname_version
+    "${CPPINTEROP_VERSION_MAJOR}.${CPPINTEROP_VERSION_MINOR}")
+  set_tests_properties(cppinterop-Soname PROPERTIES PASS_REGULAR_EXPRESSION
+    "soname: \\[libCppInterOp\\.so\\.${_soname_version}\\]")
+endif()
+
 # Cross-TU VTableOverlay perf check, built as part of the test suite.
 # Standalone-only (its Google Benchmark dependency is provisioned only then;
 # keeps it out of embedded host builds such as ROOT). Excluded on WASM
@@ -154,7 +165,7 @@ endif()
 
 # Downstream-DSO dlopen check that mirrors libcppyy-backend's contract:
 # a SHARED lib using <CppInterOp/Dispatch.h> without linking against
-# clangCppInterOp, dlopen'd by a standalone exec that also doesn't link.
+# CppInterOp, dlopen'd by a standalone exec that also doesn't link.
 # Any inline-header UND ref that the host lib can't satisfy at runtime
 # trips here before the cppyy integration job.
 if(NOT EMSCRIPTEN AND BUILD_SHARED_LIBS)
@@ -175,19 +186,20 @@ if(NOT EMSCRIPTEN AND BUILD_SHARED_LIBS)
     LIBRARY_DIR ${CMAKE_CURRENT_BINARY_DIR}/bin/$<CONFIG>/
   )
   add_test(NAME cppinterop-DownstreamLoaderTest
-    COMMAND TestDownstreamLoader $<TARGET_FILE:clangCppInterOp>)
+    COMMAND TestDownstreamLoader $<TARGET_FILE:CppInterOp>)
   set_tests_properties(cppinterop-DownstreamLoaderTest PROPERTIES
     TIMEOUT "${TIMEOUT_VALUE}")
 endif()
 
 # Dispatch Tests.
-# Load libclangCppInterOp via dlopen(RTLD_LOCAL) and must NOT link against it
+# Load libCppInterOp via dlopen(RTLD_LOCAL) and must NOT link against it
 # directly, to verify true symbol isolation.
 if(NOT EMSCRIPTEN AND BUILD_SHARED_LIBS)
   add_executable(DispatchTests EXCLUDE_FROM_ALL
     DispatchInit.cpp
     DispatchTest.cpp
     DispatchSmokeTest.cpp
+    OutputCheck.cpp
   )
   add_dependencies(CppInterOpUnitTests DispatchTests)
   if(TARGET CppInterOpTableGen)
@@ -196,7 +208,7 @@ if(NOT EMSCRIPTEN AND BUILD_SHARED_LIBS)
   target_include_directories(DispatchTests PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR} ${GTEST_INCLUDE_DIR})
   target_link_libraries(DispatchTests PRIVATE ${gtest_libs} ${link_pthreads_lib})
-  # Deliberately no target_link_libraries(... clangCppInterOp).
+  # Deliberately no target_link_libraries(... CppInterOp).
   # CMAKE_BINARY_DIR, not this directory: the shared library goes to the
   # top-level lib/.
   target_compile_definitions(DispatchTests PRIVATE
@@ -210,15 +222,15 @@ if(NOT EMSCRIPTEN AND BUILD_SHARED_LIBS)
   set_tests_properties(cppinterop-DispatchTests PROPERTIES
     TIMEOUT "${TIMEOUT_VALUE}"
     ENVIRONMENT "CPLUS_INCLUDE_PATH=${CMAKE_BINARY_DIR}/etc")
-  # Verify the binary is NOT linked against libclangCppInterOp. If this
+  # Verify the binary is NOT linked against libCppInterOp. If this
   # check fails, the dispatch tests are not truly testing RTLD_LOCAL.
   if(UNIX AND NOT APPLE)
     add_test(NAME cppinterop-DispatchTests-isolation
-      COMMAND sh -c "! ldd $<TARGET_FILE:DispatchTests> | grep -q $<TARGET_FILE_NAME:clangCppInterOp>"
+      COMMAND sh -c "! ldd $<TARGET_FILE:DispatchTests> | grep -q $<TARGET_FILE_NAME:CppInterOp>"
     )
   elseif(APPLE)
     add_test(NAME cppinterop-DispatchTests-isolation
-      COMMAND sh -c "! otool -L $<TARGET_FILE:DispatchTests> | grep -q $<TARGET_FILE_NAME:clangCppInterOp>"
+      COMMAND sh -c "! otool -L $<TARGET_FILE:DispatchTests> | grep -q $<TARGET_FILE_NAME:CppInterOp>"
     )
   endif()
 endif()

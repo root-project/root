@@ -19,7 +19,7 @@ struct DispatchInitializer {
   DispatchInitializer() {
     std::string libPath = TestUtils::GetCppInterOpLibPath();
     if (libPath.empty()) {
-      std::cerr << "DispatchTests: cannot locate libclangCppInterOp: set the "
+      std::cerr << "DispatchTests: cannot locate libCppInterOp: set the "
                    "CPPINTEROP_BIN_DIR environment variable to the CppInterOp "
                    "artifacts prefix (the directory containing lib/ and "
                    "include/).\n";

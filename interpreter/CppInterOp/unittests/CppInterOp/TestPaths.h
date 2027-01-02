@@ -20,18 +20,18 @@ inline std::string GetCppInterOpDirPath() {
 #endif
 }
 
-/// Full path to libclangCppInterOp under the artifacts prefix; empty if the
+/// Full path to libCppInterOp under the artifacts prefix; empty if the
 /// prefix is unknown.
 inline std::string GetCppInterOpLibPath() {
   std::string dir = GetCppInterOpDirPath();
   if (dir.empty())
     return {};
 #if defined(_WIN32)
-  return dir + "/lib/libclangCppInterOp.dll";
+  return dir + "/lib/libCppInterOp.dll";
 #elif defined(__APPLE__)
-  return dir + "/lib/libclangCppInterOp.dylib";
+  return dir + "/lib/libCppInterOp.dylib";
 #else
-  return dir + "/lib/libclangCppInterOp.so";
+  return dir + "/lib/libCppInterOp.so";
 #endif
 }
 

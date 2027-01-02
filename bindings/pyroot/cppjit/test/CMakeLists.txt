@@ -129,3 +129,6 @@ CPPJIT_ADD_PYTEST(test_leakcheck)
 CPPJIT_ADD_PYTEST(test_numba)
 CPPJIT_ADD_PYTEST(test_regression)
 CPPJIT_ADD_PYTEST(test_root_interpreter_lock)
+# It passes in seconds: a lock deadlock should fail it quickly, not after
+# the 1500 s default.
+set_property(TEST pyunittests-bindings-cppjit-test-root-interpreter-lock PROPERTY TIMEOUT 30)

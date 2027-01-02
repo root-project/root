@@ -111,7 +111,7 @@ CPYRT_LL_FLAG_GETSET(cpparray,  cpyrt::LowLevelView::kIsCppArray, __cpp_array__)
 
 //---------------------------------------------------------------------------
 static PyObject* ll_typecode(cpyrt::LowLevelView* self, void*) {
-  return PyUnicode_FromString((char*)self->fBufInfo.format);
+  return PyUnicode_FromString(self->fBufInfo.format);
 }
 
 //- Copy memoryview buffers =================================================
@@ -898,35 +898,35 @@ static PyObject* ll_as_string(cpyrt::LowLevelView* self) {
 
 //---------------------------------------------------------------------------
 static PyMethodDef ll_methods[] = {
-    {(char*)"reshape", (PyCFunction)ll_reshape, METH_O,
-     (char*)"change the shape (not layout) of the low level view"},
-    {(char*)"as_string", (PyCFunction)ll_as_string, METH_NOARGS,
-     (char*)"interpret memory as a null-terminated char string and return "
-            "Python str"},
-    {(char*)"__array__", (PyCFunction)ll_array, METH_VARARGS | METH_KEYWORDS,
-     (char*)"return a numpy array from the low level view"},
-    {(char*)nullptr, nullptr, 0, nullptr}};
+    {"reshape", (PyCFunction)ll_reshape, METH_O,
+     "change the shape (not layout) of the low level view"},
+    {"as_string", (PyCFunction)ll_as_string, METH_NOARGS,
+     "interpret memory as a null-terminated char string and return "
+     "Python str"},
+    {"__array__", (PyCFunction)ll_array, METH_VARARGS | METH_KEYWORDS,
+     "return a numpy array from the low level view"},
+    {nullptr, nullptr, 0, nullptr}};
 
 //---------------------------------------------------------------------------
 static PyGetSetDef ll_getset[] = {
-    {(char*)"__python_owns__", (getter)ll_getownership, (setter)ll_setownership,
-     (char*)"If true, python manages the life time of this buffer", nullptr},
-    {(char*)"__cpp_array__", (getter)ll_getcpparray, (setter)ll_setcpparray,
-     (char*)"If true, this array was allocated with C++\'s new[]", nullptr},
-    {(char*)"format", (getter)ll_typecode, nullptr, nullptr, nullptr},
-    {(char*)"typecode", (getter)ll_typecode, nullptr, nullptr, nullptr},
-    {(char*)"shape", (getter)ll_shape, (setter)ll_setshape, nullptr, nullptr},
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
+    {"__python_owns__", (getter)ll_getownership, (setter)ll_setownership,
+     "If true, python manages the life time of this buffer", nullptr},
+    {"__cpp_array__", (getter)ll_getcpparray, (setter)ll_setcpparray,
+     "If true, this array was allocated with C++\'s new[]", nullptr},
+    {"format", (getter)ll_typecode, nullptr, nullptr, nullptr},
+    {"typecode", (getter)ll_typecode, nullptr, nullptr, nullptr},
+    {"shape", (getter)ll_shape, (setter)ll_setshape, nullptr, nullptr},
+    {nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 namespace cppjit::cpyrt {
 
 //= cpyrt low level view type ============================================
 PyTypeObject LowLevelView_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.LowLevelView", // tp_name
-    sizeof(cpyrt::LowLevelView),                           // tp_basicsize
-    0,                                                     // tp_itemsize
-    (destructor)ll_dealloc,                                // tp_dealloc
+                          0) "cppjit.LowLevelView", // tp_name
+    sizeof(cpyrt::LowLevelView),                    // tp_basicsize
+    0,                                              // tp_itemsize
+    (destructor)ll_dealloc,                         // tp_dealloc
     0,                                        // tp_vectorcall_offset / tp_print
     0,                                        // tp_getattr
     0,                                        // tp_setattr
@@ -942,7 +942,7 @@ PyTypeObject LowLevelView_Type = {
     0,                                        // tp_setattro
     &ll_as_buffer,                            // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE, // tp_flags
-    (char*)"memory view on C++ pointer",      // tp_doc
+    "memory view on C++ pointer",             // tp_doc
     0,                                        // tp_traverse
     0,                                        // tp_clear
     0,                                        // tp_richcompare

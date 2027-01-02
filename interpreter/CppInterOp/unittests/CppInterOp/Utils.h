@@ -67,6 +67,11 @@ void GetAllSubDecls(clang::Decl* D, std::vector<clang::Decl*>& SubDecls,
 // clang-repl. Needs a running interpreter.
 bool HasRuntimeModulemaps();
 
+// Whether the ORC runtime and executor that --use-oop-jit needs can be
+// found, probing like interpreter creation does. Without them, creation
+// falls back to in-process JIT.
+bool HasOutOfProcessRuntime();
+
 // The first method of `scope` called `name` (taking `nargs` arguments, if
 // given), or a null FuncRef. Inline, so that test binaries that do not link
 // Utils.cpp can use it.
@@ -148,6 +153,10 @@ protected:
   void SetUp() override {
     TestUtils::current_config =
         TestUtils::TestConfig{Config::isOutOfProcess, Config::name};
+    // The fallback would run every InProcessJIT test again under this name,
+    // and report OOP-only failures as passing.
+    if (Config::isOutOfProcess && !TestUtils::HasOutOfProcessRuntime())
+      GTEST_SKIP() << "Out-of-process JIT runtime not found";
   }
 
 public:

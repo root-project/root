@@ -48,6 +48,7 @@ __all__ = [
     "add_library_path",  # add a path to search for libraries
     "add_autoload_map",  # explicitly include an autoload map
     "set_debug",  # enable/disable debug output
+    "set_cxx_standard",  # select the C++ standard before first use
 ]
 
 import contextlib
@@ -55,7 +56,9 @@ import ctypes
 import os
 import sys
 import sysconfig
+import threading
 import warnings
+from types import ModuleType
 
 try:
     import __pypy__  # noqa: F401
@@ -71,38 +74,52 @@ from ._version import __version__ as __version__
 # understand tracebacks
 if _ispypy:
     raise ImportError("cppjit requires CPython; PyPy is not supported")
-from ._cpython_cppjit import *
+from . import _cpython_cppjit
+from ._cpython_cppjit import (
+    _begin_capture_stderr,
+    _end_capture_stderr,
+    _lock_interpreter,
+    _unlock_interpreter,
+)
+
+# - lazy interpreter ----------------------------------------------------------
+# The interpreter starts on first use, so that set_cxx_standard() can run first.
+_cxx_std = None
+_lock = threading.Lock()
+_initialized = False
+
+
+def set_cxx_standard(std):
+    """Select the C++ standard, e.g. 20 or "gnu++20", before first use."""
+    global _cxx_std
+    if _initialized:
+        raise RuntimeError("the C++ interpreter has already started")
+    _cxx_std = "-std=" + ("c++%d" % std if isinstance(std, int) else std)
+
+
+def __getattr__(name):
+    if name in _cpython_cppjit.__all__ or name == "py":
+        _ensure()
+        return globals()[name]
+    raise AttributeError("module 'cppjit' has no attribute %r" % name)
+
+
+class _LazyModule(ModuleType):
+    # stands in for cppjit.gbl and cppjit.gbl.std until the first use
+    def __getattr__(self, name):
+        if name.startswith("__") and name.endswith("__"):
+            raise AttributeError(name)
+        _ensure()
+        return getattr(sys.modules[self.__name__], name)
+
+    def __setattr__(self, name, value):
+        _ensure()
+        setattr(sys.modules[self.__name__], name, value)
+
 
 # - allow importing from gbl --------------------------------------------------
-sys.modules["cppjit.gbl"] = gbl
-sys.modules["cppjit.gbl.std"] = gbl.std
-
-
-# - force creation of std.exception -------------------------------------------------------
-_e = gbl.std.exception
-
-
-# - enable auto-loading -------------------------------------------------------
-try:
-    gbl.cling.runtime.gCling.EnableAutoLoading()
-except:
-    pass
-
-
-# - external typemap ----------------------------------------------------------
-_typemap.initialize(_backend)  # also creates (u)int8_t mapper
-
-try:
-    gbl.std.int8_t = gbl.int8_t  # ensures same _integer_ type
-    gbl.std.uint8_t = gbl.uint8_t
-except (AttributeError, TypeError):
-    pass
-
-
-# - pythonization factories ---------------------------------------------------
-from . import _pythonization as py  # noqa: E402
-
-py._set_backend(_backend)
+gbl = sys.modules["cppjit.gbl"] = _LazyModule("cppjit.gbl")
+sys.modules["cppjit.gbl.std"] = _LazyModule("cppjit.gbl.std")
 
 
 def _standard_pythonizations(pyclass, name):
@@ -155,12 +172,6 @@ def _standard_pythonizations(pyclass, name):
     return True
 
 
-if not _ispypy:
-    py.add_pythonization(_standard_pythonizations, "std")
-# TODO: PyPy still has the old-style pythonizations, which require the full
-# class name (not possible for std::tuple ...)
-
-
 # std::make_shared/unique create needless templates: rely on Python's introspection
 # instead. This also allows Python derived classes to be handled correctly.
 class py_make_smartptr(object):
@@ -203,11 +214,6 @@ def _install_smartptr_makers():
     gbl.std.make_unique = make_smartptr(gbl.std.unique_ptr, gbl.std.make_unique)
 
 
-_install_smartptr_makers()
-
-gbl.gInterpreter = gbl.TInterpreter.Instance()
-
-
 # --- interface to Cling ------------------------------------------------------
 class _stderr_capture(object):
     def __init__(self):
@@ -231,6 +237,7 @@ def _interpreter_lock():
     Method calls through cpyrt take it themselves; the Cpp.Declare & co.
     calls below are plain functions and would otherwise run unlocked next to
     TCling users on other threads."""
+    gbl.Cpp  # the first use of gbl starts the interpreter, which owns the lock
     _lock_interpreter()
     try:
         yield
@@ -397,9 +404,6 @@ def _setup_include_paths():
         add_include_path(include_path)
 
 
-_setup_include_paths()
-
-
 def add_autoload_map(fname):
     """Add the entries from a autoload (.rootmap) file to Cling."""
     if not os.path.isfile(fname):
@@ -487,13 +491,69 @@ def multi(*bases):  # after six, see also _typemap.py
     return type.__new__(faux_meta, "faux_meta", (), {})
 
 
-# - workaround (TODO: may not be needed with Clang9) --------------------------
-if "win32" in sys.platform:
-    # Ill-formed if std::endl<char> was already instantiated; then the
-    # instantiation exists and the workaround is unnecessary.
-    try:
-        cppdef("""template<>
-        std::basic_ostream<char, std::char_traits<char>>& __cdecl std::endl<char, std::char_traits<char>>(
-            std::basic_ostream<char, std::char_traits<char>>&);""")
-    except SyntaxError:
-        pass
+def _ensure():
+    global _initialized, py, gbl, _backend, load_reflection_info
+    global addressof, bind_object, nullptr, default
+    if _initialized:
+        return
+    with _lock:
+        if _initialized:
+            return
+        _cpython_cppjit._load_backend(_cxx_std)
+        from ._cpython_cppjit import (
+            _backend,
+            addressof,
+            bind_object,
+            default,
+            gbl,
+            load_reflection_info,
+            nullptr,
+        )
+
+        sys.modules["cppjit.gbl"] = gbl
+        sys.modules["cppjit.gbl.std"] = gbl.std
+
+        # - force creation of std.exception -----------------------------------
+        gbl.std.exception
+
+        # - enable auto-loading -----------------------------------------------
+        try:
+            gbl.cling.runtime.gCling.EnableAutoLoading()
+        except:
+            pass
+
+        # - external typemap --------------------------------------------------
+        _typemap.initialize(_backend)  # also creates (u)int8_t mapper
+
+        try:
+            gbl.std.int8_t = gbl.int8_t  # ensures same _integer_ type
+            gbl.std.uint8_t = gbl.uint8_t
+        except (AttributeError, TypeError):
+            pass
+
+        # - pythonization factories -------------------------------------------
+        from . import _pythonization as py
+
+        py._set_backend(_backend)
+
+        if not _ispypy:
+            py.add_pythonization(_standard_pythonizations, "std")
+        # TODO: PyPy still has the old-style pythonizations, which require the
+        # full class name (not possible for std::tuple ...)
+
+        _install_smartptr_makers()
+        gbl.gInterpreter = gbl.TInterpreter.Instance()
+        _setup_include_paths()
+
+        # - workaround (TODO: may not be needed with Clang9) ------------------
+        if "win32" in sys.platform:
+            # Ill-formed if std::endl<char> was already instantiated; then the
+            # instantiation exists and the workaround is unnecessary.
+            try:
+                cppdef("""template<>
+                std::basic_ostream<char, std::char_traits<char>>& __cdecl std::endl<char, std::char_traits<char>>(
+                    std::basic_ostream<char, std::char_traits<char>>&);""")
+            except SyntaxError:
+                pass
+
+        _initialized = True

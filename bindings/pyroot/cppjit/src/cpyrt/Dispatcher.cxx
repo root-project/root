@@ -48,7 +48,7 @@ static inline void InjectMethod(interop::TCppMethod_t method,
   code << "    cppjit::cpyrt::PythonGILRAII python_gil_raii;\n" // acquire GIL
           "    PyObject* iself = (PyObject*)_internal_self;\n"
           "    if (!iself || iself == Py_None) {\n"
-          "      PyErr_Warn(PyExc_RuntimeWarning, (char*)\"Call attempted on "
+          "      PyErr_Warn(PyExc_RuntimeWarning, \"Call attempted on "
           "deleted python-side proxy\");\n"
           "      return";
   if (retType != "void") {
@@ -223,8 +223,7 @@ bool cpyrt::InsertDispatcher(CPPScope* klass, PyObject* bases, PyObject* dct,
       const std::string& bname = interop::GetScopedFinalName(basetype);
       if (PyErr_WarnEx(
               PyExc_RuntimeWarning,
-              (char*)("class \"" + bname + "\" has no virtual destructor")
-                  .c_str(),
+              ("class \"" + bname + "\" has no virtual destructor").c_str(),
               1) < 0)
         return false;
     }
@@ -267,7 +266,7 @@ bool cpyrt::InsertDispatcher(CPPScope* klass, PyObject* bases, PyObject* dct,
   // always called, too, if provided, but only when the Python object goes away;
   // furthermore, if the Python object goes before the C++ one, only __del__ is
   // called)
-  if (PyMapping_HasKeyString(dct, (char*)"__destruct__")) {
+  if (PyMapping_HasKeyString(dct, "__destruct__")) {
     code << "  virtual ~" << derivedName
          << "() {\n"
             "    cppjit::cpyrt::PythonGILRAII python_gil_raii;\n"
@@ -554,13 +553,13 @@ bool cpyrt::InsertDispatcher(CPPScope* klass, PyObject* bases, PyObject* dct,
   for (const auto& name : protected_names) {
     PyObject* disp_dct = PyObject_GetAttr(disp_proxy, PyStrings::gDict);
 #if PY_VERSION_HEX < 0x30d00f0
-    PyObject* pyf = PyMapping_GetItemString(disp_dct, (char*)name.c_str());
+    PyObject* pyf = PyMapping_GetItemString(disp_dct, name.c_str());
 #else
     PyObject* pyf = nullptr;
-    PyMapping_GetOptionalItemString(disp_dct, (char*)name.c_str(), &pyf);
+    PyMapping_GetOptionalItemString(disp_dct, name.c_str(), &pyf);
 #endif
     if (pyf) {
-      PyObject_SetAttrString((PyObject*)klass, (char*)name.c_str(), pyf);
+      PyObject_SetAttrString((PyObject*)klass, name.c_str(), pyf);
       Py_DECREF(pyf);
     }
     Py_DECREF(disp_dct);

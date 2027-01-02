@@ -320,6 +320,57 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, VariableReflection_GetVariableType) {
 
 CODE
 
+#ifndef CPPINTEROP_USE_CLING
+// A deferred definition that needs a missing symbol fails to emit. The lookup
+// reports it once, and the emission does not report it again. A variable
+// looked up next is found, although the JIT still fails to run the
+// initializers of the failed input.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           VariableReflection_GetVariableOffset_Unlinked) {
+#ifdef __EMSCRIPTEN__
+  // The intentional materialization failure leaves the process-global wasm
+  // dynamic-linking state broken for every later load (see issue #1071).
+  GTEST_SKIP() << "A failed module load poisons wasm dynamic linking";
+#endif
+#ifdef _WIN32
+  // The intentional failure makes ORC print "JIT session error :" on
+  // stderr, which MSBuild's canonical-error scraping promotes to a build
+  // error (MSB8066) even though every test passes.
+  GTEST_SKIP() << "MSBuild's canonical-error scraping treats ORC's "
+                  "JIT-session-failure stderr line as a build failure";
+#endif
+  // The intentional failure makes the remote dlupdate fail, and the
+  // out-of-process session then may block instead of reporting the error.
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "A failed dlupdate wedges the out-of-process session";
+  std::vector<const char*> interpreter_args = {"-std=c++17"};
+  TestFixture::CreateInterpreter(interpreter_args);
+  // The first lookup of an address in the process makes the JIT, and reports
+  // what earlier input left behind. Make it here, before the failure.
+  ASSERT_EQ(Cpp::Declare("int ready = 1;"), 0);
+  ASSERT_NE(Cpp::GetVariableOffset(Cpp::GetNamed("ready")), 0);
+  ASSERT_EQ(Cpp::Declare("int deferred_missing(); static int healthy = 4;"
+                         "template <class T> struct D {"
+                         "  static inline int v = deferred_missing(); };"),
+            0);
+  std::vector<Cpp::TemplateArgInfo> Args = {Cpp::GetType("int").data};
+  Cpp::DeclRef Spec = Cpp::InstantiateTemplate(Cpp::GetNamed("D"), Args);
+  ASSERT_TRUE(Cpp::IsComplete(Spec));
+  testing::internal::CaptureStderr();
+  intptr_t Address = Cpp::GetVariableOffset(Cpp::GetNamed("v", Spec));
+  std::string Err = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(Address, 0);
+  EXPECT_EQ(llvm::StringRef(Err).count("Failed to GetVariableOffset"), 1U)
+      << Err;
+  EXPECT_EQ(Err.find("[ForceCodeGen]"), std::string::npos) << Err;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+  auto* Healthy =
+      reinterpret_cast<int*>(Cpp::GetVariableOffset(Cpp::GetNamed("healthy")));
+  ASSERT_NE(Healthy, nullptr);
+  EXPECT_EQ(*Healthy, 4);
+}
+#endif // !CPPINTEROP_USE_CLING
+
 TYPED_TEST(CPPINTEROP_TEST_MODE, VariableReflection_GetVariableOffset) {
   std::vector<Decl *> Decls;
 #define Stringify(s) Stringifyx(s)
@@ -1136,7 +1187,6 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, VariableReflection_StaticConstExprDatamember) {
-
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
 #endif

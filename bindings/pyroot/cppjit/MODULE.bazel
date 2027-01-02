@@ -1,0 +1,63 @@
+module(
+    name = "cppjit",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "cppjit_bazel", version = "0.1.0")
+local_path_override(
+    module_name = "cppjit_bazel",
+    path = "bazel",
+)
+
+bazel_dep(name = "cppinterop", version = "0.1.0")
+
+# The CMake build follows CppInterOp's main branch; this one stays pinned,
+# because the patch below is written against this commit and Bazel needs a
+# checksum. It can follow main once CppInterOp's own Bazel module carries the
+# rename the patch makes.
+# The patch only renames the shared Bazel module (cppyy_bazel -> cppjit_bazel)
+# in the fetched tree; drop it once the pinned commit carries the rename.
+# To build a fork or a newer commit, swap urls/integrity/strip_prefix together.
+archive_override(
+    module_name = "cppinterop",
+    integrity = "sha256-GNb6eIl2bLSX1upznpD0Y4OnJcLVjarRvYQ/kqqXka4=",
+    patch_strip = 1,
+    patches = ["//:bazel-support/cppinterop-cppjit-bazel-module.patch"],
+    strip_prefix = "CppInterOp-f8f0689a9a97fe8e64651e7980a2d2c7e45101b5",
+    urls = ["https://github.com/compiler-research/CppInterOp/archive/f8f0689a9a97fe8e64651e7980a2d2c7e45101b5.tar.gz"],
+)
+
+# Dev loop: build a sibling CppInterOp checkout instead of the pinned archive
+# (the Bazel equivalent of CMake's CPPINTEROP_SOURCE_DIR). Bazel allows one
+# override per module, so comment out the archive_override above when you
+# enable this. Keep it commented out in a commit: an enabled override makes
+# the build depend on a checkout outside the repo, which nobody else has.
+# local_path_override(
+#     module_name = "cppinterop",
+#     path = "../CppInterOp",
+# )
+
+bazel_dep(name = "rules_python", version = "1.8.5")
+
+# @llvm comes from the local LLVM/Clang tree selected by LLVM_DIR.
+llvm = use_extension("@cppjit_bazel//:llvm.bzl", "llvm")
+
+# Match the CMake build's CMAKE_CXX_STANDARD. A mixed standard across the
+# libcppjit / libCppInterOp boundary silently changes inline bodies.
+llvm.config(cxx_std = "c++20")
+use_repo(llvm, llvm = "cppjit_llvm")
+
+# Opt in to the centralized clang toolchain from cppjit_bazel (standalone build).
+register_toolchains("@llvm//:cc_toolchain")
+
+# Match the primary CI matrix cell in ci.yml.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.14")
+
+pip = use_extension("@rules_python//python/extensions:pip.bzl", "pip")
+pip.parse(
+    hub_name = "cppjit_test_deps",
+    python_version = "3.14",
+    requirements_lock = "//:requirements_bazel.txt",
+)
+use_repo(pip, "cppjit_test_deps")

@@ -109,7 +109,7 @@ if(MSVC)
    set_source_files_properties(TCling.cxx COMPILE_FLAGS /bigobj)
 endif()
 
-add_dependencies(MetaCling CLING clangCppInterOp)
+add_dependencies(MetaCling CLING CppInterOp)
 
 ##### libCling #############################################################
 
@@ -155,7 +155,7 @@ ROOT_LINKER_LIBRARY(Cling
         $<TARGET_OBJECTS:ClingUtils>
         $<TARGET_OBJECTS:Dictgen>
         $<TARGET_OBJECTS:MetaCling>
-        $<TARGET_OBJECTS:clangCppInterOp>
+        $<TARGET_OBJECTS:CppInterOp>
         LIBRARIES ${CLING_LIBRARIES} ${LINK_LIBS} ${CLING_PLUGIN_LINK_LIBS})
 
 target_link_libraries(Cling PRIVATE Core RIO)

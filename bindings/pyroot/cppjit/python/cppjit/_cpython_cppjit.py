@@ -28,7 +28,7 @@ __all__ = [
 ]
 
 
-def _preload_backend_library():
+def _preload_backend_library(std):
     # preload the merged extension with ctypes and run LoadCppInterOp() first,
     # so the interpreter is ready before the extension module initializes
     spec = importlib.util.find_spec("cppjit.libcppjit")
@@ -40,17 +40,12 @@ def _preload_backend_library():
         # thin extension module does not re-export it on Windows.
         libdir = os.path.dirname(os.path.dirname(spec.origin))
         lib = ctypes.CDLL(os.path.join(libdir, "libcpyrt.dll"))
-    if not lib.LoadCppInterOp():
+    if not lib.LoadCppInterOp(std and std.encode()):
         raise RuntimeError(
             "cppjit could not initialize its C++ interpreter, see the diagnostic "
             "above (LoadCppInterOp failed)"
         )
     return lib
-
-
-_w = _preload_backend_library()
-
-from . import libcppjit as _backend  # noqa: E402
 
 
 ### template support ---------------------------------------------------------
@@ -152,17 +147,30 @@ class Template(object):  # expected/used by ProxyWrappers.cxx in cpyrt
         return self.__getitem__(*args)
 
 
-_backend.Template = Template
+def _load_backend(std):
+    global _w, _backend, gbl, Cpp, addressof, bind_object, nullptr, default
+    _w = _preload_backend_library(std)
+    from . import libcppjit as _backend
 
+    _backend.Template = Template
 
-# - :: and std:: namespaces ---------------------------------------------------
-gbl = _backend.CreateScopeProxy("")
-gbl.__class__.__repr__ = lambda cls: "<namespace cppjit.gbl at 0x%x>" % id(cls)
-gbl.std = _backend.CreateScopeProxy("std")
-# for move, we want our "pythonized" one, not the C++ template
-gbl.std.move = _backend.move
-# CppInterOp proxy object to access its API
-Cpp = gbl.Cpp
+    # - :: and std:: namespaces -----------------------------------------------
+    gbl = _backend.CreateScopeProxy("")
+    gbl.__class__.__repr__ = lambda cls: "<namespace cppjit.gbl at 0x%x>" % id(cls)
+    gbl.std = _backend.CreateScopeProxy("std")
+    # for move, we want our "pythonized" one, not the C++ template
+    gbl.std.move = _backend.move
+    # CppInterOp proxy object to access its API
+    Cpp = gbl.Cpp
+
+    _add_default_paths()
+
+    # - exports ---------------------------------------------------------------
+    addressof = _backend.addressof
+    bind_object = _backend.bind_object
+    nullptr = _backend.nullptr
+    default = _backend.default
+
 
 # - add to the dynamic path as needed -----------------------------------------
 import os  # noqa: E402
@@ -199,16 +207,6 @@ def _add_default_paths():
         pass
 
 
-_add_default_paths()
-
-
-# - exports -------------------------------------------------------------------
-addressof = _backend.addressof
-bind_object = _backend.bind_object
-nullptr = _backend.nullptr
-default = _backend.default
-
-
 def load_reflection_info(name):
     sc = gbl.gSystem.Load(name)
     if sc == -1:
@@ -217,8 +215,12 @@ def load_reflection_info(name):
     return True
 
 
-_lock_interpreter = _backend._lock_interpreter
-_unlock_interpreter = _backend._unlock_interpreter
+def _lock_interpreter():
+    _backend._lock_interpreter()
+
+
+def _unlock_interpreter():
+    _backend._unlock_interpreter()
 
 
 def _begin_capture_stderr():

@@ -8,8 +8,11 @@
 #include "clang/Sema/Lookup.h"
 #include "clang/Sema/Sema.h"
 
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/TargetParser/Triple.h"
+
+#include "gtest/gtest.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -42,7 +45,46 @@ bool HasRuntimeModulemaps() {
   return true;
 #endif
 }
+
+bool HasOutOfProcessRuntime() {
+#if LLVM_VERSION_MAJOR > 21 && !defined(_WIN32) &&                             \
+    !defined(CPPINTEROP_OOP_DISABLED)
+  static const bool Found = [] {
+    clang::IncrementalExecutorBuilder B;
+    return compat::configureBundledOOPRuntime(B);
+  }();
+  return Found;
+#else
+  return false;
+#endif
 }
+}
+
+namespace {
+// Interpreters do not outlive the test that created them: kept alive, they
+// pile up for the whole run and exhaust a 32-bit address space.
+// A listener instead of a fixture TearDown(): interpreters are also created
+// by plain TEST()s and by fixtures other than the typed one, and a listener
+// covers every test, including ones added later.
+// Not under ASan: once interpreters are freed, ORC's InProcessMemoryManager
+// can place one module's blocks out of range of a Delta32 fixup
+// (https://github.com/llvm/llvm-project/issues/135401).
+#ifndef CPPINTEROP_ASAN_BUILD
+class DeleteInterpretersOnTestEnd : public ::testing::EmptyTestEventListener {
+  void OnTestEnd(const ::testing::TestInfo& /*info*/) override {
+    while (Cpp::DeleteInterpreter())
+      ;
+  }
+};
+[[maybe_unused]] const bool kDeleteInterpretersOnTestEnd = [] {
+  // The listener list takes ownership.
+  // NOLINTNEXTLINE(cppcoreguidelines-owning-memory)
+  auto* Listener = new DeleteInterpretersOnTestEnd;
+  ::testing::UnitTest::GetInstance()->listeners().Append(Listener);
+  return true;
+}();
+#endif
+} // namespace
 
 void TestUtils::GetAllTopLevelDecls(
     const std::string& code, std::vector<Decl*>& Decls,

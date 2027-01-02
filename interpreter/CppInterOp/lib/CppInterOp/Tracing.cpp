@@ -25,22 +25,6 @@
 #include <dlfcn.h>
 #endif
 
-// libclangCppInterOp's own trace-hook slot storage; Dispatch.h
-// consumers carry their per-DSO copies, populated by LoadDispatchAPI.
-// Storage class (dllexport/visibility) comes from the declarations in
-// CppInterOpTypes.h; this TU's module defines CPPINTEROP_DISPATCH_EXPORTS.
-namespace CppInternal {
-namespace DispatchRaw {
-void (*CppInterOpTraceJitCallInvokeImpl)(const Cpp::JitCall*, void*, void**,
-                                         std::size_t, void*) = nullptr;
-void (*CppInterOpTraceJitCallInvokeDestructorImpl)(const Cpp::JitCall*, void*,
-                                                   unsigned long,
-                                                   int) = nullptr;
-void (*CppInterOpTraceJitCallInvokeReturnImpl)(const Cpp::JitCall*,
-                                               void*) = nullptr;
-} // namespace DispatchRaw
-} // namespace CppInternal
-
 namespace CppInterOp {
 namespace Tracing {
 
@@ -50,14 +34,7 @@ void InitTracing() {
   assert(!TheTraceInfo);
   static llvm::ManagedStatic<TraceInfo> TI;
   TheTraceInfo = &*TI;
-  // Wire libclangCppInterOp's own slots; Dispatch.h consumers do
-  // the equivalent via the X-macro in LoadDispatchAPI.
-  ::CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeImpl =
-      &Cpp::CppInterOpTraceJitCallInvokeImpl;
-  ::CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeDestructorImpl =
-      &Cpp::CppInterOpTraceJitCallInvokeDestructorImpl;
-  ::CppInternal::DispatchRaw::CppInterOpTraceJitCallInvokeReturnImpl =
-      &Cpp::CppInterOpTraceJitCallInvokeReturnImpl;
+  Cpp::EnableJitCallTracing();
 }
 
 std::optional<uint64_t> TraceRegion::lookupOutMask(llvm::StringRef Name) {
@@ -97,7 +74,7 @@ static void WriteVersionComment(llvm::raw_ostream& OS,
   }
 }
 
-/// dladdr-based path to libclangCppInterOp, used as the dispatch-mode
+/// dladdr-based path to libCppInterOp, used as the dispatch-mode
 /// fallback. Empty for statically-linked images (where dladdr returns
 /// the executable, not a real shared object) so the reproducer falls
 /// through to CPPINTEROP_LIBRARY_PATH.
@@ -134,7 +111,7 @@ static void WriteBuildContext(llvm::raw_ostream& OS) {
 ///   default                       <CppInterOp/CppInterOp.h>, static-link
 ///   -DCPPINTEROP_USE_DISPATCH     <CppInterOp/Dispatch.h>, dlopen-based
 /// The dispatch path reads CPPINTEROP_LIBRARY_PATH and falls back to
-/// the dladdr-captured libclangCppInterOp path (when available).
+/// the dladdr-captured libCppInterOp path (when available).
 static void WriteReproducerPrologue(llvm::raw_ostream& OS,
                                     llvm::StringRef Title,
                                     const std::string& Version,
@@ -154,7 +131,7 @@ static void WriteReproducerPrologue(llvm::raw_ostream& OS,
   OS << "//\n";
   OS << "// Build (default, static link):\n";
   OS << "//   c++ -std=c++17 -I<CppInterOp-include-dir>"
-        " reproducer.cpp -lclangCppInterOp -o reproducer\n";
+        " reproducer.cpp -lCppInterOp -o reproducer\n";
   OS << "// Build (dlopen via Dispatch.h):\n";
   OS << "//   c++ -std=c++17 -DCPPINTEROP_USE_DISPATCH"
         " -I<CppInterOp-include-dir>"
@@ -163,7 +140,7 @@ static void WriteReproducerPrologue(llvm::raw_ostream& OS,
   OS << "// Run: ./reproducer";
   if (LibPath.empty())
     OS << "  (dispatch build: set "
-          "CPPINTEROP_LIBRARY_PATH=<libclangCppInterOp.so>)";
+          "CPPINTEROP_LIBRARY_PATH=<libCppInterOp.so>)";
   else
     OS << "  (dispatch build: CPPINTEROP_LIBRARY_PATH overrides the captured "
           "path)";

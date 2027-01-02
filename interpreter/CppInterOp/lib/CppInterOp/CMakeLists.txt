@@ -1,5 +1,4 @@
 if(EMSCRIPTEN)
-  set_property(GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS TRUE)
   set(LLVM_LINK_COMPONENTS "")
 else()
   set(LLVM_LINK_COMPONENTS
@@ -137,7 +136,7 @@ endif(LLVM_LINK_LLVM_DYLIB)
 # The .td source lives here; generated output goes to the build tree's
 # include/CppInterOp/ so that CppInterOp.h can #include them.
 #
-# For cross-compilation (Emscripten), set CPPINTEROP_TABLEGEN_EXE to a
+# For cross-compilation (Non Emscripten), set CPPINTEROP_TABLEGEN_EXE to a
 # pre-built native cppinterop-tblgen binary, or build one in a native
 # build directory first.
 set(CPPINTEROP_TD_DIR ${CMAKE_CURRENT_SOURCE_DIR})
@@ -146,47 +145,62 @@ set(CPPINTEROP_TD_DEPS ${CPPINTEROP_TD_FILE}
                         ${CPPINTEROP_TD_DIR}/CppInterOpAPI.td)
 
 if(CPPINTEROP_TABLEGEN_EXE)
-  # Cross-compilation: use the provided native binary.
+  # Cross-compilation (non Emscripten): use the provided native binary.
   set(CPPINTEROP_TBLGEN_CMD ${CPPINTEROP_TABLEGEN_EXE})
   set(CPPINTEROP_TBLGEN_DEPS ${CPPINTEROP_TD_DEPS})
-elseif(NOT EMSCRIPTEN)
-  # Native build: use the just-built target.
-  set(CPPINTEROP_TBLGEN_CMD $<TARGET_FILE:cppinterop-tblgen>)
+else()
+  if(EMSCRIPTEN)
+    # Emscripten build: tblgen is a .js file that must be run via Node.js
+    set(CPPINTEROP_TBLGEN_CMD $ENV{EMSDK_NODE} $<TARGET_FILE:cppinterop-tblgen>)
+  else()
+    # Native build: use the just-built native binary directly.
+    set(CPPINTEROP_TBLGEN_CMD $<TARGET_FILE:cppinterop-tblgen>)
+  endif()
   set(CPPINTEROP_TBLGEN_DEPS cppinterop-tblgen ${CPPINTEROP_TD_DEPS})
 endif()
 
 if(CPPINTEROP_TBLGEN_CMD)
   file(MAKE_DIRECTORY ${CPPINTEROP_GEN_DIR})
 
+  if(EMSCRIPTEN)
+    set(CPPINTEROP_OPT_INCLUDES "-I/lib/CppInterOp/")
+    set(CPPINTEROP_OPT_PATH     "/lib/CppInterOp/CppInterOp.td")
+    set(CPPINTEROP_OUT_OPTION   ">")
+  else()
+    set(CPPINTEROP_OPT_INCLUDES "-I${CPPINTEROP_TD_DIR}")
+    set(CPPINTEROP_OPT_PATH     "${CPPINTEROP_TD_FILE}")
+    set(CPPINTEROP_OUT_OPTION   "-o")
+  endif()
+
   add_custom_command(
     OUTPUT ${CPPINTEROP_GEN_DIR}/CppInterOpAPI.inc
     COMMAND ${CPPINTEROP_TBLGEN_CMD}
-      -I${CPPINTEROP_TD_DIR} -gen-cppinterop-api
-      ${CPPINTEROP_TD_FILE} -o ${CPPINTEROP_GEN_DIR}/CppInterOpAPI.inc
+      ${CPPINTEROP_OPT_INCLUDES} -gen-cppinterop-api
+      ${CPPINTEROP_OPT_PATH} ${CPPINTEROP_OUT_OPTION} ${CPPINTEROP_GEN_DIR}/CppInterOpAPI.inc
     DEPENDS ${CPPINTEROP_TBLGEN_DEPS}
     COMMENT "Generating CppInterOpAPI.inc...")
 
   add_custom_command(
     OUTPUT ${CPPINTEROP_GEN_DIR}/CppInterOpDecl.inc
     COMMAND ${CPPINTEROP_TBLGEN_CMD}
-      -I${CPPINTEROP_TD_DIR} -gen-cppinterop-decl
-      ${CPPINTEROP_TD_FILE} -o ${CPPINTEROP_GEN_DIR}/CppInterOpDecl.inc
+      ${CPPINTEROP_OPT_INCLUDES} -gen-cppinterop-decl
+      ${CPPINTEROP_OPT_PATH} ${CPPINTEROP_OUT_OPTION} ${CPPINTEROP_GEN_DIR}/CppInterOpDecl.inc
     DEPENDS ${CPPINTEROP_TBLGEN_DEPS}
     COMMENT "Generating CppInterOpDecl.inc...")
 
   add_custom_command(
     OUTPUT ${CPPINTEROP_GEN_DIR}/CXCppInterOpDecl.inc
     COMMAND ${CPPINTEROP_TBLGEN_CMD}
-      -I${CPPINTEROP_TD_DIR} -gen-cx-cppinterop-decl
-      ${CPPINTEROP_TD_FILE} -o ${CPPINTEROP_GEN_DIR}/CXCppInterOpDecl.inc
+      ${CPPINTEROP_OPT_INCLUDES} -gen-cx-cppinterop-decl
+      ${CPPINTEROP_OPT_PATH} ${CPPINTEROP_OUT_OPTION} ${CPPINTEROP_GEN_DIR}/CXCppInterOpDecl.inc
     DEPENDS ${CPPINTEROP_TBLGEN_DEPS}
     COMMENT "Generating CXCppInterOpDecl.inc...")
 
   add_custom_command(
     OUTPUT ${CPPINTEROP_GEN_DIR}/CXCppInterOpImpl.inc
     COMMAND ${CPPINTEROP_TBLGEN_CMD}
-      -I${CPPINTEROP_TD_DIR} -gen-cx-cppinterop-impl
-      ${CPPINTEROP_TD_FILE} -o ${CPPINTEROP_GEN_DIR}/CXCppInterOpImpl.inc
+      ${CPPINTEROP_OPT_INCLUDES} -gen-cx-cppinterop-impl
+      ${CPPINTEROP_OPT_PATH} ${CPPINTEROP_OUT_OPTION} ${CPPINTEROP_GEN_DIR}/CXCppInterOpImpl.inc
     DEPENDS ${CPPINTEROP_TBLGEN_DEPS}
     COMMENT "Generating CXCppInterOpImpl.inc...")
 
@@ -228,6 +242,20 @@ configure_file(BuildInfo.inc.in
                ${CPPINTEROP_GEN_DIR}/BuildInfo.inc
                @ONLY)
 
+# clad registers itself through static initializers (FrontendPluginRegistry);
+# whole-archive linking keeps them from being dropped by the linker.
+if(CPPINTEROP_ENABLE_CLAD)
+  set(CPPINTEROP_PLUGIN_LINK_LIBS)
+  if (APPLE)
+      set(CPPINTEROP_PLUGIN_LINK_LIBS -Wl,-force_load cladPlugin -Wl,-force_load cladDifferentiator)
+  elseif(MSVC)
+      set(CPPINTEROP_PLUGIN_LINK_LIBS cladPlugin cladDifferentiator)
+      set(CLAD_LIBS "-WHOLEARCHIVE:cladPlugin.lib -WHOLEARCHIVE:cladDifferentiator.lib")
+  else()
+      set(CPPINTEROP_PLUGIN_LINK_LIBS -Wl,--whole-archive cladPlugin cladDifferentiator -Wl,--no-whole-archive)
+  endif()
+endif(CPPINTEROP_ENABLE_CLAD)
+
 # If an embedding project opts out of CppInterOp's installs rules, route the
 # library through LLVM's BUILDTREE_ONLY path so add_llvm_library() does not
 # register it in LLVMExports or call install(TARGETS) for it.
@@ -235,7 +263,7 @@ set(_cppinterop_lib_install_args)
 if(NOT CPPINTEROP_INSTALL)
   list(APPEND _cppinterop_lib_install_args BUILDTREE_ONLY)
 endif()
-add_llvm_library(clangCppInterOp
+add_llvm_library(CppInterOp
   ${_cppinterop_lib_install_args}
   DISABLE_LLVM_LINK_LLVM_DYLIB
   CppInterOp.cpp
@@ -247,15 +275,29 @@ add_llvm_library(clangCppInterOp
   ${DLM}
   LINK_LIBS
   ${link_libs}
+  ${CPPINTEROP_PLUGIN_LINK_LIBS}
 )
 
 # llvm_add_library() stamps LLVM's VERSION/SOVERSION on shared libraries on
 # ELF platforms; unsetting them ships one unversioned file, as on Darwin.
+# Otherwise the version is CppInterOp's, whose API is what clients link
+# against: on ELF, a client built against another release fails to load
+# instead of calling functions whose signatures changed. Builds against
+# different LLVM majors have the same file name; install one per prefix.
 if(NOT CPPINTEROP_SHARED_LIBRARY_VERSIONING)
-  set_property(TARGET clangCppInterOp PROPERTY VERSION)
-  set_property(TARGET clangCppInterOp PROPERTY SOVERSION)
+  set_property(TARGET CppInterOp PROPERTY VERSION)
+  set_property(TARGET CppInterOp PROPERTY SOVERSION)
+elseif(UNIX AND NOT APPLE)
+  set_target_properties(CppInterOp PROPERTIES
+    SOVERSION ${CPPINTEROP_VERSION_MAJOR}.${CPPINTEROP_VERSION_MINOR}
+    VERSION ${CPPINTEROP_VERSION_MAJOR}.${CPPINTEROP_VERSION_MINOR})
 endif()
 
+# The link interface CppInterOpConfig.cmake gives a static Emscripten
+# CppInterOp; empty otherwise. A cache entry, so the configure_file()
+# in the parent directory sees it.
+set(CPPINTEROP_CONFIG_INTERFACE_LIBS "" CACHE INTERNAL
+  "Link interface of the static Emscripten CppInterOp")
 if(EMSCRIPTEN)
   if(BUILD_SHARED_LIBS)
   # FIXME: When dynamically linking the Emscripten shared library to the
@@ -267,43 +309,99 @@ if(EMSCRIPTEN)
   # Replace newlines with spaces
   string(REPLACE "\n" " " SYMBOLS_LIST "${SYMBOLS_LIST}")
 
-  target_compile_options(clangCppInterOp
+  target_compile_options(CppInterOp
     PRIVATE "SHELL: ${CPPINTEROP_LIBRARY_WASM_FLAGS}"
     PRIVATE "SHELL: ${CPPINTEROP_EXTRA_WASM_FLAGS}"
   )
-  target_link_options(clangCppInterOp
-    PRIVATE "SHELL: -s WASM_BIGINT"
-    PRIVATE "SHELL: -s SIDE_MODULE=1"
+  target_link_options(CppInterOp
     PRIVATE "SHELL: ${SYMBOLS_LIST}"
     PRIVATE "SHELL: ${CPPINTEROP_LIBRARY_WASM_FLAGS}"
     PRIVATE "SHELL: ${CPPINTEROP_EXTRA_WASM_FLAGS}"
   )
+  if (CPPINTEROP_ENABLE_TESTING)
+    # When compiling Emscripten tests the CppInterOp library it links to is
+    # expected to be in the same folder as the compiled Javascript. Relative to
+    # this directory, which is where it is standalone and as an LLVM external
+    # project alike.
+    add_custom_command(TARGET CppInterOp POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:CppInterOp>
+              ${CMAKE_CURRENT_BINARY_DIR}/../../unittests/CppInterOp/
+    )
+  endif(CPPINTEROP_ENABLE_TESTING)
   else()
-  target_compile_options(clangCppInterOp
+  target_compile_options(CppInterOp
     PRIVATE "SHELL: ${CPPINTEROP_LIBRARY_WASM_FLAGS}"
     PRIVATE "SHELL: ${CPPINTEROP_EXTRA_WASM_FLAGS}"
   )
-  target_link_options(clangCppInterOp
+  target_link_options(CppInterOp
       PRIVATE "SHELL: ${CPPINTEROP_LIBRARY_WASM_FLAGS}"
-      PRIVATE "SHELL: -s WASM_BIGINT"
       PRIVATE "SHELL: ${CPPINTEROP_EXTRA_WASM_FLAGS}"
   )
+  # The transitive link interface of the targets in ARGN.
+  function(get_recursive_interface_libs out_var)
+      set(processed_targets "")
+      set(pending_targets ${ARGN})
+      set(all_interfaces "")
+
+      while(pending_targets)
+          list(POP_FRONT pending_targets current_target)
+
+          # $<LINK_ONLY:foo> links foo, so walk foo. Any other generator
+          # expression, such as $<INSTALL_INTERFACE:...>, is copied as written
+          # and left for CMake to evaluate, not unwrapped and walked.
+          set(raw_target "${current_target}")
+          if(raw_target MATCHES "^\\$<LINK_ONLY:(.+)>$")
+              set(raw_target "${CMAKE_MATCH_1}")
+           endif()
+
+          if(NOT raw_target IN_LIST processed_targets)
+              list(APPEND processed_targets "${raw_target}")
+
+              # Verify if the unwrapped name is a valid CMake target
+              if(TARGET "${raw_target}")
+                  list(APPEND all_interfaces "${raw_target}")
+
+                  get_target_property(ifaces "${raw_target}" INTERFACE_LINK_LIBRARIES)
+
+                  if(ifaces)
+                      foreach(lib ${ifaces})
+                          set(processed_lib "${lib}")
+                          if(processed_lib MATCHES "^\\$<LINK_ONLY:(.+)>$")
+                              set(processed_lib "${CMAKE_MATCH_1}")
+                          endif()
+
+                          if(TARGET "${processed_lib}")
+                              list(APPEND pending_targets "${processed_lib}")
+                          else()
+                              # Keep non-target literals or un-evaluatable entries
+                              list(APPEND all_interfaces "${lib}")
+                          endif()
+                      endforeach()
+                  endif()
+              else()
+                  # If it's a raw library name or path that isn't a defined target
+                  list(APPEND all_interfaces "${current_target}")
+              endif()
+          endif()
+      endwhile()
+
+      # Clean up and de-duplicate
+      if(all_interfaces)
+          list(REMOVE_DUPLICATES all_interfaces)
+      endif()
+      set(${out_var} "${all_interfaces}" PARENT_SCOPE)
+  endfunction()
+
+  get_recursive_interface_libs(_cppinterop_interface_libs ${link_libs})
+  set(CPPINTEROP_CONFIG_INTERFACE_LIBS
+    "INTERFACE_LINK_LIBRARIES \"${_cppinterop_interface_libs}\"" CACHE INTERNAL
+    "Link interface of the static Emscripten CppInterOp")
   endif(BUILD_SHARED_LIBS)
-  if (CPPINTEROP_ENABLE_TESTING)
-    # When compiling Emscripten tests the CppInterOp library it links to is expected to be in the same folder as the compiled Javascript
-    add_custom_command(TARGET clangCppInterOp POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_FILE:clangCppInterOp> ${CMAKE_BINARY_DIR}/unittests/CppInterOp/
-    )
-  endif(CPPINTEROP_ENABLE_TESTING)
 endif(EMSCRIPTEN)
 
 if(TARGET CppInterOpTableGen)
-  add_dependencies(clangCppInterOp CppInterOpTableGen)
+  add_dependencies(CppInterOp CppInterOpTableGen)
 endif()
-target_compile_definitions(clangCppInterOp PUBLIC "_CINDEX_LIB_") # workaround for the use of `CINDEX_LINKAGE`
-# The library defines its own dispatch trace-hook slots (Tracing.cpp): mark
-# them dllexport on Windows via the CPPINTEROP_DISPATCH_STORAGE declarations.
-target_compile_definitions(clangCppInterOp PRIVATE CPPINTEROP_DISPATCH_EXPORTS)
 
 # Where clang keeps its builtin headers. MakeResourcesPath() derives this
 # from LLVM_BINARY_DIR at runtime, which misses wherever clang's headers are
@@ -345,6 +443,13 @@ string(REPLACE ";" "\;" _VER CPPINTEROP_VERSION)
 set_source_files_properties(CppInterOp.cpp PROPERTIES COMPILE_DEFINITIONS
   "LLVM_BINARY_DIR=\"${LLVM_BINARY_DIR}\";CPPINTEROP_VERSION=\"${_VAR}\""
 )
+
+if(CPPINTEROP_ENABLE_CLAD)
+  set_property(SOURCE CppInterOp.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+    "CPPINTEROP_ENABLE_CLAD=1"
+    "CLAD_INCLUDE_DIRS=\"${CMAKE_BINARY_DIR}/plugins/clad/include/\""
+  )
+endif()
 
 # The values land in C string literals, so escape for exactly that layer.
 # They are delivered through a generated header (see BakedArgs.h.in) instead

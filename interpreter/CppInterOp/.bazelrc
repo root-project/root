@@ -5,6 +5,6 @@ test --test_output=errors
 # centralized in the cppyy_bazel module, which registers @llvm//:cc_toolchain.
 # No per-repo compiler wiring needed.
 
-# The dispatch tests dlopen <CPPINTEROP_BIN_DIR>/lib/libclangCppInterOp.so.
+# The dispatch tests dlopen <CPPINTEROP_BIN_DIR>/lib/libCppInterOp.so.
 # In the standalone build the runfiles root (the test cwd) is that prefix.
 test --test_env=CPPINTEROP_BIN_DIR=.

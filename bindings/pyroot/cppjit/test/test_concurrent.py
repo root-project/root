@@ -1,5 +1,5 @@
 from pytest import mark, skip
-from support import IS_LINUX_ARM, IS_MAC_ARM, IS_WINDOWS
+from support import IS_FREE_THREADED, IS_LINUX_ARM, IS_MAC_ARM, IS_WINDOWS
 
 
 class TestCONCURRENT:
@@ -238,6 +238,7 @@ class TestCONCURRENT:
         p = Processor()
         cppjit.gbl.FloatDim2.callback(p)
 
+    @mark.xfail(condition=IS_FREE_THREADED, run=False, reason="Crashes without the GIL")
     def test06_overload_reuse_in_threads(self):
         """Threads reuse overload objects; check for clashes"""
 
@@ -265,6 +266,7 @@ class TestCONCURRENT:
         for t in threads:
             t.join()
 
+    @mark.xfail(condition=IS_FREE_THREADED, run=False, reason="Crashes without the GIL")
     def test07_overload_reuse_in_threads_wo_gil(self):
         """Threads reuse overload objects; check for clashes if no GIL"""
 

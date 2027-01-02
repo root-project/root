@@ -475,3 +475,35 @@ class TestOVERLOADS:
         assert constness("static_fn") == {
             "static int OverloadConstness::Probe::static_fn(int x)": False
         }
+
+    def test18_private_base_does_not_convert(self):
+        """Verify that an object is not passed as its private base."""
+
+        import cppjit
+
+        cppjit.cppdef("""
+        namespace PrivateBaseConv {
+        struct Base { int b = 1; };
+        struct PubDerived : public Base {};
+        struct PrivDerived : private Base {};
+        int get_b(const Base& base) { return base.b; }
+
+        // recurses through a private base, as MSVC's std::tuple does
+        template <typename... Ts> struct Tup;
+        template <> struct Tup<> {};
+        template <typename H, typename... Ts>
+        struct Tup<H, Ts...> : private Tup<Ts...> {
+            H head;
+            Tup(H h, Ts... ts) : Tup<Ts...>(ts...), head(h) {}
+        };
+        int head_of(const Tup<int>& t) { return t.head; }
+        }""")
+
+        ns = cppjit.gbl.PrivateBaseConv
+
+        assert ns.get_b(ns.PubDerived()) == 1
+        raises(TypeError, ns.get_b, ns.PrivDerived())
+
+        assert ns.head_of(ns.Tup["int"](7)) == 7
+        # a tuple is not its own tail
+        raises(TypeError, ns.head_of, ns.Tup["double", "int"](1.5, 7))

@@ -1,5 +1,5 @@
 """Experimental Bazel build for CppInterOp. CMake is the supported build;
-this translates the CMake recipe to build libclangCppInterOp against a local
+this translates the CMake recipe to build libCppInterOp against a local
 LLVM tree (selected via the LLVM_DIR env var, see @cppyy_bazel//:llvm.bzl)."""
 
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
@@ -13,7 +13,7 @@ load(
     "cppinterop_tblgen_inc_files",
 )
 
-# libclangCppInterOp is a sanitizer boundary: it's dlopen'd by a (possibly
+# libCppInterOp is a sanitizer boundary: it's dlopen'd by a (possibly
 # non-instrumented) host interpreter and works directly with the non-sanitized
 # LLVM/clang libraries, so an asan/ubsan-instrumented build would die on
 # undefined __asan_* symbols at load. Opt the package out; harmless when the
@@ -164,8 +164,23 @@ filegroup(
     srcs = glob(["lib/CppInterOp/*.h"]),
 )
 
-# lib/CppInterOp: the clangCppInterOp library (CPPINTEROP_USE_REPL backend,
-# non-EMSCRIPTEN sources from add_llvm_library(clangCppInterOp ...)).
+# configure_file(BakedArgs.h.in -> BakedArgs.h) with no baked values: an
+# absolute build-time path does not hold in runfiles, so the runtime fallbacks apply.
+genrule(
+    name = "gen_baked_args_h",
+    srcs = ["lib/CppInterOp/BakedArgs.h.in"],
+    outs = ["lib/CppInterOp/gen/BakedArgs.h"],
+    cmd = "sed -e 's|@_baked_defines@||' $< > $@",
+)
+
+cc_library(
+    name = "baked_args",
+    hdrs = [":gen_baked_args_h"],
+    strip_include_prefix = "lib/CppInterOp/gen",
+)
+
+# lib/CppInterOp: the CppInterOp library (CPPINTEROP_USE_REPL backend,
+# non-EMSCRIPTEN sources from add_llvm_library(CppInterOp ...)).
 cc_library(
     name = "lib",
     srcs = [
@@ -180,10 +195,8 @@ cc_library(
         "lib/CppInterOp/Tracing.cpp",
     ] + glob(["lib/CppInterOp/*.h"]),
     hdrs = [":headers"],
-    # _CINDEX_LIB_: target_compile_definitions PUBLIC (CINDEX_LINKAGE).
     # _GNU_SOURCE: top-level add_definitions(-D_GNU_SOURCE).
     copts = CPPINTEROP_COPTS + [
-        "-D_CINDEX_LIB_",
         "-D_GNU_SOURCE",
     ],
     data = ["@llvm//:all_files"],
@@ -192,19 +205,20 @@ cc_library(
     # consumer swaps in shipped .so's). It rides on :lib so it propagates into
     # the solib link below and any direct cc_test linker.
     deps = [
+        ":baked_args",
         ":llvm_system_libs",
         "@llvm//:headers",
     ],
 )
 
-# libclangCppInterOp.so. The lib/ prefix in shared_lib_name matters for
+# libCppInterOp.so. The lib/ prefix in shared_lib_name matters for
 # downstream loaders that expect it under lib/. LLVM is linked here (the .so
 # boundary) -- not on :lib -- so the flags don't propagate into every
 # downstream consumer that only needs to link this .so dynamically.
 cc_shared_library(
     name = "solib",
     additional_linker_inputs = ["@llvm//:lib_files"],
-    shared_lib_name = "lib/libclangCppInterOp.so",
+    shared_lib_name = "lib/libCppInterOp.so",
     # Base LLVM link flags + the LTO codegen level selected via :lto_opt_level
     # (a no-op on a non-LTO @llvm). Kept separate from llvm_linkopts() so the
     # level can vary per consumer without a different llvm_linkopts() per build.
@@ -257,16 +271,13 @@ cc_shared_library(
 
 # TestDownstreamLib: mirrors libcppyy-backend's contract -- uses the inline
 # <CppInterOp/Dispatch.h> path with its own slot storage and deliberately
-# does NOT link clangCppInterOp, so any unsatisfied inline-header UND ref
+# does NOT link CppInterOp, so any unsatisfied inline-header UND ref
 # trips here. NDEBUG/-O2/-fno-exceptions/-fno-rtti = BASE_COPTS.
 cc_library(
     name = "test_downstream_lib",
     srcs = ["unittests/CppInterOp/TestDownstreamLib/TestDownstreamLib.cpp"],
     hdrs = ["unittests/CppInterOp/TestDownstreamLib/TestDownstreamLib.h"] + [":headers"],
-    # NDEBUG (from BASE_COPTS) drops the JitCall asserts that call
-    # AreArgumentsValid; this DSO is deliberately NOT linked against
-    # clangCppInterOp, so leaving the asserts in would make that an undefined
-    # symbol. Mirrors cppyy's release backend.
+    # NDEBUG (from BASE_COPTS) mirrors cppyy's release backend.
     copts = BASE_COPTS,
     includes = [
         "include",
@@ -281,8 +292,8 @@ cc_shared_library(
 )
 
 # TestDownstreamLoader: dlopens TestDownstreamLib (via TEST_DOWNSTREAM_LIB_PATH)
-# and takes argv[1] = the clangCppInterOp solib path. Not linked against
-# clangCppInterOp; -ldl for dlopen.
+# and takes argv[1] = the CppInterOp solib path. Not linked against
+# CppInterOp; -ldl for dlopen.
 cc_test(
     name = "TestDownstreamLoader",
     srcs = ["unittests/CppInterOp/TestDownstreamLoader.cpp"],
@@ -386,7 +397,7 @@ cppinterop_cc_test(
     ],
 )
 
-# DispatchTests: dlopens clangCppInterOp via RTLD_LOCAL; must NOT link it.
+# DispatchTests: dlopens CppInterOp via RTLD_LOCAL; must NOT link it.
 cppinterop_dispatch_cc_test(
     name = "CppInterOpTestsDispatch",
     srcs = [
@@ -398,11 +409,11 @@ cppinterop_dispatch_cc_test(
     ],
 )
 
-# Verify the dispatch binary is not linked against libclangCppInterOp -- if
+# Verify the dispatch binary is not linked against libCppInterOp -- if
 # it is, the dispatch tests are not truly exercising RTLD_LOCAL isolation.
 sh_test(
     name = "CppInterOpTestsDispatch-isolation",
-    srcs = ["bazel-support/check_no_clangCppInterOp_link.sh"],
+    srcs = ["bazel-support/check_no_CppInterOp_link.sh"],
     args = ["$(rootpath :CppInterOpTestsDispatch)"],
     data = [":CppInterOpTestsDispatch"],
 )

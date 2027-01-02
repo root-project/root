@@ -249,9 +249,13 @@ public:
 
   Result(T V) { new (m_ValueBytes) T(std::move(V)); }
 
+  /// An Ok \p E carries no value, so the Result holds a default-constructed
+  /// T, same as Result().
   Result(ErrorRef E) : m_ErrState(E), m_HasError(!E.isOk()) {
     if (m_HasError)
       RetainErrorRef(m_ErrState);
+    else
+      new (m_ValueBytes) T();
   }
 
   Result(const Result& Other) : m_HasError(Other.m_HasError) {
@@ -269,9 +273,9 @@ public:
 
   Result(Result&& Other) noexcept : m_HasError(Other.m_HasError) {
     if (m_HasError) {
+      // Share the error. Other holds no T, so it cannot turn into a success.
       m_ErrState = Other.m_ErrState;
-      Other.m_ErrState = ErrorRef{};
-      Other.m_HasError = false;
+      RetainErrorRef(m_ErrState);
     } else {
       new (m_ValueBytes) T(std::move(*Other.valuePtr()));
     }

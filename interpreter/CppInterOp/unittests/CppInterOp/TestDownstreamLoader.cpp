@@ -1,6 +1,6 @@
-// dlopens TestDownstreamLib without linking libclangCppInterOp; with
-// argv[1] = libclangCppInterOp path, also drives the probe's
-// LoadDispatchAPI check to pin the X-macro slot-population contract.
+// dlopens TestDownstreamLib without linking libCppInterOp; with
+// argv[1] = libCppInterOp path, also loads that library's API from the
+// probe through LoadDispatchAPI.
 
 #include <cstdio>
 #include <cstdlib>
@@ -36,19 +36,20 @@ int main(int argc, char** argv) {
                  lastErr());
     return 1;
   }
-  // argv[1] is the libclangCppInterOp path; verify slot population.
+  // argv[1] is the libCppInterOp path; load its API from the probe.
   int rc = 0;
   if (argc > 1) {
     auto* verify = reinterpret_cast<int (*)(const char*)>(
-        findSym(h, "downstream_verify_trace_slots"));
+        findSym(h, "downstream_load_dispatch_api"));
     if (!verify) {
-      std::fprintf(stderr, "missing downstream_verify_trace_slots: %s\n",
-                   lastErr());
+      std::fputs("missing downstream_load_dispatch_api: ", stderr);
+      std::fputs(lastErr(), stderr);
+      std::fputc('\n', stderr);
       rc = 2;
     } else {
       rc = verify(argv[1]);
       if (rc != 0)
-        std::fprintf(stderr, "downstream_verify_trace_slots -> %d\n", rc);
+        std::fputs("downstream_load_dispatch_api failed\n", stderr);
     }
   }
   closeLib(h);

@@ -450,8 +450,7 @@ static bool FillVector(PyObject* vecin, PyObject* args, ItemGetter* getter) {
 
   // reserve memory as applicable
   if (0 < sz) {
-    PyObject* res =
-        PyObject_CallMethod(vecin, (char*)"reserve", (char*)"n", sz);
+    PyObject* res = PyObject_CallMethod(vecin, "reserve", "n", sz);
     Py_DECREF(res);
   } else // i.e. sz == 0, so empty container: done
     return true;
@@ -465,7 +464,7 @@ static bool FillVector(PyObject* vecin, PyObject* args, ItemGetter* getter) {
     PyErr_Clear();
   if (fi && (PyTuple_CheckExact(fi) || PyList_CheckExact(fi))) {
     // use emplace_back to construct the vector entries one by one
-    PyObject* eb_call = PyObject_GetAttrString(vecin, (char*)"emplace_back");
+    PyObject* eb_call = PyObject_GetAttrString(vecin, "emplace_back");
     PyObject* vtype =
         GetAttrDirect((PyObject*)Py_TYPE(vecin), PyStrings::gValueTypePtr);
     bool value_is_vector = false;
@@ -528,7 +527,7 @@ static bool FillVector(PyObject* vecin, PyObject* args, ItemGetter* getter) {
     }
   } else {
     // use push_back to add the vector entries one by one
-    PyObject* pb_call = PyObject_GetAttrString(vecin, (char*)"push_back");
+    PyObject* pb_call = PyObject_GetAttrString(vecin, "push_back");
     if (pb_call) {
       for (;;) {
         PyObject* item = getter->get();
@@ -984,7 +983,7 @@ static PyObject* MapFromPairs(PyObject* self, PyObject* pairs) {
       Py_DECREF(value);
       Py_DECREF(key);
     }
-    Py_DECREF(pair);
+    Py_XDECREF(pair);
     if (!sires) {
       Py_DECREF(si_call);
       Py_DECREF(result);
@@ -1087,7 +1086,7 @@ PyObject* SetInit(PyObject* self, PyObject* args, PyObject* /* kwds */) {
 
     PyObject* iter = PyObject_GetIter(pyset);
     if (iter) {
-      PyObject* ins_call = PyObject_GetAttrString(self, (char*)"insert");
+      PyObject* ins_call = PyObject_GetAttrString(self, "insert");
 
       IterItemGetter getter{iter};
       Py_DECREF(iter);
@@ -1417,11 +1416,11 @@ PyObject* STLStringDecode(CPPInstance* self, PyObject* args, PyObject* kwds) {
   if (!obj)
     return nullptr;
 
-  char* keywords[] = {(char*)"encoding", (char*)"errors", (char*)nullptr};
+  const char* keywords[] = {"encoding", "errors", nullptr};
   const char* encoding = nullptr;
   const char* errors = nullptr;
-  if (!PyArg_ParseTupleAndKeywords(args, kwds, const_cast<char*>("s|s"),
-                                   keywords, &encoding, &errors))
+  if (!PyArg_ParseTupleAndKeywords(args, kwds, "s|s", (char**)keywords,
+                                   &encoding, &errors))
     return nullptr;
 
   return PyUnicode_Decode(obj->data(), obj->size(), encoding, errors);
@@ -1456,7 +1455,7 @@ PyObject* STLStringReplace(CPPInstance* self, PyObject* args,
   if (2 <= PyTuple_GET_SIZE(args) &&
       PyUnicode_Check(PyTuple_GET_ITEM(args, 0))) {
     PyObject* pystr = PyUnicode_FromStringAndSize(obj->data(), obj->size());
-    PyObject* meth = PyObject_GetAttrString(pystr, (char*)"replace");
+    PyObject* meth = PyObject_GetAttrString(pystr, "replace");
     Py_DECREF(pystr);
     PyObject* result = PyObject_CallObject(meth, args);
     Py_DECREF(meth);
@@ -1464,7 +1463,7 @@ PyObject* STLStringReplace(CPPInstance* self, PyObject* args,
   }
 
   PyObject* cppreplace =
-      PyObject_GetAttrString((PyObject*)self, (char*)"__cpp_replace");
+      PyObject_GetAttrString((PyObject*)self, "__cpp_replace");
   if (cppreplace) {
     PyObject* result = PyObject_Call(cppreplace, args, nullptr);
     Py_DECREF(cppreplace);
@@ -1483,8 +1482,7 @@ PyObject* STLStringReplace(CPPInstance* self, PyObject* args,
     if (!obj)                                                                  \
       return nullptr;                                                          \
                                                                                \
-    PyObject* cppmeth =                                                        \
-        PyObject_GetAttrString((PyObject*)self, (char*)#cppname);              \
+    PyObject* cppmeth = PyObject_GetAttrString((PyObject*)self, #cppname);     \
     if (cppmeth) {                                                             \
       PyObject* result = PyObject_Call(cppmeth, args, nullptr);                \
       Py_DECREF(cppmeth);                                                      \
@@ -1500,7 +1498,7 @@ PyObject* STLStringReplace(CPPInstance* self, PyObject* args,
     }                                                                          \
                                                                                \
     PyObject* pystr = PyUnicode_FromStringAndSize(obj->data(), obj->size());   \
-    PyObject* pymeth = PyObject_GetAttrString(pystr, (char*)#pyname);          \
+    PyObject* pymeth = PyObject_GetAttrString(pystr, #pyname);                 \
     Py_DECREF(pystr);                                                          \
     PyObject* result = PyObject_CallObject(pymeth, args);                      \
     Py_DECREF(pymeth);                                                         \
@@ -1641,7 +1639,7 @@ PyObject* STLIterNext(PyObject* self) {
     }                                                                          \
     return -1;                                                                 \
   }                                                                            \
-  PyGetSetDef name##Complex{(char*)#name, (getter)name##ComplexGet,            \
+  PyGetSetDef name##Complex{#name, (getter)name##ComplexGet,                   \
                             (setter)name##ComplexSet, nullptr, nullptr};
 
 COMPLEX_METH_GETSET(real, PyStrings::gCppReal)
@@ -1701,7 +1699,7 @@ static int ComplexDRealSet(CPPInstance* self, PyObject* value, void*) {
   return 0;
 }
 
-PyGetSetDef ComplexDReal{(char*)"real", (getter)ComplexDRealGet,
+PyGetSetDef ComplexDReal{"real", (getter)ComplexDRealGet,
                          (setter)ComplexDRealSet, nullptr, nullptr};
 
 static PyObject* ComplexDImagGet(CPPInstance* self, void*) {
@@ -1716,7 +1714,7 @@ static int ComplexDImagSet(CPPInstance* self, PyObject* value, void*) {
   return 0;
 }
 
-PyGetSetDef ComplexDImag{(char*)"imag", (getter)ComplexDImagGet,
+PyGetSetDef ComplexDImag{"imag", (getter)ComplexDImagGet,
                          (setter)ComplexDImagSet, nullptr, nullptr};
 
 static PyObject* ComplexDComplex(CPPInstance* self) {

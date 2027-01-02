@@ -47,9 +47,9 @@ static int ia_setsize(ia_iterobject* ia, PyObject* pysize, void*) {
 }
 
 static PyGetSetDef ia_getset[] = {
-    {(char*)"size", (getter)ia_getsize, (setter)ia_setsize,
-     (char*)"set size of array to which this iterator refers", nullptr},
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr}};
+    {"size", (getter)ia_getsize, (setter)ia_setsize,
+     "set size of array to which this iterator refers", nullptr},
+    {nullptr, nullptr, nullptr, nullptr, nullptr}};
 
 static Py_ssize_t ia_length(ia_iterobject* ia) { return ia->ia_len; }
 
@@ -82,8 +82,8 @@ namespace cppjit::cpyrt {
 
 PyTypeObject InstanceArrayIter_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.instancearrayiter", // tp_name
-    sizeof(ia_iterobject),                                      // tp_basicsize
+                          0) "cppjit.instancearrayiter", // tp_name
+    sizeof(ia_iterobject),                               // tp_basicsize
     0,
     (destructor)PyObject_GC_Del, // tp_dealloc
     0,
@@ -212,10 +212,10 @@ PyObject* TupleOfInstances_New(interop::TCppObject_t address,
 //= cpyrt custom tuple-like array type ====================================
 PyTypeObject TupleOfInstances_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.InstancesArray", // tp_name
-    0,                                                       // tp_basicsize
-    0,                                                       // tp_itemsize
-    0,                                                       // tp_dealloc
+                          0) "cppjit.InstancesArray", // tp_name
+    0,                                                // tp_basicsize
+    0,                                                // tp_itemsize
+    0,                                                // tp_dealloc
     0,                                        // tp_vectorcall_offset / tp_print
     0,                                        // tp_getattr
     0,                                        // tp_setattr
@@ -231,7 +231,7 @@ PyTypeObject TupleOfInstances_Type = {
     0,                                        // tp_setattro
     0,                                        // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_BASETYPE, // tp_flags
-    (char*)"array of C++ instances",          // tp_doc
+    "array of C++ instances",                 // tp_doc
     0,                                        // tp_traverse
     0,                                        // tp_clear
     0,                                        // tp_richcompare

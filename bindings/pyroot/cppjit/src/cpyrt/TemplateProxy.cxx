@@ -5,6 +5,7 @@ using namespace cppjit;
 #include "CPPClassMethod.h"
 #include "CPPConstructor.h"
 #include "CPPFunction.h"
+#include "CPPInstance.h"
 #include "CPPMethod.h"
 #include "CPPOverload.h"
 #include "PyCallable.h"
@@ -82,14 +83,17 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
   std::string protoPair = "";
 
   // adjust arguments for self if this is a rebound global function
+  PyObject* self = nullptr;
   bool isNS = (((CPPScope*)fTI->fPyClass)->fFlags & CPPScope::kIsNamespace);
+  bool isStaticMethod =
+      interop::IsStaticTemplate(((CPPScope*)fTI->fPyClass)->fCppType, fname);
   if (!isNS && cpyrt_PyArgs_GET_SIZE(args, nargsf) &&
-      (!fSelf || (fSelf == Py_None &&
-                  !interop::IsStaticTemplate(
-                      ((CPPScope*)fTI->fPyClass)->fCppType, fname)))) {
+      (!fSelf || (fSelf == Py_None && !isStaticMethod))) {
+    self = args[0];
     args += 1;
     nargsf -= 1;
-  }
+  } else if (fSelf && fSelf != Py_None && !isStaticMethod)
+    self = fSelf;
 
   Py_ssize_t argc = cpyrt_PyArgs_GET_SIZE(args, nargsf);
   if (argc != 0) {
@@ -242,6 +246,16 @@ PyObject* TemplateProxy::Instantiate(const std::string& fname,
 
   // the following causes instantiation as necessary
   interop::TCppScope_t scope = ((CPPClass*)fTI->fPyClass)->fCppType;
+  if (self && CPPInstance_Check(self) && interop::GetName(scope) != fname) {
+    std::string self_name =
+        interop::GetScopedFinalName(((CPPInstance*)self)->ObjectIsA(true));
+    if (proto.empty())
+      proto = self_name + '&';
+    else
+      proto = self_name + "&, " + proto;
+    if (!protoPair.empty())
+      protoPair = self_name + "&, " + protoPair;
+  }
   interop::TCppMethod_t cppmeth =
       interop::GetMethodTemplate(scope, fname, proto);
   if (!cppmeth && !protoPair.empty() && protoPair != proto) {
@@ -858,13 +872,13 @@ static PyMappingMethods tpp_as_mapping = {nullptr, (binaryfunc)tpp_subscript,
                                           nullptr};
 
 static PyGetSetDef tpp_getset[] = {
-    {(char*)"__doc__", (getter)tpp_doc, (setter)tpp_doc_set, nullptr, nullptr},
-    {(char*)"__useffi__", (getter)tpp_getuseffi, (setter)tpp_setuseffi,
-     (char*)"unused", nullptr},
-    {(char*)"__template_args__", (getter)tpp_gettemplateargs,
-     (setter)tpp_settemplateargs,
-     (char*)"the template arguments for this method", nullptr},
-    {(char*)nullptr, nullptr, nullptr, nullptr, nullptr},
+    {"__doc__", (getter)tpp_doc, (setter)tpp_doc_set, nullptr, nullptr},
+    {"__useffi__", (getter)tpp_getuseffi, (setter)tpp_setuseffi, "unused",
+     nullptr},
+    {"__template_args__", (getter)tpp_gettemplateargs,
+     (setter)tpp_settemplateargs, "the template arguments for this method",
+     nullptr},
+    {nullptr, nullptr, nullptr, nullptr, nullptr},
 };
 
 //----------------------------------------------------------------------------
@@ -996,18 +1010,18 @@ static PyObject* tpp_overload(TemplateProxy* pytmpl, PyObject* args) {
   return (PyObject*)CPPOverload_New(pytmpl->fTI->fCppName + proto, meth);
 }
 
-static PyMethodDef tpp_methods[] = {{(char*)"__overload__",
-                                     (PyCFunction)tpp_overload, METH_VARARGS,
-                                     (char*)"select overload for dispatch"},
-                                    {(char*)nullptr, nullptr, 0, nullptr}};
+static PyMethodDef tpp_methods[] = {{"__overload__", (PyCFunction)tpp_overload,
+                                     METH_VARARGS,
+                                     "select overload for dispatch"},
+                                    {nullptr, nullptr, 0, nullptr}};
 
 //= cpyrt template proxy type =============================================
 PyTypeObject TemplateProxy_Type = {
     PyVarObject_HEAD_INIT(&PyType_Type,
-                          0)(char*) "cppjit.TemplateProxy", // tp_name
-    sizeof(TemplateProxy),                                  // tp_basicsize
-    0,                                                      // tp_itemsize
-    (destructor)tpp_dealloc,                                // tp_dealloc
+                          0) "cppjit.TemplateProxy", // tp_name
+    sizeof(TemplateProxy),                           // tp_basicsize
+    0,                                               // tp_itemsize
+    (destructor)tpp_dealloc,                         // tp_dealloc
     offsetof(TemplateProxy, fVectorCall),
     0,                              // tp_getattr
     0,                              // tp_setattr
@@ -1023,36 +1037,36 @@ PyTypeObject TemplateProxy_Type = {
     0,                              // tp_setattro
     0,                              // tp_as_buffer
     Py_TPFLAGS_DEFAULT | Py_TPFLAGS_HAVE_GC | Py_TPFLAGS_HAVE_VECTORCALL |
-        Py_TPFLAGS_METHOD_DESCRIPTOR,          // tp_flags
-    (char*)"cppjit template proxy (internal)", // tp_doc
-    (traverseproc)tpp_traverse,                // tp_traverse
-    (inquiry)tpp_clear,                        // tp_clear
-    (richcmpfunc)tpp_richcompare,              // tp_richcompare
-    offsetof(TemplateProxy, fWeakrefList),     // tp_weaklistoffset
-    0,                                         // tp_iter
-    0,                                         // tp_iternext
-    tpp_methods,                               // tp_methods
-    0,                                         // tp_members
-    tpp_getset,                                // tp_getset
-    0,                                         // tp_base
-    0,                                         // tp_dict
-    (descrgetfunc)tpp_descr_get,               // tp_descr_get
-    0,                                         // tp_descr_set
-    0,                                         // tp_dictoffset
-    0,                                         // tp_init
-    0,                                         // tp_alloc
-    (newfunc)tpp_new,                          // tp_new
-    0,                                         // tp_free
-    0,                                         // tp_is_gc
-    0,                                         // tp_bases
-    0,                                         // tp_mro
-    0,                                         // tp_cache
-    0,                                         // tp_subclasses
-    0,                                         // tp_weaklist
-    0,                                         // tp_del
-    0,                                         // tp_version_tag
-    0,                                         // tp_finalize
-    0                                          // tp_vectorcall
+        Py_TPFLAGS_METHOD_DESCRIPTOR,      // tp_flags
+    "cppjit template proxy (internal)",    // tp_doc
+    (traverseproc)tpp_traverse,            // tp_traverse
+    (inquiry)tpp_clear,                    // tp_clear
+    (richcmpfunc)tpp_richcompare,          // tp_richcompare
+    offsetof(TemplateProxy, fWeakrefList), // tp_weaklistoffset
+    0,                                     // tp_iter
+    0,                                     // tp_iternext
+    tpp_methods,                           // tp_methods
+    0,                                     // tp_members
+    tpp_getset,                            // tp_getset
+    0,                                     // tp_base
+    0,                                     // tp_dict
+    (descrgetfunc)tpp_descr_get,           // tp_descr_get
+    0,                                     // tp_descr_set
+    0,                                     // tp_dictoffset
+    0,                                     // tp_init
+    0,                                     // tp_alloc
+    (newfunc)tpp_new,                      // tp_new
+    0,                                     // tp_free
+    0,                                     // tp_is_gc
+    0,                                     // tp_bases
+    0,                                     // tp_mro
+    0,                                     // tp_cache
+    0,                                     // tp_subclasses
+    0,                                     // tp_weaklist
+    0,                                     // tp_del
+    0,                                     // tp_version_tag
+    0,                                     // tp_finalize
+    0                                      // tp_vectorcall
     CPYRT_PYTYPE_TAIL};
 
 } // namespace cppjit::cpyrt

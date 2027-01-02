@@ -17,10 +17,9 @@ inline PyObject* GetClingPrintValue() {
     return printValue;
 
   PyObject* gbl =
-      PyDict_GetItemString(PySys_GetObject((char*)"modules"), "cppjit.gbl");
-  PyObject* cling = gbl ? PyObject_GetAttrString(gbl, (char*)"cling") : nullptr;
-  printValue =
-      cling ? PyObject_GetAttrString(cling, (char*)"printValue") : nullptr;
+      PyDict_GetItemString(PySys_GetObject("modules"), "cppjit.gbl");
+  PyObject* cling = gbl ? PyObject_GetAttrString(gbl, "cling") : nullptr;
+  printValue = cling ? PyObject_GetAttrString(cling, "printValue") : nullptr;
   Py_XDECREF(cling);
 
   if (printValue) {

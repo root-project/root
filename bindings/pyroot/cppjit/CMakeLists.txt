@@ -11,7 +11,9 @@ include(GNUInstallDirs)
 # Perhaps this should permanently be OFF and users can build their own CppInterOp if they want to run the tests?
 option(CPPJIT_ENABLE_CPPINTEROP_TESTS "enable CppInterOp tests" OFF)
 set(CPPINTEROP_GIT_REPOSITORY "https://github.com/compiler-research/CppInterOp.git" CACHE STRING "")
-set(CPPINTEROP_GIT_TAG "f4adaa6b50542dd564089fe584d407bf15351c97" CACHE STRING "")
+# cppjit follows CppInterOp's main branch. A change to both is a pair of PRs
+# from branches of the same name, which CI builds together.
+set(CPPINTEROP_GIT_TAG "main" CACHE STRING "")
 set(CPPINTEROP_SOURCE_DIR "" CACHE PATH
     "Override default CppInterOp built by ExternalProject_Add, with a path to local CppInterOp source")
 
@@ -27,9 +29,9 @@ if(NOT Python_Development.Module_FOUND)
     message(FATAL_ERROR "Python development headers not found")
 endif()
 
-# The LLVM range the pinned CppInterOp supports; update together with the tag.
-set(CPPJIT_LLVM_VERSION_MIN 20)
-set(CPPJIT_LLVM_VERSION_MAX 22)
+# The LLVM range the pinned CppInterOp supports. Update it with the tag.
+set(CPPJIT_LLVM_VERSION_MIN 22)
+set(CPPJIT_LLVM_VERSION_MAX 23)
 
 # Runtime fallback anchor for the dispatch (see cppinterop_paths()): the
 # installed package under scikit-build-core, the build tree otherwise --
@@ -63,7 +65,7 @@ set(INTEROP_SOURCES
 )
 
 add_library(cppjit SHARED ${CPYRT_SOURCES} ${INTEROP_SOURCES})
-if(TARGET CppInterOp)
+if(CPPJIT_INTEROP_BUNDLED)
     add_dependencies(cppjit CppInterOp)
 endif()
 
@@ -140,7 +142,7 @@ endif()
 # An external CppInterOp is consumed in place and nothing of it ships;
 # the bundled one installs with the builtin headers of the build clang,
 # laid out as a headers-only resource dir (only include/ ships).
-if(TARGET CppInterOp)
+if(CPPJIT_INTEROP_BUNDLED)
     install(DIRECTORY "${CPPINTEROP_STAGE_DIR}/lib/"
         DESTINATION cppjit/interop/lib
     )

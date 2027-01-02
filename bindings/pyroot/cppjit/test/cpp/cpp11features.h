@@ -23,7 +23,7 @@ public:
 std::shared_ptr<TestSmartPtr> create_shared_ptr_instance();
 std::unique_ptr<TestSmartPtr> create_unique_ptr_instance();
 
-class DerivedTestSmartPtr : TestSmartPtr {
+class DerivedTestSmartPtr : public TestSmartPtr {
 public:
   DerivedTestSmartPtr(int i) : m_int(i) {}
   virtual int get_value();

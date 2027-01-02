@@ -1,7 +1,7 @@
 import os
 
 from pytest import mark, raises, skip
-from support import IS_MAC_ARM, IS_MAC_X86, IS_VALGRIND
+from support import IS_MAC, IS_VALGRIND
 
 # /usr/include and /usr/local/include are on the compiler's default search
 # path; the Homebrew (arm64) and MacPorts prefixes are not, so a hit there
@@ -40,7 +40,7 @@ class TestBOOSTANY:
         except ImportError:
             skip("boost headers not loadable")
 
-    @mark.skipif((IS_MAC_ARM or IS_MAC_X86), reason="Fails to include boost on OS X")
+    @mark.skipif(IS_MAC, reason="Fails to include boost on OS X")
     def test01_any_class(self):
         """Availability of boost::any"""
 
@@ -97,7 +97,7 @@ class TestBOOSTANY:
         assert len(extract) == 200
 
 
-@mark.skipif(((noboost == True) or IS_MAC_ARM or IS_MAC_X86), reason="boost not found")
+@mark.skipif(((noboost == True) or IS_MAC), reason="boost not found")
 class TestBOOSTOPERATORS:
     def setup_class(cls):
         import cppjit
@@ -177,7 +177,7 @@ class TestBOOSTVARIANT:
         assert type(boost.get["BV::C"](v[2])) == cpp.BV.C
 
 
-@mark.skipif(((noboost == True) or IS_MAC_ARM or IS_MAC_X86), reason="boost not found")
+@mark.skipif(((noboost == True) or IS_MAC), reason="boost not found")
 class TestBOOSTERASURE:
     def setup_class(cls):
         import cppjit

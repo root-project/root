@@ -4,6 +4,7 @@
 #include "../../lib/CppInterOp/Unwrap.h"
 
 #include "clang/AST/ASTContext.h"
+#include "clang/AST/DeclTemplate.h"
 #include "clang/AST/PrettyPrinter.h"
 #include "clang/Basic/Version.h"
 #include "clang/Frontend/CompilerInstance.h"
@@ -12,6 +13,7 @@
 #include <CppInterOp/CppInterOpTypes.h>
 #include <cstdint>
 #include <llvm/ADT/ArrayRef.h>
+#include <llvm/Support/Casting.h>
 #include <llvm/Support/raw_ostream.h>
 
 #include "gtest/gtest.h"
@@ -233,7 +235,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 // end to end: compile the wrapper and actually invoke it.
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_MakeFunctionCallable_UsingShadow) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
 #if defined(CPPINTEROP_USE_CLING) && defined(_WIN32)
@@ -285,6 +287,97 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   Cpp::Destruct(object, Decls[1]);
 }
 
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_MakeFunctionCallable_InheritedConstructor) {
+#ifdef __EMSCRIPTEN__
+  GTEST_SKIP() << "Test fails for Emscripten builds";
+#endif
+#if defined(CPPINTEROP_USE_CLING) && defined(_WIN32)
+  GTEST_SKIP() << "Disabled on Cling/Windows.";
+#endif
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "Test fails for OOP JIT builds";
+
+  std::vector<Decl*> Decls, DerivedDecls;
+  std::string code = R"(
+    int derivMemCtors = 0;
+    int derivDtors = 0;
+    struct DerivMem {
+      DerivMem() { ++derivMemCtors; }
+    };
+    struct Base {
+      Base(int) {}
+      Base(const Base&, int = 12) {}
+      virtual ~Base() {}
+    };
+    struct Derived : Base {
+      DerivMem mem;
+      using Base::Base;
+      ~Derived() override { ++derivDtors; }
+    };
+    )";
+
+  GetAllTopLevelDecls(code, Decls, /*filter_implicitGenerated=*/false,
+                      /*interpreter_args=*/{"-include", "new"});
+  Cpp::DeclRef BaseScope = Cpp::GetNamed("Base");
+  Cpp::DeclRef DerivedScope = Cpp::GetNamed("Derived");
+  ASSERT_TRUE(BaseScope);
+  ASSERT_TRUE(DerivedScope);
+  auto* MemCtors = reinterpret_cast<int*>(
+      Cpp::GetVariableOffset(Cpp::GetNamed("derivMemCtors")));
+  auto* Dtors = reinterpret_cast<int*>(
+      Cpp::GetVariableOffset(Cpp::GetNamed("derivDtors")));
+  ASSERT_TRUE(MemCtors);
+  ASSERT_TRUE(Dtors);
+
+  Decl* IntShadow = nullptr;
+  Decl* CopyShadow = nullptr;
+  GetAllSubDecls(Cpp::unwrap<Decl>(DerivedScope), DerivedDecls);
+  for (auto* D : DerivedDecls)
+    if (llvm::isa<ConstructorUsingShadowDecl>(D))
+      (Cpp::GetFunctionNumArgs(D) == 1 ? IntShadow : CopyShadow) = D;
+  ASSERT_TRUE(IntShadow);
+  ASSERT_TRUE(CopyShadow);
+
+  int one = 1;
+  std::array<void*, 1> args1 = {(void*)&one};
+  Cpp::JitCall IntCall = Cpp::MakeFunctionCallable(IntShadow);
+  ASSERT_EQ(IntCall.getKind(), Cpp::JitCall::kConstructorCall);
+  void* object = nullptr;
+  IntCall.Invoke(&object, {args1.data(), 1});
+  ASSERT_TRUE(object);
+  EXPECT_EQ(*MemCtors, 1);
+  EXPECT_TRUE(Cpp::Destruct(object, DerivedScope));
+  EXPECT_EQ(*Dtors, 1);
+
+  Cpp::JitCall BaseCall =
+      Cpp::MakeFunctionCallable(FindMethod(BaseScope, "Base", 1));
+  ASSERT_EQ(BaseCall.getKind(), Cpp::JitCall::kConstructorCall);
+  void* base = nullptr;
+  BaseCall.Invoke(&base, {args1.data(), 1});
+  ASSERT_TRUE(base);
+  EXPECT_EQ(*MemCtors, 1);
+
+  Cpp::JitCall CopyCall = Cpp::MakeFunctionCallable(CopyShadow);
+  ASSERT_EQ(CopyCall.getKind(), Cpp::JitCall::kConstructorCall);
+  int three = 3;
+  std::array<void*, 2> args2 = {base, (void*)&three};
+  object = nullptr;
+  CopyCall.Invoke(&object, {args2.data(), 2});
+  ASSERT_TRUE(object);
+  EXPECT_EQ(*MemCtors, 2);
+  EXPECT_TRUE(Cpp::Destruct(object, DerivedScope));
+  EXPECT_EQ(*Dtors, 2);
+
+  // Excluded for a single argument ([over.match.funcs]).
+  object = nullptr;
+  CopyCall.Invoke(&object, {args2.data(), 1});
+  EXPECT_FALSE(object);
+
+  EXPECT_TRUE(Cpp::Destruct(base, BaseScope));
+  EXPECT_EQ(*Dtors, 2);
+}
+
 // The wrapper spells the callee's return type. When that spelling runs through
 // a private member template, as RResultPtr<std::vector<T>>::begin() does with
 // RIterationHelper<T, true>::Iterator_t, the wrapper only compiles with access
@@ -334,7 +427,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 // test_regression.py::test50_using_decl_base_this_offset.
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_UsingShadow_BaseThisOffset) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
 #if defined(CPPINTEROP_USE_CLING) && defined(_WIN32)
@@ -470,6 +563,18 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_HasDefaultConstructor) {
   EXPECT_TRUE(Cpp::HasDefaultConstructor(Decls[0]));
   EXPECT_TRUE(Cpp::HasDefaultConstructor(Decls[1]));
   EXPECT_FALSE(Cpp::HasDefaultConstructor(Decls[3]));
+}
+
+// A class that is only declared has no constructor to query or call.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_HasDefaultConstructorNoDefinition) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare("struct Fwd;"), 0);
+  Cpp::DeclRef Fwd = Cpp::GetNamed("Fwd");
+  ASSERT_TRUE(Fwd);
+  EXPECT_FALSE(Cpp::HasDefaultConstructor(Fwd));
+  EXPECT_FALSE(Cpp::GetDefaultConstructor(Fwd));
+  EXPECT_FALSE(Cpp::Construct(Fwd));
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetDestructor) {
@@ -813,11 +918,12 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionReturnType) {
   std::vector<Cpp::TemplateArgInfo> args = {C.IntTy.getAsOpaquePtr(),
                                             C.DoubleTy.getAsOpaquePtr()};
   std::vector<Cpp::TemplateArgInfo> explicit_args;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   std::vector<Cpp::FuncRef> candidates = {Decls[14]};
-  EXPECT_EQ(
-      Cpp::GetTypeAsString(Cpp::GetFunctionReturnType(
-          Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args))),
-      "RTTest_TemplatedList<int, double>");
+  EXPECT_EQ(Cpp::GetTypeAsString(
+                Cpp::GetFunctionReturnType(Cpp::BestOverloadFunctionMatch(
+                    candidates, explicit_args, args, ambiguous_candidates))),
+            "RTTest_TemplatedList<int, double>");
 
   std::vector<Cpp::TemplateArgInfo> args2 = {C.DoubleTy.getAsOpaquePtr()};
   EXPECT_EQ(
@@ -953,7 +1059,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_IsAllocator) {
   const bool has_modulemaps = TestUtils::HasRuntimeModulemaps();
 
   Cpp::DeleteInterpreter();
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
   std::string include_flag;
@@ -1282,7 +1388,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_IsDeallocator) {
   }
 
   Cpp::DeleteInterpreter();
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
   // APINotes check
@@ -2234,7 +2340,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetAllocType) {
     )";
   std::string include_flag =
       "-I" + std::string(CPPINTEROP_SRC_DIR) + "/unittests/CppInterOp/APINotes";
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
   TestFixture::CreateInterpreter(
       {"-std=c++17", include_flag.c_str(), "-include", "TestAttributeMerge.h"});
 #else
@@ -2308,7 +2414,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetAllocType) {
   TESTAC(58, OperatorNew);
   TESTAC(59, Malloc);
   TESTAC(70, Unknown);
-#ifndef EMSCRIPTEN
+#ifndef __EMSCRIPTEN__
   TESTAC(71, Malloc);
 #endif
 #undef TESTAC
@@ -2440,6 +2546,16 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   const char* str = "std::make_unique<int,int>";
   auto Instance1 = Cpp::InstantiateTemplateFunctionFromString(str);
   EXPECT_TRUE(Instance1);
+}
+
+// Only an expression that names a function gives a function.
+TYPED_TEST(
+    CPPINTEROP_TEST_MODE,
+    FunctionReflection_InstantiateTemplateFunctionFromStringNotAFunction) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare("int gv = 1;"), 0);
+  EXPECT_FALSE(Cpp::InstantiateTemplateFunctionFromString("gv"));
+  EXPECT_FALSE(Cpp::InstantiateTemplateFunctionFromString("1"));
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
@@ -2734,6 +2850,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   GetAllTopLevelDecls(code, Decls);
   EXPECT_EQ(Decls.size(), 1);
 
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   std::vector<Cpp::FuncRef> candidates;
   candidates.reserve(Decls.size());
   for (auto* i : Decls)
@@ -2754,15 +2871,16 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
       C.IntTy.getAsOpaquePtr(),
   };
 
-  Cpp::FuncRef fn0 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args0, args0);
+  Cpp::FuncRef fn0 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args0, args0, ambiguous_candidates);
   EXPECT_TRUE(fn0);
 
-  Cpp::FuncRef fn =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args0);
+  Cpp::FuncRef fn = Cpp::BestOverloadFunctionMatch(candidates, explicit_args1,
+                                                   args0, ambiguous_candidates);
   EXPECT_EQ(fn, fn0);
 
-  fn = Cpp::BestOverloadFunctionMatch(candidates, explicit_args2, args0);
+  fn = Cpp::BestOverloadFunctionMatch(candidates, explicit_args2, args0,
+                                      ambiguous_candidates);
   EXPECT_EQ(fn, fn0);
 
   fn = Cpp::FuncRef{Cpp::InstantiateTemplate(Decls[0], explicit_args1).data};
@@ -2770,6 +2888,138 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   fn = Cpp::FuncRef{Cpp::InstantiateTemplate(Decls[0], explicit_args2).data};
   EXPECT_EQ(fn, fn0);
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_BestOverloadFunctionMatchHiddenFriends) {
+  std::vector<Decl*> Decls;
+  std::string code = R"(
+  namespace HF {
+  struct ToB {};
+  struct B {
+    B(const ToB&) {}
+    friend bool operator==(const B&, const B&) { return true; }
+  };
+  struct ToW {};
+  template <typename T> struct W {
+    W() = default;
+    W(const ToW&) {}
+    friend bool operator==(const W&, const W&) { return true; }
+  };
+  W<int> w;
+  struct C {};
+  bool operator==(const C&, const C&) { return true; }
+  struct ToD {};
+  struct D {
+    D(const ToD&) {}
+    friend bool operator==(const D&, const D&) { return true; }
+  };
+  bool operator==(const D&, const D&);
+  struct ToR {};
+  struct R;
+  bool operator==(const R&, const R&);
+  struct R {
+    R(const ToR&) {}
+    friend bool operator==(const R&, const R&) { return true; }
+  };
+  struct ToBase {};
+  struct Base {
+    Base() = default;
+    Base(const ToBase&) {}
+    friend bool operator==(const Base&, const Base&) { return true; }
+  };
+  struct Derived : Base {};
+  template <typename T> struct Box {};
+  struct G {
+    template <typename T> G(const Box<T>&) {}
+    friend bool operator==(const G&, const G&) { return true; }
+  };
+  Box<G> bg;
+  struct ToTF {};
+  struct TF {
+    TF() = default;
+    TF(const ToTF&) {}
+    template <typename U> friend bool operator==(const TF&, const U&) {
+      return true;
+    }
+  };
+  struct Y {
+    friend bool operator==(const Y&, const Y&) { return true; }
+  };
+  struct X {
+    friend bool operator==(const Y&, const Y&);
+  };
+  struct O {
+    struct I {};
+    friend bool operator==(const I&, const I&) { return true; }
+  };
+  O::I oi;
+  struct ToF {};
+  struct F {
+    F(const ToF&) {}
+    friend bool operator==(const F&, const F&) { return true; }
+  };
+  }
+  )";
+  GetAllTopLevelDecls(code, Decls);
+
+  Cpp::DeclRef HF = Cpp::GetScope("HF");
+  std::vector<Cpp::FuncRef> operators;
+  Cpp::GetOperator(HF, Cpp::Operator::OP_EqualEqual, operators);
+  // One per function: the declarations of the operator== of D, of R and of Y
+  // (also declared in X) are each found once.
+  EXPECT_EQ(operators.size(), 11);
+
+  auto type = [&](const char* name) {
+    return Cpp::TemplateArgInfo(
+        Cpp::GetTypeFromScope(Cpp::GetNamed(name, HF)).data);
+  };
+  // The type of the first parameter of the best match, "" if there is none.
+  auto best = [&](const char* lhs, const char* rhs) -> std::string {
+    std::vector<Cpp::FuncRef> ambiguous_candidates;
+    Cpp::FuncRef fn = Cpp::BestOverloadFunctionMatch(
+        operators, {}, {type(lhs), type(rhs)}, ambiguous_candidates, true);
+    if (!fn)
+      return "";
+    return Cpp::GetTypeAsString(Cpp::GetFunctionArgType(fn, 0));
+  };
+
+  // Hidden friends are found when their class is an associated class of an
+  // argument, as through ADL.
+  EXPECT_EQ(best("B", "B"), "const HF::B &");
+  EXPECT_EQ(best("w", "w"), "const HF::W<int> &");
+  EXPECT_EQ(best("C", "C"), "const HF::C &");
+  // B is an associated class of one of the arguments.
+  EXPECT_EQ(best("B", "ToB"), "const HF::B &");
+  EXPECT_EQ(best("ToB", "B"), "const HF::B &");
+  // Base classes are associated classes.
+  EXPECT_EQ(best("Derived", "Derived"), "const HF::Base &");
+  // So are the classes of the template arguments.
+  EXPECT_EQ(best("bg", "bg"), "const HF::G &");
+  // Friend function templates.
+  EXPECT_EQ(best("TF", "C"), "const HF::TF &");
+  // The friend declaration in X is the most recent one, but the one in Y is
+  // found by ADL.
+  EXPECT_EQ(best("Y", "Y"), "const HF::Y &");
+  // The class of which a nested class is a member is an associated class.
+  EXPECT_EQ(best("oi", "oi"), "const HF::O::I &");
+
+  // Hidden friends are not visible for unrelated classes, even if these
+  // convert to the class of the friend: e.g. b == b does not compile for two
+  // ToB objects.
+  EXPECT_EQ(best("ToB", "ToB"), "");
+  EXPECT_EQ(best("ToW", "ToW"), "");
+  EXPECT_EQ(best("ToBase", "ToBase"), "");
+  EXPECT_EQ(best("ToTF", "C"), "");
+  // Friends also declared in the namespace, after or before, are visible.
+  EXPECT_EQ(best("ToD", "ToD"), "const HF::D &");
+  EXPECT_EQ(best("ToR", "ToR"), "const HF::R &");
+
+  // A later declaration in the namespace makes a hidden friend visible, also
+  // through a candidate found before that declaration.
+  EXPECT_EQ(best("ToF", "ToF"), "");
+  Cpp::Declare("namespace HF { bool operator==(const F&, const F&); }");
+  EXPECT_EQ(best("ToF", "ToF"), "const HF::F &");
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
@@ -2812,6 +3062,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   )";
 
   GetAllTopLevelDecls(code, Decls);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   std::vector<Cpp::FuncRef> candidates;
 
   for (auto decl : Decls)
@@ -2820,27 +3071,35 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   ASTContext& C = Interp->getCI()->getASTContext();
 
-  std::vector<Cpp::TemplateArgInfo> args0;
+  Cpp::DeclRef ScopeKlass = Cpp::GetNamed("MyTemplatedMethodClass");
+  EXPECT_TRUE(ScopeKlass);
+
+  Cpp::TypeRef TypeKlass = Cpp::GetTypeFromScope(ScopeKlass);
+  EXPECT_TRUE(TypeKlass);
+
+  std::vector<Cpp::TemplateArgInfo> args0 = {TypeKlass.data};
   std::vector<Cpp::TemplateArgInfo> args1 = {
-      C.getLValueReferenceType(C.IntTy).getAsOpaquePtr()};
-  std::vector<Cpp::TemplateArgInfo> args2 = {C.CharTy.getAsOpaquePtr(), C.FloatTy.getAsOpaquePtr()};
-  std::vector<Cpp::TemplateArgInfo> args3 = {C.FloatTy.getAsOpaquePtr()};
+      TypeKlass.data, C.getLValueReferenceType(C.IntTy).getAsOpaquePtr()};
+  std::vector<Cpp::TemplateArgInfo> args2 = {
+      TypeKlass.data, C.CharTy.getAsOpaquePtr(), C.FloatTy.getAsOpaquePtr()};
+  std::vector<Cpp::TemplateArgInfo> args3 = {TypeKlass.data,
+                                             C.FloatTy.getAsOpaquePtr()};
 
   std::vector<Cpp::TemplateArgInfo> explicit_args0;
   std::vector<Cpp::TemplateArgInfo> explicit_args1 = {C.IntTy.getAsOpaquePtr()};
   std::vector<Cpp::TemplateArgInfo> explicit_args2 = {
       {C.IntTy.getAsOpaquePtr(), "1"}, C.IntTy.getAsOpaquePtr()};
 
-  Cpp::FuncRef func1 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args0, args1);
-  Cpp::FuncRef func2 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args0);
-  Cpp::FuncRef func3 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args0, args2);
-  Cpp::FuncRef func4 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args3);
-  Cpp::FuncRef func5 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args2, args3);
+  Cpp::FuncRef func1 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args0, args1, ambiguous_candidates);
+  Cpp::FuncRef func2 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args0, ambiguous_candidates);
+  Cpp::FuncRef func3 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args0, args2, ambiguous_candidates);
+  Cpp::FuncRef func4 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args3, ambiguous_candidates);
+  Cpp::FuncRef func5 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args2, args3, ambiguous_candidates);
 
   EXPECT_EQ(Cpp::GetFunctionSignature(func1),
             "template<> long MyTemplatedMethodClass::get_size<int>(int &)");
@@ -2880,6 +3139,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   GetAllTopLevelDecls(code, Decls);
   std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
 
   for (auto decl : Decls)
     if (Cpp::IsFunction(decl) || Cpp::IsTemplatedFunction(decl))
@@ -2902,16 +3162,16 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   std::vector<Cpp::TemplateArgInfo> explicit_args;
 
-  Cpp::FuncRef func1 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args1);
-  Cpp::FuncRef func2 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args2);
-  Cpp::FuncRef func3 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args3);
-  Cpp::FuncRef func4 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args4);
-  Cpp::FuncRef func5 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args5);
+  Cpp::FuncRef func1 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args1, ambiguous_candidates);
+  Cpp::FuncRef func2 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args2, ambiguous_candidates);
+  Cpp::FuncRef func3 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args3, ambiguous_candidates);
+  Cpp::FuncRef func4 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args4, ambiguous_candidates);
+  Cpp::FuncRef func5 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args5, ambiguous_candidates);
 
   EXPECT_EQ(Cpp::GetFunctionSignature(func1),
             "template<> void somefunc<int>(int arg)");
@@ -2954,6 +3214,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   GetAllTopLevelDecls(code, Decls);
   std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
 
   for (auto decl : Decls)
     if (Cpp::IsTemplatedFunction(decl))
@@ -2973,12 +3234,12 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
       C.DoubleTy.getAsOpaquePtr()};
   std::vector<Cpp::TemplateArgInfo> explicit_args;
 
-  Cpp::FuncRef func1 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args1);
-  Cpp::FuncRef func2 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args2);
-  Cpp::FuncRef func3 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args3);
+  Cpp::FuncRef func1 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args1, ambiguous_candidates, true);
+  Cpp::FuncRef func2 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args2, ambiguous_candidates, true);
+  Cpp::FuncRef func3 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args3, ambiguous_candidates, true);
 
   candidates.clear();
   Cpp::GetOperator(
@@ -2988,10 +3249,11 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   EXPECT_EQ(candidates.size(), 1);
 
   std::vector<Cpp::TemplateArgInfo> args4 = {
+      Cpp::GetVariableType(Cpp::GetNamed("a")).data,
       Cpp::GetVariableType(Cpp::GetNamed("a")).data};
 
-  Cpp::FuncRef func4 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args, args4);
+  Cpp::FuncRef func4 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args, args4, ambiguous_candidates, true);
 
   EXPECT_EQ(Cpp::GetFunctionSignature(func1),
             "template<> A<int> operator+<int>(A<int> lhs, A<int> rhs)");
@@ -3030,7 +3292,9 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   ASSERT_EQ(ops.size(), 1);
   EXPECT_TRUE(Cpp::IsTemplatedFunction(ops[0]));
 
-  Cpp::FuncRef Deref = Cpp::BestOverloadFunctionMatch(ops, {}, {});
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
+  Cpp::FuncRef Deref =
+      Cpp::BestOverloadFunctionMatch(ops, {}, {}, ambiguous_candidates);
   ASSERT_TRUE(Deref);
   // The match is an instantiation with the defaulted template parameter, not
   // the template pattern itself: its return type is concrete.
@@ -3062,6 +3326,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   GetAllTopLevelDecls(code, Decls);
   GetAllSubDecls(Decls[1], SubDecls);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   std::vector<Cpp::FuncRef> candidates;
   for (auto i : SubDecls) {
     if ((Cpp::IsFunction(i) || Cpp::IsTemplatedFunction(i)) &&
@@ -3073,31 +3338,38 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
   ASTContext& C = Interp->getCI()->getASTContext();
 
-  std::vector<Cpp::TemplateArgInfo> args1 = {};
-  std::vector<Cpp::TemplateArgInfo> args2 = {C.IntTy.getAsOpaquePtr()};
+  Cpp::DeclRef ScopeB = Cpp::GetNamed("B");
+  EXPECT_TRUE(ScopeB);
+
+  Cpp::TypeRef TypeB = Cpp::GetTypeFromScope(ScopeB);
+  EXPECT_TRUE(TypeB);
+
+  std::vector<Cpp::TemplateArgInfo> args1 = {TypeB.data};
+  std::vector<Cpp::TemplateArgInfo> args2 = {TypeB.data,
+                                             C.IntTy.getAsOpaquePtr()};
   std::vector<Cpp::TemplateArgInfo> args3 = {
-      Cpp::GetVariableType(Cpp::GetNamed("a")).data};
+      TypeB.data, Cpp::GetVariableType(Cpp::GetNamed("a")).data};
   std::vector<Cpp::TemplateArgInfo> args4 = {
-      Cpp::GetVariableType(Cpp::GetNamed("a")).data,
+      TypeB.data, Cpp::GetVariableType(Cpp::GetNamed("a")).data,
       Cpp::GetVariableType(Cpp::GetNamed("b")).data};
   std::vector<Cpp::TemplateArgInfo> args5 = {
-      Cpp::GetVariableType(Cpp::GetNamed("a")).data,
+      TypeB.data, Cpp::GetVariableType(Cpp::GetNamed("a")).data,
       Cpp::GetVariableType(Cpp::GetNamed("a")).data};
 
   std::vector<Cpp::TemplateArgInfo> explicit_args1;
   std::vector<Cpp::TemplateArgInfo> explicit_args2 = {C.IntTy.getAsOpaquePtr(),
                                                       C.IntTy.getAsOpaquePtr()};
 
-  Cpp::FuncRef func1 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args1);
-  Cpp::FuncRef func2 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args2);
-  Cpp::FuncRef func3 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args3);
-  Cpp::FuncRef func4 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args1, args4);
-  Cpp::FuncRef func5 =
-      Cpp::BestOverloadFunctionMatch(candidates, explicit_args2, args5);
+  Cpp::FuncRef func1 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args1, ambiguous_candidates);
+  Cpp::FuncRef func2 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args2, ambiguous_candidates);
+  Cpp::FuncRef func3 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args3, ambiguous_candidates);
+  Cpp::FuncRef func4 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args1, args4, ambiguous_candidates);
+  Cpp::FuncRef func5 = Cpp::BestOverloadFunctionMatch(
+      candidates, explicit_args2, args5, ambiguous_candidates);
 
   EXPECT_EQ(Cpp::GetFunctionSignature(func1), "void B::fn()");
   EXPECT_EQ(Cpp::GetFunctionSignature(func2),
@@ -3126,6 +3398,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   EXPECT_EQ(Decls.size(), 2);
 
   std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   candidates.push_back(Decls[1]);
 
   ASTContext& C = Interp->getCI()->getASTContext();
@@ -3143,13 +3416,175 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
       C.getLValueReferenceType(C.IntTy).getAsOpaquePtr(),
   };
 
-  Cpp::FuncRef callback =
-      Cpp::BestOverloadFunctionMatch(candidates, empty_templ_args, arg_types);
+  Cpp::FuncRef callback = Cpp::BestOverloadFunctionMatch(
+      candidates, empty_templ_args, arg_types, ambiguous_candidates);
   EXPECT_TRUE(callback);
 
   EXPECT_EQ(Cpp::GetFunctionSignature(callback),
             "template<> void callback<void (*)(double, int), <double &, int "
             "&>>(void (*callable)(double, int), double &args, int &args)");
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_BestOverloadFunctionMatch6) {
+  std::vector<Decl*> Decls;
+  std::string code = R"(
+        struct A0 {
+            A0(int) {}
+        };
+
+        struct B0 {
+            B0(int) {}
+        };
+
+        struct C0 {};
+
+        void consume(A0) {}
+        void consume(B0) {}
+        void consume(C0) {}
+    )";
+  GetAllTopLevelDecls(code, Decls);
+  EXPECT_EQ(Decls.size(), 6);
+
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
+  std::vector<Cpp::FuncRef> candidates;
+  for (auto* i : Decls) {
+    if (Cpp::IsFunction(i))
+      candidates.emplace_back(i);
+  }
+  EXPECT_EQ(candidates.size(), 3);
+
+  Cpp::TypeRef TypeA = Cpp::GetTypeFromScope(Cpp::GetScope("A0"));
+  EXPECT_TRUE(TypeA);
+  Cpp::TypeRef TypeB = Cpp::GetTypeFromScope(Cpp::GetScope("B0"));
+  EXPECT_TRUE(TypeB);
+
+  Cpp::FuncRef meth = Cpp::BestOverloadFunctionMatch(
+      candidates, {}, {Cpp::GetType("int").data}, ambiguous_candidates);
+  EXPECT_FALSE(meth);
+  EXPECT_EQ(ambiguous_candidates.size(), 2);
+
+  // the following might fail due to ordering
+  EXPECT_EQ(Cpp::GetFunctionSignature(ambiguous_candidates[0]),
+            "void consume(A0)");
+  EXPECT_EQ(Cpp::GetFunctionSignature(ambiguous_candidates[1]),
+            "void consume(B0)");
+}
+
+// An error that Clang reports during a match must not fail what comes after it.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_BestOverloadFunctionMatch_ErrorDoesNotStick) {
+  std::vector<const char*> interpreter_args = {"-ftemplate-depth=16"};
+  TestFixture::CreateInterpreter(interpreter_args);
+  ASSERT_EQ(Cpp::Declare(R"(
+    template <int N> struct Deep { static constexpr int v = Deep<N + 1>::v; };
+    template <class T, int N = Deep<sizeof(T)>::v> int too_deep(T);
+    template <class T> int fine(T);
+  )"),
+            0);
+  std::vector<Cpp::TemplateArgInfo> args = {Cpp::GetType("int").data};
+  std::vector<Cpp::FuncRef> too_deep;
+  std::vector<Cpp::FuncRef> fine;
+  std::vector<Cpp::FuncRef> ambiguous;
+  Cpp::GetClassTemplatedMethods("too_deep", Cpp::GetGlobalScope(), too_deep);
+  Cpp::GetClassTemplatedMethods("fine", Cpp::GetGlobalScope(), fine);
+
+  // Capture the error: on Windows, MSBuild fails the test step for an
+  // error-like line in its output.
+  // What the too_deep match returns does not matter, only its error.
+  testing::internal::CaptureStderr();
+  Cpp::BestOverloadFunctionMatch(too_deep, {}, args, ambiguous);
+  EXPECT_TRUE(Cpp::BestOverloadFunctionMatch(fine, {}, args, ambiguous));
+  Cpp::BestOverloadFunctionMatch(too_deep, {}, args, ambiguous);
+  std::string err = testing::internal::GetCapturedStderr();
+  EXPECT_NE(err.find("maximum depth"), std::string::npos);
+  EXPECT_EQ(Cpp::Declare("int after_too_deep = 1;"), 0);
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_BestOverloadFunctionMatch_CandidateKinds) {
+  std::vector<Decl*> Decls;
+  std::vector<Decl*> SubDecls;
+  std::vector<Decl*> DerivedDecls;
+  std::string code = R"(
+    struct BOKinds {
+      BOKinds(int) {}
+      template <typename T> BOKinds(T*) {}
+      static int s(int) { return 0; }
+      template <typename T> static T st(T t) { return t; }
+      int m(int) { return 0; }
+      int get() { return 0; }
+      template <typename T> int mt(T) { return 0; }
+    };
+    struct BOKindsDerived : BOKinds {
+      using BOKinds::m;
+      int m(double) { return 1; }
+    };
+    int bo_var = 0;
+  )";
+  GetAllTopLevelDecls(code, Decls);
+  ASSERT_EQ(Decls.size(), 3U);
+  GetAllSubDecls(Decls[0], SubDecls, /*filter_implicitGenerated=*/true);
+  ASSERT_EQ(SubDecls.size(), 7U);
+  GetAllSubDecls(Decls[1], DerivedDecls);
+
+  Cpp::TypeRef Int = Cpp::GetType("int");
+  Cpp::TypeRef Double = Cpp::GetType("double");
+  Cpp::TypeRef KindsTy = Cpp::GetTypeFromScope(Decls[0]);
+  Cpp::TypeRef DerivedTy = Cpp::GetTypeFromScope(Decls[1]);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
+  auto Match = [&](const std::vector<Cpp::FuncRef>& candidates,
+                   const std::vector<Cpp::TemplateArgInfo>& arg_types) {
+    return Cpp::GetFunctionSignature(Cpp::BestOverloadFunctionMatch(
+        candidates, {}, arg_types, ambiguous_candidates));
+  };
+
+  // Constructors and static member functions take no object argument.
+  std::vector<Cpp::FuncRef> ctors = {SubDecls[0], SubDecls[1]};
+  EXPECT_EQ(Match(ctors, {Int.data}), "BOKinds::BOKinds(int)");
+  EXPECT_EQ(Match(ctors, {Cpp::GetPointerType(Double).data}),
+            "template<> BOKinds::BOKinds<double>(double *)");
+  std::vector<Cpp::FuncRef> statics = {SubDecls[2], SubDecls[3]};
+  EXPECT_EQ(Match(statics, {Int.data}), "static int BOKinds::s(int)");
+  EXPECT_EQ(Match(statics, {Double.data}),
+            "template<> static double BOKinds::st<double>(double t)");
+
+  // No viable candidate.
+  EXPECT_FALSE(Cpp::BestOverloadFunctionMatch({SubDecls[2]}, {}, {KindsTy.data},
+                                              ambiguous_candidates));
+  EXPECT_TRUE(ambiguous_candidates.empty());
+
+  // A method is not viable on an object that is not a class.
+  std::vector<Cpp::FuncRef> methods = {SubDecls[4], SubDecls[6]};
+  EXPECT_FALSE(Cpp::BestOverloadFunctionMatch(methods, {}, {Int.data, Int.data},
+                                              ambiguous_candidates));
+  EXPECT_TRUE(ambiguous_candidates.empty());
+  EXPECT_EQ(Match(methods, {KindsTy.data, Double.data}),
+            "template<> int BOKinds::mt<double>(double)");
+
+  // A method brought in by a using-declaration is a candidate too.
+  Decl* Shadow = nullptr;
+  Decl* DerivedM = nullptr;
+  for (auto* D : DerivedDecls) {
+    if (llvm::isa<UsingShadowDecl>(D))
+      Shadow = D;
+    else if (Cpp::IsMethod(D) && !D->isImplicit())
+      DerivedM = D;
+  }
+  ASSERT_TRUE(Shadow);
+  ASSERT_TRUE(DerivedM);
+  EXPECT_EQ(Match({Shadow, DerivedM}, {DerivedTy.data, Int.data}),
+            "int BOKinds::m(int)");
+  EXPECT_EQ(Match({Shadow, DerivedM}, {DerivedTy.data, Double.data}),
+            "int BOKindsDerived::m(double)");
+
+  // Candidates that are not functions are ignored.
+  EXPECT_EQ(Match({Decls[2], SubDecls[2]}, {Int.data}),
+            "static int BOKinds::s(int)");
+
+  // Without argument types there is no object to call a method on; the
+  // method is resolved with an implicit object argument.
+  EXPECT_EQ(Match({SubDecls[5]}, {}), "int BOKinds::get()");
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_IsPublicMethod) {
@@ -3324,6 +3759,86 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_IsStaticMethod) {
   EXPECT_FALSE(Cpp::IsStaticMethod(SubDecls[4]));
 }
 
+#ifndef CPPINTEROP_USE_CLING
+// Emitting the function template's specialization also emits an inline
+// variable whose initializer needs a missing symbol; a template keeps both
+// deferred until the lookup. The emission fails, and is reported once, naming
+// GetFunctionAddress.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_GetFunctionAddress_Unlinked) {
+#ifdef __EMSCRIPTEN__
+  // The intentional materialization failure leaves the process-global wasm
+  // dynamic-linking state broken for every later load (see issue #1071).
+  GTEST_SKIP() << "A failed module load poisons wasm dynamic linking";
+#endif
+#ifdef _WIN32
+  // The intentional failure makes ORC print "JIT session error :" on
+  // stderr, which MSBuild's canonical-error scraping promotes to a build
+  // error (MSB8066) even though every test passes.
+  GTEST_SKIP() << "MSBuild's canonical-error scraping treats ORC's "
+                  "JIT-session-failure stderr line as a build failure";
+#endif
+  // The intentional failure makes the remote dlupdate fail, and the
+  // out-of-process session then may block instead of reporting the error.
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "A failed dlupdate wedges the out-of-process session";
+  std::vector<const char*> interpreter_args = {"-std=c++17"};
+  TestFixture::CreateInterpreter(interpreter_args);
+  ASSERT_EQ(Cpp::Declare("int deferred_missing();"
+                         "template <class T> struct DV {"
+                         "  static inline int v = deferred_missing(); };"
+                         "template <class T> int deferred_fn() {"
+                         "  return DV<T>::v; }"),
+            0);
+  std::vector<Cpp::FuncRef> Candidates;
+  std::vector<Cpp::FuncRef> Ambiguous;
+  Cpp::GetClassTemplatedMethods("deferred_fn", Cpp::GetGlobalScope(),
+                                Candidates);
+  std::vector<Cpp::TemplateArgInfo> Explicit = {Cpp::GetType("int").data};
+  Cpp::FuncRef Fn =
+      Cpp::BestOverloadFunctionMatch(Candidates, Explicit, {}, Ambiguous);
+  ASSERT_TRUE(Fn);
+  testing::internal::CaptureStderr();
+  void* Address = Cpp::GetFunctionAddress(Fn);
+  std::string Err = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(Address, nullptr);
+  EXPECT_EQ(llvm::StringRef(Err).count("Failed to GetFunctionAddress"), 1U)
+      << Err;
+  EXPECT_EQ(Err.find("[ForceCodeGen]"), std::string::npos) << Err;
+}
+#endif // !CPPINTEROP_USE_CLING
+
+#ifndef CPPINTEROP_USE_CLING
+// Emitting the function instantiates the definition of a static member whose
+// initializer does not compile, so the emission fails to parse rather than to
+// link. That is reported once too, naming GetFunctionAddress.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_GetFunctionAddress_DoesNotCompile) {
+  std::vector<const char*> interpreter_args = {"-std=c++17"};
+  TestFixture::CreateInterpreter(interpreter_args);
+  ASSERT_EQ(Cpp::Declare("template <class T> struct DC {"
+                         "  static inline int v = T::missing; };"
+                         "template <class T> int uncompiled_fn() {"
+                         "  return DC<T>::v; }"),
+            0);
+  std::vector<Cpp::FuncRef> Candidates;
+  std::vector<Cpp::FuncRef> Ambiguous;
+  Cpp::GetClassTemplatedMethods("uncompiled_fn", Cpp::GetGlobalScope(),
+                                Candidates);
+  std::vector<Cpp::TemplateArgInfo> Explicit = {Cpp::GetType("int").data};
+  Cpp::FuncRef Fn =
+      Cpp::BestOverloadFunctionMatch(Candidates, Explicit, {}, Ambiguous);
+  ASSERT_TRUE(Fn);
+  testing::internal::CaptureStderr();
+  void* Address = Cpp::GetFunctionAddress(Fn);
+  std::string Err = testing::internal::GetCapturedStderr();
+  EXPECT_EQ(Address, nullptr);
+  EXPECT_EQ(llvm::StringRef(Err).count("Failed to GetFunctionAddress"), 1U)
+      << Err;
+  EXPECT_EQ(Err.find("[ForceCodeGen]"), std::string::npos) << Err;
+}
+#endif // !CPPINTEROP_USE_CLING
+
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionAddress) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
@@ -3393,16 +3908,13 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_IsVirtualMethod) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallAdvanced) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
 #endif
   if (TypeParam::isOutOfProcess)
     GTEST_SKIP() << "Test fails for OOP JIT builds";
-
-  Cpp::JitCall JC = Cpp::MakeFunctionCallable(nullptr);
-  EXPECT_TRUE(JC.getKind() == Cpp::JitCall::kUnknown);
 
   std::vector<Decl*> Decls;
   std::string code = R"(
@@ -3416,6 +3928,10 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallAdvanced) {
 
   GetAllTopLevelDecls(code, Decls, /*filter_implicitGenerated=*/false,
                       interpreter_args);
+
+  Cpp::JitCall JC = Cpp::MakeFunctionCallable(nullptr);
+  EXPECT_TRUE(JC.getKind() == Cpp::JitCall::kUnknown);
+
   auto CtorD = Cpp::GetDefaultConstructor(Decls[0]);
   auto Ctor = Cpp::MakeFunctionCallable(CtorD);
   EXPECT_TRUE((bool)Ctor) << "Failed to build a wrapper for the ctor";
@@ -3424,6 +3940,96 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallAdvanced) {
   EXPECT_TRUE(object) << "Failed to call the ctor.";
   // Building a wrapper with a typedef decl must be possible.
   EXPECT_TRUE(Cpp::Destruct(object, Decls[1]));
+}
+
+// The functions that no wrapper is made for, and what is reported for each.
+TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallNoWrapper) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare(R"(
+    void deleted_fn() = delete;
+    template <class T> T declared_tmpl(T);
+    template <class T> T defined_tmpl(T t) { return t; }
+    template <class T> struct Tmpl {
+      void deleted_member() = delete;
+      template <class U> void member_tmpl(U);
+      template <> void member_tmpl<int>(int) = delete;
+    };
+    template <class T> T declares_local(T t) { T local_fn(T); return t; }
+    template int declares_local<int>(int);
+    int local_fn(int);
+  )"),
+            0);
+
+  // Expects no wrapper for D, and Reason in what is reported.
+  auto ExpectNoWrapper = [](const Decl* D, const char* Reason) {
+    testing::internal::CaptureStderr();
+    Cpp::JitCall JC = Cpp::MakeFunctionCallable(D);
+    std::string Err = testing::internal::GetCapturedStderr();
+    EXPECT_EQ(JC.getKind(), Cpp::JitCall::kUnknown) << Reason;
+    EXPECT_NE(Err.find(Reason), std::string::npos) << Err;
+  };
+  auto Named = [](const char* Name, Cpp::ConstDeclRef Scope = nullptr) {
+    return Cpp::unwrap<Decl>(Cpp::GetNamed(Name, Scope));
+  };
+  // The class that the class template called Name is the template of.
+  auto Templated = [&](const char* Name) -> Decl* {
+    auto* CTD = dyn_cast_or_null<ClassTemplateDecl>(Named(Name));
+    return CTD ? CTD->getTemplatedDecl() : nullptr;
+  };
+
+  ExpectNoWrapper(Named("deleted_fn"),
+                  "Cannot make wrapper for a deleted function!");
+
+  // A function template is not a function, whether it is defined or not.
+  for (const char* Name : {"declared_tmpl", "defined_tmpl"}) {
+    std::vector<Cpp::FuncRef> Found;
+    Cpp::GetClassTemplatedMethods(Name, Cpp::GetGlobalScope(), Found);
+    ASSERT_EQ(Found.size(), 1);
+    auto* FTD = cast<FunctionTemplateDecl>(Cpp::unwrap<Decl>(Found[0]));
+    ExpectNoWrapper(FTD->getTemplatedDecl(),
+                    "Cannot make wrapper for a function template!");
+  }
+
+  std::vector<Cpp::TemplateArgInfo> IntArg = {Cpp::GetType("int").data};
+  Cpp::DeclRef TmplInt =
+      Cpp::InstantiateTemplate(Cpp::GetNamed("Tmpl"), IntArg);
+  ASSERT_TRUE(TmplInt);
+  ExpectNoWrapper(
+      Named("deleted_member", TmplInt),
+      "Cannot make wrapper for a deleted member function of a specialization!");
+
+  // The members of Tmpl itself: its injected class name, deleted_member,
+  // member_tmpl and the specialization of member_tmpl. In a template, the
+  // specialization is a dependent one.
+  std::vector<Decl*> Members;
+  GetAllSubDecls(Templated("Tmpl"), Members);
+  ASSERT_EQ(Members.size(), 4);
+  ExpectNoWrapper(Members[3], "Cannot make wrapper for a deleted dependent "
+                              "function template specialization!");
+
+  // GetNamed returns the first declaration of local_fn, the one in the body of
+  // declares_local<int>. Clang gives such a declaration a kind of its own,
+  // TK_DependentNonTemplate.
+  auto* LocalFn = dyn_cast_or_null<FunctionDecl>(Named("local_fn"));
+  ASSERT_TRUE(LocalFn);
+  ExpectNoWrapper(LocalFn, "Unhandled template kind!");
+
+  // No definition has that kind, so make the declaration pass for one.
+  LocalFn->setWillHaveBody();
+  ExpectNoWrapper(LocalFn, "Unhandled template kind!");
+  LocalFn->setWillHaveBody(false);
+
+#ifndef _WIN32
+  // Delayed template parsing, the default of MSVC targets before C++20, leaves
+  // the body of Late<T>::late_member unparsed. On Windows, CreateInterpreter
+  // turns it off to work around asserts in Sema::PushDeclContext.
+  TestFixture::CreateInterpreter({"-fdelayed-template-parsing"});
+  ASSERT_EQ(
+      Cpp::Declare("template <class T> struct Late { void late_member() {} };"),
+      0);
+  ExpectNoWrapper(Named("late_member", Templated("Late")),
+                  "Cannot make wrapper for a late template parsed function!");
+#endif
 }
 
 #if !defined(NDEBUG) && GTEST_HAS_DEATH_TEST
@@ -3516,8 +4122,71 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallDebug) {
   Cpp::Deallocate(Decls[0], result, 5);
   Cpp::Destruct(object_C, scope_C, /*withFree=*/true, /*count=*/0);
 }
+// A call that breaks a rule the wrapper relies on is refused before it reaches
+// the wrapper, which would call nothing, drop arguments or crash.
+TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallArgumentRules) {
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "Test fails for OOP JIT builds";
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(0, Cpp::Declare(R"(
+    #include <new>
+    int withDefault(int a, int b = 2) { return a + b; }
+    int noDefault(int a) { return a; }
+    struct D { int v; D(int x = 5) : v(x) {} ~D() {} };
+  )"));
+  ::testing::FLAGS_gtest_death_test_style = "threadsafe";
+  int A = 1;
+  int Result = 0;
+  std::array<void*, 3> Args = {&A, &A, &A};
+  auto WithDefault = Cpp::MakeFunctionCallable(
+      Cpp::FuncRef{Cpp::GetNamed("withDefault").data});
+  // With defaults, no clause of the wrapper takes three arguments.
+  EXPECT_DEATH(WithDefault.Invoke(&Result, {Args.data(), 3}),
+               "Must not pass more arguments than parameters!");
+  auto NoDefault =
+      Cpp::MakeFunctionCallable(Cpp::FuncRef{Cpp::GetNamed("noDefault").data});
+  EXPECT_DEATH(NoDefault.Invoke(&Result, {Args.data(), 2}),
+               "Must not pass more arguments than parameters!");
+  std::array<void*, 1> NullArg = {nullptr};
+  EXPECT_DEATH(NoDefault.Invoke(&Result, {NullArg.data(), 1}),
+               "Must pass the address of every argument!");
+  Cpp::DeclRef D = Cpp::GetNamed("D");
+  auto Ctor = Cpp::MakeFunctionCallable(Cpp::GetDefaultConstructor(D));
+  void* Arena = nullptr;
+  // Array new constructs with the defaults and would drop the argument.
+  EXPECT_DEATH(
+      Ctor.InvokeConstructor(static_cast<void*>(&Arena), 3UL, {Args.data(), 1}),
+      "Cannot pass initialization parameters to array new");
+  auto Dtor = Cpp::MakeFunctionCallable(Cpp::GetDestructor(D));
+  EXPECT_DEATH(Dtor.InvokeDestructor(nullptr, 0UL, /*withFree=*/false),
+               "Must pass the object to destroy!");
+}
 #endif // _WIN32
 #endif
+
+// A function with more parameters than a JitCall records is still callable;
+// only the checks of the argument count are left out.
+TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_JitCallManyParameters) {
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "Test fails for OOP JIT builds";
+  TestFixture::CreateInterpreter();
+  std::string Code = "#include <new>\nint many(";
+  for (int I = 0; I < 256; ++I)
+    Code += (I ? ", int a" : "int a") + std::to_string(I);
+  Code += ") { return a0 + a255; }";
+  ASSERT_EQ(0, Cpp::Declare(Code.c_str()));
+  auto JC = Cpp::MakeFunctionCallable(Cpp::FuncRef{Cpp::GetNamed("many").data});
+  ASSERT_TRUE(JC.isValid());
+  std::vector<int> Values(256, 1);
+  Values[255] = 41;
+  std::vector<void*> Args;
+  Args.reserve(Values.size());
+  for (int& V : Values)
+    Args.push_back(&V);
+  int Result = 0;
+  JC.Invoke(&Result, {Args.data(), Args.size()});
+  EXPECT_EQ(Result, 42);
+}
 
 template <typename T> T instantiation_in_host() { return T(0); }
 #if defined(_WIN32)
@@ -3530,7 +4199,7 @@ template int instantiation_in_host<int>();
 #endif
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 #if defined(CPPINTEROP_USE_CLING) && defined(_WIN32)
@@ -3725,6 +4394,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   FCI_TOperatorCtor.Invoke((void*)&toperator);
 
   EXPECT_TRUE(toperator);
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   std::vector<Cpp::FuncRef> operators;
   Cpp::GetOperator(TOperator, Cpp::Operator::OP_Less, operators);
   EXPECT_EQ(operators.size(), 1);
@@ -3774,7 +4444,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
                    Cpp::Operator::OP_Plus, operators);
   EXPECT_EQ(operators.size(), 1);
   Cpp::FuncRef kop = Cpp::BestOverloadFunctionMatch(operators, empty_templ_args,
-                                                    {K1.data, K2.data});
+                                                    {K1.data, K2.data},
+                                                    ambiguous_candidates, true);
   auto chrono_op_fn_callable = Cpp::MakeFunctionCallable(kop);
   EXPECT_EQ(chrono_op_fn_callable.getKind(), Cpp::JitCall::kGenericCall);
 
@@ -3853,8 +4524,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   EXPECT_TRUE(p);
 
   Cpp::FuncRef fn = Cpp::BestOverloadFunctionMatch(
-      unresolved_candidate_methods, {{Cpp::GetType("int").data, "0"}},
-      {p.data});
+      unresolved_candidate_methods, {{Cpp::GetType("int").data, "0"}}, {p.data},
+      ambiguous_candidates);
   EXPECT_TRUE(fn);
 
   auto fn_callable = Cpp::MakeFunctionCallable(fn);
@@ -3874,7 +4545,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
 
   Cpp::FuncRef call_move = Cpp::BestOverloadFunctionMatch(
       unresolved_candidate_methods, {},
-      {Cpp::GetReferencedType(Cpp::GetType("int"), true).data});
+      {Cpp::GetReferencedType(Cpp::GetType("int"), true).data},
+      ambiguous_candidates);
   EXPECT_TRUE(call_move);
 
   auto call_move_callable = Cpp::MakeFunctionCallable(call_move);
@@ -3889,7 +4561,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   EXPECT_EQ(unresolved_candidate_methods.size(), 1);
 
   Cpp::FuncRef instantiation_in_host = Cpp::BestOverloadFunctionMatch(
-      unresolved_candidate_methods, {Cpp::GetType("int").data}, {});
+      unresolved_candidate_methods, {Cpp::GetType("int").data}, {},
+      ambiguous_candidates);
   EXPECT_TRUE(instantiation_in_host);
 
   Cpp::JitCall instantiation_in_host_callable =
@@ -3898,7 +4571,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
             Cpp::JitCall::kGenericCall);
 
   instantiation_in_host = Cpp::BestOverloadFunctionMatch(
-      unresolved_candidate_methods, {Cpp::GetType("double").data}, {});
+      unresolved_candidate_methods, {Cpp::GetType("double").data}, {},
+      ambiguous_candidates);
   EXPECT_TRUE(instantiation_in_host);
 
   Cpp::BeginStdStreamCapture(Cpp::CaptureStreamKind::kStdErr);
@@ -3928,7 +4602,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   Cpp::FuncRef tuple_tuple = Cpp::BestOverloadFunctionMatch(
       unresolved_candidate_methods, {},
       {Cpp::GetVariableType(Cpp::GetNamed("tuple_one")).data,
-       Cpp::GetVariableType(Cpp::GetNamed("tuple_two")).data});
+       Cpp::GetVariableType(Cpp::GetNamed("tuple_two")).data},
+      ambiguous_candidates);
   EXPECT_TRUE(tuple_tuple);
 
   auto tuple_tuple_callable = Cpp::MakeFunctionCallable(tuple_tuple);
@@ -3968,7 +4643,8 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
 
   Cpp::FuncRef consume = Cpp::BestOverloadFunctionMatch(
       unresolved_candidate_methods, {},
-      {Cpp::GetVariableType(Cpp::GetNamed("consumable")).data});
+      {Cpp::GetVariableType(Cpp::GetNamed("consumable")).data},
+      ambiguous_candidates);
   EXPECT_TRUE(consume);
 
   auto consume_callable = Cpp::MakeFunctionCallable(consume);
@@ -4004,11 +4680,14 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   Cpp::GetOperator(KlassProduct_int, Cpp::Operator::OP_Star, operators);
   EXPECT_EQ(operators.size(), 2);
 
-  Cpp::FuncRef op2 = Cpp::BestOverloadFunctionMatch(
-      operators, {}, {{Cpp::GetTypeFromScope(KlassProduct_float).data}});
-  EXPECT_TRUE(op2);
+  Cpp::FuncRef op_fn = Cpp::BestOverloadFunctionMatch(
+      operators, {},
+      {Cpp::GetTypeFromScope(KlassProduct_int).data,
+       Cpp::GetTypeFromScope(KlassProduct_float).data},
+      ambiguous_candidates, true);
+  EXPECT_TRUE(op_fn);
 
-  auto op_callable = Cpp::MakeFunctionCallable(op2);
+  auto op_callable = Cpp::MakeFunctionCallable(op_fn);
   EXPECT_EQ(op_callable.getKind(), Cpp::JitCall::kGenericCall);
 
   Cpp::Declare(R"(
@@ -4082,9 +4761,11 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
                                 unresolved_candidate_methods);
   EXPECT_EQ(unresolved_candidate_methods.size(), 1);
 
+  ambiguous_candidates.clear();
   Cpp::FuncRef callback_func = Cpp::BestOverloadFunctionMatch(
       unresolved_candidate_methods, {},
-      {Cpp::GetVariableType(Cpp::GetNamed("fn_ptr")).data});
+      {Cpp::GetVariableType(Cpp::GetNamed("fn_ptr")).data},
+      ambiguous_candidates);
   EXPECT_TRUE(callback_func);
 
   auto callback_callable = Cpp::MakeFunctionCallable(callback_func);
@@ -4108,6 +4789,146 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionCallWrapper) {
   EXPECT_EQ(f3.getKind(), Cpp::JitCall::Kind::kGenericCall);
 }
 
+// Only a function can be called.
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_MakeFunctionCallableNotAFunction) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare(R"(
+    int gv = 1;
+    struct S {};
+    template <class T> T ft(T t) { return t; }
+  )"),
+            0);
+  std::vector<Cpp::FuncRef> ft;
+  Cpp::GetClassTemplatedMethods("ft", Cpp::GetGlobalScope(), ft);
+  ASSERT_EQ(ft.size(), 1U);
+  EXPECT_FALSE(Cpp::MakeFunctionCallable(ft[0]));
+  for (const char* Name : {"gv", "S"}) {
+    Cpp::DeclRef D = Cpp::GetNamed(Name);
+    ASSERT_TRUE(D) << Name;
+    EXPECT_FALSE(Cpp::MakeFunctionCallable(Cpp::FuncRef(D.data))) << Name;
+  }
+}
+
+TYPED_TEST(CPPINTEROP_TEST_MODE,
+           FunctionReflection_JitCallNonTrailingParameterPack) {
+  // Regression test for https://github.com/root-project/root/issues/14016.
+  // When a parameter pack is followed by further (defaulted) template
+  // parameters, as in the SFINAE idiom below, the specialization cannot be
+  // spelled with its full explicit template argument list: the non-trailing
+  // pack swallows every explicit argument. The call wrapper has to stop the
+  // explicit list at the pack and leave the rest to deduction and defaults.
+#ifdef __EMSCRIPTEN__
+  // Like the other wrapper tests above (e.g. GetFunctionCallWrapper), the
+  // Emscripten JIT fails to compile the placement-new call wrapper, at least
+  // on the Linux CI hosts.
+  GTEST_SKIP() << "Test fails for Emscripten builds";
+#endif
+  if (TypeParam::isOutOfProcess)
+    GTEST_SKIP() << "Test fails for OOP JIT builds";
+
+  std::vector<const char*> interpreter_args = {"-include", "new"};
+  TestFixture::CreateInterpreter(interpreter_args);
+  // Stdlib-free stand-ins for std::enable_if_t and std::is_arithmetic_v.
+  Interp->process(R"(
+    template <bool, typename T> struct enable_if {};
+    template <typename T> struct enable_if<true, T> { using type = T; };
+    template <bool B, typename T> using enable_if_t = typename enable_if<B, T>::type;
+    template <typename T> struct is_arithmetic { static const bool value = false; };
+    template <> struct is_arithmetic<int> { static const bool value = true; };
+    template <> struct is_arithmetic<float> { static const bool value = true; };
+
+    template <typename T> struct TestSfinae {
+      template <typename... Args, typename V = T,
+                enable_if_t<is_arithmetic<V>::value, bool> = false>
+      int test_pack(Args... args) { return sizeof...(Args); }
+    };
+    template <typename... Args, typename V = int,
+              enable_if_t<is_arithmetic<V>::value, bool> = false>
+    int free_pack(Args... args) { return 10 * sizeof...(Args); }
+    // A non-deducible parameter before the pack must stay explicit, and so
+    // must the pack elements themselves.
+    template <typename A, typename... Other, typename B>
+    int partial_pack(B b) { return 100 * sizeof(A) + 10 * sizeof...(Other) + b; }
+  )");
+
+  ASTContext& C = Interp->getCI()->getASTContext();
+  std::vector<Cpp::TemplateArgInfo> int3 = {C.IntTy.getAsOpaquePtr(),
+                                            C.IntTy.getAsOpaquePtr(),
+                                            C.IntTy.getAsOpaquePtr()};
+  int a = 1;
+  int b = 2;
+  int c = 3;
+  std::array<void*, 3> args = {&a, &b, &c};
+  std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous;
+
+  // Member template of a class template.
+  Cpp::DeclRef TestSfinaeFloat = Cpp::InstantiateTemplate(
+      Cpp::GetNamed("TestSfinae"), {C.FloatTy.getAsOpaquePtr()});
+  EXPECT_TRUE(TestSfinaeFloat);
+  Cpp::GetClassTemplatedMethods("test_pack", TestSfinaeFloat, candidates);
+  EXPECT_EQ(candidates.size(), 1);
+  // For a non-static method the first argument type is the object's type.
+  std::vector<Cpp::TemplateArgInfo> self_int3 = {
+      Cpp::GetTypeFromScope(TestSfinaeFloat).data, C.IntTy.getAsOpaquePtr(),
+      C.IntTy.getAsOpaquePtr(), C.IntTy.getAsOpaquePtr()};
+  Cpp::FuncRef test_pack =
+      Cpp::BestOverloadFunctionMatch(candidates, {}, self_int3, ambiguous);
+  EXPECT_TRUE(test_pack);
+  Cpp::JitCall test_pack_call = Cpp::MakeFunctionCallable(test_pack);
+  ASSERT_EQ(test_pack_call.getKind(), Cpp::JitCall::kGenericCall);
+
+  Cpp::ObjectRef obj = Cpp::Construct(TestSfinaeFloat);
+  EXPECT_TRUE(obj);
+  int result = 0;
+  test_pack_call.Invoke(&result, {args.data(), /*args_size=*/3}, obj.data);
+  EXPECT_EQ(result, 3);
+  Cpp::Destruct(obj, TestSfinaeFloat);
+
+  // Free function template.
+  candidates.clear();
+  Cpp::GetClassTemplatedMethods("free_pack", Cpp::GetGlobalScope(), candidates);
+  EXPECT_EQ(candidates.size(), 1);
+  Cpp::FuncRef free_pack =
+      Cpp::BestOverloadFunctionMatch(candidates, {}, int3, ambiguous);
+  EXPECT_TRUE(free_pack);
+  Cpp::JitCall free_pack_call = Cpp::MakeFunctionCallable(free_pack);
+  ASSERT_EQ(free_pack_call.getKind(), Cpp::JitCall::kGenericCall);
+
+  result = 0;
+  free_pack_call.Invoke(&result, {args.data(), /*args_size=*/3});
+  EXPECT_EQ(result, 30);
+
+  // Explicit `A` only: the empty pack and `B` are deduced.
+  candidates.clear();
+  Cpp::GetClassTemplatedMethods("partial_pack", Cpp::GetGlobalScope(),
+                                candidates);
+  EXPECT_EQ(candidates.size(), 1);
+  Cpp::FuncRef partial_pack =
+      Cpp::BestOverloadFunctionMatch(candidates, {C.DoubleTy.getAsOpaquePtr()},
+                                     {C.IntTy.getAsOpaquePtr()}, ambiguous);
+  EXPECT_TRUE(partial_pack);
+  Cpp::JitCall partial_pack_call = Cpp::MakeFunctionCallable(partial_pack);
+  ASSERT_EQ(partial_pack_call.getKind(), Cpp::JitCall::kGenericCall);
+  int seven = 7;
+  std::array<void*, 1> one_arg = {&seven};
+  result = 0;
+  partial_pack_call.Invoke(&result, {one_arg.data(), /*args_size=*/1});
+  EXPECT_EQ(result, (100 * sizeof(double)) + 7);
+
+  // Explicit `A` and one pack element: both must survive in the wrapper.
+  Cpp::FuncRef partial_pack2 = Cpp::BestOverloadFunctionMatch(
+      candidates, {C.DoubleTy.getAsOpaquePtr(), C.IntTy.getAsOpaquePtr()},
+      {C.IntTy.getAsOpaquePtr()}, ambiguous);
+  EXPECT_TRUE(partial_pack2);
+  Cpp::JitCall partial_pack2_call = Cpp::MakeFunctionCallable(partial_pack2);
+  ASSERT_EQ(partial_pack2_call.getKind(), Cpp::JitCall::kGenericCall);
+  result = 0;
+  partial_pack2_call.Invoke(&result, {one_arg.data(), /*args_size=*/1});
+  EXPECT_EQ(result, (100 * sizeof(double)) + 10 + 7);
+}
+
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_WrapAliasTemplateReturnType) {
   // Regression test for cppyy issue
@@ -4126,7 +4947,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   //
   // Only checks JitCall::getKind(), i.e. that the wrapper *compiles*; it never
   // Invoke()s it, so no out-of-process skip is needed.
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   // The Emscripten JIT (LLVM 22) cannot compile this by-value wrapper -- a
   // separate limitation from the type printing under test, shared with the
@@ -4215,6 +5036,35 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionArgName) {
   EXPECT_EQ(Cpp::GetFunctionArgName(Decls[4], 1), "");
   EXPECT_EQ(Cpp::GetFunctionArgName(Decls[4], 2), "ch");
   EXPECT_EQ(Cpp::GetFunctionArgName(Decls[4], 3), "l");
+}
+
+// A null function, or a declaration that is not a function, has no
+// parameters and cannot be called.
+TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_NullOrWrongKindFunction) {
+  TestFixture::CreateInterpreter();
+  ASSERT_EQ(Cpp::Declare("int gv = 1; struct S {}; int f(int a = 1);"), 0);
+  Cpp::FuncRef f = Cpp::GetNamed("f").data;
+  ASSERT_TRUE(f);
+  for (Cpp::FuncRef F :
+       {Cpp::FuncRef(nullptr), Cpp::FuncRef(Cpp::GetNamed("gv").data),
+        Cpp::FuncRef(Cpp::GetNamed("S").data)}) {
+    EXPECT_FALSE(Cpp::IsConstructor(F));
+    EXPECT_FALSE(Cpp::IsFunctionDeleted(F));
+    EXPECT_EQ(Cpp::GetFunctionArgName(F, 0), "");
+    EXPECT_EQ(Cpp::GetFunctionArgDefault(F, 0), "");
+  }
+  EXPECT_EQ(Cpp::GetOperatorArity(nullptr), Cpp::GetOperatorArity(f));
+  EXPECT_FALSE(Cpp::MakeFunctionCallable(Cpp::InterpRef(nullptr), f));
+  std::vector<Cpp::FuncRef> ambiguous;
+  EXPECT_EQ(Cpp::BestOverloadFunctionMatch(
+                {nullptr, f}, {}, {Cpp::GetType("int").data}, ambiguous),
+            f);
+  int obj = 0;
+  EXPECT_FALSE(Cpp::Destruct(nullptr, Cpp::GetNamed("S")));
+  EXPECT_FALSE(Cpp::Destruct(&obj, nullptr));
+  Cpp::InterpRef I = Cpp::GetInterpreter();
+  Cpp::UseExternalInterpreter(nullptr);
+  EXPECT_EQ(Cpp::GetInterpreter(), I);
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_GetFunctionArgDefault) {
@@ -4316,7 +5166,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_FloatingDefaultPrinterCanary) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "The wasm test binary does not link the raw clang printer "
                   "symbols (printPretty, getDefaultArg) this test needs.";
 #else
@@ -4348,7 +5198,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_Construct) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
@@ -4431,7 +5281,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_ConstructClassScopeNew) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
@@ -4556,7 +5406,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_ConstructPOD) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
@@ -4601,7 +5451,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_ConstructNested) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscipten builds using LLVM 22";
 #endif
@@ -4713,7 +5563,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_ConstructArray) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_Destruct) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 
@@ -4775,7 +5625,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_Destruct) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DestructArray) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #endif
 
@@ -4859,7 +5709,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_UndoTest) {
   GTEST_SKIP() << "cling unload walks a module already freed by ORC "
                   "clone-on-emit; skip until the cling-side fix lands.";
 #endif
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscipten builds";
 #else
   TestFixture::CreateInterpreter();
@@ -4885,9 +5735,6 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_UndoTest) {
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_FailingTest1) {
 #ifdef _WIN32
   GTEST_SKIP() << "Disabled on Windows. Needs fixing.";
-#endif
-#ifdef EMSCRIPTEN_SHARED_LIBRARY
-  GTEST_SKIP() << "Test fails for Emscipten shared library builds";
 #endif
   TestFixture::CreateInterpreter();
   EXPECT_FALSE(Cpp::Declare(R"(
@@ -5181,7 +6028,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisIntrospection) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisJitCall) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5234,7 +6081,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisJitCall) {
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisRValueRefJitCall) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5294,17 +6141,17 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   GetAllSubDecls(Decls[0], SubDecls, /*filter_implicitGenerated=*/true);
 
   std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   for (auto* decl : SubDecls)
     if (Cpp::IsTemplatedFunction(decl))
       candidates.push_back((Cpp::FuncRef)decl);
   ASSERT_EQ(candidates.size(), (size_t)1);
 
-  // No explicit template/call args: `Self` deduces from the synthesized
-  // receiver (only the AddMethodTemplateCandidate path can do this).
   std::vector<Cpp::TemplateArgInfo> no_explicit_args;
-  std::vector<Cpp::TemplateArgInfo> no_args;
-  Cpp::FuncRef matched =
-      Cpp::BestOverloadFunctionMatch(candidates, no_explicit_args, no_args);
+  Cpp::TypeRef widget_type = Cpp::GetTypeFromScope(Cpp::GetScope("TWidget"));
+  std::vector<Cpp::TemplateArgInfo> args = {widget_type.data};
+  Cpp::FuncRef matched = Cpp::BestOverloadFunctionMatch(
+      candidates, no_explicit_args, args, ambiguous_candidates);
   ASSERT_TRUE(matched);
   EXPECT_NE(Cpp::GetFunctionSignature(matched).find("via"), std::string::npos);
 }
@@ -5328,21 +6175,23 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
   GetAllSubDecls(Decls[0], SubDecls, /*filter_implicitGenerated=*/true);
 
   std::vector<Cpp::FuncRef> candidates;
+  std::vector<Cpp::FuncRef> ambiguous_candidates;
   for (auto* decl : SubDecls)
     if (Cpp::IsTemplatedFunction(decl))
       candidates.push_back((Cpp::FuncRef)decl);
   ASSERT_EQ(candidates.size(), (size_t)1);
 
   std::vector<Cpp::TemplateArgInfo> no_explicit_args;
-  std::vector<Cpp::TemplateArgInfo> no_args;
-  Cpp::FuncRef matched =
-      Cpp::BestOverloadFunctionMatch(candidates, no_explicit_args, no_args);
+  Cpp::TypeRef aawidget_type = Cpp::GetTypeFromScope(Cpp::GetScope("AAWidget"));
+  std::vector<Cpp::TemplateArgInfo> args = {aawidget_type.data};
+  Cpp::FuncRef matched = Cpp::BestOverloadFunctionMatch(
+      candidates, no_explicit_args, args, ambiguous_candidates);
   ASSERT_TRUE(matched);
   EXPECT_NE(Cpp::GetFunctionSignature(matched).find("get"), std::string::npos);
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisByValueCopy) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5387,7 +6236,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisByValueCopy) {
 }
 
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DeducingThisInheritance) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5448,7 +6297,7 @@ static int JitCallIntNullary(const char* ns, const char* fn) {
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogDeduplication) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5480,7 +6329,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogCRTPPostfix) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5514,7 +6363,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogRecursiveLambda) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5543,7 +6392,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogLambdaForwarding) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5577,7 +6426,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogPassByValue) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5619,7 +6468,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DeducingThisBlogSfinaeTransform) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
 #if CLANG_VERSION_MAJOR > 21
   GTEST_SKIP() << "Test fails for Emscripten builds using LLVM 22";
 #endif
@@ -5654,7 +6503,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 // MoveOnly's deleted copy constructor is also non-trivial (Payload's is
 // user-provided), so triviality bits cannot classify it.
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_MoveOnlyByValueArgs) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -5723,7 +6572,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_MoveOnlyByValueArgs) {
 // clean under ASan/LSan.
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DiscardDuplicateWeakEmulatedTLS) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
 #ifdef CPPINTEROP_USE_CLING
@@ -5781,7 +6630,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 // above.
 TYPED_TEST(CPPINTEROP_TEST_MODE,
            FunctionReflection_DiscardDuplicateWeakEmulatedTLSZeroInit) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
 #ifdef CPPINTEROP_USE_CLING
@@ -5836,7 +6685,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE,
 // in a private member class is not spellable there (and, unlike a typedef of
 // a builtin, is not desugared by get_type_as_string), the canonical type is.
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_PrivateTypedefReturn) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -5865,7 +6714,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_PrivateTypedefReturn) {
 // The private path desugars to a public typedef of a private class: that
 // typedef is spellable, the canonical type is not.
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_PrivateTypedefChainReturn) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)
@@ -5907,7 +6756,7 @@ TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_PrivateTypedefChainReturn) {
 // the canonical type is spellable. A typedef of a class type underneath keeps
 // the sugar from being desugared when the type is printed (a builtin would be).
 TYPED_TEST(CPPINTEROP_TEST_MODE, FunctionReflection_DecltypeReturn) {
-#ifdef EMSCRIPTEN
+#ifdef __EMSCRIPTEN__
   GTEST_SKIP() << "Test fails for Emscripten builds";
 #endif
   if (TypeParam::isOutOfProcess)

@@ -54,7 +54,7 @@ void Abstract::concrete_method() {
 }
 
 //-----
-class Concrete : Abstract {
+class Concrete : public Abstract {
 public:
     Concrete(int n=42) : m_int(n), m_const_int(17) {}
     ~Concrete() {}

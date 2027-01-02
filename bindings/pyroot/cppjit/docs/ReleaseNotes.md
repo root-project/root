@@ -24,7 +24,9 @@ This release supports Python 3.12-3.14 and LLVM 21-22.
 
 ## Backwards incompatible changes
 
-- ...
+- Wheels for Intel (x86_64) macOS are no longer built. Homebrew has dropped
+  the platform and no longer ships prebuilt packages for it. Intel Macs
+  install from the sdist.
 
 ## Other changes
 

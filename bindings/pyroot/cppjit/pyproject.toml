@@ -89,7 +89,7 @@ container-engine = { name = "docker", create-args = ["--volume=/opt/llvm:/opt/ll
 environment = { CMAKE_ARGS = "-DLLVM_DIR=/opt/llvm/lib/cmake/llvm -DClang_DIR=/opt/llvm/lib/cmake/clang" }
 
 [tool.cibuildwheel.macos]
-before-test = "brew install eigen boost && python -m pip install -r {project}/requirements.txt"
+before-test = "brew install --force-bottle eigen boost && python -m pip install -r {project}/requirements.txt"
 environment = { CMAKE_ARGS = "-DLLVM_DIR=/opt/llvm/lib/cmake/llvm -DClang_DIR=/opt/llvm/lib/cmake/clang", MACOSX_DEPLOYMENT_TARGET = "14.0" }
 
 [tool.pytest.ini_options]
@@ -113,9 +113,6 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# the star import is load-bearing: it pulls the merged extension's names into
-# the package namespace, and everything below it depends on them
-"python/cppjit/__init__.py" = ["F403", "F405"]
 # binding-test idioms: == True/False and type(x) == y assert proxy comparison
 # semantics, fixtures use short upstream names, and unused locals hold
 # references to control C++ object lifetimes
