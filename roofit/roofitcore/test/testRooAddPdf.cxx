@@ -2,15 +2,18 @@
 // Authors: Jonas Rembser, CERN 07/2022
 
 #include <RooAddPdf.h>
+#include <RooCategory.h>
 #include <RooChebychev.h>
 #include <RooConstVar.h>
 #include <RooDataHist.h>
 #include <RooDataSet.h>
+#include <RooDecay.h>
 #include <RooExponential.h>
 #include <RooExtendPdf.h>
 #include <RooFit/Evaluator.h>
 #include <RooFitResult.h>
 #include <RooFormulaVar.h>
+#include <RooGaussModel.h>
 #include <RooGaussian.h>
 #include <RooGenericPdf.h>
 #include <RooHelpers.h>
@@ -22,6 +25,7 @@
 #include <RooRealIntegral.h>
 #include <RooRealSumPdf.h>
 #include <RooRealVar.h>
+#include <RooSimultaneous.h>
 #include <RooUniform.h>
 #include <RooWorkspace.h>
 
@@ -29,9 +33,13 @@
 
 #include "gtest_wrapper.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
+#include <numeric>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 /// Verify that sPlot does work with a RooAddPdf. This reproduces GitHub issue
@@ -936,5 +944,314 @@ TEST(RooAddPdf, ExpectedEventsFuncForAnyNormSet)
          EXPECT_FLOAT_EQ(func->getVal(), model->expectedEvents(nset))
             << model->GetName() << " with normalization set " << *nset;
       }
+   }
+}
+
+namespace {
+
+using Ranges = std::vector<std::pair<double, double>>;
+
+/// Mixture of two exponentials p(x|y), where the slope of the first one and
+/// the fraction depend on the conditional observable y. In modelXZ, only the
+/// first component also depends on z.
+struct ConditionalMixture {
+   RooRealVar x{"x", "", 0, 10};
+   RooRealVar y{"y", "", 0, 1};
+   RooRealVar z{"z", "", 0, 2};
+   RooFormulaVar slope{"slope", "-0.2 - x[0]", {y}};
+   RooFormulaVar frac{"frac", "0.3 + 0.4 * x[0]", {y}};
+   RooExponential sig{"sig", "", x, slope};
+   RooExponential bkg{"bkg", "", x, RooFit::RooConst(-0.1)};
+   RooExponential sigZ{"sigZ", "", z, RooFit::RooConst(-0.5)};
+   RooProdPdf sigXZ{"sigXZ", "", {sig, sigZ}};
+   RooAddPdf model{"model", "", {sig, bkg}, frac};
+   RooAddPdf modelXZ{"modelXZ", "", {sigXZ, bkg}, frac};
+   RooDataSet data{"data", "", {x, y, z}};
+
+   ConditionalMixture()
+   {
+      for (int i = 0; i < 100; ++i) {
+         x.setVal(0.05 + 0.1 * i);
+         y.setVal((i * 37 % 100) / 100.);
+         z.setVal((i * 53 % 100) / 50.);
+         data.add({x, y, z});
+      }
+   }
+
+   /// The likelihood as calculated by hand. The fraction is defined in the
+   /// `coefRanges`, and the pdf is normalized in the `normRanges`. These ranges
+   /// are for x, the range of z is always the full one.
+   double expectedNll(Ranges const &normRanges, Ranges const &coefRanges, bool withZ = false) const
+   {
+      auto integral = [](double c, double lo, double hi) { return (std::exp(c * hi) - std::exp(c * lo)) / c; };
+      double nll = 0.;
+      for (int i = 0; i < data.numEntries(); ++i) {
+         const double xVal = data.get(i)->getRealValue("x");
+         const double yVal = data.get(i)->getRealValue("y");
+         auto inRange = [&](auto const &range) { return xVal >= range.first && xVal <= range.second; };
+         if (std::none_of(normRanges.begin(), normRanges.end(), inRange))
+            continue;
+         const double f = 0.3 + 0.4 * yVal;
+         const double zVal = data.get(i)->getRealValue("z");
+         const double sigZVal = withZ ? std::exp(-0.5 * zVal) / integral(-0.5, 0, 2) : 1.;
+         const double bkgZVal = withZ ? 0.5 : 1.;
+         double value = 0.;
+         double norm = 0.;
+         for (auto [coef, c, zPdf] : {std::tuple{f, -0.2 - yVal, sigZVal}, std::tuple{1. - f, -0.1, bkgZVal}}) {
+            auto sumIntegrals = [&, slopeVal = c](Ranges const &ranges) {
+               return std::accumulate(ranges.begin(), ranges.end(), 0., [&](double sum, auto const &range) {
+                  return sum + integral(slopeVal, range.first, range.second);
+               });
+            };
+            coef /= sumIntegrals(coefRanges);
+            value += coef * std::exp(c * xVal) * zPdf;
+            norm += coef * sumIntegrals(normRanges);
+         }
+         nll -= std::log(value / norm);
+      }
+      return nll;
+   }
+
+   /// Check the likelihood for different values of y before it is created,
+   /// because these must not matter.
+   void check(RooAbsPdf &pdf, double expected, RooFit::EvalBackend const &backend, RooCmdArg const &arg1 = {},
+              RooCmdArg const &arg2 = {}, RooCmdArg const &arg3 = {})
+   {
+      for (double yVal : {0.1, 0.9}) {
+         y.setVal(yVal);
+         std::unique_ptr<RooAbsReal> nll{
+            pdf.createNLL(data, RooFit::ConditionalObservables(y), backend, arg1, arg2, arg3)};
+         EXPECT_NEAR(nll->getVal(), expected, 1e-6 * std::abs(expected))
+            << pdf.GetName() << ", " << backend.name() << ", y = " << yVal;
+      }
+   }
+};
+
+} // namespace
+
+/// The fraction can depend on a conditional observable, in which case it is
+/// different for each event.
+TEST(RooAddPdf, ConditionalFitWithPerEventFraction)
+{
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   ConditionalMixture m;
+   const double expected = m.expectedNll({{0, 10}}, {{0, 10}});
+   m.check(m.model, expected, RooFit::EvalBackend::Cpu());
+   m.check(m.model, expected, RooFit::EvalBackend::CodegenNoGrad());
+   m.check(m.modelXZ, m.expectedNll({{0, 10}}, {{0, 10}}, true), RooFit::EvalBackend::Cpu());
+
+   // A RooProdPdf is normalized differently if there are multiple ranges.
+   m.x.setRange("low", 0, 2);
+   m.x.setRange("high", 5, 8);
+   RooExponential fixedSig{"fixedSig", "", m.x, RooFit::RooConst(-0.7)};
+   RooProdPdf prodSig{"prodSig", "", {fixedSig}};
+   RooAddPdf fixedModel{"fixedModel", "", {fixedSig, m.bkg}, m.frac};
+   RooAddPdf prodModel{"prodModel", "", {prodSig, m.bkg}, m.frac};
+   const auto cpu = RooFit::EvalBackend::Cpu();
+   std::unique_ptr<RooAbsReal> nll{
+      fixedModel.createNLL(m.data, RooFit::ConditionalObservables(m.y), RooFit::Range("low,high"), cpu)};
+   m.check(prodModel, nll->getVal(), cpu, RooFit::Range("low,high"));
+}
+
+/// If the fraction is defined in another range than the fit range, it has to be
+/// transformed to the fit range for each event separately, because the shapes
+/// of the components depend on the conditional observable.
+TEST(RooAddPdf, ConditionalFitWithDifferentCoefRange)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   ConditionalMixture m;
+   m.x.setRange("fit", 1, 6);
+   m.x.setRange("coef", 2, 9);
+   m.x.setRange("low", 0, 2);
+   m.x.setRange("high", 5, 8);
+
+   for (auto const &backend : {EvalBackend::Cpu(), EvalBackend::CodegenNoGrad()}) {
+      m.check(m.model, m.expectedNll({{1, 6}}, {{0, 10}}), backend, Range("fit"));
+      m.check(m.model, m.expectedNll({{0, 10}}, {{2, 9}}), backend, SumCoefRange("coef"));
+      m.check(m.model, m.expectedNll({{1, 6}}, {{2, 9}}), backend, Range("fit"), SumCoefRange("coef"));
+      m.check(m.model, m.expectedNll({{0, 2}, {5, 8}}, {{0, 10}}), backend, Range("low,high"));
+   }
+
+   // The same mixture, but with half of the first component in the outer RooAddPdf
+   // and the other half in the inner one. The component is shared between them.
+   RooFormulaVar halfFrac{"halfFrac", "0.5 * x[0] / (1. - 0.5 * x[0])", {m.frac}};
+   RooFormulaVar outerFrac{"outerFrac", "0.5 * x[0]", {m.frac}};
+   RooAddPdf inner{"inner", "", {m.sig, m.bkg}, halfFrac};
+   RooAddPdf nested{"nested", "", {m.sig, inner}, outerFrac};
+
+   // The same with a RooProdPdf, which is normalized differently.
+   RooProdPdf prod{"prod", "", {m.sig}};
+   RooAddPdf prodInner{"prodInner", "", {prod, m.bkg}, halfFrac};
+   RooAddPdf prodNested{"prodNested", "", {prod, prodInner}, outerFrac};
+
+   // The same component can also be used twice in one RooAddPdf.
+   RooAddPdf prodTwice{"prodTwice", "", {prod, prod, m.bkg}, {outerFrac, outerFrac}};
+
+   for (RooAbsPdf *pdf : {&nested, &prodNested, &prodTwice}) {
+      m.check(*pdf, m.expectedNll({{1, 6}}, {{0, 10}}), EvalBackend::Cpu(), Range("fit"));
+      m.check(*pdf, m.expectedNll({{0, 2}, {5, 8}}, {{0, 10}}), EvalBackend::Cpu(), Range("low,high"));
+   }
+}
+
+/// The components don't need to depend on the same observables, and they can
+/// be products, which are normalized differently.
+TEST(RooAddPdf, ConditionalFitInRangeWithMoreObservables)
+{
+   using namespace RooFit;
+   // Silence the complaints about allCoefs in a fit that is not extended.
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::FATAL);
+
+   ConditionalMixture m;
+   m.x.setRange("fit", 1, 6);
+   m.x.setRange("coef", 2, 9);
+   m.x.setRange("all", 0, 10);
+   m.x.setRange("low", 0, 2);
+   m.x.setRange("high", 5, 8);
+
+   const Ranges full{{0, 10}};
+   const Ranges lowHigh{{0, 2}, {5, 8}};
+
+   RooFormulaVar bkgFrac{"bkgFrac", "1. - x[0]", {m.frac}};
+   RooAddPdf reversed{"reversed", "", {m.bkg, m.sigXZ}, bkgFrac};
+
+   // All coefficients are given
+   RooFormulaVar nSig{"nSig", "100. * x[0]", {m.frac}};
+   RooFormulaVar nBkg{"nBkg", "100. - 100. * x[0]", {m.frac}};
+   RooAddPdf allCoefs{"allCoefs", "", {m.sigXZ, m.bkg}, {nSig, nBkg}};
+
+   // Half of the first component is in the inner RooAddPdf
+   RooUniform bkgZ{"bkgZ", "", m.z};
+   RooProdPdf bkgXZ{"bkgXZ", "", {m.bkg, bkgZ}};
+   RooFormulaVar halfFrac{"halfFrac", "0.5 * x[0] / (1. - 0.5 * x[0])", {m.frac}};
+   RooFormulaVar outerFrac{"outerFrac", "0.5 * x[0]", {m.frac}};
+   RooAddPdf inner{"inner", "", {m.sigXZ, bkgXZ}, halfFrac};
+   RooAddPdf nested{"nested", "", {m.sigXZ, inner}, outerFrac};
+   RooFormulaVar innerFrac{"innerFrac", "1. - x[0]", {outerFrac}};
+   RooAddPdf nestedFirst{"nestedFirst", "", {inner, m.sigXZ}, innerFrac};
+   RooAddPdf deep{"deep", "", {nested, nestedFirst}, RooConst(0.5)};
+
+   // Not all components of the inner RooAddPdf depend on z
+   RooAddPdf innerMixed{"innerMixed", "", {m.sigXZ, m.bkg}, halfFrac};
+   RooAddPdf nestedMixed{"nestedMixed", "", {m.sigXZ, innerMixed}, outerFrac};
+   RooAddPdf deepMixed{"deepMixed", "", {nestedMixed, nested}, RooConst(0.5)};
+
+   for (RooAbsPdf *pdf : {&m.modelXZ, &reversed, &allCoefs, &nested, &nestedFirst, &deep, &nestedMixed, &deepMixed}) {
+      auto check = [&](Ranges const &normRanges, Ranges const &coefRanges, EvalBackend const &backend,
+                       RooCmdArg const &arg1, RooCmdArg const &arg2 = {}) {
+         m.check(*pdf, m.expectedNll(normRanges, coefRanges, true), backend, Extended(false), arg1, arg2);
+      };
+      const auto cpu = EvalBackend::Cpu();
+      check({{1, 6}}, full, cpu, Range("fit"));
+      check(full, {{2, 9}}, cpu, SumCoefRange("coef"));
+      check({{1, 6}}, {{2, 9}}, cpu, Range("fit"), SumCoefRange("coef"));
+      check(lowHigh, full, cpu, Range("low,high"));
+      check(lowHigh, lowHigh, cpu, Range("low,high"), SumCoefRange("low,high"));
+      // Nothing has to be scaled if the range is the full one.
+      check(full, full, cpu, Range("all"));
+      if (pdf == &nested || pdf == &nestedFirst || pdf == &deep)
+         check(full, full, EvalBackend::CodegenNoGrad(), Range("all"));
+   }
+
+   // A product that doesn't depend on z
+   RooProdPdf bkgProd{"bkgProd", "", {m.bkg}};
+   RooAddPdf prods{"prods", "", {m.sigXZ, bkgProd}, m.frac};
+   m.check(prods, m.expectedNll(lowHigh, full, true), EvalBackend::Cpu(), Range("low,high"));
+
+   // If the range also cuts on z, compare with fits to single events, where y
+   // is a constant and not a conditional observable.
+   m.x.setRange("cut", 1, 6);
+   m.z.setRange("cut", 0.5, 1.5);
+   for (RooAbsPdf *pdf : {&m.modelXZ, &nested, &nestedMixed, &deepMixed}) {
+      double expected = 0.;
+      m.y.setConstant(true);
+      for (int i = 0; i < m.data.numEntries(); ++i) {
+         RooArgSet const &event = *m.data.get(i);
+         m.y.setVal(event.getRealValue("y"));
+         RooDataSet singleEvent{"singleEvent", "", {m.x, m.z}};
+         singleEvent.add(event);
+         std::unique_ptr<RooAbsReal> nll{pdf->createNLL(singleEvent, Range("cut"), EvalBackend::Cpu())};
+         expected += nll->getVal();
+      }
+      m.y.setConstant(false);
+      m.check(*pdf, expected, EvalBackend::Cpu(), Range("cut"));
+   }
+}
+
+/// One channel of a simultaneous fit can have no events in the fit range.
+TEST(RooAddPdf, ConditionalFitInRangeWithEmptyChannel)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   ConditionalMixture m;
+   m.x.setRange("fit", 1, 6);
+
+   RooCategory channel{"channel", "", {{"filled", 0}, {"empty", 1}}};
+   RooDataSet data{"data", "", {m.x, m.y, channel}};
+   for (int i = 0; i < m.data.numEntries(); ++i) {
+      m.x.setVal(m.data.get(i)->getRealValue("x"));
+      m.y.setVal(m.data.get(i)->getRealValue("y"));
+      data.add({m.x, m.y, channel});
+   }
+   m.x.setVal(9);
+   channel.setLabel("empty");
+   data.add({m.x, m.y, channel});
+
+   RooRealVar constFrac{"constFrac", "", 0.4, 0, 1};
+   RooAddPdf constFracModel{"constFracModel", "", {m.sig, m.bkg}, constFrac};
+
+   for (RooAbsPdf *pdf : {&m.model, &constFracModel}) {
+      std::unique_ptr<RooAbsReal> channelNll{
+         pdf->createNLL(m.data, ConditionalObservables(m.y), Range("fit"), EvalBackend::Cpu())};
+      RooSimultaneous simPdf{"simPdf", "", {{"filled", pdf}, {"empty", pdf}}, channel};
+      std::unique_ptr<RooAbsReal> nll{
+         simPdf.createNLL(data, ConditionalObservables(m.y), Range("fit"), EvalBackend::Cpu())};
+      // The simultaneous likelihood includes the probability of the channel
+      const double expected = channelNll->getVal() + data.sumEntries("x > 1 && x < 6") * std::log(2.);
+      EXPECT_NEAR(nll->getVal(), expected, 1e-6 * std::abs(expected)) << pdf->GetName();
+   }
+}
+
+/// A RooDecay is normalized by itself, but not in the fit range. This also
+/// matters without conditional observables.
+TEST(RooAddPdf, FitInRangeWithDecays)
+{
+   using namespace RooFit;
+   RooHelpers::LocalChangeMsgLevel changeMsgLvl(RooFit::WARNING);
+
+   RooRealVar t{"t", "", -5, 15};
+   t.setRange("fit", 1, 6);
+   RooGaussModel resolution{"resolution", "", t, RooConst(0.), RooConst(0.5)};
+   RooRealVar tau{"tau", "", 1.5, 0.1, 10};
+   RooDecay decay1{"decay1", "", t, tau, resolution, RooDecay::SingleSided};
+   RooDecay decay2{"decay2", "", t, RooConst(4.), resolution, RooDecay::SingleSided};
+   RooAddPdf model{"model", "", {decay1, decay2}, RooConst(0.4)};
+
+   RooDataSet data{"data", "", t};
+   for (int i = 0; i < 10; ++i) {
+      t.setVal(1.2 + 0.45 * i);
+      data.add(t);
+   }
+
+   std::unique_ptr<RooAbsReal> nll{model.createNLL(data, Range("fit"), EvalBackend::Cpu())};
+   for (double tauVal : {1.5, 2.5}) {
+      tau.setVal(tauVal);
+      std::vector<double> coefs;
+      double norm = 0.;
+      for (auto [coef, pdf] : {std::pair{0.4, &decay1}, std::pair{0.6, &decay2}}) {
+         std::unique_ptr<RooAbsReal> fullIntegral{pdf->createIntegral(t)};
+         std::unique_ptr<RooAbsReal> rangeIntegral{pdf->createIntegral(t, "fit")};
+         coefs.push_back(coef / fullIntegral->getVal());
+         norm += coefs.back() * rangeIntegral->getVal();
+      }
+      double expected = 0.;
+      for (int i = 0; i < data.numEntries(); ++i) {
+         t.setVal(data.get(i)->getRealValue("t"));
+         expected -= std::log((coefs[0] * decay1.getVal() + coefs[1] * decay2.getVal()) / norm);
+      }
+      EXPECT_NEAR(nll->getVal(), expected, 1e-6 * std::abs(expected)) << "tau = " << tauVal;
    }
 }

@@ -109,6 +109,7 @@ public:
 
 
   friend class RooAddGenContext ;
+  friend class RooAddHelpers ;
   friend class RooAddModel ;
   RooAbsGenContext* genContext(const RooArgSet &vars, const RooDataSet *prototype=nullptr,
                                const RooArgSet* auxProto=nullptr, bool verbose= false) const override;
@@ -141,6 +142,7 @@ private:
   mutable RooFit::UniqueId<RooArgSet>::Value_t _idOfLastUsedNormSet = RooFit::UniqueId<RooArgSet>::nullval; ///<!
   mutable std::unique_ptr<const RooArgSet> _copyOfLastNormSet = nullptr; ///<!
 
+  void doEvalPerEventCoefs(RooFit::EvalContext &, AddCacheElem &cache) const;
   void finalizeConstruction();
   void materializeRefCoefNormFromAttribute() const;
 

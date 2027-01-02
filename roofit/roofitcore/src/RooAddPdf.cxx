@@ -555,28 +555,36 @@ void RooAddPdf::doEval(RooFit::EvalContext & ctx) const
 {
   std::span<double> output = ctx.output();
 
+  // There can be no events, for example in one channel of a simultaneous fit.
+  // The per-event coefficients are empty too in that case.
+  if (output.empty()) {
+    return;
+  }
+
   RooBatchCompute::Config config = ctx.config(this);
 
   _coefCache.resize(_pdfList.size());
+  bool hasPerEventCoefs = false;
   for(std::size_t i = 0; i < _coefList.size(); ++i) {
     auto coefVals = ctx.at(&_coefList[i]);
-    // We don't support per-event coefficients in this function. If the CPU
-    // mode is used, we can just fall back to the RooAbsReal implementation.
-    // With CUDA, we can't do that because the inputs might be on the device.
-    // That's why we throw an exception then.
-    if(coefVals.size() > 1) {
-      if (config.useCuda()) {
-        throw std::runtime_error("The RooAddPdf doesn't support per-event coefficients in CUDA mode yet!");
-      }
-      RooAbsReal::doEval(ctx);
-      return;
-    }
+    hasPerEventCoefs |= coefVals.size() > 1;
     _coefCache[i] = coefVals[0];
   }
 
   std::vector<std::span<const double>> pdfs;
   std::vector<double> coefs;
   AddCacheElem* cache = getProjCache(nullptr);
+
+  if (hasPerEventCoefs) {
+    // This is only implemented for the CPU, because with CUDA, the inputs
+    // might be on the device.
+    if (config.useCuda()) {
+      throw std::runtime_error("The RooAddPdf doesn't support per-event coefficients in CUDA mode yet!");
+    }
+    doEvalPerEventCoefs(ctx, *cache);
+    return;
+  }
+
   RooAddHelpers::updateCoefficients(*this, _pdfList.size(), _coefCache, _haveLastCoef || _allExtendable, *cache,
                                     _coefErrCount);
 
@@ -590,6 +598,43 @@ void RooAddPdf::doEval(RooFit::EvalContext & ctx) const
     }
   }
   RooBatchCompute::compute(config, RooBatchCompute::AddPdf, output, pdfs, coefs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////
+/// Implementation of doEval() for coefficients that are different for each
+/// event, which means they have to be normalized for each event.
+
+void RooAddPdf::doEvalPerEventCoefs(RooFit::EvalContext & ctx, AddCacheElem & cache) const
+{
+  std::span<double> output = ctx.output();
+  auto valueAt = [](std::span<const double> vals, std::size_t i) { return vals.size() > 1 ? vals[i] : vals[0]; };
+
+  std::vector<std::span<const double>> coefs;
+  for (RooAbsArg const* coef : _coefList) {
+    coefs.push_back(ctx.at(coef));
+  }
+
+  // The components to add up, with their indices in the list of pdfs
+  std::vector<std::pair<std::size_t, std::span<const double>>> pdfs;
+  for (std::size_t pdfNo = 0; pdfNo < _pdfList.size(); ++pdfNo) {
+    auto const& pdf = static_cast<RooAbsPdf const&>(_pdfList[pdfNo]);
+    if (pdf.isSelectedComp()) {
+      pdfs.emplace_back(pdfNo, ctx.at(&pdf));
+    }
+  }
+
+  for (std::size_t i = 0; i < output.size(); ++i) {
+    for (std::size_t j = 0; j < coefs.size(); ++j) {
+      _coefCache[j] = valueAt(coefs[j], i);
+    }
+    RooAddHelpers::updateCoefficients(*this, _pdfList.size(), _coefCache, _haveLastCoef || _allExtendable, cache,
+                                      _coefErrCount);
+    output[i] = 0.;
+    for (auto const& [pdfNo, vals] : pdfs) {
+      output[i] += valueAt(vals, i) * _coefCache[pdfNo] / cache.suppNormVal(pdfNo);
+    }
+  }
 }
 
 

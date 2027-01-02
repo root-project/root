@@ -18,6 +18,7 @@
 #include <RooAbsReal.h>
 
 class RooAbsPdf;
+class RooAddPdf;
 class RooArgSet;
 
 class AddCacheElem : public RooAbsCacheElement {
@@ -66,6 +67,8 @@ class RooAddHelpers {
 public:
    static void updateCoefficients(RooAbsPdf const &addPdf, std::size_t nPdfs, std::vector<double> &coefCache,
                                   bool haveLastCoef, AddCacheElem &cache, int &coefErrCount);
+
+   static void applyRangeProjectionPerEvent(RooAddPdf &addPdf, RooArgSet const &conditionalObs);
 };
 
 #endif
