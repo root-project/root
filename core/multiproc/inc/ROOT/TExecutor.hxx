@@ -28,26 +28,32 @@
 #include <memory>
 #include <thread>
 #include <type_traits> //std::enable_if
-#include <stdexcept> //std::invalid_argument
-#include <utility> //std::move
+#include <stdexcept>   //std::invalid_argument
+#include <utility>     //std::move
 
-namespace ROOT{
+namespace ROOT {
 
-namespace Internal{
-class TExecutor: public TExecutorCRTP<TExecutor> {
+namespace Internal {
+class TExecutor : public TExecutorCRTP<TExecutor> {
    friend TExecutorCRTP;
 
 public:
-
    /// \brief Class constructor. Sets the default execution policy and initializes the corresponding executor.
-   /// Defaults to multithreaded execution policy if ROOT is compiled with IMT=ON and IsImplicitMTEnabled. Otherwise it defaults to a serial execution policy
-   /// \param nWorkers [optional] Number of parallel workers, only taken into account if the execution policy is kMultiThread
-   explicit TExecutor(unsigned nWorkers = 0) :
-      TExecutor(ROOT::IsImplicitMTEnabled() ? ROOT::EExecutionPolicy::kMultiThread : ROOT::EExecutionPolicy::kSequential, nWorkers) {}
+   /// Defaults to multithreaded execution policy if ROOT is compiled with IMT=ON and IsImplicitMTEnabled. Otherwise it
+   /// defaults to a serial execution policy
+   /// \param nWorkers [optional] Number of parallel workers, only taken into account if the execution policy is
+   /// kMultiThread
+   explicit TExecutor(unsigned nWorkers = 0)
+      : TExecutor(ROOT::IsImplicitMTEnabled() ? ROOT::EExecutionPolicy::kMultiThread
+                                              : ROOT::EExecutionPolicy::kSequential,
+                  nWorkers)
+   {
+   }
 
    /// \brief Class constructor. Sets the execution policy and initializes the corresponding executor.
    /// \param execPolicy Execution policy(kMultiThread, kMultiprocess, kSerial) to process the data
-   /// \param nWorkers [optional] Number of parallel workers, only taken into account if the execution policy is kMultiThread
+   /// \param nWorkers [optional] Number of parallel workers, only taken into account if the execution policy is
+   /// kMultiThread
    explicit TExecutor(ROOT::EExecutionPolicy execPolicy, unsigned nWorkers = 0);
 
    TExecutor(const TExecutor &) = delete;
@@ -63,7 +69,8 @@ public:
    // MapReduce
    // the late return types also check at compile-time whether redfunc is compatible with func,
    // other than checking that func is compatible with the type of arguments.
-   // a static_assert check in TExecutor::Reduce is used to check that redfunc is compatible with the type returned by func
+   // a static_assert check in TExecutor::Reduce is used to check that redfunc is compatible with the type returned by
+   // func
    using TExecutorCRTP<TExecutor>::MapReduce;
    template <class F, class R, class Cond = validMapReturnCond<F>>
    auto MapReduce(F func, unsigned nTimes, R redfunc, unsigned nChunks) -> InvokeResult_t<F>;
@@ -100,14 +107,14 @@ private:
    // The corresponding data members will not be used.
    using Unused_t = ROOT::TSequentialExecutor;
 #ifdef R__USE_IMT
-# define R__EXECUTOR_THREAD ROOT::TThreadExecutor
+#define R__EXECUTOR_THREAD ROOT::TThreadExecutor
 #else
-# define R__EXECUTOR_THREAD Unused_t
+#define R__EXECUTOR_THREAD Unused_t
 #endif
 #ifndef R__WIN32
-# define R__EXECUTOR_PROCESS ROOT::TProcessExecutor
+#define R__EXECUTOR_PROCESS ROOT::TProcessExecutor
 #else
-# define R__EXECUTOR_PROCESS Unused_t
+#define R__EXECUTOR_PROCESS Unused_t
 #endif
 
    std::unique_ptr<R__EXECUTOR_THREAD> fThreadExecutor;
@@ -119,39 +126,32 @@ private:
 
    /// \brief Helper class to get the correct return type from the Map function,
    /// necessary to infer the ResolveExecutorAndMap function type
-   template<class F, class CONTAINER>
+   template <class F, class CONTAINER>
    struct MapRetType {
       using type = InvokeResult_t<F, typename CONTAINER::value_type>;
    };
 
-   template<class F>
+   template <class F>
    struct MapRetType<F, unsigned> {
       using type = InvokeResult_t<F>;
    };
 
-
    /// \brief Function called from Map to select and execute the correct Executor
    /// according to the set Execution Policy.
-   template<class F, class T>
-   auto ResolveExecutorAndMap(F func, T&& args) -> std::vector<typename MapRetType<F, typename std::decay<T>::type>::type> {
+   template <class F, class T>
+   auto ResolveExecutorAndMap(F func, T &&args)
+      -> std::vector<typename MapRetType<F, typename std::decay<T>::type>::type>
+   {
       std::vector<typename MapRetType<F, typename std::decay<T>::type>::type> res;
-      switch(fExecPolicy) {
-         case ROOT::EExecutionPolicy::kSequential:
-            res = fSequentialExecutor->Map(func, std::forward<T>(args));
-            break;
-         case ROOT::EExecutionPolicy::kMultiThread:
-            res = fThreadExecutor->Map(func, std::forward<T>(args));
-            break;
-         case ROOT::EExecutionPolicy::kMultiProcess:
-            res = fProcessExecutor->Map(func, std::forward<T>(args));
-            break;
-         default:
-            break;
+      switch (fExecPolicy) {
+      case ROOT::EExecutionPolicy::kSequential: res = fSequentialExecutor->Map(func, std::forward<T>(args)); break;
+      case ROOT::EExecutionPolicy::kMultiThread: res = fThreadExecutor->Map(func, std::forward<T>(args)); break;
+      case ROOT::EExecutionPolicy::kMultiProcess: res = fProcessExecutor->Map(func, std::forward<T>(args)); break;
+      default: break;
       }
       return res;
    }
 };
-
 
 //////////////////////////////////////////////////////////////////////////
 /// \brief Execute a function without arguments several times.
@@ -320,18 +320,11 @@ auto TExecutor::MapReduce(F func, const std::vector<T> &args, R redfunc, unsigne
 inline unsigned TExecutor::GetPoolSize() const
 {
    unsigned poolSize{0u};
-   switch(fExecPolicy){
-      case ROOT::EExecutionPolicy::kSequential:
-         poolSize = fSequentialExecutor->GetPoolSize();
-         break;
-      case ROOT::EExecutionPolicy::kMultiThread:
-         poolSize = fThreadExecutor->GetPoolSize();
-         break;
-      case ROOT::EExecutionPolicy::kMultiProcess:
-         poolSize = fProcessExecutor->GetPoolSize();
-         break;
-      default:
-         break;
+   switch (fExecPolicy) {
+   case ROOT::EExecutionPolicy::kSequential: poolSize = fSequentialExecutor->GetPoolSize(); break;
+   case ROOT::EExecutionPolicy::kMultiThread: poolSize = fThreadExecutor->GetPoolSize(); break;
+   case ROOT::EExecutionPolicy::kMultiProcess: poolSize = fProcessExecutor->GetPoolSize(); break;
+   default: break;
    }
    return poolSize;
 }

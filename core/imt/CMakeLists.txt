@@ -8,17 +8,10 @@
 # CMakeLists.txt file for building ROOT core/imt package
 ############################################################################
 
-if(NOT WIN32)
-  set(MULTIPROC_LIB "MultiProc")
-endif()
-
 ROOT_LINKER_LIBRARY(Imt
     src/base.cxx
     src/RSlotStack.cxx
-    src/TExecutor.cxx
     src/TTaskGroup.cxx
-  DEPENDENCIES
-    ${MULTIPROC_LIB}
 )
 
 target_link_libraries(Imt PRIVATE Thread INTERFACE Core)
@@ -29,7 +22,6 @@ if(imt)
     ROOT/TTaskGroup.hxx
     ROOT/RTaskArena.hxx
     ROOT/RSlotStack.hxx
-    ROOT/TExecutor.hxx
     ROOT/TThreadExecutor.hxx
     ROOT/InternalIMTUtils.hxx
   )
@@ -42,7 +34,6 @@ if(imt)
     DEPENDENCIES
       Core
       Thread
-      ${MULTIPROC_LIB}
       TBB::tbb
   )
 
@@ -54,20 +45,6 @@ if(imt)
   )
 
   ROOT_ADD_TEST_SUBDIRECTORY(test)
-else()
-  set(IMT_HEADERS
-    ROOT/TExecutor.hxx
-  )
-  ROOT_GENERATE_DICTIONARY(G__Imt STAGE1
-    ${IMT_HEADERS}
-    LINKDEF
-      LinkDef.h
-    MODULE
-      Imt
-    DEPENDENCIES
-      Core
-      ${MULTIPROC_LIB}
-  )
 endif()
 
 set(RELATIVE_INC_HEADERS ${IMT_HEADERS})
