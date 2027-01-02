@@ -131,6 +131,8 @@ public:
    RSoAField &operator=(RSoAField &&other) = default;
    ~RSoAField() override = default;
 
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
+
    std::vector<RValue> SplitValue(const RValue &value) const final;
    size_t GetValueSize() const final;
    size_t GetAlignment() const final;

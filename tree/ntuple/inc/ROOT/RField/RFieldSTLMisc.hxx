@@ -36,16 +36,16 @@ namespace ROOT {
 /// Template specializations for C++ std::atomic
 ////////////////////////////////////////////////////////////////////////////////
 
-class RAtomicField : public RFieldBase {
+class RAtomicField : public RUnaryField {
 protected:
    std::unique_ptr<RFieldBase> CloneImpl(std::string_view newName) const final;
 
-   void ConstructValue(void *where) const final { CallConstructValueOn(*fSubfields[0], where); }
-   std::unique_ptr<RDeleter> GetDeleter() const final { return GetDeleterOf(*fSubfields[0]); }
+   void ConstructValue(void *where) const final { CallConstructValueOn(*fSubfield, where); }
+   std::unique_ptr<RDeleter> GetDeleter() const final { return GetDeleterOf(*fSubfield); }
 
-   std::size_t AppendImpl(const void *from) final { return CallAppendOn(*fSubfields[0], from); }
-   void ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to) final { CallReadOn(*fSubfields[0], globalIndex, to); }
-   void ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to) final { CallReadOn(*fSubfields[0], localIndex, to); }
+   std::size_t AppendImpl(const void *from) final { return CallAppendOn(*fSubfield, from); }
+   void ReadGlobalImpl(ROOT::NTupleSize_t globalIndex, void *to) final { CallReadOn(*fSubfield, globalIndex, to); }
+   void ReadInClusterImpl(RNTupleLocalIndex localIndex, void *to) final { CallReadOn(*fSubfield, localIndex, to); }
 
    void ReconcileOnDiskField(const RNTupleDescriptor &desc) final;
 
@@ -57,8 +57,8 @@ public:
 
    std::vector<RValue> SplitValue(const RValue &value) const final;
 
-   size_t GetValueSize() const final { return fSubfields[0]->GetValueSize(); }
-   size_t GetAlignment() const final { return fSubfields[0]->GetAlignment(); }
+   size_t GetValueSize() const final { return fSubfield->GetValueSize(); }
+   size_t GetAlignment() const final { return fSubfield->GetAlignment(); }
 
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 };
@@ -183,7 +183,7 @@ public:
 /// optional field. A nullable field cannot be instantiated itself but only its descendants.
 /// The RNullableField takes care of the on-disk representation. Child classes are responsible for the in-memory
 /// representation.  Nullable fields use a `(Split)Index[64|32]` column to point to the available items.
-class RNullableField : public RFieldBase {
+class RNullableField : public RUnaryField {
    /// The number of written non-null items in this cluster
    ROOT::Internal::RColumnIndex fNWritten{0};
 
@@ -214,6 +214,8 @@ public:
    RNullableField(RNullableField &&other) = default;
    RNullableField &operator=(RNullableField &&other) = default;
    ~RNullableField() override = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kCollection; }
 
    void AcceptVisitor(ROOT::Detail::RFieldVisitor &visitor) const final;
 };
@@ -352,10 +354,7 @@ private:
 
 public:
    static std::string TypeName() { return "std::string"; }
-   explicit RField(std::string_view name)
-      : RFieldBase(name, TypeName(), ROOT::ENTupleStructure::kPlain, false /* isSimple */), fIndex(0)
-   {
-   }
+   explicit RField(std::string_view name) : RFieldBase(name, TypeName(), false /* isSimple */), fIndex(0) {}
    RField(RField &&other) = default;
    RField &operator=(RField &&other) = default;
    ~RField() final = default;
@@ -370,7 +369,7 @@ public:
 ////////////////////////////////////////////////////////////////////////////////
 
 /// The generic field for std::variant types
-class RVariantField : public RFieldBase {
+class RVariantField : public RNAryField {
 private:
    // Most compilers support at least 255 variants (256 - 1 value for the empty variant).
    // Some compilers switch to a two-byte tag field already with 254 variants.
@@ -435,6 +434,8 @@ public:
    RVariantField(RVariantField &&other) = default;
    RVariantField &operator=(RVariantField &&other) = default;
    ~RVariantField() override = default;
+
+   ROOT::ENTupleStructure GetStructure() const final { return ROOT::ENTupleStructure::kVariant; }
 
    std::size_t GetValueSize() const final;
    std::size_t GetAlignment() const final;
