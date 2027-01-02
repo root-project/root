@@ -280,15 +280,17 @@ class RStringCache {
 
 public:
    /**
-    * \brief Inserts the input string in the cache and returns an iterator to the cached string.
+    * \brief Inserts the input string in the cache and returns a view of the cached string.
     *
     * The function implements the following strategy for thread-safety:
     * 1. Take a shared lock and early return if the string is already in the cache.
     * 2. Release the shared lock and take an exclusive lock.
     * 3. Check again if another thread filled the cache meanwhile. If so, return the cached value.
-    * 4. Insert the new value in the cache and return.
+    * 4. Insert the new value in the cache and return a view of it.
+    *
+    * The returned view remains valid until the cache is destroyed.
     */
-   auto Insert(const std::string &string) -> decltype(fStrings)::const_iterator;
+   std::string_view Insert(const std::string &string);
 };
 
 /**

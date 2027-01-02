@@ -5,12 +5,40 @@
 
 #include "gtest/gtest.h"
 
+#include <cstddef>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <TBranch.h>
 
 namespace RDFInt = ROOT::Internal::RDF;
+
+TEST(RDataFrameUtils, StringCacheViewsRemainValidAfterGrowth)
+{
+   RDFInt::RStringCache cache;
+   constexpr std::size_t nOriginal = 1024;
+   constexpr std::size_t nAdditional = 10000;
+
+   std::vector<std::string> expected;
+   std::vector<std::string_view> views;
+   expected.reserve(nOriginal);
+   views.reserve(nOriginal);
+
+   for (std::size_t i = 0; i < nOriginal; ++i) {
+      expected.emplace_back("original-" + std::to_string(i));
+      views.emplace_back(cache.Insert(expected.back()));
+   }
+
+   for (std::size_t i = 0; i < nAdditional; ++i)
+      cache.Insert("additional-" + std::to_string(i));
+
+   for (std::size_t i = 0; i < nOriginal; ++i)
+      EXPECT_EQ(views[i], std::string_view(expected[i]));
+
+   EXPECT_EQ(cache.Insert(expected.front()), views.front());
+}
 
 // Thanks clang-format...
 TEST(RDataFrameUtils, DeduceAllPODsFromDefines)
