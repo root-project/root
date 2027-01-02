@@ -50,12 +50,16 @@ public:
       }
       out << SP << "for (int id = 0; id < " << length << " ; id++){\n";
       if (fApproximate == "tanh") {
-         // Tanh approximation: 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
+         // Tanh approximation: 0.5 * x * (1 + tanh(u)), u = sqrt(2/pi) * (x + 0.044715 * x^3),
+         // computed as x * sigmoid(2u) from e = exp(-2|u|) <= 1, as 1 + tanh(u) cancels for x < 0
          out << SP << SP << "float x = tensor_" << fNX << "[id];\n";
-         out << SP << SP << "tensor_" << fNY << "[id] = 0.5f * x * (1.0f + std::tanh(0.7978845608028654f * (x + 0.044715f * x * x * x)));\n";
+         out << SP << SP << "float u = 0.7978845608028654f * (x + 0.044715f * x * x * x);\n";
+         out << SP << SP << "float e = std::exp(-2.0f * std::fabs(u));\n";
+         out << SP << SP << "tensor_" << fNY << "[id] = (u >= 0.0f ? x : x * e) / (1.0f + e);\n";
       } else {
-         // Exact: 0.5 * x * (1 + erf(x / sqrt(2)))
-         out << SP << SP << "tensor_" << fNY << "[id] = 0.5f * tensor_" << fNX << "[id] * (1.0f + std::erf(tensor_" << fNX << "[id] * 0.7071067811865475f));\n";
+         // Exact: 0.5 * x * (1 + erf(x / sqrt(2))), computed as 0.5 * x * erfc(-x / sqrt(2)),
+         // as 1 + erf cancels for x < 0
+         out << SP << SP << "tensor_" << fNY << "[id] = 0.5f * tensor_" << fNX << "[id] * std::erfc(-tensor_" << fNX << "[id] * 0.7071067811865475f);\n";
       }
       out << SP << "}\n";
       return out.str();
