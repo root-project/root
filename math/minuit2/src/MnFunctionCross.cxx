@@ -462,6 +462,10 @@ L500:
 
       print.Debug("ileft", ileft, "iright", iright, "iout", iout, "ibest", ibest);
 
+      // No point is above AIM if the third point is exactly on it: this point is the crossing
+      if (iright == 3)
+         return flsb[2] == aim ? MnCross(alsb[2], min2.UserState(), nfcn) : MnCross(fState, nfcn);
+
       // avoid keeping a bad point nest time around
 
       if (ecarmx > 10. * std::fabs(flsb[iout] - aim))
