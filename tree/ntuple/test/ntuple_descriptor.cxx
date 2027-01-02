@@ -11,6 +11,20 @@ TEST(RStringPool, Basics)
    EXPECT_EQ("abc", *pool.Intern("abc"));
 
    EXPECT_EQ(pool.Intern("abc"), pool.Intern("abc"));
+
+   // The pointers need to stay valid when the pool grows
+   const auto abc = pool.Intern("abc");
+   std::vector<const std::string *> strings;
+   for (int i = 0; i < 1000; ++i)
+      strings.emplace_back(pool.Intern("s" + std::to_string(i)));
+   for (int i = 0; i < 1000; ++i) {
+      EXPECT_EQ("s" + std::to_string(i), *strings[i]);
+      EXPECT_EQ(strings[i], pool.Intern("s" + std::to_string(i)));
+   }
+   EXPECT_EQ(abc, pool.Intern("abc"));
+
+   pool.Freeze();
+   EXPECT_EQ(abc, pool.Intern("abc"));
 }
 
 TEST(RFieldDescriptorBuilder, MoveDescriptorErrors)

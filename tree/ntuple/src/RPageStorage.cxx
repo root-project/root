@@ -1762,11 +1762,15 @@ void ROOT::Internal::RPagePersistentSink::CommitSealedPageV(std::span<RSealedPag
    // Maps page checksums to the first sealed page with that checksum
    std::unordered_map<std::uint64_t, RSealedPageLink> originalPages;
    std::size_t iLocator = 0;
-   for (auto &range : ranges) {
-      const auto rangeSize = std::distance(range.fFirst, range.fLast);
-      mask.reserve(mask.size() + rangeSize);
-      locatorIndexes.reserve(locatorIndexes.size() + rangeSize);
 
+   // Allocate once for all ranges. Resizing for every range would copy the vectors for every column.
+   std::size_t nPages = 0;
+   for (const auto &range : ranges)
+      nPages += std::distance(range.fFirst, range.fLast);
+   mask.reserve(nPages);
+   locatorIndexes.reserve(nPages);
+
+   for (auto &range : ranges) {
       for (auto sealedPageIt = range.fFirst; sealedPageIt != range.fLast; ++sealedPageIt) {
          if (!fFeatures.fCanMergePages || !GetWriteOptions().GetEnableSamePageMerging()) {
             mask.emplace_back(true);
@@ -1796,9 +1800,6 @@ void ROOT::Internal::RPagePersistentSink::CommitSealedPageV(std::span<RSealedPag
          mask.emplace_back(false);
          locatorIndexes.emplace_back(itr->second.fLocatorIdx);
       }
-
-      mask.shrink_to_fit();
-      locatorIndexes.shrink_to_fit();
    }
 
    auto locators = CommitSealedPageVImpl(ranges, mask);

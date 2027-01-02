@@ -52,12 +52,14 @@ ROOT::RResult<void> ROOT::Internal::EnsureValidNameForRNTuple(std::string_view n
 
 const std::string *ROOT::Internal::RStringPool::Intern(std::string_view str)
 {
-   auto itr = std::lower_bound(fStrings.begin(), fStrings.end(), str, Less);
+   auto itr = fStrings.find(str);
 
-   if (itr == fStrings.end() || **itr != str) {
+   if (itr == fStrings.end()) {
       R__ASSERT(!fFrozen);
-      itr = fStrings.insert(itr, std::make_unique<std::string>(str));
+      auto newString = std::make_unique<const std::string>(str);
+      const std::string_view key{*newString};
+      itr = fStrings.emplace(key, std::move(newString)).first;
    }
 
-   return itr->get();
+   return itr->second.get();
 }
