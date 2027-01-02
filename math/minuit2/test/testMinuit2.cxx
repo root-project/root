@@ -210,6 +210,39 @@ TEST(Minuit2, MinimizerHesseUsesCurrentErrorDef)
    EXPECT_NEAR(fresh.Errors()[1], 4., 1.e-3);
 }
 
+// If the MINOS retry finds another lower minimum, the minimizer refits from there.
+TEST(Minuit2, MinosSecondLowerMinimum)
+{
+   using namespace ROOT::Minuit2;
+
+   // Three successive minima at 0, 1 and 2. MINOS finds a lower point
+   // both before and after the automatic refit.
+   auto loss = [](const double *p) {
+      const double x = p[0];
+      return x * x * (3. / 16. + x * (-61. / 48. + x * (113. / 64. + x * (-37. / 40. + x / 6.))));
+   };
+   ROOT::Math::Functor fcn(loss, 1);
+   Minuit2Minimizer fit(kMigrad);
+   fit.SetFunction(fcn);
+   fit.SetPrintLevel(-1);
+   fit.SetStrategy(1);
+   fit.SetTolerance(.01);
+   fit.SetErrorDef(.2);
+   fit.SetVariable(0, "x", 0., .01);
+   ASSERT_TRUE(fit.Minimize());
+
+   double low, high;
+   EXPECT_FALSE(fit.GetMinosError(0, low, high));
+   EXPECT_NE(fit.MinosStatus() & 8, 0);
+   // The fit is at the last minimum and the parameter is free again.
+   EXPECT_NEAR(fit.X()[0], 2., .01);
+   EXPECT_NEAR(fit.MinValue(), loss(fit.X()), 1.e-12);
+   EXPECT_EQ(fit.NFree(), 1u);
+   EXPECT_FALSE(fit.IsFixedVariable(0));
+   // There is no lower minimum left, so Minos succeeds from here.
+   EXPECT_TRUE(fit.GetMinosError(0, low, high));
+}
+
 class RosenbrockFCNWithoutG2 : public ROOT::Minuit2::FCNBase {
 
 public:
