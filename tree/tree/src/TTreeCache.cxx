@@ -903,8 +903,11 @@ bool TTreeCache::ProcessMiss(Long64_t pos, int len)
    }
    fMissCache->fData.resize(cumulative);
    // printf("Reading %lu bytes into miss cache for %lu entries.\n", cumulative, fEntries->size());
+   if (fFile->ReadBuffers(&(fMissCache->fData[0]), &(positions[0]), &(lengths[0]), fMissCache->fEntries.size())) {
+      ResetMissCache();
+      return false;
+   }
    fNMissReadPref += fMissCache->fEntries.size();
-   fFile->ReadBuffers(&(fMissCache->fData[0]), &(positions[0]), &(lengths[0]), fMissCache->fEntries.size());
    fFirstMiss = fLastMiss = fEntryCurrent;
 
    return true;
