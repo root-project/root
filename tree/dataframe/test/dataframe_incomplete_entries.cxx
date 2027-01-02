@@ -1299,6 +1299,44 @@ TEST_P(RDFIndexedFriendsOrder, GlobalJoinDifferentCardinality)
    expect_vec_eq(expectedX, valuesX);
 }
 
+// Regression test for https://github.com/root-project/root/issues/24873
+// DefaultValueFor on a variable-length array branch should not crash when the
+// branch is missing in some files of a chain.
+TEST(RDefaultValueFor, ArrayMissingBranchNoCrash)
+{
+   const auto *withFile = "dataframe_incomplete_entries_array_with.root";
+   const auto *withoutFile = "dataframe_incomplete_entries_array_without.root";
+   {
+      TFile f(withFile, "RECREATE");
+      TTree t("Events", "");
+      int n = 0;
+      float mu[4] = {1, 1, 1, 1};
+      t.Branch("n", &n);
+      t.Branch("mu", mu, "mu[n]/F");
+      for (int i = 0; i < 100; ++i) {
+         n = 1 + i % 4;
+         t.Fill();
+      }
+      t.Write();
+   }
+   {
+      TFile f(withoutFile, "RECREATE");
+      TTree t("Events", "");
+      int n = 0;
+      t.Branch("n", &n);
+      for (int i = 0; i < 100; ++i) {
+         n = 1 + i % 4;
+         t.Fill();
+      }
+      t.Write();
+   }
+   ROOT::RDataFrame df("Events", {withFile, withoutFile});
+   auto sum = df.DefaultValueFor("mu", ROOT::RVec<float>{5.f}).Define("s", "Sum(mu)").Sum("s");
+   EXPECT_DOUBLE_EQ(*sum, 750.);
+   std::remove(withFile);
+   std::remove(withoutFile);
+}
+
 // run single-thread tests
 INSTANTIATE_TEST_SUITE_P(Seq, RDFMissingBranches, ::testing::Values(false));
 INSTANTIATE_TEST_SUITE_P(Seq, RDFIndexNoMatchSimple,

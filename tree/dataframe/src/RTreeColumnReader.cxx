@@ -51,7 +51,12 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadStdArray(Long64_t 
       // trigger loading of the contents of the TTreeReaderArray
       // the address of the first element in the reader array is not necessarily equal to
       // the address returned by the GetAddress method
-      RVec<Byte_t> rvec(readerArray.At(0), readerArraySize);
+      auto *data = readerArray.At(0);
+      // If the branch is missing (e.g. when switching to a file that doesn't have it),
+      // At() returns nullptr. Signal this so RDefaultValueFor can provide the default.
+      if (R__unlikely(!data))
+         return nullptr;
+      RVec<Byte_t> rvec(data, readerArraySize);
       swap(fRVec, rvec);
    } else {
       fRVec.clear();
@@ -80,6 +85,12 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadStdVector(Long64_t
       if (fValueSize == 0)
          fValueSize = readerArray.GetContentSize();
       assert(fValueSize > 0 && "Could not retrieve size of collection value type.");
+
+      // Check if the first element is accessible. If the branch is missing
+      // (e.g. when switching to a file that doesn't have it), At() returns nullptr.
+      if (R__unlikely(!readerArray.At(0)))
+         return nullptr;
+
       // Array is not contiguous, make a full copy of it.
       fStdVector.clear();
       fStdVector.reserve(readerArraySize * fValueSize);
@@ -113,7 +124,12 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadRVec(Long64_t entr
          // trigger loading of the contents of the TTreeReaderArray
          // the address of the first element in the reader array is not necessarily equal to
          // the address returned by the GetAddress method
-         RVec<Byte_t> rvec(readerArray.At(0), readerArraySize);
+         auto *data = readerArray.At(0);
+         // If the branch is missing (e.g. when switching to a file that doesn't have it),
+         // At() returns nullptr. Signal this so RDefaultValueFor can provide the default.
+         if (R__unlikely(!data))
+            return nullptr;
+         RVec<Byte_t> rvec(data, readerArraySize);
          swap(fRVec, rvec);
       } else {
          fRVec.clear();
@@ -124,6 +140,14 @@ void *ROOT::Internal::RDF::RTreeUntypedArrayColumnReader::ReadRVec(Long64_t entr
          if (fValueSize == 0)
             fValueSize = readerArray.GetContentSize();
          assert(fValueSize > 0 && "Could not retrieve size of collection value type.");
+
+         // Check if the first element is accessible. If the branch is missing
+         // (e.g. when switching to a file that doesn't have it), At() returns nullptr.
+         // Check if the first element is accessible. If the branch is missing
+         // (e.g. when switching to a file that doesn't have it), At() returns nullptr.
+         if (R__unlikely(!readerArray.At(0)))
+            return nullptr;
+
          // Array is not contiguous, make a full copy of it.
          fRVec.clear();
          fRVec.reserve(readerArraySize * fValueSize);
