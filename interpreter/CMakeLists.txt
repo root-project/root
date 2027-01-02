@@ -126,6 +126,21 @@ if(MSVC)
 endif()
 
 set(LLVM_TARGETS_TO_BUILD ${ROOT_CLING_TARGET} CACHE STRING "Semicolon-separated list of targets to build, or \"all\".")
+# Match Cling's long double ABI to the compiler used for ROOT.
+if(builtin_clang
+   AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+   AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(ppc64le|powerpc64le)$")
+  include(CheckCXXSourceCompiles)
+  check_cxx_source_compiles("
+    #include <cfloat>
+    static_assert(LDBL_MANT_DIG == 113, \"\");
+    int main() { return 0; }
+  " ROOT_PPC_LINUX_IEEE_LONG_DOUBLE)
+  if(ROOT_PPC_LINUX_IEEE_LONG_DOUBLE)
+    set(PPC_LINUX_DEFAULT_IEEELONGDOUBLE ON CACHE BOOL
+        "Enable IEEE binary128 as default long double format on PowerPC Linux.")
+  endif()
+endif()
 
 if(clingtest)
   message("-- cling test suite enabled: llvm / clang symbols in libCling will be visible!")

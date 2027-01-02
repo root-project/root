@@ -115,6 +115,16 @@ TEST_F(TClingTests, MakeInterpreterValue)
    EXPECT_THAT(v->ToString(), testing::HasSubstr("void my_func_to_print"));
 }
 
+TEST_F(TClingTests, EvaluateLongDoubleABI)
+{
+   auto value = gInterpreter->MakeInterpreterValue();
+   ASSERT_TRUE(gInterpreter->Evaluate(
+      "long double root_issue_24156_value = 14.; root_issue_24156_value", *value));
+   const auto result = value->ToTypeAndValueString();
+   EXPECT_EQ(result.first, "(long double)");
+   EXPECT_EQ(std::stold(result.second), 14.L);
+}
+
 static std::string MakeLibNamePlatformIndependent(const std::string &libName)
 {
    // Return an empty string if input is not a library name.
