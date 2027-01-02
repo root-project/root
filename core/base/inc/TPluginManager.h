@@ -100,6 +100,8 @@ class TPluginManager;
 #include <atomic>
 #include <mutex>
 
+// The destructor is private on purpose: only TPluginManager, a friend, deletes handlers.
+// NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
 class TPluginHandler : public TObject {
 
 friend class TPluginManager;
