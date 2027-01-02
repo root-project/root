@@ -52,6 +52,7 @@ ROOT_ADD_GTEST(testMapCppName test_MapCppName.cxx LIBRARIES Hist Gpad)
 ROOT_ADD_GTEST(testTMultiGraphGetHistogram test_TMultiGraph_GetHistogram.cxx LIBRARIES Hist Gpad)
 ROOT_ADD_GTEST(test_projections test_projections.cxx LIBRARIES Hist Graf Gpad)
 ROOT_ADD_GTEST(test_th1d_tpad_buildlegend test_th1d_tpad_buildlegend.cxx LIBRARIES Hist Gpad)
+ROOT_ADD_GTEST(test_TPaletteAxis test_TPaletteAxis.cxx LIBRARIES Hist Gpad HistPainter)
 
 # Separate test because it depends on specific random number generator state:
 ROOT_ADD_GTEST(testTFractionFitter test_TFractionFitter.cxx LIBRARIES Hist MathCore)
