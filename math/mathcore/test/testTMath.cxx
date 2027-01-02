@@ -271,6 +271,24 @@ void testHalfSampleMode()
    R__ASSERT(TMath::ModeHalfSample(testdata7_n, testdata7, weightdata7) == -1);
 }
 
+bool testStruveL0()
+{
+   // Reference values computed with mpmath.struvel(0, x) at 40 digits
+   constexpr std::array<double, 4> x = {20.5, 21., 25., 28.};
+   constexpr std::array<double, 4> ref = {70922869.803186797, 115513961.8917726, 5774560606.4408042,
+                                          109534604731.73451};
+
+   bool failure = false;
+   for (std::size_t i = 0; i < x.size(); i++) {
+      const double value = TMath::StruveL0(x[i]);
+      if (!(TMath::Abs(value / ref[i] - 1.) < 1e-10)) {
+         Error("testStruveL0", "StruveL0(%g) = %.15g, expected %.15g", x[i], value, ref[i]);
+         failure = true;
+      }
+   }
+   return failure;
+}
+
 int main()
 {
    // TODO: Warning, many tests don't yet return any success or failure information,
@@ -329,6 +347,9 @@ int main()
 
    cout << "\nHalfSampleMode tests: " << endl;
    testHalfSampleMode();
+
+   cout << "\nStruveL0 tests: " << endl;
+   failure |= testStruveL0();
 
    return failure ? 1 : 0;
 }
