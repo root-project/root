@@ -520,7 +520,7 @@ double VavilovFast::Quantile (double z) const {
          }
       }
       else {
-         fu = fAC[13]*Pdf(rlam);  // in VAVRAN: AC(10) -> difference between VAVRAN and VAVSET
+         fu = Pdf(rlam); // Pdf already contains the normalization fAC[13]
       }
       s += fl+fu;
       if (s > t) break;
