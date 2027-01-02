@@ -7,6 +7,7 @@
 #include <Minuit2/FumiliMinimizer.h>
 #include <Minuit2/MnHesse.h>
 #include <Minuit2/MnMigrad.h>
+#include <Minuit2/MnMinimize.h>
 #include <Minuit2/MnParameterTransformation.h>
 #include <Minuit2/MnScan.h>
 #include <Minuit2/MnSimplex.h>
@@ -35,6 +36,7 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 class QuadraticFCNBase : public ROOT::Minuit2::FCNBase {
@@ -1020,6 +1022,37 @@ private:
 
 } // namespace
 
+// If the gradient is NaN next to the current point, each pass of MIGRAD ends at the same point again, and an accurate
+// Hessian asks for another one. This went on forever, because the call limit was not checked.
+TEST(Minuit2, MigradStopsAtCallLimitWithNaNGradient)
+{
+   using namespace ROOT::Minuit2;
+   struct Bowl : FCNBase {
+      mutable int calls = 0;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         if (++calls > 1000)
+            throw std::runtime_error("MIGRAD does not stop");
+         return (p[0] - 1.) * (p[0] - 1.);
+      }
+      bool HasGradient() const override { return true; }
+      bool HasHessian() const override { return true; }
+      std::vector<double> Gradient(const std::vector<double> &p) const override
+      {
+         return {p[0] > 0.4 ? std::numeric_limits<double>::quiet_NaN() : 2. * (p[0] - 1.)};
+      }
+      std::vector<double> Hessian(const std::vector<double> &) const override { return {2.}; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", 0., 0.1);
+   const auto min = MnMigrad(fcn, state, MnStrategy{2})(100);
+   EXPECT_FALSE(min.IsValid());
+   EXPECT_TRUE(min.HasReachedCallLimit());
+   EXPECT_LT(fcn.calls, 150);
+   EXPECT_EQ(min.UserState().Value("x"), 0.);
+}
+
 TEST(Minuit2, HesseNearTwoSidedLimit)
 {
    using namespace ROOT::Minuit2;
@@ -1072,6 +1105,41 @@ TEST(Minuit2, MinimizersStartAwayFromTwoSidedLimit)
          minimizer->Minimize(fcn, state);
          EXPECT_NEAR(upper ? 1. - fcn.First() : fcn.First(), 0.01, 1e-12);
       }
+   }
+}
+
+// The combined minimizer passes the seed of MIGRAD to SIMPLEX. With analytical second derivatives it has no step
+// sizes, and SIMPLEX read them out of bounds.
+TEST(Minuit2, CombinedWithAnalyticalSecondDerivatives)
+{
+   using namespace ROOT::Minuit2;
+   struct Cusp : FCNBase {
+      bool withHessian = false;
+      double Up() const override { return 1.; }
+      double operator()(const std::vector<double> &p) const override
+      {
+         return std::abs(p[0] - 1.) + std::abs(p[1] - 2.);
+      }
+      bool HasGradient() const override { return true; }
+      bool HasG2() const override { return !withHessian; }
+      bool HasHessian() const override { return withHessian; }
+      std::vector<double> Gradient(const std::vector<double> &p) const override
+      {
+         return {p[0] < 1. ? -1. : 1., p[1] < 2. ? -1. : 1.};
+      }
+      std::vector<double> G2(const std::vector<double> &) const override { return {1., 1.}; }
+      std::vector<double> Hessian(const std::vector<double> &) const override { return {1., 0., 0., 1.}; }
+   } fcn;
+   MnUserParameterState state;
+   state.Add("x", -2.3, 0.1);
+   state.Add("y", -2., 0.1);
+   for (bool withHessian : {false, true}) {
+      fcn.withHessian = withHessian;
+      ASSERT_FALSE(MnMigrad(fcn, state)(400, 0.01).IsValid());
+      const auto min = MnMinimize(fcn, state)(400, 0.01);
+      EXPECT_TRUE(min.IsValid());
+      EXPECT_NEAR(min.UserState().Value("x"), 1., 0.01);
+      EXPECT_NEAR(min.UserState().Value("y"), 2., 0.01);
    }
 }
 
